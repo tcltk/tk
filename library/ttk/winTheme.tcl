@@ -47,6 +47,7 @@ namespace eval ttk::theme::winnative {
 	    -foreground	[list \
 		disabled		systemGrayText \
 		{readonly focus}	systemHighlightText \
+		readonly		systemGrayText \
 	    ] \
 	    -focusfill {{readonly focus} systemHighlight}
 
@@ -56,6 +57,16 @@ namespace eval ttk::theme::winnative {
 
 	ttk::style configure TSpinbox -padding {1.5p 0.75p 12p 0.75p} \
 	    -insertwidth 0.75p
+	ttk::style map TSpinbox \
+	    -selectbackground [list !focus {}] \
+	    -selectforeground [list !focus {}] \
+	    -fieldbackground [list \
+		readonly systemButtonFace \
+		disabled systemButtonFace] \
+	    -foreground	[list \
+		disabled		systemGrayText \
+		{readonly focus}	systemHighlightText \
+		readonly		systemGrayText]
 
 	# As in the native up-down control, each arrow takes half of the
 	# height of the field (see SpinboxDoLayout).

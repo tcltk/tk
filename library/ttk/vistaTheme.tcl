@@ -54,7 +54,9 @@ namespace eval ttk::theme::vista {
 	ttk::style map TEntry \
 	    -selectbackground [list !focus {}] \
 	    -selectforeground [list !focus {}] \
-	    -foreground	[list disabled systemGrayText readonly systemGrayText]
+	    -foreground	[list \
+		disabled		systemGrayText \
+		readonly		systemGrayText]
 
 	# Frame
 	ttk::style configure TLabelframe.Label -foreground systemButtonText
@@ -73,9 +75,11 @@ namespace eval ttk::theme::vista {
 	ttk::style configure TSpinbox -padding 1 \
 	    -foreground systemWindowText
 	ttk::style map TSpinbox \
-	    -selectbackground [list !focus systemWindow] \
-	    -selectforeground [list !focus systemWindowText] \
-	    -foreground	[list disabled systemGrayText readonly systemGrayText]
+	    -selectbackground [list !focus {}] \
+	    -selectforeground [list !focus {}] \
+	    -foreground	[list \
+		disabled		systemGrayText \
+		readonly		systemGrayText]
 
 	# Treeview
 	ttk::style configure Heading -font TkHeadingFont \
