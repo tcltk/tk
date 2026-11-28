@@ -2016,6 +2016,7 @@ static Ttk_Layout TreeviewGetLayout(
      * Pick up default font from the Treeview style. */
     style = Ttk_LayoutStyle(treeLayout);
     Ttk_TagSetDefaults(tv->tree.tagTable, style, &displayItem);
+    displayItem.paddingObj = NULL; /* Override so widget padding isn't used */
 
     Ttk_RebindSublayout(tv->tree.itemLayout, &displayItem);
     Ttk_LayoutSize(tv->tree.itemLayout, 0, &width, &tv->tree.rowHeight);
@@ -2247,6 +2248,7 @@ static void PrepareItem(
     Tcl_Obj *colorObj;
 
     Ttk_TagSetDefaults(tv->tree.tagTable, style, displayItem);
+    displayItem->paddingObj = NULL; /* Override so widget padding isn't used */
     colorObj = displayItem->backgroundObj;
     OverrideStriped(tv, item, displayItem);
     Ttk_TagSetValues(tv->tree.tagTable, item->tagset, displayItem);
