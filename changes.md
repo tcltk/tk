@@ -196,6 +196,7 @@ to the userbase.
  - [Windows: access violation in Tk_GetHWND when implicit focus is released on Leave](https://core.tcl-lang.org/tk/tktview/ae18a4)
  - [Aqua: implement stippling for text](https://core.tcl-lang.org/tk/tktview/4cf7dc)
  - [Aqua: tests send-13.1 and send-13.2 fail with "-singleproc 0"](https://core.tcl-lang.org/tk/tktview/e898fa)
+ - [make "winfo isdark" answer on X11](https://core.tcl-lang.org/tk/tktview/fb4d58)
 
 Release Tk 9.1.0 arises from the check-in with tag `core-9-1-0`.
 
