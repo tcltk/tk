@@ -2518,7 +2518,6 @@ ImgPhotoSetSize(
         }
 
         if (modelPtr->pix32 != NULL) {
-            /* --- HARDENED COPY --- */
             /* Clip validBox to OLD size as well (defense in depth) */
             if (validBox.x < 0) {
                 validBox.width += validBox.x;
