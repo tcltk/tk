@@ -8725,6 +8725,7 @@ printf '%s\n' "$as_me: Wayland selected → clearing X11 linkage variables (XLIB
         XINCLUDES=""
         enable_xft=no
         enable_xss=no
+        enable_xrandr=no
         enable_xrender=no
 
 printf '%s\n' "#define X11_BACKEND_DISABLED_FOR_WAYLAND 1" >>confdefs.h
@@ -10924,10 +10925,11 @@ fi
 #--------------------------------------------------------------------
 # Check whether the header and library for the XRandR extension are
 # available, and set HAVE_XRANDR if so.  XRandR is used to track
-# changes of the screen size.
+# changes of the screen size.  XRandR is X11-only; skip entirely for
+# Wayland and Aqua.
 #--------------------------------------------------------------------
 
-if test $tk_aqua = no
+if test $tk_aqua = no -a "$TK_WINDOWINGSYSTEM" = "X11"
 then :
 
     tk_oldCFlags=$CFLAGS

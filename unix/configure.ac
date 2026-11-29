@@ -600,6 +600,7 @@ On Debian/Ubuntu:
         XINCLUDES=""
         enable_xft=no
         enable_xss=no
+        enable_xrandr=no
         enable_xrender=no
         AC_DEFINE([X11_BACKEND_DISABLED_FOR_WAYLAND], [1],
             [X11 support deliberately disabled because Wayland backend is active])
@@ -1294,10 +1295,11 @@ AS_IF([test $tk_aqua = no -a "$TK_WINDOWINGSYSTEM" = "X11"], [
 #--------------------------------------------------------------------
 # Check whether the header and library for the XRandR extension are
 # available, and set HAVE_XRANDR if so.  XRandR is used to track
-# changes of the screen size.
+# changes of the screen size.  XRandR is X11-only; skip entirely for
+# Wayland and Aqua.
 #--------------------------------------------------------------------
 
-AS_IF([test $tk_aqua = no], [
+AS_IF([test $tk_aqua = no -a "$TK_WINDOWINGSYSTEM" = "X11"], [
     tk_oldCFlags=$CFLAGS
     CFLAGS="$CFLAGS $XINCLUDES"
     tk_oldLibs=$LIBS
