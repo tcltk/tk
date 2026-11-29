@@ -22,6 +22,8 @@
 #include "tkWinInt.h"
 #elif defined(MAC_OSX_TK)
 #include "tkMacOSXInt.h"
+#elif defined(TK_USE_WAYLAND)
+#include "tkWaylandInt.h"
 #else
 #include "tkUnixInt.h"
 #endif
@@ -687,6 +689,7 @@ ChunkIsRtl(const char *chars, Tcl_Size numBytes)
  * to see how clever this code is at reducing redisplays.
  */
 
+#if 0
 static int numRedisplays;	/* Number of calls to DisplayText. */
 static int linesRedrawn;	/* Number of calls to DisplayDLine. */
 static int numCopies;		/* Number of calls to XCopyArea to copy part
@@ -694,6 +697,8 @@ static int numCopies;		/* Number of calls to XCopyArea to copy part
 static int lineHeightsRecalculated;
 				/* Number of line layouts purely for height
 				 * calculation purposes.*/
+#endif
+
 /*
  * Forward declarations for functions defined later in this file:
  */
@@ -1399,6 +1404,7 @@ IsEntirelyElidedLine(
  *----------------------------------------------------------------------
  */
 
+#ifdef TK_LAYOUT_WITH_BASE_CHUNKS
 static int
 ChunkBidiDir(
     const char *chars,
@@ -1437,6 +1443,7 @@ ChunkBidiDir(
     }
     return 0;
 }
+#endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 
 #ifdef _WIN32
 /*
@@ -2232,6 +2239,53 @@ BidiReorderChunks(
 	 * share the placement below.
 	 */
 
+	if (mirror) {
+	    /*
+	     * The chunks were measured while the line was laid out, when the
+	     * string only extended to the end of each chunk, so the shaping
+	     * of the last characters of a chunk could differ from that in
+	     * the whole string (e.g. the final form of a joining Arabic
+	     * letter instead of its medial form).  Place them by the
+	     * advances in the whole string, as CharBboxProc measures them.
+	     * The slack goes to the logically last chunk, at the left end.
+	     */
+
+	    BaseCharInfo *bciPtr = (BaseCharInfo *)u->base->clientData;
+	    Tk_Font tkfont = chunks[u->first]->stylePtr->sValuePtr->tkfont;
+	    const char *chars = Tcl_DStringValue(&bciPtr->baseChars);
+	    Tcl_Size len = Tcl_DStringLength(&bciPtr->baseChars);
+	    int right = bciPtr->originX + bciPtr->unitWidth;
+	    int lastChar = -1, advance = 0;
+
+	    for (j = u->first; j <= u->last; j++) {
+		if (chunks[j]->displayProc == CharDisplayProc
+			&& chunks[j]->clientData != NULL) {
+		    lastChar = j;
+		}
+	    }
+	    for (j = u->first; j <= u->last; j++) {
+		CharInfo *ciPtr = (CharInfo *)chunks[j]->clientData;
+		int endAdvance;
+
+		if (chunks[j]->displayProc != CharDisplayProc
+			|| ciPtr == NULL) {
+		    chunks[j]->x = right - advance;
+		    continue;
+		}
+		ciPtr->isRtl = true;
+		MeasureChars(tkfont, chars, len, 0,
+			ciPtr->baseOffset + ciPtr->numBytes, 0, -1, 0,
+			&endAdvance);
+		if (endAdvance < advance) {
+		    endAdvance = advance;
+		}
+		chunks[j]->x = (j == lastChar) ? u->newX : right - endAdvance;
+		chunks[j]->width = right - advance - chunks[j]->x;
+		advance = endAdvance;
+	    }
+	    continue;
+	}
+
 	for (j = u->first; j <= u->last; j++) {
 	    CharInfo *ciPtr = (CharInfo *)chunks[j]->clientData;
 	    int off = chunks[j]->x - u->x0;
@@ -2241,11 +2295,9 @@ BidiReorderChunks(
 		continue;
 	    }
 	    if (chunks[j]->displayProc == CharDisplayProc && ciPtr != NULL) {
-		ciPtr->isRtl = (u->dir == 2);
+		ciPtr->isRtl = false;
 	    }
-	    chunks[j]->x = mirror ?
-		    u->newX + u->width - off - chunks[j]->width :
-		    u->newX + off;
+	    chunks[j]->x = u->newX + off;
 	}
     }
 
@@ -3609,7 +3661,9 @@ FreeDLines(
     DLine *nextDLinePtr;
 
     if (action == DLINE_FREE_TEMP) {
+#if 0
 	lineHeightsRecalculated++;
+#endif
 	if (tkTextDebug) {
 	    char string[TK_POS_CHARS];
 
@@ -3920,7 +3974,9 @@ DisplayDLine(
 #else
     Tk_ClipDrawableToRect(display, pixmap, 0, 0, -1, -1);
 #endif /* TK_NO_DOUBLE_BUFFERING */
+#if 0
     linesRedrawn++;
+#endif
 }
 
 /*
@@ -5696,7 +5752,9 @@ DisplayText(
 	RestartLineMetricsUpdate(textPtr);
 	goto doScrollbars;
     }
+#if 0
     numRedisplays++;
+#endif
     if (tkTextDebug) {
 	CLEAR("tk_textRedraw");
     }
@@ -5848,12 +5906,15 @@ DisplayText(
 	if (TkScrollWindow(textPtr->tkwin, dInfoPtr->scrollGC, dInfoPtr->x,
 		oldY, dInfoPtr->maxX-dInfoPtr->x, height, 0, y-oldY,
 		damageRgn)) {
-#ifndef MACOSX_TK
-	    /* No point in doing this on macOS. The DLines get redrawn anyway.*/
+#if !defined(MACOSX_TK) && !defined(TK_USE_WAYLAND)
+	    /* No point in doing this on macOS or Wayland.
+	     * The DLines get redrawn anyway. */
 	    TextInvalidateRegion(textPtr, damageRgn);
 #endif
 	}
+#if 0
 	numCopies++;
+#endif
 	XDestroyRegion(damageRgn);
     }
 
@@ -6010,7 +6071,7 @@ DisplayText(
 	    } else if (dlPtr->chunkPtr != NULL) {
 		/*
 		 * On macOS we need to redisplay all embedded windows which
-		 * were moved by the call to TkScrollWindows above.  This is
+		 * were moved by the call to TkScrollWindow above.  This is
 		 * not necessary on Unix or Windows because XScrollWindow will
 		 * have included the bounding rectangles of all of these
 		 * windows in the damage region.  The macosx implementation of
@@ -6029,11 +6090,20 @@ DisplayText(
 		 * here as it would have been if they had been redisplayed by
 		 * the call to TextInvalidateRegion above.
 		 */
+#elif defined(TK_USE_WAYLAND)
+	    } else if (dlPtr->chunkPtr != NULL) {
+		/*
+		 * Wayland also needs to redisplay all embedded windows that
+		 * were moved by TkScrollWindow.  The Wayland backend only
+		 * reports src−dst damage and has no knowledge about embedded
+		 * windows, so we must force a full redraw of the DLines that
+		 * contain them.
+		 */
 #else
 	    } else if (dlPtr->chunkPtr != NULL && ((dlPtr->y < 0)
 		    || (dlPtr->y + dlPtr->height > dInfoPtr->maxY))) {
 		/*
-		 * On platforms other than macOS ...
+		 * On platforms other than macOS and Wayland ...
 		 *
 		 * It's the first or last DLine which are also overlapping the
 		 * top or bottom of the window, but we decided above it wasn't
@@ -6078,13 +6148,13 @@ DisplayText(
 			TkTextPrintIndex(textPtr, &dlPtr->index, string);
 			LOG("tk_textEmbWinDisplay", string);
 		    }
-#ifdef MAC_OSX_TK
-		    /* We need to redisplay the entire DLine so that the
-		     * background of the line will not contain artifacts left
-		     * by the scrolling.
+#if defined(MAC_OSX_TK) || defined(TK_USE_WAYLAND)
+		    /*
+		     * Redisplay the entire DLine so that the background is
+		     * clean and the embedded window is properly repositioned.
 		     */
-
 		    DisplayDLine(textPtr, dlPtr, NULL, pixmap);
+		    break;	/* one call enough for the whole line */
 #else
 		    TkTextEmbWinDisplayProc(textPtr, chunkPtr, x,
 			    0,
@@ -9634,6 +9704,11 @@ ElideMeasureProc(
 }
 
 /*
+ * Helper from tkTextGrapheme.c.
+ */
+extern int mojibake_cannot_start_line_at(const char *buf, size_t byteLen, size_t pos);
+
+/*
  *--------------------------------------------------------------
  *
  * WordBreakIndex --
@@ -9707,6 +9782,13 @@ WordBreakIndex(
     mojibake_line_breaks_with_dict(chars, (size_t) n, breaks,
 	    breaks + (n + 1), breaks + 2 * (n + 1));
     for (i = bytesThatFit; i > 0; --i) {
+	/*
+	 * A break is only usable if the next line would not start
+	 * with a character that may not start a line.
+	 */
+	if (i < n && mojibake_cannot_start_line_at(chars, (size_t) n, (size_t) i)) {
+	    continue;
+	}
 	switch (chars[i - 1]) {
 	case ' ': case '\t': case '\n': case '\v': case '\f': case '\r':
 	    best = i;
@@ -9861,6 +9943,40 @@ TkTextCharLayoutProc(
 		(size_t) bytesThatFit + 1, &clusterStart)
 		&& clusterStart < (size_t) bytesThatFit) {
 	    bytesThatFit = (Tcl_Size) clusterStart;
+#ifdef TK_LAYOUT_WITH_BASE_CHUNKS
+	    bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
+		    lineOffset + bytesThatFit, lineOffset, -1, chunkPtr->x,
+		    -1, 0, &nextX);
+#else /* !TK_LAYOUT_WITH_BASE_CHUNKS */
+	    bytesThatFit = CharChunkMeasureChars(chunkPtr, p, bytesThatFit,
+		    0, -1, chunkPtr->x, -1, 0, &nextX);
+#endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
+	}
+    }
+
+    /*
+     * Forward-snap the fitted cut past a character that may not
+     * start a line. The snap above only moves the cut backward
+     * to a cluster boundary; it can still leave the cut exactly
+     * before Lao U+0EC6 or Khmer U+17D4. When no allowed break
+     * is found later, LayoutDLine falls back to cutting at this
+     * chunk's full fitted length, and the next line would start
+     * with the repetition sign. Pull the whole cluster onto this line instead:
+     * a repetition sign belongs to the preceding word, so it
+     * stays with it even if that overflows the width by one
+     * cluster. This only changes the fallback cut -- when a
+     * real break is found below, breakIndex trims the chunk
+     * back to that break anyway.
+     */
+    if (bytesThatFit > 0 && bytesThatFit < maxBytes
+	    && mojibake_cannot_start_line_at(p, (size_t) maxBytes,
+					     (size_t) bytesThatFit)) {
+	size_t clusterEnd;
+
+	if (mojibake_grapheme_next(p, (size_t) maxBytes,
+		(size_t) bytesThatFit, &clusterEnd)
+		&& clusterEnd > (size_t) bytesThatFit) {
+	    bytesThatFit = (Tcl_Size) clusterEnd;
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
 	    bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
 		    lineOffset + bytesThatFit, lineOffset, -1, chunkPtr->x,
@@ -10486,6 +10602,30 @@ CharDisplayProc(
 	int start = ciPtr->baseOffset + offsetBytes;
 	int len = ciPtr->numBytes - offsetBytes;
 	int xDisplacement = x - chunkPtr->x;
+
+#if defined(TK_USE_WAYLAND)
+	/*
+	* On Wayland/NanoVG, when a base-run is split across sibling CharInfo
+	* chunks (e.g., by a cursor), a boundary falling inside a grapheme cluster
+	* causes both siblings to reshape and expand to include the full cluster,
+	* resulting in double-drawn glyphs and visible darkening.
+	*
+	* Fix: Snap each chunk's range to cluster boundaries using
+	* TkWaylandClusterBoundaryAtOrBefore(), a deterministic lookup against
+	* the shared base-run shaping. The straddling cluster is assigned to
+	* whichever sibling's start falls on it, ensuring it is drawn exactly once.
+	*/
+	{
+	    int end = start + len;
+	    int snappedStart = TkWaylandClusterBoundaryAtOrBefore(
+		    sValuePtr->tkfont, string, numBytes, start);
+	    int snappedEnd = TkWaylandClusterBoundaryAtOrBefore(
+		    sValuePtr->tkfont, string, numBytes, end);
+
+	    start = snappedStart;
+	    len = snappedEnd - snappedStart;
+	}
+#endif /* TK_USE_WAYLAND */
 
 	if ((len > 0) && (string[start + len - 1] == '\t')) {
 	    len--;

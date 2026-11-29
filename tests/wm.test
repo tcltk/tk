@@ -41,6 +41,7 @@ resetWindows
 #
 if {[tk windowingsystem] eq "aqua"} {
     proc raiseDelay {} {
+	after 100
     }
 } else {
     proc raiseDelay {} {
@@ -372,7 +373,8 @@ test wm-attributes-1.3.4 {change -fullscreen after map} -setup {
 } -result {0 1 1 0}
 test wm-attributes-1.3.5 {change -fullscreen after map} -setup {
     set results [list]
-    set normal_geom "301x302+101+102"
+    # The window cannot be narrower than its title bar.
+    set normal_geom "[expr {max(301, [lindex [wm minsize .] 0] + 1)}]x302+101+102"
     set fullscreen_geom "[winfo screenwidth .]x[winfo screenheight .]+0+0"
 } -constraints win -body {
     toplevel .t
@@ -724,7 +726,8 @@ test wm-colormapwindows-1.4 {usage} -returnCodes error -body {
     wm colormapwindows . foo
 } -result {bad window path name "foo"}
 
-test wm-colormapwindows-2.1 {reading values} -body {
+# Colormap is unsupported on Wayland.
+test wm-colormapwindows-2.1 {reading values} -constraints notWayland -body {
     toplevel .t2 -width 200 -height 200 -colormap new
     wm geom .t2 +0+0
     frame .t2.a -width 100 -height 30
@@ -805,7 +808,7 @@ test wm-deiconify-1.5 {usage} -constraints win -setup {
     destroy .t.f .embed
 } -result {can't deiconify .embed: the container does not support the request}
 # test embedded window for other platforms
-test wm-deiconify-1.6 {usage} -constraints unix -setup {
+test wm-deiconify-1.6 {usage} -constraints {macOrUnix embedding} -setup {
     destroy .embed
 } -body {
     frame .t.f -container 1
@@ -844,6 +847,7 @@ test wm-deiconify-2.3 {geometry for an unmapped window\
     set results {}
 } -body {
     toplevel .t -width 200 -height 200
+    removeTitleBar .t
     lappend results [wm geometry .t]
     wm deiconify .t
     lappend results [wm geometry .t]
@@ -913,7 +917,9 @@ test wm-geometry-1.3 {usage} -returnCodes error -body {
     wm geometry . bogus
 } -result {bad geometry specifier "bogus"}
 
-test wm-geometry-2.1 {setting values} -body {
+test wm-geometry-2.1 {setting values} -setup {
+    removeTitleBar .t
+} -body {
     wm geometry .t 480x150+50+50
     update
     set result [wm geometry .t]
@@ -921,6 +927,7 @@ test wm-geometry-2.1 {setting values} -body {
     update
     return [list $result [string equal [wm geometry .t] $result]]
 } -cleanup {
+    wm overrideredirect .t 0
     unset result
 } -match glob -result [list 480x150+*+* 0]
 test wm-geometry-2.2 {setting only the size does not move the window - bug 2995339} -setup {
@@ -933,7 +940,7 @@ test wm-geometry-2.2 {setting only the size does not move the window - bug 29953
 } -body {
     set x [winfo rootx .geom]
     set y [winfo rooty .geom]
-    wm geometry .geom 300x200
+    wm geometry .geom 500x200
     update
     after 500
     update
@@ -942,7 +949,7 @@ test wm-geometry-2.2 {setting only the size does not move the window - bug 29953
 } -cleanup {
     destroy .geom
     unset -nocomplain x y
-} -result {0 0 300 200}
+} -result {0 0 500 200}
 test wm-geometry-2.3 {the position of a zoomed toplevel - bug 557441302b} -setup {
     destroy .geom
     toplevel .geom
@@ -1096,7 +1103,7 @@ test wm-group-2.1 {setting and reading values} -setup {
 } -result [list {} . {}]
 
 
-### wm iconbadge ###
+### wm iconbadge - not well supported on Wayland ###
 test wm-iconbadge-1.1 {usage} -body {
     wm iconbadge
 } -returnCodes error -result {wrong # args: should be "wm option window ?arg ...?"}
@@ -1123,7 +1130,7 @@ test wm-iconbadge-1.4 {::tk::icons::base_icon($win) must be a Tk photo on X11} -
     set ::tk::icons::base_icon(.) book
     wm iconbadge . 27
 } -returnCodes error -result {can't use "book" as iconphoto: not a photo image}
-test wm-iconbadge-1.5 {illegal badge number} -body {
+test wm-iconbadge-1.5 {illegal badge number} -constraints notWayland -body {
     image create photo book -data {
 	R0lGODlhDwAPAKIAAP//////AP8AAMDAwICAgAAAAAAAAAAAAC
 	wAAAAADwAPAAADSQhA2u5ksPeKABKSCaya29d4WKgERFF0l1IM
@@ -1135,7 +1142,7 @@ test wm-iconbadge-1.5 {illegal badge number} -body {
 } -cleanup {
     image delete book
 } -returnCodes error -result {can't use "illegal" as icon badge}
-test wm-iconbadge-1.6 {non-integer badge number} -body {
+test wm-iconbadge-1.6 {non-integer badge number} -constraints notWayland -body {
     image create photo book -data {
 	R0lGODlhDwAPAKIAAP//////AP8AAMDAwICAgAAAAAAAAAAAAC
 	wAAAAADwAPAAADSQhA2u5ksPeKABKSCaya29d4WKgERFF0l1IM
@@ -1147,7 +1154,7 @@ test wm-iconbadge-1.6 {non-integer badge number} -body {
 } -cleanup {
     image delete book
 } -returnCodes error -result {can't use "3.2" as icon badge}
-test wm-iconbadge-1.7 {negative or zero badge number} -body {
+test wm-iconbadge-1.7 {negative or zero badge number} -constraints notWayland -body {
     image create photo book -data {
 	R0lGODlhDwAPAKIAAP//////AP8AAMDAwICAgAAAAAAAAAAAAC
 	wAAAAADwAPAAADSQhA2u5ksPeKABKSCaya29d4WKgERFF0l1IM
@@ -1244,7 +1251,7 @@ test wm-iconify-2.4.1 {Misc errors} -constraints win -setup {
     destroy .t2 .r.f
 } -result {can't iconify ".t2": the container does not support the request}
 # test embedded window for other platforms
-test wm-iconify-2.4.2 {Misc errors} -constraints unix -setup {
+test wm-iconify-2.4.2 {Misc errors} -constraints {macOrUnix embedding} -setup {
     destroy .t2
 } -body {
     frame .t.f -container 1
@@ -1471,6 +1478,7 @@ destroy .t
 test wm-maxsize-2.1 {setting the maxsize to a value smaller\
 	than the current size will resize a toplevel} -body {
     toplevel .t -width 300 -height 300
+    removeTitleBar .t
     update
     wm maxsize .t 200 150
     # UpdateGeometryInfo invoked at idle
@@ -1482,6 +1490,7 @@ test wm-maxsize-2.1 {setting the maxsize to a value smaller\
 test wm-maxsize-2.2 {setting the maxsize to a value smaller\
 	than the current size will resize a gridded toplevel} -body {
     toplevel .t
+    removeTitleBar .t
     wm grid .t 0 0 50 50
     wm geometry .t 6x6
     update
@@ -1495,6 +1504,7 @@ test wm-maxsize-2.2 {setting the maxsize to a value smaller\
 test wm-maxsize-2.3 {attempting to resize to a value\
 	bigger than the current maxsize will set it to the max size} -body {
     toplevel .t -width 200 -height 200
+    removeTitleBar .t
     wm maxsize .t 300 250
     update
     wm geom .t 400x300
@@ -1519,6 +1529,7 @@ test wm-maxsize-2.4 {attempting to resize to a value bigger than the\
 test wm-maxsize-2.5 {Use max size if window size is not explicitly set\
 	and the reqWidth/reqHeight are bigger than the max size} -body {
     toplevel .t
+    removeTitleBar .t
     pack [frame .t.f -width 400 -height 400]
     update idletasks
     set req [list [winfo reqwidth .t] [winfo reqheight .t]]
@@ -1541,7 +1552,7 @@ test wm-maxsize-2.6 {use the default max size if the window size is not\
     unset -nocomplain maxWidth maxHeight
 } -result {1 1}
 test wm-maxsize-2.7 {the default max size fits in the work area - bug 3598564fff} -constraints {
-    withWindowManager
+    withWindowManager notWayland
 } -body {
     toplevel .t
     update
@@ -1593,6 +1604,7 @@ test wm-minsize-1.6 {usage} -setup {
 test wm-minsize-2.1 {setting the minsize to a value larger\
 	than the current size will resize a toplevel} -body {
     toplevel .t -width 200 -height 200
+    removeTitleBar .t
     update
     wm minsize .t 400 300
     # UpdateGeometryInfo invoked at idle
@@ -1617,6 +1629,7 @@ test wm-minsize-2.2 {setting the minsize to a value larger\
 test wm-minsize-2.3 {attempting to resize to a value\
 	smaller than the current minsize will set it to the minsize} -body {
     toplevel .t -width 400 -height 400
+    removeTitleBar .t
     wm minsize .t 300 300
     update
     wm geom .t 200x200
@@ -1643,6 +1656,7 @@ test wm-minsize-2.5 {Use min size if window size is not explicitly set\
     set result [list]
 } -body {
     toplevel .t
+    removeTitleBar .t
     pack [frame .t.f -width 250 -height 250]
     update idletasks
     lappend result [list [winfo reqwidth .t] [winfo reqheight .t]]
@@ -1865,6 +1879,7 @@ deleteWindows
 
 test wm-stackorder-2.1 {stacking order} -body {
     toplevel .t ; update idletasks
+    raiseDelay
     wm stackorder .
 } -cleanup {
     destroy .t
@@ -1942,6 +1957,7 @@ deleteWindows
 test wm-stackorder-3.1 {unmapped toplevel} -constraints withWindowManager -body {
     toplevel .t1 ; update idletasks
     toplevel .t2 ; update idletasks
+    raiseDelay
     wm iconify .t1
     raiseDelay ;# Windows does not generate a VisibilityNotification for iconify
     wm stackorder .
@@ -2096,7 +2112,7 @@ test wm-stackorder-5.3 {An overrideredirect window\
 } -result 1
 
 test wm-stackorder-6.1 {An embedded toplevel does not appear in the \
-	 stacking order} -body {
+	 stacking order} -constraints embedding -body {
     toplevel .real -container 1 ; update idletasks
     toplevel .embd -bg blue -use [winfo id .real] ; update idletasks
     wm stackorder .
@@ -2265,7 +2281,7 @@ test wm-transient-3.3 {withdraw/deiconify on the toplevel
 } -result {withdrawn 0 normal 1}
 
 test wm-transient-4.1 {transient toplevel is withdrawn
-	when mapped if toplevel is iconic} -constraints withWindowManager -body {
+	when mapped if toplevel is iconic} -constraints {withWindowManager notWayland} -body {
     toplevel .top
     wm iconify .top
     update
@@ -2938,7 +2954,7 @@ test wm-forget-1.5 {check wm forget for unmapped parent (ref. #3205464,#2967911,
     #
     # Moved here from winWm.test, test winWm-9.2 (cf. ticket #83eed90f93).
     #
-} -setup {
+} -constraints screenCoords -setup {
     destroy .t
     toplevel .t
     wm geometry .t +100+100
