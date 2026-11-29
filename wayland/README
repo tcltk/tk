@@ -85,24 +85,6 @@ Required: windowing / compositor interface
     wayland-egl >= 1.18       EGL binding for Wayland surfaces.
                               Also requires the <wayland-egl.h> header
                               (struct wl_egl_window) to compile.
-    wayland-protocols         NOT required for text input. This backend
-                              does NOT use text-input-unstable-v3 (or any
-                              text-input protocol). Input-method /
-                              preedit support goes through IBus over
-                              D-Bus (see below), not through the
-                              compositor's text-input protocol.
-                              NOTE: configure.ac still lists
-                              wayland-protocols in its Wayland error
-                              message, mentioning
-                              unstable/text-input/text-input-unstable-v3.xml.
-                              That listing is stale / misleading and
-                              should not be taken as a dependency:
-                              do not install wayland-protocols solely
-                              for text input, and do not treat a
-                              successful configure run as proof for
-                              or against it. The protocol sources
-                              actually built are xdg-shell and
-                              xdg-output (see "What is different").
     xkbcommon >= 0.5.0        Keyboard maps / key symbols
                               (pkg-config module "xkbcommon").
 
@@ -464,7 +446,4 @@ disagree about how a dependency is wired in (notably ATK /
 libspeechd: hard error in the Wayland block, soft fallback in the
 general accessibility block; libspeechd in LIBS via @LIBS@, not in
 WAYLAND_LIBS), both behaviours are noted above rather than silently
-picking one. One listing in configure.ac is known to be stale and
-is corrected above rather than repeated: its Wayland error message
-lists wayland-protocols / text-input-unstable-v3 as required, but
-this backend does not use the text-input protocol at all.
+picking one.
