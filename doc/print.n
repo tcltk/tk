@@ -46,7 +46,7 @@ API. Because there are slight differences in how GDI and Tk's \fBcanvas\fR
 widget display graphics, printed output from the \fBcanvas\fR on Windows may
 not be identical to screen rendering.
 .TP
-\fBX11\fR
+\fBX11 and Wayland\fR
 .
 If the desktop provides printing through the XDG desktop portal (as KDE
 Plasma and GNOME do), the desktop's own print dialog is shown and the job is

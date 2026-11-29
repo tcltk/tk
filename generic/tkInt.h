@@ -108,38 +108,6 @@
 #endif
 
 /*
- * Fallback in case Tk is linked against a Tcl version not having TIP #585
- * (TCL_INDEX_TEMP_TABLE) or TIP #613/#618 (TCL_NULL_OK)
- */
-
-#ifndef TCL_NULL_OK
-#   define TCL_NULL_OK 32
-#endif
-#if !defined(TCL_INDEX_TEMP_TABLE)
-#   define TCL_INDEX_TEMP_TABLE 64
-#endif
-
-#ifndef TCL_Z_MODIFIER
-#   if defined(_WIN64)
-#	define TCL_Z_MODIFIER	"I"
-#   elif defined(__GNUC__) && !defined(_WIN32)
-#	define TCL_Z_MODIFIER	"z"
-#   else
-#	define TCL_Z_MODIFIER	""
-#   endif
-#endif /* !TCL_Z_MODIFIER */
-#undef TCL_LL_MODIFIER
-#if defined(_WIN32) && (!defined(__USE_MINGW_ANSI_STDIO) || !__USE_MINGW_ANSI_STDIO)
-#   define TCL_LL_MODIFIER	"I64"
-#else
-#   define TCL_LL_MODIFIER	"ll"
-#endif
-
-#if !defined(TCL_SIZE_MODIFIER)
-#   define TCL_SIZE_MODIFIER ""
-#endif
-
-/*
  * Opaque type declarations:
  */
 
@@ -698,14 +666,10 @@ typedef struct TkMainInfo {
     struct TkMainInfo *nextPtr;	/* Next in list of all main windows managed by
 				 * this process. */
     Tcl_HashTable busyTable;	/* Information used by [tk busy] command. */
-    void *tclUpdateObjProc;
-				/* Saved Tcl [update] command, used to restore
-				 * Tcl's version of [update] after Tk is shut
-				 * down. Only for Tcl 9.0 */
+    void *notUsed;
     Tcl_ObjCmdProc2 *tclUpdateObjProc2;
 				/* Saved Tcl [update] command, used to restore
-				 * Tcl's version of [update] after Tk is shut
-				 * down. For Tcl 9.1+ */
+				 * Tcl's version of [update] after Tk is shut down. */
     unsigned int nbTabPosition, nbTabPlacement;
 				/* Information used by ttk::notebook. */
     int troughInnerX, troughInnerY, troughInnerWidth, troughInnerHeight;
@@ -1173,6 +1137,8 @@ MODULE_SCOPE Tcl_ObjCmdProc2 Tk_LabelframeObjCmd;
 MODULE_SCOPE Tcl_ObjCmdProc2 Tk_ListboxObjCmd;
 MODULE_SCOPE Tcl_ObjCmdProc2 Tk_LowerObjCmd;
 MODULE_SCOPE Tcl_ObjCmdProc2 Tk_MenuObjCmd;
+MODULE_SCOPE bool	TkMenubarCloneMissing(Tcl_Interp *interp, Tk_Window tkwin,
+			    const char *menuName);
 MODULE_SCOPE Tcl_ObjCmdProc2 Tk_MenubuttonObjCmd;
 MODULE_SCOPE Tcl_ObjCmdProc2 Tk_MessageBoxObjCmd;
 MODULE_SCOPE Tcl_ObjCmdProc2 Tk_MessageObjCmd;
@@ -1203,6 +1169,7 @@ MODULE_SCOPE void	TkRegisterObjTypes(void);
 MODULE_SCOPE void	TkRecordDeletedWindow(TkDisplay *dispPtr, Window window);
 MODULE_SCOPE void	TkPointerClearButtons(void);
 MODULE_SCOPE Tcl_ObjCmdProc2 TkDeadAppObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 TkStartEndOfClusterCmd;
 MODULE_SCOPE int	TkCanvasGetCoordObj(Tcl_Interp *interp,
 			    Tk_Canvas canvas, Tcl_Obj *obj,
 			    double *doublePtr);
@@ -1317,7 +1284,7 @@ MODULE_SCOPE Status TkParseColor (Display * display,
 #   define TkUnionRectWithRegion XUnionRectWithRegion
 #endif
 
-#if defined(HAVE_XFT) || defined(HAVE_BIDI)
+#if defined(HAVE_XFT) || defined(HAVE_BIDI) || defined(TK_USE_WAYLAND)
 MODULE_SCOPE void	TkUnixSetXftClipRegion(Region clipRegion);
 #endif
 

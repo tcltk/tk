@@ -122,7 +122,8 @@ proc ::tk::dialog::file:: {type args} {
     #
     if {![winfo exists $w]} {
 	Create $w TkFDialog
-    } elseif {[winfo class $w] ne "TkFDialog"} {
+    } elseif {[winfo class $w] ne "TkFDialog"
+	    || [info commands $w.contents.icons] eq ""} {
 	destroy $w
 	Create $w TkFDialog
     } else {
@@ -348,7 +349,7 @@ proc ::tk::dialog::file::Create {w class} {
     global tk_library
 
     toplevel $w -class $class
-    if {[tk windowingsystem] eq "x11"} {wm attributes $w -type dialog}
+    if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {wm attributes $w -type dialog}
     pack [ttk::frame $w.contents] -expand 1 -fill both
     #set w $w.contents
 

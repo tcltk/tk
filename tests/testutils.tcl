@@ -94,6 +94,8 @@ namespace eval ::tk::test::generic {
 	}
     }
 
+    if 0 {
+
     proc deleteWindows {} {
 	destroy {*}[winfo children .]
 	# This update is needed to avoid intermittent failures on macOS in unixEmbed.test
@@ -103,6 +105,15 @@ namespace eval ::tk::test::generic {
 	# is not understood, but it appears that this update prevents the test failures.
 	update
     }
+}
+proc deleteWindows {} {
+    catch {destroy {*}[winfo children .]}
+    # Only service idle handlers (DisplayText etc), not events
+    # that reference dead bindings
+    catch {update idletasks}
+    # Drain any remaining idle
+    while {[catch {update idletasks}]} {}
+}
 
     proc fixfocus {} {
 	catch {destroy .focus}
@@ -145,16 +156,60 @@ namespace eval ::tk::test::generic {
 	controlPointerWarpTiming
     }
 
-    # Suspend script execution for a given amount of time, but continue
-    # processing events.
-    proc pause {ms} {
-	variable _pause
+    # pause --
+    #
+    #	Suspend command evaluation for a certain duration.
+    #
+    # Usage: pause ?-eyefriendly? duration
+    #
+    # Arguments:
+    #	duration     : the duration in milliseconds (required)
+    #	-eyefriendly : the pause is intended to satisfy the human eye; it
+    #		     : only pauses if the the Tk test suite was invoked with
+    #		     : the option "-eyefriendly 1".
+    #
+    proc pause {args} {
+	# Process arguments
+	set usage "pause ?-eyefriendly? duration"
+	set argc [llength $args]
+	if {($argc < 1) || ($argc > 2)} {
+	    return -code error "invalid # args. Usage: $usage"
+	}
+	set duration [lindex $args end]
+	if {(! [string is integer $duration]) || ($duration < 1)} {
+	    return -code error "invalid value \"$duration\" for argument \"duration\""
+	}
+	if {$argc == 2} {
+	    if {[lindex $args 0] eq "-eyefriendly"} {
+		if {! $::tktestConf(-eyefriendly)} {
+		    return
+		}
+	    } else {
+		return -code error "invalid parameter \"[lindex $args 0]\". Usage: $usage"
+	    }
+	}
 
+	variable _pause
 	set num [incr _pause(count)]
 	set _pause($num) 1
-
-	after $ms [list unset [namespace current]::_pause($num)]
+	after $duration [list unset [namespace current]::_pause($num)]
 	vwait [namespace current]::_pause($num)
+    }
+
+    # removeTitleBar --
+    #
+    #	Windows does not let a toplevel get narrower than its title bar, which
+    #	is wider at high scale. Without the title bar, the window can be as
+    #	small as the tests need. The minimal width is the same for all
+    #	toplevels, so it is taken from the always mapped root window.
+    #
+    proc removeTitleBar {w} {
+	if {[tk windowingsystem] eq "win32" && [lindex [wm minsize .] 0] > 160} {
+	    wm overrideredirect $w 1
+	    if {[winfo ismapped $w]} {
+		update
+	    }
+	}
     }
 
     # resetWindows --
@@ -392,6 +447,13 @@ namespace eval ::tk::test::child {
 
 	$name eval [list set argv $cmdArgs]
 	catch {eval [loadTkCommand] $name}
+
+	# A child must not pop up the desktop's file chooser any more than
+	# its parent may: the tests drive the dialogs implemented in Tcl.
+	# A safe interpreter never uses the portal to begin with.
+	if {!$safe} {
+	    catch {$name eval {namespace eval ::tk::portal {variable enabled 0}}}
+	}
     }
 
     # childTkProcess --
@@ -891,12 +953,18 @@ namespace eval ::tk::test::select {
 	variable selValue {} selInfo {}
 	variable abortCount
 	variable pass
+	# A selection which only the tests use.  Tests whose handlers log,
+	# delay or abort the conversion use it instead of PRIMARY, so that
+	# other clients (e.g. clipboard managers) requesting PRIMARY do not
+	# interfere with them.
+	variable privateSelection TK_TEST
     }
 
     proc badHandler {path type offset count} {
+	variable privateSelection
 	variable selInfo
 	variable selValue
-	selection handle -type $type $path {}
+	selection handle -selection $privateSelection -type $type $path {}
 	lappend selInfo $path $type $offset $count
 	set numBytes [expr {[string length $selValue] - $offset}]
 	if {$numBytes <= 0} {
@@ -906,12 +974,13 @@ namespace eval ::tk::test::select {
     }
 
     proc badHandler2 {path type offset count} {
+	variable privateSelection
 	variable abortCount
 	variable selInfo
 	variable selValue
 	incr abortCount -1
 	if {$abortCount == 0} {
-	    selection handle -type $type $path {}
+	    selection handle -selection $privateSelection -type $type $path {}
 	}
 	lappend selInfo $path $type $offset $count
 	set numBytes [expr {[string length $selValue] - $offset}]
@@ -958,6 +1027,7 @@ namespace eval ::tk::test::select {
     }
 
     proc reallyBadHandler {path type offset count} {
+	variable privateSelection
 	variable selInfo
 	variable selValue
 	variable pass
@@ -965,7 +1035,7 @@ namespace eval ::tk::test::select {
 	    if {$pass == 0} {
 		set pass 1
 	    } else {
-		selection handle -type $type $path {}
+		selection handle -selection $privateSelection -type $type $path {}
 	    }
 	}
 	lappend selInfo $path $type $offset $count
@@ -976,7 +1046,7 @@ namespace eval ::tk::test::select {
 	string range $selValue $offset [expr {$numBytes+$offset}]
     }
 
-    proc selectionSetup {{path .f1} {display {}}} {
+    proc selectionSetup {{path .f1} {display {}} {selection PRIMARY}} {
 	catch {destroy $path}
 	if {$display eq ""} {
 	    frame $path
@@ -984,7 +1054,7 @@ namespace eval ::tk::test::select {
 	    toplevel $path -screen $display
 	    wm geom $path +0+0
 	}
-	selection own $path
+	selection own -selection $selection $path
     }
 
     testutils export
