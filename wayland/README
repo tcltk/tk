@@ -1,10 +1,9 @@
 Tk Wayland README
 -----------------
 
-This is the directory where you configure, compile, test, and install
-the Wayland version of Tk. It is the native Wayland backend: Tk talks
-to the Wayland compositor directly, through GLFW, instead of going
-through an X server or XWayland.
+This is the directory of the Wayland version of Tk. It is the native Wayland 
+backend:  Tk talks to the Wayland compositor directly, through GLFW, 
+instead of going through an X server or XWayland.
 
 The information in this file is maintained at:
         https://www.tcl-lang.org//doc/howto/compile.html
@@ -13,7 +12,7 @@ For information on platforms where Tcl/Tk is known to compile, along with any
 porting notes for getting it to work on those platforms, see:
         https://www.tcl-lang.org//software/tcltk/platforms.html
 
-To compile for X11, see the README file in the directory ../unix.
+To compile for X11, see the README file in the directory ../unix. 
 To compile for a PC running Windows, see the README file in the
 directory ../win. To compile for MacOSX, see the README file in the
 directory ../macosx.
@@ -22,7 +21,8 @@ What is different from the X11 build
 ------------------------------------
 
 The Wayland backend is selected with --enable-wayland (see (d) below).
-It is not an X11 build with a compatibility shim, and it is not
+./configure must be run from the Unix directory, because Wayland runs on 
+Unix.  It is not an X11 build with a compatibility shim, and it is not
 selected automatically: the default, with no --enable-wayland, is X11
 (or Aqua on macOS).
 
