@@ -12,6 +12,7 @@ namespace import -force tcltest::testConstraint
 # OPERATING SYSTEM
 #
 testConstraint failsOnCILinux [expr {![info exists ::env(CI)] || ![string match Linux $::tcl_platform(os)]}]
+testConstraint failsOnCIWayland [expr {![info exists ::env(CI)] || ![string match Linux $::tcl_platform(os)] || [tk windowingsystem] ne "wayland"}]
 if {$tcl_platform(os) eq "Darwin"} {
     scan $tcl_platform(osVersion) "%d" macosVersion
 }
@@ -22,14 +23,23 @@ unset -nocomplain macosVersion
 # WINDOWING SYSTEM AND DISPLAY
 #
 testConstraint notAqua [expr {[tk windowingsystem] ne "aqua"}]
+testConstraint wayland [expr {[tk windowingsystem] eq "wayland"}]
+testConstraint notWayland [expr {[tk windowingsystem] ne "wayland"}]
 testConstraint aqua [expr {[tk windowingsystem] eq "aqua"}]
 testConstraint x11 [expr {[tk windowingsystem] eq "x11"}]
 testConstraint win32 [expr {[tk windowingsystem] eq "win32"}]
+testConstraint notWin32 [expr {[tk windowingsystem] ne "win32"}]
 testConstraint aquaOrWin32 [expr {
     ([tk windowingsystem] eq "win32") || [testConstraint aqua]
 }]
 testConstraint haveDISPLAY [expr {[info exists env(DISPLAY)] && [testConstraint x11]}]
 testConstraint altDisplay  [info exists env(TK_ALT_DISPLAY)]
+
+# Wayland clients cannot embed windows (-use, -container), warp the pointer,
+# or know and set the positions of their toplevels on the screen.
+testConstraint embedding [expr {![testConstraint wayland]}]
+testConstraint pointerWarp [expr {![testConstraint wayland]}]
+testConstraint screenCoords [expr {![testConstraint wayland]}]
 
 # constraint for tests that need a window manager, e.g. to iconify a toplevel.
 # On X11 there may be none (e.g. on GitHub CI). A window manager sets the

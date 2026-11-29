@@ -29,7 +29,7 @@ tk sysnotify "Alert" \e
 .SH PLATFORM NOTES
 .PP
 The macOS and Windows versions are native implementations using system
-API's. The X11 version has a conditional dependency on libnotify. If
+API's. The X11 and Wayland versions have a conditional dependency on libnotify. If
 libnotify is not installed, it uses the notifications of the XDG desktop
 portal if the desktop provides them, and otherwise falls back to a Tcl-only
 implementation. On

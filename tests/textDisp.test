@@ -1092,22 +1092,26 @@ test textDisp-6.4 {scrolling in DisplayText, scrolls interfere} {
     update
     list $tk_textRelayout $tk_textRedraw
 } {{2.0 2.20 2.40 2.60 4.0 4.20} {2.0 2.20 2.40 2.60 4.0 4.20 6.0}}
-test textDisp-6.5 {scrolling in DisplayText, scroll source obscured} {aquaKnownBug} {
-# constrained by aquaKnownBug until ticket [aad0231f07] is fixed
+test textDisp-6.5 {scrolling in DisplayText, scroll source obscured} \
+        -constraints {aquaKnownBug notWayland} \
+        -body {
+    # constrained by aquaKnownBug until ticket [aad0231f07] is fixed
+
     .t configure -wrap char
     frame .f2 -bg red
     place .f2 -in .t -relx 0.5 -rely 0.5 -relwidth 0.5 -relheight 0.5
     .t delete 1.0 end
     .t insert 1.0 "Line 1 is so long that it wraps around, a couple of times"
     foreach i {2 3 4 5 6 7 8 9 10 11 12 13 14 15} {
-	.t insert end "\nLine $i"
+        .t insert end "\nLine $i"
     }
+
     update
     .t delete 1.6 1.end
     update
     destroy .f2
     list $tk_textRelayout $tk_textRedraw
-} {{1.0 9.0 10.0} {1.0 4.0 5.0 9.0 10.0}}
+} -result {{1.0 9.0 10.0} {1.0 4.0 5.0 9.0 10.0}}
 test textDisp-6.6 {scrolling in DisplayText, Expose events after scroll} {aquaKnownBug} {
 # constrained by aquaKnownBug until ticket [aad0231f07] is fixed
     # this test depends on all of the expose events being handled at once
@@ -1824,7 +1828,7 @@ test textDisp-11.13 {TkTestSetYView, partially visible last line} {
 catch {destroy .top}
 toplevel .top
 wm geometry .top +0+0
-text .top.t -width 30 -height 3
+text .top.t -font $fixedFont -width 30 -height 3
 pack .top.t
 .top.t insert end "Line 1"
 for {set i 2} {$i <= 20} {incr i} {
@@ -1879,7 +1883,8 @@ test textDisp-11.19 {TkTextSetYView, see in elided lines} {
 	.top.t insert end "Line $i\n"
     }
     # button just for having a line with a larger height
-    button .top.t.b -text "Test" -bd 2 -highlightthickness 2
+    button .top.t.b -text "Test" -font $fixedFont -padx 1 -pady 1 -bd 2 \
+	    -highlightthickness 2
     .top.t window create 21.0 -window .top.t.b
     .top.t tag add hidden 15.36 21.0
     .top.t tag configure hidden -elide true
@@ -2123,7 +2128,7 @@ test textDisp-13.11 {TkTextSeeCmd procedure} {} {
     # characters and calling see at the line end shall actually show
     # this character
     toplevel .top2
-    pack [text .top2.t2 -wrap none]
+    pack [text .top2.t2 -font $fixedFont -wrap none]
     for {set i 1} {$i < 5} {incr i} {
 	.top2.t2 insert end [string repeat "Line $i: éèàçù" 5]\n
     }
@@ -4298,7 +4303,7 @@ test textDisp-26.12 {AdjustForTab procedure, adjusting chunks} {
     .t tag add x 1.0 end
     .t tag add y 1.7
     .t tag add y 1.9
-    button .b -text "="
+    button .b -text "=" -font $fixedFont -padx 1 -pady 1
     .t window create 1.3 -window .b
     update
     lindex [.t bbox 1.5] 0
@@ -4444,8 +4449,12 @@ test textDisp-27.6 {SizeOfTab procedure, center alignment} {
 	[list [xchar 5] [yline 2] $fixedWidth $fixedHeight]]
 test textDisp-27.7 {SizeOfTab procedure, center alignment, wrap -none (potential numerical problems)} {
     .t delete 1.0 end
-    set cm [winfo fpixels .t 1c]
-    .t configure -tabs {1c 2c center 3c 4c 5c 6c 7c 8c} -wrap none -width 40
+    # 1 cm at 96 DPI: a fractional number of pixels which does not depend on
+    # the scaling.
+    set cm 37.795275590551185
+    .t configure -tabs [list $cm [expr {2*$cm}] center [expr {3*$cm}] \
+	    [expr {4*$cm}] [expr {5*$cm}] [expr {6*$cm}] [expr {7*$cm}] \
+	    [expr {8*$cm}]] -wrap none -width 40
     .t insert 1.0 a\tb\tc\td\te\n012345678934567890a\tbb\tcc\tdd
     set width [expr {$fixedWidth * 19}]
     set tab $cm
@@ -4465,8 +4474,12 @@ test textDisp-27.7 {SizeOfTab procedure, center alignment, wrap -none (potential
 test textDisp-27.7.1 {SizeOfTab procedure, center alignment, wrap -none (potential numerical problems)} {
     .t delete 1.0 end
     .t configure -tabstyle wordprocessor
-    set cm [winfo fpixels .t 1c]
-    .t configure -tabs {1c 2c center 3c 4c 5c 6c 7c 8c} -wrap none -width 40
+    # 1 cm at 96 DPI: a fractional number of pixels which does not depend on
+    # the scaling.
+    set cm 37.795275590551185
+    .t configure -tabs [list $cm [expr {2*$cm}] center [expr {3*$cm}] \
+	    [expr {4*$cm}] [expr {5*$cm}] [expr {6*$cm}] [expr {7*$cm}] \
+	    [expr {8*$cm}]] -wrap none -width 40
     .t insert 1.0 a\tb\tc\td\te\n012345678934567890a\tbb\tcc\tdd
     set width [expr {$fixedWidth * 19}]
     set tab $cm
@@ -4485,10 +4498,13 @@ test textDisp-27.7.1 {SizeOfTab procedure, center alignment, wrap -none (potenti
 } [list 0 [yline 2] $fixedWidth $fixedHeight]
 test textDisp-27.7.2 {SizeOfTab procedure, fractional tab interpolation problem} {
     .t delete 1.0 end
-    set interpolatetab {1c 2c}
+    # 1 cm at 96 DPI: a fractional number of pixels which does not depend on
+    # the scaling.
+    set cm 37.795275590551185
+    set interpolatetab [list $cm [expr {2*$cm}]]
     set precisetab {}
     for {set i 1} {$i < 20} {incr i} {
-	lappend precisetab "${i}c"
+	lappend precisetab [expr {$i*$cm}]
     }
     .t configure -tabs $interpolatetab -wrap none -width 150
     .t insert 1.0 [string repeat "a\t" 20]
@@ -4700,7 +4716,7 @@ test textDisp-29.2.5 {miscellaneous: can show last character} -setup {
 } -body {
     toplevel .t2
     wm geometry .t2 121x141+200+200
-    text .t2.t -width 5 -height 5 -font {Arial 10} \
+    text .t2.t -width 5 -height 5 -font {Arial -13} \
       -wrap none -xscrollcommand ".t2.s set" \
       -bd 2 -highlightthickness 0 -padx 1
     .t2.t insert end "WWWWWWWWWWWWi"
@@ -5276,6 +5292,40 @@ test textDisp-37.3 {RTL text: each letter has the width of its glyph} -setup {
     destroy .t1
     unset -nocomplain heb res i w
 } -result {}
+test textDisp-37.4 {RTL text: the insertion cursor does not change the text around it} -setup {
+    text .t1 -width 40 -height 3 -wrap none
+    pack .t1
+} -body {
+    # The text around the cursor is shaped as a whole: the Arabic letters stay
+    # joined and the space keeps the width it has between the Hebrew words.
+    set str "\u05e9\u05dc\u05d5\u05dd \u05e2\u05dc\u05d9\u05db\u05dd, \u05d6\u05d4\u05d5 \u0627\u0644\u0633\u0639\u0631"
+    .t1 insert end $str
+    set n [string length $str]
+    set res {}
+    foreach font [list $fixedFont TkDefaultFont] {
+	.t1 configure -font $font
+	.t1 mark set insert 1.0
+	update
+	set bboxes {}
+	for {set i 0} {$i < $n} {incr i} {
+	    lappend bboxes [.t1 bbox 1.$i]
+	}
+	for {set j 1} {$j < $n} {incr j} {
+	    .t1 mark set insert 1.$j
+	    update
+	    for {set i 0} {$i < $n} {incr i} {
+		if {[.t1 bbox 1.$i] ne [lindex $bboxes $i]} {
+		    lappend res "$font 1.$j"
+		    break
+		}
+	    }
+	}
+    }
+    set res
+} -cleanup {
+    destroy .t1
+    unset -nocomplain str n res font bboxes i j
+} -result {}
 
 test textDisp-38.1 {Thai line breaking in label widget (UAX 14)} -setup {
     # Thai phrase: "ประเทศไทยมีประชากรมาก" (no spaces)
@@ -5408,11 +5458,11 @@ test textDisp-40.2 {display lineend at a multi-byte character ending the display
     destroy .t1
 } -result {1.1 1 1.1 1}
 
-test textDisp-41.1 {many text widgets complete their line metrics update - bug 1348333} -setup {
+test textDisp-41.1 {many text widgets complete their line metrics update - bug 1348333}  -constraints notWayland -setup {
     toplevel .tt
 } -body {
     # About 600 widgets are needed to show the bug.  A small font keeps the
-    # toplevel within a small screen: the widgets of a row clipped by it are
+    # toplevel within a small screen: the widgets of a row clipped by it arec
     # unmapped, and an unmapped text widget never completes the update.
     for {set i 0} {$i < 30} {incr i} {
 	pack [frame .tt.f$i]

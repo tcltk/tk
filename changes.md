@@ -1,14 +1,13 @@
-
 The source code for Tk is managed by fossil.  Tk developers coordinate all
 changes to the Tk source code at
 
 > [Tk Source Code](https://core.tcl-lang.org/tk/)
 
-Release Tk 9.1.1 arises from the check-in with tag `core-9-1-1`.
+Release Tk 9.2a0 arises from the check-in with tag `core-9-2-a0`.
 
-Tk 9.1.1 continues the Tk 9.x series of releases.  The Tk 9.x series
-do not support Tcl 8.6.  The Tk 9.1 series extends the Tcl 9.0 series.
-To make use of Tk 9.1.1, first a Tcl 9.0 or 9.1 release must be present.
+Tk 9.2a0 continues the Tk 9.x series of releases.  The Tk 9.x series
+do not support Tcl 8.6.  The Tk 9.2 series extends the Tcl 9.0 series.
+To make use of Tk 9.2a0, first a Tcl 9.0 or 9.1 release must be present.
 As new Tk features are developed, expect them to appear in Tk 9.2+, but not
 in Tk 8.
 
@@ -187,6 +186,16 @@ to the userbase.
  - [select-10.4 hangs](https://core.tcl-lang.org/tk/tktview/610188)
  - [select test cases fail](https://core.tcl-lang.org/tk/tktview/171927)
  - [test suite tests 10.2, 11.1 failed](https://core.tcl-lang.org/tk/tktview/159148)
+ - [Every Tk_Init registers another thread exit handler](https://core.tcl-lang.org/tk/tktview/703a7f)
+ - [Remove unused troughGC and copyGC from MacScrollbar](https://core.tcl-lang.org/tk/tktview/f64df5)
+ - [On X11, invoke buttons when mouse button 1 is released](https://core.tcl-lang.org/tk/tktview/356526)
+ - [ttk auto-repeat goes on endlessly if the command raises an error or opens a modal dialog](https://core.tcl-lang.org/tk/tktview/1842c9)
+ - [X11 accessibility: an idle Tk application wakes up 100 times per second](https://core.tcl-lang.org/tk/tktview/4c6687)
+ - ["winfo screenwidth/height" fail to track resolution changes on X11](https://core.tcl-lang.org/tk/tktview/314137)
+ - [Windows: access violation in Tk_GetHWND when implicit focus is released on Leave](https://core.tcl-lang.org/tk/tktview/ae18a4)
+ - [Aqua: implement stippling for text](https://core.tcl-lang.org/tk/tktview/4cf7dc)
+ - [Aqua: tests send-13.1 and send-13.2 fail with "-singleproc 0"](https://core.tcl-lang.org/tk/tktview/e898fa)
+ - [make "winfo isdark" answer on X11](https://core.tcl-lang.org/tk/tktview/fb4d58)
 
 Release Tk 9.1.0 arises from the check-in with tag `core-9-1-0`.
 
@@ -225,4 +234,3 @@ in Tk 8.
  - [Painting performance improvements for images in ttk widgets](https://core.tcl-lang.org/tk/info/7caf9e9edcfbee42)
  - [Locale support for word handling in text and entry](https://core.tcl-lang.org/tips/doc/trunk/tip/687.md)
  - [Provide access to the full contents of the Info.plist file of a Tk-based macOS app](https://core.tcl-lang.org/tips/doc/trunk/tip/725.md)
-

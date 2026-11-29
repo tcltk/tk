@@ -304,10 +304,7 @@ test image-5.5 {Tk_ImageCmd procedure, "type" option} -constraints {
     imageCleanup
 } -returnCodes error -result {image "myimage" does not exist}
 
-
-test image-6.1 {Tk_ImageCmd procedure, "types" option} -constraints {
-    testImageType
-} -body {
+test image-6.1 {Tk_ImageCmd procedure, "types" option} -constraints {testImageType} -body {
     image types x
 } -returnCodes error -result {wrong # args: should be "image types"}
 test image-6.2 {Tk_ImageCmd procedure, "types" option} -body {
@@ -576,6 +573,7 @@ test image-13.2 {DeleteImage procedure} -constraints testImageType -setup {
     imageCleanup
 } -result {{foo free} {foo free} {foo delete} | {} | 1 | {image "foo" does not exist} | {} |}
 
+# This hangs on Wayalnd
 test image-14.1 {image command vs hidden commands} -body {
     catch {image delete hidden}
     set l [imageNames]
@@ -588,7 +586,7 @@ test image-14.1 {image command vs hidden commands} -body {
     expr {$res1 eq $res2}
 } -result 1
 
-test image-15.1 {deleting image does not make widgets forget about it} -setup {
+test image-15.1 {deleting image does not make widgets forget about it}  -setup {
     .c delete all
     imageCleanup
 } -body {

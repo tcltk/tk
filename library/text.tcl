@@ -217,12 +217,10 @@ bind Text <Return> {
 	%W edit separator
     }
 }
-
 # RTL Auto-Detection on Map Event
 bind Text <Map> {+
     ::tk::TextAutoEnableRtl %W
 }
-
 bind Text <Delete> {
     if {[tk::TextCursorInSelection %W]} {
 	%W delete sel.first sel.last
@@ -1303,7 +1301,6 @@ proc ::tk_textPaste w {
 	    $w edit separator
 	    $w configure -autoseparators 1
 	}
-
 	::tk::TextScheduleRtlDetection $w
     }
 }
