@@ -610,13 +610,15 @@ namespace eval ::tk::test::dialog {
     #
     proc init {} {
 	variable dialogType [file rootname [file tail [info script]]]
-	variable dialogIsNative [isNative $dialogType]
 	variable testDialog
 	variable testDialogFont
 
 	# The tests drive the dialogs implemented in Tcl; never pop up the
-	# desktop's file chooser.
+	# desktop's file chooser.  This comes before isNative, whose answer
+	# depends on it.
 	namespace eval ::tk::portal {variable enabled 0}
+
+	variable dialogIsNative [isNative $dialogType]
     }
 
     proc Click {button} {
@@ -647,13 +649,20 @@ namespace eval ::tk::test::dialog {
     proc isNative {type} {
 	switch -- $type {
 	    "choosedir" {
-		set cmd ::tk_chooseDirectory
+		# One command on every platform, which shows the dialog of
+		# the platform only where there is one and tk_useNativeDialogs
+		# lets it.
+		return [expr {$::tk_useNativeDialogs
+			&& ([info commands ::tk::NativeChooseDirectory] ne ""
+			    || [::tk::portal::Available FileChooser 3])}]
+	    }
+	    "filebox" {
+		return [expr {$::tk_useNativeDialogs
+			&& ([info commands ::tk::NativeGetOpenFile] ne ""
+			    || [::tk::portal::Available FileChooser])}]
 	    }
 	    "clrpick" {
 		set cmd ::tk_chooseColor
-	    }
-	    "filebox" {
-		set cmd ::tk_getOpenFile
 	    }
 	    "msgbox" {
 		set cmd ::tk_messageBox

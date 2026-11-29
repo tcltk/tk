@@ -10,7 +10,7 @@
 .BS
 '\" Note:  do not modify the .SH NAME line immediately below!
 .SH NAME
-geometry, tk_library, tk_patchLevel, tk::scalingPct, tk_strictMotif, tk::svgFmt, tk_version \- Variables used or set by Tk
+geometry, tk_library, tk_patchLevel, tk::scalingPct, tk_strictMotif, tk::svgFmt, tk_useNativeDialogs, tk_version \- Variables used or set by Tk
 .BE
 .SH DESCRIPTION
 .PP
@@ -123,6 +123,19 @@ read-only!  Note also that whenever the scaling factor used to convert
 between physical units and pixels is changed via \fBtk scaling\fR, the
 value of the variable \fBtk::svgFmt\fR is automatically updated.
 .RE
+.\" VARIABLE: tk_useNativeDialogs
+.TP
+\fBtk_useNativeDialogs\fR
+.
+This variable is set to one by default.
+If an application sets it to zero, then \fBtk_getOpenFile\fR,
+\fBtk_getSaveFile\fR and \fBtk_chooseDirectory\fR show the dialogs
+implemented in Tk rather than those of the platform: the file dialogs of
+Windows and macOS, and on X11 the ones the desktop provides through the
+XDG desktop portal, as the print dialog of \fBtk print\fR does too.
+It is tested before \fBtk_strictMotif\fR, which then chooses among the
+dialogs of Tk itself: the Motif ones for \fBtk_getOpenFile\fR and
+\fBtk_getSaveFile\fR, there being no Motif directory chooser.
 .\" VARIABLE: tk_version
 .TP
 \fBtk_version\fR

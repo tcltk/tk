@@ -99,6 +99,12 @@ static const XSetWindowAttributes defAtts= {
 #define WINMACONLY 4
 #define USEINITPROC 8
 #define SAVEUPDATECMD 16 /* better only be one of these! */
+/*
+ * Not created at all in a safe interpreter.  A command which is not safe is
+ * hidden there instead, but Tcl can hide only a name in the global
+ * namespace, so a command of a namespace has to be left out.
+ */
+#define NOTINSAFE 32
 
 typedef int (TkInitProc)(Tcl_Interp *interp, void *clientData);
 typedef struct {
@@ -182,15 +188,19 @@ static const TkCmd commands[] = {
     {"::tk::toplevel",	Tk_ToplevelObjCmd,	0},
 
     /*
-     * Standard dialog support. Note that the Unix/X11 platform implements
-     * these commands differently (via the script library).
+     * Standard dialog support. The file dialogs of the platform are reached
+     * through the script library, which chooses between them and the ones
+     * implemented in Tk; see tk_useNativeDialogs in tk.tcl.
      */
 
 #if defined(_WIN32) || defined(MAC_OSX_TK)
     {"tk_chooseColor",	Tk_ChooseColorObjCmd,	PASSMAINWINDOW},
-    {"tk_chooseDirectory", Tk_ChooseDirectoryObjCmd,WINMACONLY|PASSMAINWINDOW},
-    {"tk_getOpenFile",	Tk_GetOpenFileObjCmd,	WINMACONLY|PASSMAINWINDOW},
-    {"tk_getSaveFile",	Tk_GetSaveFileObjCmd,	WINMACONLY|PASSMAINWINDOW},
+    {"::tk::NativeChooseDirectory", Tk_ChooseDirectoryObjCmd,
+				WINMACONLY|PASSMAINWINDOW|NOTINSAFE},
+    {"::tk::NativeGetOpenFile", Tk_GetOpenFileObjCmd,
+				WINMACONLY|PASSMAINWINDOW|NOTINSAFE},
+    {"::tk::NativeGetSaveFile", Tk_GetSaveFileObjCmd,
+				WINMACONLY|PASSMAINWINDOW|NOTINSAFE},
     {"tk_messageBox",	Tk_MessageBoxObjCmd,	PASSMAINWINDOW},
 #endif
 
@@ -958,6 +968,10 @@ TkCreateMainWindow(
 	    continue;
 	}
 #endif /* _WIN32 && !STATIC_BUILD */
+
+	if (isSafe && (cmdPtr->flags & NOTINSAFE)) {
+	    continue;
+	}
 
 	if (cmdPtr->flags & PASSMAINWINDOW) {
 	    clientData = tkwin;

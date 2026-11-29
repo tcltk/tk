@@ -65,6 +65,10 @@ if {[info exists ::auto_path] && ($::tk_library ne "")
 
 set ::tk_strictMotif 0
 
+# Use the dialogs of the platform, where Tk has them, as a default.
+
+set ::tk_useNativeDialogs 1
+
 # Turn on useinputmethods (X Input Methods) by default.
 # We catch this because safe interpreters may not allow the call.
 
@@ -371,40 +375,54 @@ if {![llength [info commands tk_chooseColor]]} {
 	return [::tk::dialog::color:: {*}$args]
     }
 }
-if {![llength [info commands tk_getOpenFile]]} {
-    proc ::tk_getOpenFile {args} {
-	if {$::tk_strictMotif} {
-	    return [::tk::MotifFDialog open {*}$args]
+# The file dialogs are the same command on every platform: the dialog of
+# the platform where there is one and the application wants it, the Motif
+# one where the application asked for Motif look and feel, and the dialog
+# implemented in Tk otherwise.  The dialog of the platform is a command of
+# its own, ::tk::NativeGetOpenFile and the like on Windows and macOS, and
+# the XDG desktop portal on X11.
+
+proc ::tk_getOpenFile {args} {
+    if {$::tk_useNativeDialogs} {
+	if {[info commands ::tk::NativeGetOpenFile] ne ""} {
+	    return [::tk::NativeGetOpenFile {*}$args]
 	} elseif {[::tk::portal::Available FileChooser]} {
 	    return [::tk::portal::FileDialog open {*}$args]
-	} else {
-	    return [::tk::dialog::file:: open {*}$args]
 	}
     }
+    if {$::tk_strictMotif} {
+	return [::tk::MotifFDialog open {*}$args]
+    }
+    return [::tk::dialog::file:: open {*}$args]
 }
-if {![llength [info commands tk_getSaveFile]]} {
-    proc ::tk_getSaveFile {args} {
-	if {$::tk_strictMotif} {
-	    return [::tk::MotifFDialog save {*}$args]
+proc ::tk_getSaveFile {args} {
+    if {$::tk_useNativeDialogs} {
+	if {[info commands ::tk::NativeGetSaveFile] ne ""} {
+	    return [::tk::NativeGetSaveFile {*}$args]
 	} elseif {[::tk::portal::Available FileChooser]} {
 	    return [::tk::portal::FileDialog save {*}$args]
-	} else {
-	    return [::tk::dialog::file:: save {*}$args]
 	}
     }
+    if {$::tk_strictMotif} {
+	return [::tk::MotifFDialog save {*}$args]
+    }
+    return [::tk::dialog::file:: save {*}$args]
 }
 if {![llength [info commands tk_messageBox]]} {
     proc ::tk_messageBox {args} {
 	return [::tk::MessageBox {*}$args]
     }
 }
-if {![llength [info command tk_chooseDirectory]]} {
-    proc ::tk_chooseDirectory {args} {
-	if {[::tk::portal::Available FileChooser 3]} {
+# There is no Motif directory chooser to ask for.
+proc ::tk_chooseDirectory {args} {
+    if {$::tk_useNativeDialogs} {
+	if {[info commands ::tk::NativeChooseDirectory] ne ""} {
+	    return [::tk::NativeChooseDirectory {*}$args]
+	} elseif {[::tk::portal::Available FileChooser 3]} {
 	    return [::tk::portal::ChooseDirectory {*}$args]
 	}
-	return [::tk::dialog::file::chooseDir:: {*}$args]
     }
+    return [::tk::dialog::file::chooseDir:: {*}$args]
 }
 
 #----------------------------------------------------------------------
