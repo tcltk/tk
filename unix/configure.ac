@@ -3,7 +3,7 @@ dnl	This file is an input file used by the GNU "autoconf" program to
 dnl	generate the file "configure", which is run during Tk installation
 dnl	to configure the system for the local environment.
 
-AC_INIT([tk],[9.1])
+AC_INIT([tk],[9.2])
 AC_PREREQ([2.73])
 
 dnl This is only used when included from macosx/configure.ac
@@ -23,10 +23,10 @@ m4_ifdef([SC_USE_CONFIG_HEADERS], [
     #endif /* _TKCONFIG */])
 ])
 
-TK_VERSION=9.1
+TK_VERSION=9.2
 TK_MAJOR_VERSION=9
-TK_MINOR_VERSION=1
-TK_PATCH_LEVEL=".1"
+TK_MINOR_VERSION=2
+TK_PATCH_LEVEL="a0"
 VERSION=${TK_VERSION}
 LOCALES="cs da de el en en_gb eo es fr hu it nl pl pt ru sv"
 
@@ -37,8 +37,8 @@ LOCALES="cs da de el en en_gb eo es fr hu it nl pl pt ru sv"
 SC_PATH_TCLCONFIG
 SC_LOAD_TCLCONFIG
 
-AS_IF([test "${TCL_MAJOR_VERSION}" -lt 9 ], [
-    AC_MSG_ERROR([${PACKAGE_NAME} ${PACKAGE_VERSION} requires Tcl 9.0+
+AS_IF([test "${TCL_MAJOR_VERSION}" -lt 9 -o "${TCL_MINOR_VERSION}" -lt 1], [
+    AC_MSG_ERROR([${PACKAGE_NAME} ${PACKAGE_VERSION} requires Tcl 9.1+
 Found config for Tcl ${TCL_VERSION}])
 ])
 
@@ -260,6 +260,379 @@ AS_IF([test "`uname -s`" = "Darwin" ], [
     tk_aqua=no
 ])
 
+#--------------------------------------------------------------------
+#       Check for Wayland support (non-X11 backend)
+#--------------------------------------------------------------------
+
+WAYLAND_CLIENT_CFLAGS=""
+WAYLAND_CLIENT_LIBS=""
+WAYLAND_EGL_CFLAGS=""
+WAYLAND_EGL_LIBS=""
+XKBCOMMON_CFLAGS=""
+XKBCOMMON_LIBS=""
+GLFW_CFLAGS=""
+GLFW_LIBS=""
+LIBDECOR_CFLAGS=""
+LIBDECOR_LIBS=""
+GLES_CFLAGS=""
+GLES_LIBS=""
+SDBUSD_CFLAGS=""
+SDBUSD_LIBS=""
+FONTCONFIG_CFLAGS=""
+FONTCONFIG_LIBS=""
+WAYLAND_CFLAGS=""
+WAYLAND_LIBS=""
+TK_USE_WAYLAND=""
+
+if test $tk_aqua = no; then
+    AC_MSG_CHECKING([whether to use Wayland])
+    AC_ARG_ENABLE(wayland,
+        AS_HELP_STRING([--enable-wayland],
+            [use Wayland (with GLFW) instead of X11 (default: off)]),
+        [enable_wayland=$enableval], [enable_wayland=no])
+    AC_MSG_RESULT([$enable_wayland])
+
+    WAYLAND_CFLAGS=""
+    WAYLAND_LIBS=""
+    TK_USE_WAYLAND=0
+
+    if test "$enable_wayland" = "yes"; then
+        # When Wayland is enabled -> disable Xft explicitly
+        enable_xft=no
+        UNIX_FONT_OBJS=tkUnixFont.o
+
+        # Immediately clear X11-related variables to prevent leakage
+        XLIBSW=""
+        XINCLUDES=""
+
+        #--------------------------------------------------------------------
+        # Check for wayland-egl (HARD dependency)
+        #--------------------------------------------------------------------
+        AC_MSG_CHECKING([for wayland-egl >= 1.18])
+        if pkg-config --exists "wayland-egl >= 1.18"; then
+            AC_MSG_RESULT([yes])
+            WAYLAND_EGL_CFLAGS="$(pkg-config --cflags wayland-egl)"
+            WAYLAND_EGL_LIBS="$(pkg-config --libs wayland-egl)"
+            found_wayland_egl=yes
+            AC_DEFINE([HAVE_WAYLAND_EGL], [1], [Define if wayland-egl is available])
+        else
+            AC_MSG_RESULT([no])
+            AC_MSG_ERROR([wayland-egl >= 1.18 is required when building the Wayland backend.
+Please install libwayland development package:
+  - Debian/Ubuntu:   sudo apt install libwayland-dev
+  - Fedora/RHEL:     sudo dnf install wayland-devel
+  - Arch:            sudo pacman -S wayland])
+        fi
+
+        #--------------------------------------------------------------------
+        # Check for wayland-egl headers (must be present)
+        #--------------------------------------------------------------------
+        AC_MSG_CHECKING([for wayland-egl.h header])
+        AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
+            #include <wayland-egl.h>
+        ]], [[
+            struct wl_egl_window *win = NULL;
+            (void)win;
+        ]])], [
+            AC_MSG_RESULT([yes])
+            AC_DEFINE([HAVE_WAYLAND_EGL_H], [1], [Define if <wayland-egl.h> is available])
+        ], [
+            AC_MSG_RESULT([no])
+            AC_MSG_ERROR([<wayland-egl.h> header not found.
+Please install libwayland-egl development package:
+  - Debian/Ubuntu:   sudo apt install libwayland-egl1
+  - Fedora/RHEL:     sudo dnf install wayland-devel
+  - Arch:            sudo pacman -S wayland])
+        ])
+
+        # Wayland-related dependencies (client, cursor, protocols)
+        AC_MSG_CHECKING([for wayland-client and wayland-cursor >= 1.18])
+        if pkg-config --exists "wayland-client >= 1.18" \
+           && pkg-config --exists "wayland-cursor >= 1.18"; then
+            AC_MSG_RESULT([yes])
+            WAYLAND_CLIENT_CFLAGS="$(pkg-config --cflags wayland-client wayland-cursor)"
+            WAYLAND_CLIENT_LIBS="$(pkg-config --libs wayland-client wayland-cursor)"
+            found_wayland=yes
+            AC_DEFINE([TK_USE_WAYLAND], [1], [Define if wayland-client and wayland-cursor are available])
+        else
+            AC_MSG_RESULT([no])
+            AC_MSG_ERROR([wayland-client >= 1.18 and wayland-cursor >= 1.18 are required when building the Wayland backend.
+Please install libwayland development package:
+  - Debian/Ubuntu:   sudo apt install libwayland-dev
+  - Fedora/RHEL:     sudo dnf install wayland-devel
+  - Arch:            sudo pacman -S wayland])
+        fi
+
+        AC_MSG_CHECKING([for xkbcommon >= 0.5.0])
+        if pkg-config --exists "xkbcommon >= 0.5.0"; then
+            AC_MSG_RESULT([yes])
+            XKBCOMMON_CFLAGS="`pkg-config --cflags xkbcommon`"
+            XKBCOMMON_LIBS="`pkg-config --libs xkbcommon`"
+            found_xkbcommon=yes
+            AC_DEFINE([HAVE_XKBCOMMON], [1], [Define if xkbcommon is available])
+        else
+            AC_MSG_RESULT([no])
+            AC_MSG_ERROR([xkbcommon >= 0.5.0 is required when building the Wayland backend.
+Please install libxkbcommon development package:
+  - Debian/Ubuntu:   sudo apt install libxkbcommon-dev
+  - Fedora/RHEL:     sudo dnf install libxkbcommon-devel
+  - Arch:            sudo pacman -S libxkbcommon])
+        fi
+
+        AC_MSG_CHECKING([for glfw3 >= 3.4 with Wayland support])
+        if pkg-config --exists "glfw3 >= 3.4"; then
+            AC_MSG_RESULT([glfw3 found])
+            GLFW_CFLAGS="$(pkg-config --cflags glfw3)"
+            GLFW_LIBS="$(pkg-config --libs glfw3)"
+            GLFW_LIBS="$GLFW_LIBS -lEGL"
+            GLFW_CFLAGS="$GLFW_CFLAGS -DGLFW_EXPOSE_NATIVE_WAYLAND -DGLFW_EXPOSE_NATIVE_EGL"
+            if pkg-config --exists wayland-client; then
+                found_glfw=yes
+                AC_DEFINE([HAVE_GLFW], [1], [Define if glfw3 with Wayland support is available])
+            else
+                found_glfw=no
+                AC_MSG_ERROR([GLFW found but Wayland support not detected (missing wayland-client)
+Please rebuild GLFW with Wayland support enabled.])
+                GLFW_CFLAGS=""
+                GLFW_LIBS=""
+            fi
+        else
+            AC_MSG_RESULT([glfw3 not found])
+            found_glfw=no
+            AC_MSG_ERROR([glfw3 >= 3.4 with Wayland support is required when building the Wayland backend.
+Please install GLFW development package with Wayland support:
+  - Debian/Ubuntu:   sudo apt install libglfw3-dev
+  - Fedora/RHEL:     sudo dnf install glfw-devel
+  - Arch:            sudo pacman -S glfw-wayland])
+        fi
+
+        #--------------------------------------------------------------------
+        # Check for libdecor (client-side decorations) – hard requirement
+        #--------------------------------------------------------------------
+        AC_MSG_CHECKING([for libdecor-0 >= 0.1.0])
+        if pkg-config --exists "libdecor-0 >= 0.1.0"; then
+            AC_MSG_RESULT([yes])
+            LIBDECOR_CFLAGS="$(pkg-config --cflags libdecor-0)"
+            LIBDECOR_LIBS="$(pkg-config --libs libdecor-0)"
+            found_libdecor=yes
+            AC_DEFINE([HAVE_LIBDECOR], [1], [Define if libdecor-0 is available for client-side decorations on Wayland])
+        else
+            AC_MSG_RESULT([no])
+            AC_MSG_ERROR([libdecor-0 >= 0.1.0 is required when building the Wayland backend.
+Please install the libdecor development package (usually libdecor-0-dev on Debian/Ubuntu or libdecor-devel on Fedora).
+Without client-side decorations most Wayland compositors will show broken or missing window decorations.])
+        fi
+
+        # OpenGL ES support (required for NanoVG rendering)
+        AC_MSG_CHECKING([for OpenGL ES 3.0 (glesv2)])
+        if pkg-config --exists glesv2; then
+            AC_MSG_RESULT([yes (via pkg-config)])
+            GLES_CFLAGS="$(pkg-config --cflags glesv2)"
+            GLES_LIBS="$(pkg-config --libs glesv2)"
+            found_gles=yes
+            AC_DEFINE([HAVE_GLES], [1], [Define if OpenGL ES is available])
+        else
+            AC_MSG_RESULT([pkg-config not found, checking for library directly])
+            AC_CHECK_HEADER([GLES3/gl3.h], [have_gles_header=yes], [have_gles_header=no])
+            AC_CHECK_LIB([GLESv2], [glGetString], [have_gles_lib=yes], [have_gles_lib=no])
+            if test "$have_gles_header" = yes && test "$have_gles_lib" = yes; then
+                AC_MSG_NOTICE([OpenGL ES library found])
+                GLES_CFLAGS=""
+                GLES_LIBS="-lGLESv2"
+                found_gles=yes
+                AC_DEFINE([HAVE_GLES], [1], [Define if OpenGL ES is available])
+            else
+                AC_MSG_RESULT([no])
+                GLES_CFLAGS=""
+                GLES_LIBS=""
+                found_gles=no
+                AC_MSG_ERROR([OpenGL ES (glesv2) is required when building the Wayland backend.
+Please install OpenGL ES development package:
+  - Debian/Ubuntu:   sudo apt install libgles2-mesa-dev
+  - Fedora/RHEL:     sudo dnf install mesa-libGLES-devel
+  - Arch:            sudo pacman -S mesa])
+            fi
+        fi
+
+        # sd-bus (system tray)
+        AC_MSG_CHECKING([for sd-bus (system tray/status notifier support)])
+        SDBUSD_CFLAGS=""
+        SDBUSD_LIBS=""
+        found_sdbus=no
+        if pkg-config --exists "libsystemd" 2>/dev/null; then
+            AC_MSG_RESULT([yes])
+            SDBUSD_CFLAGS="`pkg-config --cflags libsystemd`"
+            SDBUSD_LIBS="`pkg-config --libs libsystemd`"
+            found_sdbus=yes
+            AC_DEFINE([HAVE_SD_BUS], 1,
+                [Define to 1 if sd-bus (libsystemd) is available (D-Bus system tray support)])
+        else
+            AC_MSG_RESULT([no])
+            AC_MSG_ERROR([sd-bus (libsystemd) is required when building the Wayland backend.
+Please install libsystemd development package:
+  - Debian/Ubuntu:   sudo apt install libsystemd-dev
+  - Fedora/RHEL:     sudo dnf install systemd-devel
+  - Arch:            sudo pacman -S systemd-libs])
+        fi
+
+        # fontconfig
+        AC_MSG_CHECKING([for fontconfig >= 2.12 (Wayland font support)])
+        if pkg-config --exists "fontconfig >= 2.12"; then
+            AC_MSG_RESULT([yes])
+            FONTCONFIG_CFLAGS="`pkg-config --cflags fontconfig`"
+            FONTCONFIG_LIBS="`pkg-config --libs fontconfig`"
+            found_fontconfig=yes
+            AC_DEFINE([HAVE_FONTCONFIG], [1], [Define if fontconfig is available for Wayland])
+        else
+            AC_MSG_RESULT([no])
+            AC_MSG_ERROR([fontconfig >= 2.12 is required when building the Wayland backend.
+Please install fontconfig development package:
+  - Debian/Ubuntu:   sudo apt install libfontconfig-dev
+  - Fedora/RHEL:     sudo dnf install fontconfig-devel
+  - Arch:            sudo pacman -S fontconfig])
+        fi
+
+        #--------------------------------------------------------------------
+        # HarfBuzz — REQUIRED for Wayland (text shaping), minimum 2.8.2
+        #--------------------------------------------------------------------
+        AC_MSG_CHECKING([for HarfBuzz >= 2.8.2 (required for Wayland text shaping)])
+        if pkg-config --exists "harfbuzz >= 2.8.2"; then
+            HB_VERSION=`pkg-config --modversion harfbuzz 2>/dev/null || echo "0.0.0"`
+            AC_MSG_RESULT([found version $HB_VERSION])
+            HB_CFLAGS=`pkg-config --cflags harfbuzz`
+            HB_LIBS=`pkg-config --libs harfbuzz`
+            found_harfbuzz=yes
+            AC_DEFINE([HAVE_HARFBUZZ], [1], [Define if HarfBuzz is available for text shaping])
+        else
+            AC_MSG_RESULT([no])
+            AC_MSG_ERROR([HarfBuzz >= 2.8.2 is required when building the Wayland backend.
+Please install the HarfBuzz development package:
+  - Debian/Ubuntu:   sudo apt install libharfbuzz-dev
+  - Fedora/RHEL:     sudo dnf install harfbuzz-devel
+  - Arch:            sudo pacman -S harfbuzz])
+        fi
+        AC_SUBST([HB_CFLAGS])
+        AC_SUBST([HB_LIBS])
+
+        #--------------------------------------------------------------------
+        # ATK / Atk-bridge — REQUIRED for Wayland accessibility
+        # Pure GLib/GObject based; no X11 dependency.
+        #--------------------------------------------------------------------
+        AC_MSG_CHECKING([for ATK and Atk-bridge (Wayland accessibility)])
+        if pkg-config --exists atk && pkg-config --exists atk-bridge-2.0; then
+            AC_MSG_RESULT([yes])
+            ATK_CFLAGS="`pkg-config --cflags atk atk-bridge-2.0`"
+            ATK_LIBS="`pkg-config --libs atk atk-bridge-2.0`"
+            found_atk=yes
+            AC_DEFINE([HAVE_ATK], [1],
+                [Define if ATK and Atk-bridge are available])
+        else
+            AC_MSG_RESULT([no])
+            found_atk=no
+            AC_MSG_ERROR([ATK and Atk-bridge are required when building the Wayland backend.
+Please install the ATK and at-spi2-atk development packages:
+  - Debian/Ubuntu:   sudo apt install libatk1.0-dev libatk-bridge2.0-dev
+  - Fedora/RHEL:     sudo dnf install atk-devel at-spi2-atk-devel
+  - Arch:            sudo pacman -S atk at-spi2-atk])
+        fi
+        AC_SUBST([ATK_CFLAGS])
+        AC_SUBST([ATK_LIBS])
+
+        #--------------------------------------------------------------------
+        # NanoVG is bundled in the wayland source tree, so no external check needed.
+        #--------------------------------------------------------------------
+        AC_MSG_NOTICE([NanoVG will be built from bundled sources in wayland/nanovg.c])
+
+        # Final check — everything must be present
+        if test "$found_wayland" = yes \
+           && test "$found_wayland_egl" = yes \
+           && test "$found_xkbcommon" = yes \
+           && test "$found_glfw" = yes \
+           && test "$found_libdecor" = yes \
+           && test "$found_gles" = yes \
+           && test "$found_fontconfig" = yes \
+           && test "$found_sdbus" = yes \
+           && test "$found_harfbuzz" = yes \
+           && test "$found_atk" = yes; then
+
+            TK_USE_WAYLAND=1
+
+            WAYLAND_CFLAGS="$WAYLAND_CLIENT_CFLAGS $WAYLAND_EGL_CFLAGS $XKBCOMMON_CFLAGS $GLFW_CFLAGS $LIBDECOR_CFLAGS $GLES_CFLAGS $FONTCONFIG_CFLAGS $SDBUSD_CFLAGS $HB_CFLAGS $ATK_CFLAGS"
+            WAYLAND_LIBS="$WAYLAND_CLIENT_LIBS $WAYLAND_EGL_LIBS $LIBDECOR_LIBS $HB_LIBS $ATK_LIBS"
+            # NOTE: libspeechd is NOT added here.  It is added to LIBS
+            # after the accessibility check below, only if enabled.
+            AC_DEFINE([TK_USE_WAYLAND], [1], [Define if building with Wayland backend])
+            TK_WINDOWINGSYSTEM=WAYLAND
+
+            AC_MSG_NOTICE([Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + ATK + native clipboard])
+        else
+            AC_MSG_ERROR([Wayland backend requested but one or more required components missing.
+
+Required (all mandatory when --enable-wayland is used):
+  - wayland-client >= 1.18
+  - wayland-cursor >= 1.18
+  - wayland-egl >= 1.18
+  - xkbcommon >= 0.5.0
+  - glfw3 >= 3.4 with Wayland support
+  - libdecor-0 >= 0.1.0
+  - glesv2 (OpenGL ES 3.0)
+  - fontconfig >= 2.12
+  - libsystemd (sd-bus)
+  - HarfBuzz >= 2.8.2
+  - ATK + Atk-bridge (accessibility)
+  - wayland-protocols
+
+On Debian/Ubuntu:
+  sudo apt install wayland-protocols libwayland-dev \
+    libxkbcommon-dev libglfw3-dev libgles2-mesa-dev \
+    libdecor-0-dev libfontconfig-dev libsystemd-dev \
+    libharfbuzz-dev libatk1.0-dev libatk-bridge2.0-dev \
+    libwayland-egl1
+])
+        fi
+    fi
+
+
+    # Force-disable X11 linkage variables when Wayland is active
+    if test "$enable_wayland" = "yes"; then
+        AC_MSG_NOTICE([Wayland selected → clearing X11 linkage variables (XLIBSW, XINCLUDES)])
+        XLIBSW=""
+        XINCLUDES=""
+        enable_xft=no
+        enable_xss=no
+        enable_xrender=no
+        AC_DEFINE([X11_BACKEND_DISABLED_FOR_WAYLAND], [1],
+            [X11 support deliberately disabled because Wayland backend is active])
+    fi
+fi
+
+# Wayland variables are referenced unconditionally in Makefile.in
+# (CC_SWITCHES, DEPEND_SWITCHES, WAYLAND_INCLUDES, WAYLAND_CFLAGS/LIBS),
+# so they must be substituted on EVERY build, including Aqua and plain X11.
+# AC_SUBST inside 'if $tk_aqua = no' / 'if $enable_wayland = yes' never runs
+# there, leaving literal @VAR@ in the generated Makefile which clang then
+# tries to open as filenames. Initialised to "" above; filled in only when
+# --enable-wayland actually runs.
+AC_SUBST([WAYLAND_CLIENT_CFLAGS])
+AC_SUBST([WAYLAND_CLIENT_LIBS])
+AC_SUBST([WAYLAND_EGL_CFLAGS])
+AC_SUBST([WAYLAND_EGL_LIBS])
+AC_SUBST([XKBCOMMON_CFLAGS])
+AC_SUBST([XKBCOMMON_LIBS])
+AC_SUBST([GLFW_CFLAGS])
+AC_SUBST([GLFW_LIBS])
+AC_SUBST([LIBDECOR_CFLAGS])
+AC_SUBST([LIBDECOR_LIBS])
+AC_SUBST([GLES_CFLAGS])
+AC_SUBST([GLES_LIBS])
+AC_SUBST([SDBUSD_CFLAGS])
+AC_SUBST([SDBUSD_LIBS])
+AC_SUBST([FONTCONFIG_CFLAGS])
+AC_SUBST([FONTCONFIG_LIBS])
+AC_SUBST([WAYLAND_CFLAGS])
+AC_SUBST([WAYLAND_LIBS])
+AC_SUBST([TK_USE_WAYLAND])
+
 AS_IF([test $tk_aqua = yes], [
     AC_DEFINE(MAC_OSX_TK, 1, [Are we building TkAqua?])
     LIBS="$LIBS -framework Cocoa -framework Carbon -framework IOKit -framework QuartzCore -framework Security -framework CoreGraphics"
@@ -272,18 +645,35 @@ AS_IF([test $tk_aqua = yes], [
 	AC_DEFINE(TK_MAC_DEBUG, 1, [Are TkAqua debug messages enabled?])
     ])
 ], [
-    #--------------------------------------------------------------------
-    #	Locate the X11 header files and the X11 library archive.  Try
-    #	the ac_path_x macro first, but if it doesn't find the X stuff
-    #	(e.g. because there's no xmkmf program) then check through
-    #	a list of possible directories.  Under some conditions the
-    #	autoconf macro will return an include directory that contains
-    #	no include files, so double-check its result just to be safe.
-    #--------------------------------------------------------------------
+    # Final windowing system decision
+    if test "$enable_wayland" = "yes"; then
+        TK_WINDOWINGSYSTEM=WAYLAND
+		WAYLAND_LDFLAGS="-Wl,-Bsymbolic-functions"
+		AC_SUBST(WAYLAND_LDFLAGS)
 
-    SC_PATH_X
-    TK_WINDOWINGSYSTEM=X11
+    else
+        TK_WINDOWINGSYSTEM=X11
+        WAYLAND_LDFLAGS=""
+		AC_SUBST(WAYLAND_LDFLAGS)
+        SC_PATH_X
+    fi
 ])
+
+#--------------------------------------------------------------------
+#	Freedesktop.org desktop entry (.desktop file) and icon.
+#	This is only meaningful for the X11 and Wayland windowing
+#	systems; on Aqua, application launching is instead handled
+#	via the Info.plist/Wish.app bundle machinery above, so the
+#	desktop entry is neither generated nor installed there.
+#--------------------------------------------------------------------
+
+if test $tk_aqua = no; then
+    AC_CONFIG_FILES([tk.desktop:../unix/desktop.in])
+    INSTALL_DESKTOP_ENTRY=install-desktop-entry
+else
+    INSTALL_DESKTOP_ENTRY=
+fi
+AC_SUBST(INSTALL_DESKTOP_ENTRY)
 
 #--------------------------------------------------------------------
 #	Various manipulations on the search path used at runtime to
@@ -299,10 +689,12 @@ AS_IF([test $tk_aqua = yes], [
 #	   be replaced by spaces.
 #--------------------------------------------------------------------
 
-AS_IF([test "x${x_libraries}" != "x"], [
-  AS_IF([test "x${x_libraries}" != "xNONE"], [
-    LIB_RUNTIME_DIR="${LIB_RUNTIME_DIR}:${x_libraries}"
-  ])
+AS_IF([test "$TK_WINDOWINGSYSTEM" = "X11"], [
+    AS_IF([test "x${x_libraries}" != "x"], [
+      AS_IF([test "x${x_libraries}" != "xNONE"], [
+        LIB_RUNTIME_DIR="${LIB_RUNTIME_DIR}:${x_libraries}"
+      ])
+    ])
 ])
 AS_IF([test "${TCL_LD_SEARCH_FLAGS}" = '-L${LIB_RUNTIME_DIR}'], [
     LIB_RUNTIME_DIR=`echo ${LIB_RUNTIME_DIR} |sed -e 's/:/ -L/g'`
@@ -326,12 +718,12 @@ AS_IF([test "${TCL_LD_SEARCH_FLAGS}" = '-L${LIB_RUNTIME_DIR}'], [
 #	   if -lsocket doesn't work by itself.
 #--------------------------------------------------------------------
 
-AS_IF([test $tk_aqua = no], [
+AS_IF([test $tk_aqua = no -a "$TK_WINDOWINGSYSTEM" = "X11"], [
     AC_CHECK_LIB(Xbsd, main, [LIBS="$LIBS -lXbsd"])
 ])
 
 #--------------------------------------------------------------------
-# One more check related to the X libraries.  The standard releases
+# One more check related to the X libraries. The standard releases
 # of Ultrix don't support the "xauth" mechanism, so send won't work
 # unless TK_NO_SECURITY is defined.  However, there are usually copies
 # of the MIT X server available as well, which do support xauth.
@@ -364,10 +756,64 @@ AS_IF([test -d /usr/include/mit -a $tk_aqua = no], [
 #	Check for freetype / fontconfig / Xft support and Bidirectional text
 #--------------------------------------------------------------------
 
-AS_IF([test $tk_aqua = no],[
+AS_IF([test "$TK_WINDOWINGSYSTEM" = "WAYLAND"], [
+    #--------------------------------------------------------------------
+    # Wayland bidi path: Xft is irrelevant; SheenBidi + HarfBuzz only.
+    # fontconfig and HarfBuzz are already checked as part of the Wayland
+    # dependency block above.
+    #--------------------------------------------------------------------
+    # Xft is an X11 library; it has no role in a Wayland build.
+    # Set both to empty and substitute so tkConfig.sh.in / tk.pc.in expand
+    # to empty strings rather than the raw @XFT_CFLAGS@ token.
+    XFT_CFLAGS=""
+    XFT_LIBS=""
+    AC_SUBST(XFT_CFLAGS)
+    AC_SUBST(XFT_LIBS)
+
+    # HarfBuzz is already required and checked above for Wayland,
+    # but we need to ensure HB_CFLAGS/HB_LIBS are substituted.
+    # They are already set from the earlier check.
+    AC_SUBST(HB_CFLAGS)
+    AC_SUBST(HB_LIBS)
+
+    # ATK is already required and checked above for Wayland,
+    # but we need to ensure ATK_CFLAGS/ATK_LIBS are substituted.
+    # They are already set from the earlier check.
+    AC_SUBST([ATK_CFLAGS])
+    AC_SUBST([ATK_LIBS])
+
+    AC_MSG_CHECKING([whether to enable bidirectional (Bidi) text support (Wayland)])
+    AC_ARG_ENABLE(bidi,
+	AS_HELP_STRING([--enable-bidi],
+	    [enable bidirectional/RTL text support using SheenBidi (default: yes)]),
+	[enable_bidi=$enableval], [enable_bidi="yes"])
+    AC_MSG_RESULT([$enable_bidi])
+
+    if test "$enable_bidi" = "yes"; then
+	BIDI_CFLAGS="-I${TK_SRC_DIR}/unix/bidi/Headers \
+		     -I${TK_SRC_DIR}/unix/bidi/Source \
+		     -I${TK_SRC_DIR}/unix/bidi \
+		     -DSB_CONFIG_UNITY -DSB_CONFIG_EXPERIMENTAL_TEXT_API -w"
+	AC_DEFINE(HAVE_BIDI, 1, [Define to 1 if bidirectional text support is enabled])
+	# Wayland font backend: tkWaylandFont.c handles all text; SheenBidi is
+	# unity-included by it directly.  tkUnixBidiFont.c is X11/Xft-dependent
+	# and must never appear in a Wayland build.
+	UNIX_FONT_OBJS="tkWaylandFont.o SheenBidi.o"
+    else
+	BIDI_CFLAGS=""
+	UNIX_FONT_OBJS="tkWaylandFont.o"
+    fi
+
+    AC_SUBST(BIDI_CFLAGS)
+    AC_SUBST(UNIX_FONT_OBJS)
+    FONTSYSTEM="wayland"
+    AC_SUBST(FONTSYSTEM)
+
+], [test "$TK_WINDOWINGSYSTEM" = "X11"], [
+  AS_IF([test $tk_aqua = no],[
 
     #--------------------------------------------------------------------
-    # --enable-xft (default: yes) — independent switch
+    # --enable-xft (default: yes)
     #--------------------------------------------------------------------
     AC_MSG_CHECKING([whether to use xft])
     AC_ARG_ENABLE(xft,
@@ -468,6 +914,8 @@ Please install the HarfBuzz development package:
 	    PKG_CHECK_MODULES([XFT],[xft fontconfig],[found_xft=yes],[found_xft=no])
 	])
 
+	AC_MSG_RESULT([$found_xft])
+
 	AS_IF([test "$found_xft" = "yes" ], [
 	    tk_oldCFlags=$CFLAGS
 	    CFLAGS="$CFLAGS $XINCLUDES $XFT_CFLAGS"
@@ -510,6 +958,57 @@ Please install the HarfBuzz development package:
     AC_SUBST(XFT_LIBS)
     AC_SUBST(XFT_DEPS)
 
+    #--------------------------------------------------------------------
+    # HarfBuzz for X11 bidi text shaping
+    #--------------------------------------------------------------------
+    AC_MSG_CHECKING([whether to enable bidirectional (Bidi) text support])
+    AC_ARG_ENABLE(bidi,
+	AS_HELP_STRING([--enable-bidi],
+	    [enable bidirectional/RTL text support using SheenBidi and HarfBuzz (default: yes)]),
+	[enable_bidi=$enableval], [enable_bidi="yes"])
+    AC_MSG_RESULT([$enable_bidi])
+
+    BIDI_CFLAGS=""
+    HB_CFLAGS=""
+    HB_LIBS=""
+
+    if test "$enable_bidi" = "yes"; then
+	# Check for HarfBuzz (required for X11 bidi)
+	AC_MSG_CHECKING([for HarfBuzz >= 2.8.2 (required for bidi text shaping)])
+	if pkg-config --exists "harfbuzz >= 2.8.2"; then
+	    HB_VERSION=`pkg-config --modversion harfbuzz 2>/dev/null || echo "0.0.0"`
+	    AC_MSG_RESULT([found version $HB_VERSION])
+	    HB_CFLAGS=`pkg-config --cflags harfbuzz`
+	    HB_LIBS=`pkg-config --libs harfbuzz`
+	    BIDI_CFLAGS="-I${TK_SRC_DIR}/unix/bidi/Headers \
+			 -I${TK_SRC_DIR}/unix/bidi/Source \
+			 -I${TK_SRC_DIR}/unix/bidi \
+			 -DSB_CONFIG_UNITY -DSB_CONFIG_EXPERIMENTAL_TEXT_API -w"
+	    AC_DEFINE(HAVE_BIDI, 1, [Define to 1 if bidirectional text support is enabled])
+	    AC_DEFINE(HAVE_HARFBUZZ, 1, [Define if HarfBuzz is available for text shaping])
+	    UNIX_FONT_OBJS="tkUnixBidiFont.o SheenBidi.o"
+	else
+	    AC_MSG_RESULT([no])
+	    AC_MSG_ERROR([HarfBuzz >= 2.8.2 is required for bidi text support when building the X11 backend.
+Please install the HarfBuzz development package:
+  - Debian/Ubuntu:   sudo apt install libharfbuzz-dev
+  - Fedora/RHEL:     sudo dnf install harfbuzz-devel
+  - Arch:            sudo pacman -S harfbuzz
+  - macOS (Homebrew): brew install harfbuzz])
+	fi
+    else
+	AC_MSG_RESULT([no])
+	BIDI_CFLAGS=""
+	HB_CFLAGS=""
+	HB_LIBS=""
+	if test "$enable_xft" = "yes" ; then
+	   UNIX_FONT_OBJS="tkUnixRFont.o"
+	   AC_DEFINE(HAVE_XFT, 1, [Have we turned on XFT (antialiased fonts)?])
+	else
+	   UNIX_FONT_OBJS="tkUnixFont.o"
+	fi
+    fi
+
     AC_SUBST(BIDI_CFLAGS)
     AC_SUBST(UNIX_FONT_OBJS)
     AC_SUBST(HB_CFLAGS)
@@ -524,27 +1023,36 @@ Please install the HarfBuzz development package:
 	FONTSYSTEM="core"
     ])
     AC_SUBST(FONTSYSTEM)
-
+  ])
 ],[
     # Aqua (macOS) path
     enable_xft=no
     enable_bidi=no
+    XFT_CFLAGS=""
+    XFT_LIBS=""
     UNIX_FONT_OBJS="tkUnixFont.o"
     BIDI_CFLAGS=""
     HB_CFLAGS=""
     HB_LIBS=""
     FONTSYSTEM="core"
+    AC_SUBST(XFT_CFLAGS)
+    AC_SUBST(XFT_LIBS)
+    AC_SUBST(BIDI_CFLAGS)
+    AC_SUBST(UNIX_FONT_OBJS)
+    AC_SUBST(HB_CFLAGS)
+    AC_SUBST(HB_LIBS)
     AC_SUBST(FONTSYSTEM)
 ])
 
 #--------------------------------------------------------------------
 #	Check for the X RENDER extension client library (Xrender), used
 #	to composite RGBA photo images server-side (TkpPutRGBAImage).
+#	Xrender is X11-only; skip entirely for Wayland and Aqua.
 #--------------------------------------------------------------------
 
 XRENDER_CFLAGS=""
 XRENDER_LIBS=""
-AS_IF([test $tk_aqua = no],[
+AS_IF([test $tk_aqua = no -a "$TK_WINDOWINGSYSTEM" = "X11"],[
     AC_MSG_CHECKING([whether to use xrender])
     AC_ARG_ENABLE(xrender,
 	AS_HELP_STRING([--enable-xrender],
@@ -583,12 +1091,15 @@ AS_IF([test $tk_aqua = no],[
 	    XRENDER_LIBS=""
 	])
     ])
+], [
+    # Wayland / Aqua: Xrender is irrelevant
+    enable_xrender=no
 ])
 AC_SUBST(XRENDER_CFLAGS)
 AC_SUBST(XRENDER_LIBS)
 
 #--------------------------------------------------------------------
-#	Check for libcups support
+#	Check for libcups support — allowed on both X11 and Wayland
 #--------------------------------------------------------------------
 
 AS_IF([test $tk_aqua = no], [
@@ -613,9 +1124,9 @@ AS_IF([test $tk_aqua = no], [
 	AC_MSG_RESULT([$found_cups])
 	AS_IF([test "$found_cups" = "yes" ], [
 	    tk_oldCFlags=$CFLAGS
-	    CFLAGS="$CFLAGS $XINCLUDES $CUPS_CFLAGS"
+	    CFLAGS="$CFLAGS $CUPS_CFLAGS"
 	    tk_oldLibs=$LIBS
-	    LIBS="$tk_oldLibs $CUPS_LIBS $XLIBSW"
+	    LIBS="$tk_oldLibs $CUPS_LIBS"
 	    AC_CHECK_HEADER(cups/cups.h, [], [
 		found_cups=no
 		CUPS_CFLAGS=""
@@ -708,16 +1219,26 @@ AS_IF([test "$tk_aqua" = no], [
     AC_DEFINE([HAVE_ATK], [1], [Define if ATK and Atk-bridge are available])
     AC_DEFINE([HAVE_SPEECHD], [1], [Define if libspeechd is available])
   ])
-
-  AC_SUBST([ATK_CFLAGS])
-  AC_SUBST([ATK_LIBS])
-  AC_SUBST([SPEECHD_CFLAGS])
-  AC_SUBST([SPEECHD_LIBS])
 ], [
   enable_accessibility=no
 ])
 
 AC_SUBST([enable_accessibility])
+AC_SUBST([ATK_CFLAGS])
+AC_SUBST([ATK_LIBS])
+AC_SUBST([SPEECHD_CFLAGS])
+AC_SUBST([SPEECHD_LIBS])
+
+# Add libspeechd to the link line for X11 and Wayland builds, but only
+# when accessibility is enabled (SPEECHD_LIBS is empty otherwise, and
+# this block is skipped entirely for Aqua, where enable_accessibility=no).
+# LIBS is used by both backends via @LIBS@ in Makefile.in, so a single
+# append here covers X11 and Wayland with no hard-coded "-lspeechd".
+AS_IF([test "$enable_accessibility" = "yes"], [
+  AS_IF([test "$TK_WINDOWINGSYSTEM" = "X11" -o "$TK_WINDOWINGSYSTEM" = "WAYLAND"], [
+    LIBS="$LIBS $SPEECHD_LIBS"
+  ])
+])
 
 #--------------------------------------------------------------------
 # XXX Do this last.
@@ -728,7 +1249,7 @@ AC_SUBST([enable_accessibility])
 # XScreenSaver is needed for Tk_GetUserInactiveTime().
 #--------------------------------------------------------------------
 
-AS_IF([test $tk_aqua = no], [
+AS_IF([test $tk_aqua = no -a "$TK_WINDOWINGSYSTEM" = "X11"], [
     tk_oldCFlags=$CFLAGS
     CFLAGS="$CFLAGS $XINCLUDES"
     tk_oldLibs=$LIBS
@@ -1058,6 +1579,7 @@ AC_CONFIG_FILES([
     tkConfig.sh:../unix/tkConfig.sh.in
     tk.pc:../unix/tk.pc.in
 ])
+dnl tk.desktop:../unix/desktop.in is conditionally added above (X11/Wayland only)
 AC_OUTPUT
 
 dnl Local Variables:

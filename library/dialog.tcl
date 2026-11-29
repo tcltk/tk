@@ -71,7 +71,7 @@ proc ::tk_dialog {w title text bitmap default args} {
 	wm transient $w [winfo toplevel [winfo parent $w]]
     }
 
-    if {$windowingsystem eq "x11"} {
+    if {$windowingsystem eq "x11" || $windowingsystem eq "wayland"} {
 	wm attributes $w -type dialog
     }
 

@@ -1,14 +1,13 @@
-
 The source code for Tk is managed by fossil.  Tk developers coordinate all
 changes to the Tk source code at
 
 > [Tk Source Code](https://core.tcl-lang.org/tk/)
 
-Release Tk 9.1.1 arises from the check-in with tag `core-9-1-1`.
+Release Tk 9.2a0 arises from the check-in with tag `core-9-2-a0`.
 
-Tk 9.1.1 continues the Tk 9.x series of releases.  The Tk 9.x series
-do not support Tcl 8.6.  The Tk 9.1 series extends the Tcl 9.0 series.
-To make use of Tk 9.1.1, first a Tcl 9.0 or 9.1 release must be present.
+Tk 9.2a0 continues the Tk 9.x series of releases.  The Tk 9.x series
+do not support Tcl 8.6.  The Tk 9.2 series extends the Tcl 9.0 series.
+To make use of Tk 9.2a0, first a Tcl 9.0 or 9.1 release must be present.
 As new Tk features are developed, expect them to appear in Tk 9.2+, but not
 in Tk 8.
 
@@ -235,4 +234,3 @@ in Tk 8.
  - [Painting performance improvements for images in ttk widgets](https://core.tcl-lang.org/tk/info/7caf9e9edcfbee42)
  - [Locale support for word handling in text and entry](https://core.tcl-lang.org/tips/doc/trunk/tip/687.md)
  - [Provide access to the full contents of the Info.plist file of a Tk-based macOS app](https://core.tcl-lang.org/tips/doc/trunk/tip/725.md)
-
