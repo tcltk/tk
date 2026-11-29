@@ -445,5 +445,5 @@ FONTSYSTEM, WAYLAND_LDFLAGS). Where configure.ac and Makefile.in
 disagree about how a dependency is wired in (notably ATK /
 libspeechd: hard error in the Wayland block, soft fallback in the
 general accessibility block; libspeechd in LIBS via @LIBS@, not in
-WAYLAND_LIBS), both behaviours are noted above rather than silently
+WAYLAND_LIBS), both behaviors are noted above rather than silently
 picking one.
