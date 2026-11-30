@@ -16158,13 +16158,15 @@ DrawChars(
 	if (chunkPtr->dlPtr->reordered) {
 	    /*
 	     * The characters of the chunk are displayed together: draw the lines
-	     * under or over all of them, wherever they are in the stretch.
+	     * under or over all of them from the place of the chunk, measured in
+	     * the stretch, where they have the shape they are drawn with.
 	     */
 
-	    string += start;
-	    numBytes = len;
-	    start = 0;
-	    baseX = x + (offsetBytes ? offsetX - x : 0);
+	    int prefixWidth;
+
+	    Tk_MeasureCharsInContext(sValuePtr->tkfont, string, numBytes, 0, start, -1, 0,
+		    &prefixWidth);
+	    baseX = x + (offsetBytes ? offsetX - x : 0) - prefixWidth;
 	}
 	if (sValuePtr->underline) {
 	    Tk_UnderlineCharsInContext(display, dst, stylePtr->ulGC, sValuePtr->tkfont, string,

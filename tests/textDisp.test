@@ -6008,6 +6008,8 @@ testConstraint bidiLayout [expr {![::tk::build-info no-bidi]}]
 # Two Hebrew words, and a line with a number between them.
 set textDispHebrew [format %c%c%c%c%c%c%c%c%c 0x5E9 0x5DC 0x5D5 0x5DD 0x20 0x5E2 0x5D5 0x5DC 0x5DD]
 set textDispHebrewNum [format %c%c%c%c%s%c%c%c%c 0x5E9 0x5DC 0x5D5 0x5DD " 123 " 0x5E2 0x5D5 0x5DC 0x5DD]
+# Two Arabic words, whose letters join.
+set textDispArabic [format %c%c%c%c%c%s%c%c%c%c%c%c%c 0x627 0x644 0x633 0x639 0x631 " " 0x648 0x627 0x644 0x645 0x628 0x644 0x63A]
 
 # The x coordinates of the characters first .. last-1 of a line.
 proc textDispCharXs {w line first last} {
@@ -6037,6 +6039,31 @@ proc textDispRoundTrip {w line first last} {
 	}
     }
     return $bad
+}
+
+# For the characters first .. last-1 of a line drawn white on white with a
+# black underline: 1 if the underline runs under all of a character, 0 if under
+# none of it, else "part".
+proc textDispUnderlined {w line first last} {
+    lassign [$w dlineinfo $line.0] dx dy dw dh base
+    set res {}
+    for {set i $first} {$i < $last} {incr i} {
+	lassign [$w bbox $line.$i] x y wd ht
+	set on 0
+	set off 0
+	for {set xx [expr {$x + 1}]} {$xx < $x + $wd - 1} {incr xx} {
+	    set hit 0
+	    for {set yy [expr {$dy + $base}]} {$yy < $dy + $dh} {incr yy} {
+		if {[testpixel $w $xx $yy] eq "#000000"} {
+		    set hit 1
+		    break
+		}
+	    }
+	    incr [expr {$hit ? "on" : "off"}]
+	}
+	lappend res [expr {$off == 0 ? 1 : $on == 0 ? 0 : "part"}]
+    }
+    return $res
 }
 
 test textDisp-46.1 {right-to-left line: the characters are placed from right to left} -constraints {
@@ -6359,10 +6386,44 @@ test textDisp-46.16 {right-to-left line with a NUL: the other characters keep th
     destroy .t1
 } -result 1
 
+test textDisp-46.17 {right-to-left line: a range ending with a space before a number is underlined in place} -constraints {
+    bidiLayout testpixel
+} -setup {
+    # The range is the last letter of the first word, the space after it and
+    # the digits 1 and 2.
+    text .t1 -font {TkDefaultFont 20} -width 30 -height 2 -wrap none -background white \
+	-foreground white -borderwidth 0 -highlightthickness 0 -padx 0 -insertwidth 0
+    .t1 tag configure ul -underline 1 -underlinecolor black
+    pack .t1
+} -body {
+    .t1 insert end $textDispHebrewNum
+    .t1 tag add ul 1.3 1.7
+    update
+    textDispUnderlined .t1 1 2 8
+} -cleanup {
+    destroy .t1
+} -result {0 1 1 1 1 0}
+test textDisp-46.18 {right-to-left line: the underline of a part of a word has the width of its joined letters} -constraints {
+    bidiLayout testpixel
+} -setup {
+    text .t1 -font {TkDefaultFont 20} -width 30 -height 2 -wrap none -background white \
+	-foreground white -borderwidth 0 -highlightthickness 0 -padx 0 -insertwidth 0
+    .t1 tag configure ul -underline 1 -underlinecolor black
+    pack .t1
+} -body {
+    .t1 insert end $textDispArabic
+    .t1 tag add ul 1.7 1.10
+    update
+    textDispUnderlined .t1 1 6 11
+} -cleanup {
+    destroy .t1
+} -result {0 1 1 1 0}
+
 rename textDispCharXs {}
 rename textDispOrder {}
 rename textDispRoundTrip {}
-unset textDispHebrew textDispHebrewNum
+rename textDispUnderlined {}
+unset textDispHebrew textDispHebrewNum textDispArabic
 
 # The chunks of a stretch share the string of the base chunk, which the next
 # chunks may reallocate. Without the fix, these tests read freed memory: ASan
