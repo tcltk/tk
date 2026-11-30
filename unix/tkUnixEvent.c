@@ -941,6 +941,7 @@ TkpWarpPointer(
 	    (int) dispPtr->warpX, (int) dispPtr->warpY);
 }
 
+
 /*
  *----------------------------------------------------------------------
  *
@@ -965,7 +966,7 @@ TkpGetEventTime(void)
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (unsigned long)(ts.tv_sec * 1000UL + ts.tv_nsec / 1000000UL);
 }
-
+
 /*
  * Local Variables:
  * mode: c

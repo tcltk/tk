@@ -949,7 +949,6 @@ GetBidiRuns(
     return outRuns > 0 ? outRuns : 1;
 }
 
-
 /*
  * ---------------------------------------------------------------
  * AssignEmojiCoverage --
