@@ -14,6 +14,7 @@
 
 #include "tkInt.h"
 #include "tkPort.h"
+#include "tkText.h"
 
 #if defined(_WIN32)
 #include "tkWinInt.h"
