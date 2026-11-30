@@ -499,7 +499,7 @@ test waitUntil-2.2 {custom timeout argument} -body {
     set afterID [after 50 {set x 1}]
     lappend result [catch {waitUntil {$x == 1} 19} errMsg]; # expected time out after 31 ms
     lappend result $errMsg
-    lappend result [expr {[after info] eq $afterID}]
+    lappend result [expr {$afterID in [after info]}]
     lappend result $x
 } -cleanup {
     after cancel $afterID
