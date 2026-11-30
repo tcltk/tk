@@ -5757,6 +5757,31 @@ test textDisp-42.9 {the edge of the selection does not change the drawing of joi
     destroy .pix
     unset -nocomplain ref res i
 } -result {}
+test textDisp-42.10 {a right-to-left word followed by a space is drawn at the place of its characters} -constraints {
+    testpixel aqua
+} -setup {
+    toplevel .pix
+    wm geometry .pix +0+0
+    text .pix.t -font {TkDefaultFont 20} -width 30 -height 2 -wrap none \
+	    -foreground black -background white -insertwidth 0 \
+	    -borderwidth 0 -highlightthickness 0
+    pack .pix.t
+} -body {
+    # A space, a no-break space and an ideographic space between a Hebrew
+    # word and a number: none of them has ink.
+    set res {}
+    foreach space {" " "\u00a0" "\u3000"} {
+	.pix.t delete 1.0 end
+	.pix.t insert end "\u05e9\u05dc\u05d5\u05dd${space}123 \u05e2\u05d5\u05dc\u05dd"
+	update
+	lassign [.pix.t bbox 1.4] x y w h
+	lappend res [cellInk .pix.t [expr {$x + 1}] $y [expr {$w - 2}] $h]
+    }
+    set res
+} -cleanup {
+    destroy .pix
+    unset -nocomplain res space x y w h
+} -result {0 0 0}
 #
 # TESTFILE CLEANUP
 #

@@ -1367,6 +1367,14 @@ TkpDrawAngledCharsInContext(
 	full = CTTypesetterCreateLine(typesetter, CFRangeMake(0, fullLength));
 
 	/*
+	 * CoreText hangs the whitespace at the end of a right-to-left line
+	 * out of it, left of its origin, while Tk measures it as part of the
+	 * string: draw the line from the left side of its bounds.
+	 */
+
+	textX -= CTLineGetBoundsWithOptions(full, 0).origin.x;
+
+	/*
 	 * Compute the pixel x-offset of the start of our range within the
 	 * full line.  CTLineGetOffsetForStringIndex gives the visual (not
 	 * logical) x position, which is what we need for both LTR and RTL.
