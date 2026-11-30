@@ -4516,6 +4516,23 @@ test menu-43.3 {the release of the click which popped up the menu under the
     unset -nocomplain res x y
 } -result {.t.m 1}
 
+test menu-44.1 {menu higher than the work area is not truncated - bug cd210ff3ad} -constraints {
+    x11
+} -setup {
+    deleteWindows
+    menu .m1 -tearoff 0
+    for {set i 0} {$i < [winfo screenheight .] / 5} {incr i} {
+	.m1 add command -label "Entry $i"
+    }
+    .m1 post 100 0
+    update
+} -body {
+    expr {[winfo height .m1] == [winfo reqheight .m1]}
+} -cleanup {
+    .m1 unpost
+    deleteWindows
+} -result 1
+
 test menu-45.1 {tk_popup followed by postcascade generates Leave - bug 873655ffff} -setup {
     destroy .top .m
     set log {}
