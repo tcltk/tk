@@ -111,7 +111,7 @@
 #define TkSetPixmapColormap(p,c) {}
 
 /* We can draw directly into our backing store. */
-#define TK_NO_DOUBLE_BUFFERING
+#define TK_NO_DOUBLE_BUFFERING 1
 
 /* We implement TkpPutRGBAImage */
 #define TK_CAN_RENDER_RGBA
