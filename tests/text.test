@@ -45,7 +45,7 @@ testConstraint memory [llength [info commands memory]]
 #
 
 test text-1.1 {configuration option: "autoseparators"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -53,7 +53,7 @@ test text-1.1 {configuration option: "autoseparators"} -setup {
     .t cget -autoseparators
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-1.1b {configuration option: "autoseparators", default} -setup {
     text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
@@ -62,18 +62,18 @@ test text-1.1b {configuration option: "autoseparators", default} -setup {
     .t cget -autoseparators
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-1.2 {configuration option: "autoseparators"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -autoseparators nah
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.3 {configuration option: "background"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -83,16 +83,16 @@ test text-1.3 {configuration option: "background"} -setup {
     destroy .t
 } -result {#ff00ff}
 test text-1.4 {configuration option: "background"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -background <gorp>
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.5 {configuration option: "bd"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -100,18 +100,18 @@ test text-1.5 {configuration option: "bd"} -setup {
     .t cget -bd
 } -cleanup {
     destroy .t
-} -result {4}
+} -result 4
 test text-1.6 {configuration option: "bd"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -bd foo
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.7 {configuration option: "bg"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -121,16 +121,16 @@ test text-1.7 {configuration option: "bg"} -setup {
     destroy .t
 } -result {blue}
 test text-1.8 {configuration option: "bg"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -bg #xx
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.9 {configuration option: "blockcursor"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -138,18 +138,18 @@ test text-1.9 {configuration option: "blockcursor"} -setup {
     .t cget -blockcursor
 } -cleanup {
     destroy .t
-} -result {0}
+} -result 0
 test text-1.10 {configuration option: "blockcursor"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -blockcursor xx
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.11 {configuration option: "borderwidth"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -157,7 +157,7 @@ test text-1.11 {configuration option: "borderwidth"} -setup {
     .t cget -borderwidth
 } -cleanup {
     destroy .t
-} -result {7}
+} -result 7
 test text-1.12 {configuration option: "borderwidth"} -setup {
     text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
@@ -166,9 +166,9 @@ test text-1.12 {configuration option: "borderwidth"} -setup {
     .t configure -borderwidth ++
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.13 {configuration option: "cursor"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -178,16 +178,16 @@ test text-1.13 {configuration option: "cursor"} -setup {
     destroy .t
 } -result {watch}
 test text-1.14 {configuration option: "cursor"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -cursor lousy
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.15 {configuration option: "exportselection"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -195,18 +195,18 @@ test text-1.15 {configuration option: "exportselection"} -setup {
     .t cget -exportselection
 } -cleanup {
     destroy .t
-} -result {0}
+} -result 0
 test text-1.16 {configuration option: "exportselection"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -exportselection maybe
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.17 {configuration option: "fg"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -216,16 +216,16 @@ test text-1.17 {configuration option: "fg"} -setup {
     destroy .t
 } -result {red}
 test text-1.18 {configuration option: "fg"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -fg stupid
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.19 {configuration option: "font"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -235,16 +235,16 @@ test text-1.19 {configuration option: "font"} -setup {
     destroy .t
 } -result {fixed}
 test text-1.20 {configuration option: "font"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -font {}
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.21 {configuration option: "foreground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -254,16 +254,16 @@ test text-1.21 {configuration option: "foreground"} -setup {
     destroy .t
 } -result {#012}
 test text-1.22 {configuration option: "foreground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -foreground bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.23 {configuration option: "height"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -271,18 +271,18 @@ test text-1.23 {configuration option: "height"} -setup {
     .t cget -height
 } -cleanup {
     destroy .t
-} -result {5}
+} -result 5
 test text-1.24 {configuration option: "height"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -height bad
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.25 {configuration option: "highlightbackground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -292,16 +292,16 @@ test text-1.25 {configuration option: "highlightbackground"} -setup {
     destroy .t
 } -result {#123}
 test text-1.26 {configuration option: "highlightbackground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -highlightbackground bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.27 {configuration option: "highlightcolor"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -311,14 +311,14 @@ test text-1.27 {configuration option: "highlightcolor"} -setup {
     destroy .t
 } -result {#234}
 test text-1.28 {configuration option: "highlightcolor"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -highlightcolor bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.29 {configuration option: "highlightthickness"} -setup {
     text .t
     pack .t
@@ -330,16 +330,16 @@ test text-1.29 {configuration option: "highlightthickness"} -setup {
     destroy .t
 } -result {0}
 test text-1.30 {configuration option: "highlightthickness"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -highlightthickness bad
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.31 {configuration option: "inactiveselectbackground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -349,16 +349,16 @@ test text-1.31 {configuration option: "inactiveselectbackground"} -setup {
     destroy .t
 } -result {#ffff01234567}
 test text-1.32 {configuration option: "inactiveselectbackground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -inactiveselectbackground bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.33 {configuration option: "insertbackground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -368,16 +368,16 @@ test text-1.33 {configuration option: "insertbackground"} -setup {
     destroy .t
 } -result {green}
 test text-1.34 {configuration option: "insertbackground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -insertbackground <bogus>
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.35 {configuration option: "insertborderwidth"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -385,18 +385,18 @@ test text-1.35 {configuration option: "insertborderwidth"} -setup {
     .t cget -insertborderwidth
 } -cleanup {
     destroy .t
-} -result {45}
+} -result 45
 test text-1.36 {configuration option: "insertborderwidth"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -insertborderwidth bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.37 {configuration option: "insertofftime"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -404,18 +404,18 @@ test text-1.37 {configuration option: "insertofftime"} -setup {
     .t cget -insertofftime
 } -cleanup {
     destroy .t
-} -result {100}
+} -result 100
 test text-1.38 {configuration option: "insertofftime"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -insertofftime 2.4
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.39 {configuration option: "insertontime"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -423,18 +423,18 @@ test text-1.39 {configuration option: "insertontime"} -setup {
     .t cget -insertontime
 } -cleanup {
     destroy .t
-} -result {47}
+} -result 47
 test text-1.40 {configuration option: "insertontime"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -insertontime e1
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.41 {configuration option: "insertwidth"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -442,18 +442,18 @@ test text-1.41 {configuration option: "insertwidth"} -setup {
     .t cget -insertwidth
 } -cleanup {
     destroy .t
-} -result {2.3}
+} -result 2.3
 test text-1.42 {configuration option: "insertwidth"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -insertwidth 47d
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.43 {configuration option: "maxundo"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -461,7 +461,7 @@ test text-1.43 {configuration option: "maxundo"} -setup {
     .t cget -maxundo
 } -cleanup {
     destroy .t
-} -result {5}
+} -result 5
 test text-1.43b {configuration option: "maxundo", default} -setup {
     text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
@@ -470,18 +470,18 @@ test text-1.43b {configuration option: "maxundo", default} -setup {
     .t cget -maxundo
 } -cleanup {
     destroy .t
-} -result {0}
+} -result 0
 test text-1.44 {configuration option: "maxundo"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -maxundo noway
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.45 {configuration option: "padx"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -489,18 +489,18 @@ test text-1.45 {configuration option: "padx"} -setup {
     .t cget -padx
 } -cleanup {
     destroy .t
-} -result {3.4}
+} -result 3.4
 test text-1.46 {configuration option: "padx"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -padx 2.4.
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.47 {configuration option: "pady"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -508,18 +508,18 @@ test text-1.47 {configuration option: "pady"} -setup {
     .t cget -pady
 } -cleanup {
     destroy .t
-} -result {82}
+} -result 82
 test text-1.48 {configuration option: "pady"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -pady bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.49 {configuration option: "relief"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -529,16 +529,16 @@ test text-1.49 {configuration option: "relief"} -setup {
     destroy .t
 } -result {raised}
 test text-1.50 {configuration option: "relief"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -relief bumpy
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.51 {configuration option: "selectbackground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -548,16 +548,16 @@ test text-1.51 {configuration option: "selectbackground"} -setup {
     destroy .t
 } -result {#ffff01234567}
 test text-1.52 {configuration option: "selectbackground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -selectbackground bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.53 {configuration option: "selectborderwidth"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -565,18 +565,18 @@ test text-1.53 {configuration option: "selectborderwidth"} -setup {
     .t cget -selectborderwidth
 } -cleanup {
     destroy .t
-} -result {21}
+} -result 21
 test text-1.54 {configuration option: "selectborderwidth"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -selectborderwidth 3x
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.55 {configuration option: "selectforeground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -586,16 +586,16 @@ test text-1.55 {configuration option: "selectforeground"} -setup {
     destroy .t
 } -result {yellow}
 test text-1.56 {configuration option: "selectforeground"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -selectforeground #12345
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.57 {configuration option: "spacing1"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -603,16 +603,16 @@ test text-1.57 {configuration option: "spacing1"} -setup {
     .t cget -spacing1
 } -cleanup {
     destroy .t
-} -result {20}
+} -result 20
 test text-1.58 {configuration option: "spacing1"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -spacing1 1.3x
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.59 {configuration option: "spacing1"} -setup {
     text .t
     pack .t
@@ -624,16 +624,16 @@ test text-1.59 {configuration option: "spacing1"} -setup {
     destroy .t
 } -result {0}
 test text-1.60 {configuration option: "spacing1"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -spacing1 bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.61 {configuration option: "spacing2"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -641,16 +641,16 @@ test text-1.61 {configuration option: "spacing2"} -setup {
     .t cget -spacing2
 } -cleanup {
     destroy .t
-} -result {5}
+} -result 5
 test text-1.62 {configuration option: "spacing2"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -spacing2 bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.63 {configuration option: "spacing2"} -setup {
     text .t
     pack .t
@@ -662,16 +662,16 @@ test text-1.63 {configuration option: "spacing2"} -setup {
     destroy .t
 } -result {0}
 test text-1.64 {configuration option: "spacing2"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -spacing2 bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.65 {configuration option: "spacing3"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -679,16 +679,16 @@ test text-1.65 {configuration option: "spacing3"} -setup {
     .t cget -spacing3
 } -cleanup {
     destroy .t
-} -result {20}
+} -result 20
 test text-1.66 {configuration option: "spacing3"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -spacing3 bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.67 {configuration option: "spacing3"} -setup {
     text .t
     pack .t
@@ -700,16 +700,16 @@ test text-1.67 {configuration option: "spacing3"} -setup {
     destroy .t
 } -result {0}
 test text-1.68 {configuration option: "spacing3"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -spacing3 bogus
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.69 {configuration option: "state"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -719,16 +719,16 @@ test text-1.69 {configuration option: "state"} -setup {
     destroy .t
 } -result {disabled}
 test text-1.70 {configuration option: "state"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -state foo
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.71 {configuration option: "tabs"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -738,16 +738,16 @@ test text-1.71 {configuration option: "tabs"} -setup {
     destroy .t
 } -result {1i 2i 3i 4i}
 test text-1.72 {configuration option: "tabs"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -tabs bad_tabs
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.73 {configuration option: "tabstyle"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -757,16 +757,16 @@ test text-1.73 {configuration option: "tabstyle"} -setup {
     destroy .t
 } -result {wordprocessor}
 test text-1.74 {configuration option: "tabstyle"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -tabstyle garbage
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.75 {configuration option: "undo"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -774,7 +774,7 @@ test text-1.75 {configuration option: "undo"} -setup {
     .t cget -undo
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-1.75b {configuration option: "undo", default} -setup {
     text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
@@ -783,18 +783,18 @@ test text-1.75b {configuration option: "undo", default} -setup {
     .t cget -undo
 } -cleanup {
     destroy .t
-} -result {0}
+} -result 0
 test text-1.76 {configuration option: "undo"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -undo eh
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.77 {configuration option: "width"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -802,18 +802,18 @@ test text-1.77 {configuration option: "width"} -setup {
     .t cget -width
 } -cleanup {
     destroy .t
-} -result {73}
+} -result 73
 test text-1.78 {configuration option: "width"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -width 2.4
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.79 {configuration option: "wrap"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -823,16 +823,16 @@ test text-1.79 {configuration option: "wrap"} -setup {
     destroy .t
 } -result {word}
 test text-1.80 {configuration option: "wrap"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
     .t configure -wrap bad_wrap
 } -cleanup {
     destroy .t
-} -match glob -returnCodes {error} -result {*}
+} -match glob -returnCodes error -result {*}
 test text-1.81 {text options} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -842,7 +842,7 @@ test text-1.81 {text options} -setup {
     destroy .t
 } -result {any old thing}
 test text-1.82 {text options} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -852,7 +852,7 @@ test text-1.82 {text options} -setup {
     destroy .t
 } -result {-xscrollcommand xScrollCommand ScrollCommand {} {x scroll command}}
 test text-1.83 {text options} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -862,7 +862,7 @@ test text-1.83 {text options} -setup {
     destroy .t
 } -result {-yscrollcommand yScrollCommand ScrollCommand {} {test command}}
 test text-1.83.1 {configuration option: "insertunfocussed"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -872,7 +872,7 @@ test text-1.83.1 {configuration option: "insertunfocussed"} -setup {
     destroy .t
 } -result none
 test text-1.84 {configuration option: "insertunfocussed"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -882,7 +882,7 @@ test text-1.84 {configuration option: "insertunfocussed"} -setup {
     destroy .t
 } -result hollow
 test text-1.85 {configuration option: "insertunfocussed"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -body {
@@ -892,7 +892,7 @@ test text-1.85 {configuration option: "insertunfocussed"} -setup {
     destroy .t
 } -result solid
 test text-1.86 {configuration option: "insertunfocussed"} -setup {
-    text .t
+    text .t -borderwidth 2 -highlightthickness 2 -font {Courier -12 bold}
     pack .t
     update
 } -returnCodes error -body {
@@ -1118,15 +1118,15 @@ test text-1.110 {configuration option: "undotagging"} -setup {
 
 test text-2.1 {Tk_TextCmd procedure} -body {
     text
-} -returnCodes {error} -result {wrong # args: should be "text pathName ?-option value ...?"}
+} -returnCodes error -result {wrong # args: should be "text pathName ?-option value ...?"}
 test text-2.2 {Tk_TextCmd procedure} -body {
     text foobar
-} -returnCodes {error} -result {bad window path name "foobar"}
+} -returnCodes error -result {bad window path name "foobar"}
 test text-2.3 {Tk_TextCmd procedure} -body {
     text .t -gorp nofun
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {unknown option "-gorp"}
+} -returnCodes error -result {unknown option "-gorp"}
 test text-2.4 {Tk_TextCmd procedure} -body {
     catch {text .t -gorp nofun}
     winfo exists .t
@@ -1184,7 +1184,7 @@ test text-3.1 {TextWidgetCmd procedure, basics} -setup {
     .t
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t option ?arg ...?"}
+} -returnCodes error -result {wrong # args: should be ".t option ?arg ...?"}
 test text-3.2 {TextWidgetCmd procedure} -setup {
     text .t
 } -body {
@@ -1213,7 +1213,7 @@ test text-4.3 {TextWidgetCmd procedure, "bbox" option} -setup {
     .t bbox bad_mark
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "bad_mark"}
+} -returnCodes error -result {bad text index "bad_mark"}
 
 test text-5.1 {TextWidgetCmd procedure, "cget" option} -setup {
     text .t
@@ -1221,21 +1221,21 @@ test text-5.1 {TextWidgetCmd procedure, "cget" option} -setup {
     .t cget
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t cget option"}
+} -returnCodes error -result {wrong # args: should be ".t cget option"}
 test text-5.2 {TextWidgetCmd procedure, "cget" option} -setup {
     text .t
 } -body {
     .t cget a b
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t cget option"}
+} -returnCodes error -result {wrong # args: should be ".t cget option"}
 test text-5.3 {TextWidgetCmd procedure, "cget" option} -setup {
     text .t
 } -body {
     .t cget -gorp
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {unknown option "-gorp"}
+} -returnCodes error -result {unknown option "-gorp"}
 test text-5.4 {TextWidgetCmd procedure, "cget" option} -setup {
     text .t
 } -body {
@@ -1243,7 +1243,7 @@ test text-5.4 {TextWidgetCmd procedure, "cget" option} -setup {
     .t cget -bd
 } -cleanup {
     destroy .t
-} -result {17}
+} -result 17
 
 
 test text-6.1 {TextWidgetCmd procedure, "compare" option} -setup {
@@ -1252,28 +1252,28 @@ test text-6.1 {TextWidgetCmd procedure, "compare" option} -setup {
     .t compare a b
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t compare index1 op index2"}
+} -returnCodes error -result {wrong # args: should be ".t compare index1 op index2"}
 test text-6.2 {TextWidgetCmd procedure, "compare" option} -setup {
     text .t
 } -body {
     .t compare a b c d
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t compare index1 op index2"}
+} -returnCodes error -result {wrong # args: should be ".t compare index1 op index2"}
 test text-6.3 {TextWidgetCmd procedure, "compare" option} -setup {
     text .t
 } -body {
     .t compare @x == 1.0
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "@x"}
+} -returnCodes error -result {bad text index "@x"}
 test text-6.4 {TextWidgetCmd procedure, "compare" option} -setup {
     text .t
 } -body {
     .t compare 1.0 < @y
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "@y"}
+} -returnCodes error -result {bad text index "@y"}
 test text-6.5 {TextWidgetCmd procedure, "compare" option} -setup {
     text .t
 } -body {
@@ -1371,7 +1371,7 @@ Line 7"
     .t compare 1.0 <x 1.2
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad comparison operator "<x": must be <, <=, ==, >=, >, or !=}
+} -returnCodes error -result {bad comparison operator "<x": must be <, <=, ==, >=, >, or !=}
 test text-6.12 {TextWidgetCmd procedure, "compare" option} -setup {
     text .t
 } -body {
@@ -1385,7 +1385,7 @@ Line 7"
     .t compare 1.0 >> 1.2
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad comparison operator ">>": must be <, <=, ==, >=, >, or !=}
+} -returnCodes error -result {bad comparison operator ">>": must be <, <=, ==, >=, >, or !=}
 test text-6.13 {TextWidgetCmd procedure, "compare" option} -setup {
     text .t
 } -body {
@@ -1399,7 +1399,7 @@ Line 7"
     .t compare 1.0 z 1.2
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad comparison operator "z": must be <, <=, ==, >=, >, or !=}
+} -returnCodes error -result {bad comparison operator "z": must be <, <=, ==, >=, >, or !=}
 test text-6.14 {TextWidgetCmd procedure, "compare" option} -setup {
     text .t
 } -body {
@@ -1440,7 +1440,7 @@ test text-7.3 {TextWidgetCmd procedure, "debug" option} -setup {
     .t deb
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-7.4 {TextWidgetCmd procedure, "debug" option} -setup {
     text .t
 } -body {
@@ -1465,14 +1465,14 @@ test text-8.2 {TextWidgetCmd procedure, "delete" option} -setup {
     .t delete a b c
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "a"}
+} -returnCodes error -result {bad text index "a"}
 test text-8.3 {TextWidgetCmd procedure, "delete" option} -setup {
     text .t
 } -body {
     .t delete @x 2.2
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "@x"}
+} -returnCodes error -result {bad text index "@x"}
 test text-8.4 {TextWidgetCmd procedure, "delete" option} -setup {
     text .t
 } -body {
@@ -1482,7 +1482,7 @@ abcdefghijklm
     .t delete 2.3 @y
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "@y"}
+} -returnCodes error -result {bad text index "@y"}
 test text-8.5 {TextWidgetCmd procedure, "delete" option} -setup {
     text .t
 } -body {
@@ -1539,7 +1539,7 @@ abcdefghijklm
     .t delete 2.1 2.3 foo
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "foo"}
+} -returnCodes error -result {bad text index "foo"}
 test text-8.9 {TextWidgetCmd procedure, "delete" option} -setup {
     text .t
 } -body {
@@ -1657,7 +1657,7 @@ abcdefghijklm
     .t replace 1.3 2.3
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t replace index1 index2 chars ?tagList chars tagList ...?"}
+} -returnCodes error -result {wrong # args: should be ".t replace index1 index2 chars ?tagList chars tagList ...?"}
 test text-8.19 {TextWidgetCmd procedure, "replace" option} -setup {
     text .t
 } -body {
@@ -1667,7 +1667,7 @@ abcdefghijklm
     .t replace 3.1 2.3 foo
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {index "2.3" before "3.1" in the text}
+} -returnCodes error -result {index "2.3" before "3.1" in the text}
 test text-8.20 {TextWidgetCmd procedure, "replace" option} -setup {
     text .t
 } -body {
@@ -1701,7 +1701,7 @@ Line 7"
     string equal [.t get 1.0 end-1c] $prevtext
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-8.22 {TextWidgetCmd procedure, "replace" option with undo} -setup {
     text .t
     set res {}
@@ -1864,21 +1864,21 @@ test text-9.2 {TextWidgetCmd procedure, "get" option} -setup {
     .t get a b c
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "a"}
+} -returnCodes error -result {bad text index "a"}
 test text-9.3 {TextWidgetCmd procedure, "get" option} -setup {
     text .t
 } -body {
     .t get @q 3.1
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "@q"}
+} -returnCodes error -result {bad text index "@q"}
 test text-9.4 {TextWidgetCmd procedure, "get" option} -setup {
     text .t
 } -body {
     .t get 3.1 @r
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "@r"}
+} -returnCodes error -result {bad text index "@r"}
 test text-9.5 {TextWidgetCmd procedure, "get" option} -setup {
     text .t
 } -body {
@@ -2108,7 +2108,7 @@ Line 7"
     .t get 5.2 5.4 5.5 foo
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "foo"}
+} -returnCodes error -result {bad text index "foo"}
 test text-9.21 {TextWidgetCmd procedure, "get" option} -setup {
     text .t
 } -body {
@@ -2302,7 +2302,7 @@ test text-10.1 {TextWidgetCmd procedure, "count" option} -setup {
     .t count
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t count ?-option value ...? index1 index2"}
+} -returnCodes error -result {wrong # args: should be ".t count ?-option value ...? index1 index2"}
 test text-10.2 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2316,21 +2316,21 @@ test text-10.3 {TextWidgetCmd procedure, "count" option} -setup {
     .t count a b
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "a"}
+} -returnCodes error -result {bad text index "a"}
 test text-10.4 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
     .t count @q 3.1
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "@q"}
+} -returnCodes error -result {bad text index "@q"}
 test text-10.5 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
     .t count 3.1 @r
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "@r"}
+} -returnCodes error -result {bad text index "@r"}
 test text-10.6 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
     .t insert 1.0 "Line 1
@@ -2358,7 +2358,7 @@ Line 7"
     .t count 5.3 5.5
 } -cleanup {
     destroy .t
-} -result {2}
+} -result 2
 test text-10.8 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2372,7 +2372,7 @@ Line 7"
     .t count 5.3 end
 } -cleanup {
     destroy .t
-} -result {29}
+} -result 29
 test text-10.9 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
     .t insert 1.0 "Line 1
@@ -2386,7 +2386,7 @@ Line 7"
     .t count 5.2 5.7
 } -cleanup {
     destroy .t
-} -result {5}
+} -result 5
 test text-10.10 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
     .t insert 1.0 "Line 1
@@ -2400,7 +2400,7 @@ Line 7"
     .t count 5.2 5.3
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-10.11 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
     .t insert 1.0 "Line 1
@@ -2414,7 +2414,7 @@ Line 7"
     .t count 5.2 5.4
 } -cleanup {
     destroy .t
-} -result {2}
+} -result 2
 test text-10.12 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
     .t insert 1.0 "Line 1
@@ -2428,7 +2428,7 @@ Line 7"
     .t count 5.2 foo
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "foo"}
+} -returnCodes error -result {bad text index "foo"}
 test text-10.13 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2444,7 +2444,7 @@ Line 7"
     .t count -displayindices 2.0 3.0
 } -cleanup {
     destroy .t
-} -result {2}
+} -result 2
 test text-10.14 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2460,7 +2460,7 @@ Line 7"
     .t count -displayindices 2.2 3.0
 } -cleanup {
     destroy .t
-} -result {0}
+} -result 0
 test text-10.15 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2477,7 +2477,7 @@ Line 7"
     .t count -displayindices 2.0 4.2
 } -cleanup {
     destroy .t
-} -result {5}
+} -result 5
 test text-10.16 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2500,7 +2500,7 @@ Line 7"
     .t count -displayindices 2.0 3.0
 } -cleanup {
     destroy .t
-} -result {3}
+} -result 3
 test text-10.17 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2523,7 +2523,7 @@ Line 7"
     .t count -displayindices 2.2 3.0
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-10.18 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2548,7 +2548,7 @@ Line 7"
     .t count -displayindices a 3.0
 } -cleanup {
     destroy .t
-} -result {0}
+} -result 0
 test text-10.19 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2572,7 +2572,7 @@ Line 7"
     .t count -displayindices 2.0 4.2
 } -cleanup {
     destroy .t
-} -result {6}
+} -result 6
 test text-10.20 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2596,7 +2596,7 @@ Line 7"
     .t count -displaychars 2.0 3.0
 } -cleanup {
     destroy .t
-} -result {2}
+} -result 2
 test text-10.21 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2620,7 +2620,7 @@ Line 7"
     .t count -displaychars 2.2 3.0
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-10.22 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2645,7 +2645,7 @@ Line 7"
     .t count -displaychars a 3.0
 } -cleanup {
     destroy .t
-} -result {0}
+} -result 0
 test text-10.23 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2669,7 +2669,7 @@ Line 7"
     .t count -displaychars 2.0 4.2
 } -cleanup {
     destroy .t
-} -result {5}
+} -result 5
 test text-10.24 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2744,7 +2744,7 @@ Line 7"
     .t count -indices 2.0 4.2
 } -cleanup {
     destroy .t
-} -result {21}
+} -result 21
 test text-10.27 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2769,7 +2769,7 @@ Line 7"
     .t count -chars 2.2 3.0
 } -cleanup {
     destroy .t
-} -result {10}
+} -result 10
 test text-10.28 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2794,7 +2794,7 @@ Line 7"
     .t count -chars a 3.0
 } -cleanup {
     destroy .t
-} -result {9}
+} -result 9
 test text-10.29 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2819,7 +2819,7 @@ Line 7"
     .t count -chars 2.0 4.2
 } -cleanup {
     destroy .t
-} -result {19}
+} -result 19
 test text-10.30 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2829,7 +2829,7 @@ test text-10.30 {TextWidgetCmd procedure, "count" option} -setup {
     .t count -lines 1.0 end
 } -cleanup {
     destroy .t
-} -result {3}
+} -result 3
 test text-10.31 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2859,7 +2859,7 @@ test text-10.33 {TextWidgetCmd procedure, "count" option} -setup {
     .t count -lines end end
 } -cleanup {
     destroy .t
-} -result {0}
+} -result 0
 test text-10.34 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2869,7 +2869,7 @@ test text-10.34 {TextWidgetCmd procedure, "count" option} -setup {
     .t count -lines 1.5 2.5
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-10.35 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2879,7 +2879,7 @@ test text-10.35 {TextWidgetCmd procedure, "count" option} -setup {
     .t count -lines 2.5 "2.5 lineend"
 } -cleanup {
     destroy .t
-} -result {0}
+} -result 0
 test text-10.36 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2889,7 +2889,7 @@ test text-10.36 {TextWidgetCmd procedure, "count" option} -setup {
     .t count -lines 2.7 "1.0 lineend"
 } -cleanup {
     destroy .t
-} -result {-1}
+} -result -1
 test text-10.37 {TextWidgetCmd procedure, "count" option} -setup {
     text .t
 } -body {
@@ -2900,7 +2900,7 @@ test text-10.37 {TextWidgetCmd procedure, "count" option} -setup {
     .t count -displaylines 1.0 end
 } -cleanup {
     destroy .t
-} -result {3}
+} -result 3
 test text-10.38 {TextWidgetCmd procedure, "count" option} -setup {
     text .t -font {Courier -12} -borderwidth 2 -highlightthickness 2
     pack .t
@@ -2976,11 +2976,9 @@ test text-10.42 {TextWidgetCmd procedure, "count" option} -setup {
     update
     set res {}
 } -body {
-    set str ""
     for {set i 1} {$i < 25} {incr i} {
-	append str "Line $i\n"
+	.t insert end "Line $i\n"
     }
-    .t insert end $str
     .t tag configure hidden -elide true
     .t tag add hidden 5.7 11.0
     update
@@ -3026,7 +3024,7 @@ test text-11.2 {counting with tag priority eliding} -setup {
     .t count -displaychars 1.0 1.5
 } -cleanup {
     destroy .t
-} -result {5}
+} -result 5
 test text-11.3 {counting with tag priority eliding} -setup {
     text .t -font {Courier -12} -borderwidth 2 -highlightthickness 2
 } -body {
@@ -3039,7 +3037,7 @@ test text-11.3 {counting with tag priority eliding} -setup {
     .t count -displaychars 1.0 1.5
 } -cleanup {
     destroy .t
-} -result {3}
+} -result 3
 test text-11.4 {counting with tag priority eliding}  -setup {
     text .t -font {Courier -12} -borderwidth 2 -highlightthickness 2
     set res {}
@@ -3476,14 +3474,14 @@ test text-12.1 {TextWidgetCmd procedure, "index" option} -setup {
     .t index
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t index index"}
+} -returnCodes error -result {wrong # args: should be ".t index index"}
 test text-12.2 {TextWidgetCmd procedure, "index" option} -setup {
     text .t
 } -body {
     .t ind a b
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t index index"}
+} -returnCodes error -result {wrong # args: should be ".t index index"}
 test text-12.3 {TextWidgetCmd procedure, "index" option} -setup {
     text .t
 } -body {
@@ -3497,7 +3495,7 @@ test text-12.4 {TextWidgetCmd procedure, "index" option} -setup {
     .t index @xyz
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "@xyz"}
+} -returnCodes error -result {bad text index "@xyz"}
 test text-12.5 {TextWidgetCmd procedure, "index" option} -setup {
     [text .t] insert 1.0 "Line 1
 aefghijklm
@@ -3525,7 +3523,7 @@ Line 7"
     .t insert 1.2
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t insert index chars ?tagList chars tagList ...?"}
+} -returnCodes error -result {wrong # args: should be ".t insert index chars ?tagList chars tagList ...?"}
 test text-13.2 {TextWidgetCmd procedure, "insert" option} -setup {
     text .t
 } -body {
@@ -3605,7 +3603,7 @@ test text-13.8 {TextWidgetCmd procedure, "insert" option} -setup {
     .t insert 1.0 "Sample text" "a \{b"
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {unmatched open brace in list}
+} -returnCodes error -result {unmatched open brace in list}
 test text-13.9 {TextWidgetCmd procedure, "insert" option} -setup {
     text .t
 } -body {
@@ -3663,7 +3661,7 @@ test text-14.5 {ConfigureText procedure} -setup {
     .t configure -tabs {30 foo}
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad tab alignment "foo": must be left, right, center, or numeric}
+} -returnCodes error -result {bad tab alignment "foo": must be left, right, center, or numeric}
 test text-14.6 {ConfigureText procedure} -setup {
     text .t
 } -body {
@@ -3754,7 +3752,7 @@ test text-14.14 {ConfigureText procedure} -body {
     selection get
 } -cleanup {
     destroy .t .t2
-} -result {1234}
+} -result 1234
 test text-14.15 {ConfigureText procedure} -body {
     text .t
     entry .t.e
@@ -3768,7 +3766,7 @@ test text-14.15 {ConfigureText procedure} -body {
     selection get
 } -cleanup {
     destroy .t2 .t
-} -result {1234}
+} -result 1234
 test text-14.16 {ConfigureText procedure} -body {
     text .t
     entry .t.e
@@ -3797,7 +3795,7 @@ test text-14.17 {ConfigureText procedure} -body {
     return $result
 } -cleanup {
     destroy .t .t2
-} -result {1234}
+} -result 1234
 test text-14.18 {ConfigureText procedure} -constraints fonts -setup {
     toplevel .top
     text .top.t -font {Courier -12} -borderwidth 2 -highlightthickness 2
@@ -4030,13 +4028,13 @@ test text-19.2 {DeleteChars procedure} -body {
     .t delete foobar
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "foobar"}
+} -returnCodes error -result {bad text index "foobar"}
 test text-19.3 {DeleteChars procedure} -body {
     text .t
     .t delete 1.0 lousy
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "lousy"}
+} -returnCodes error -result {bad text index "lousy"}
 test text-19.4 {DeleteChars procedure} -body {
     text .t
     .t insert 1.0 "Line 1
@@ -4319,7 +4317,7 @@ test text-20.5 {TextFetchSelection procedure, long selections} -setup {
     expr {[selection get] eq "$x\n"}
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 
 
 test text-21.1 {TkTextLostSelection procedure} -constraints {x11} -setup {
@@ -4431,7 +4429,7 @@ test text-22.8 {TextSearchCmd procedure, -count option} -body {
     .t search -count
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {no value given for "-count" option}
+} -returnCodes error -result {no value given for "-count" option}
 test text-22.9 {TextSearchCmd procedure, -nocase option} -body {
     text .t
     .t insert end "xxyz xyz x. the\nfoo -forward bar xxxxx BaR foo\nxyz xxyzx"
@@ -4459,7 +4457,7 @@ test text-22.12 {TextSearchCmd procedure, -nolinestop option} -body {
     .t search -nolinestop BaR 1.1
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {the "-nolinestop" option requires the "-regexp" option to be present}
+} -returnCodes error -result {the "-nolinestop" option requires the "-regexp" option to be present}
 test text-22.13 {TextSearchCmd procedure, -nolinestop option} -body {
     text .t
     .t insert end "xxyz xyz x. the\nfoo -forward bar xxxxx BaR foo\nxyz xxyzx"
@@ -4481,20 +4479,20 @@ test text-22.15 {TextSearchCmd procedure, argument parsing} -body {
     .t search abc
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t search ?switches? pattern index ?stopIndex?"}
+} -returnCodes error -result {wrong # args: should be ".t search ?switches? pattern index ?stopIndex?"}
 test text-22.16 {TextSearchCmd procedure, argument parsing} -body {
     text .t
     .t insert end "xxyz xyz x. the\nfoo -forward bar xxxxx BaR foo\nxyz xxyzx"
     .t search abc d e f
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t search ?switches? pattern index ?stopIndex?"}
+} -returnCodes error -result {wrong # args: should be ".t search ?switches? pattern index ?stopIndex?"}
 test text-22.17 {TextSearchCmd procedure, check index} -body {
     text .t
     .t search abc gorp
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "gorp"}
+} -returnCodes error -result {bad text index "gorp"}
 test text-22.18 {TextSearchCmd procedure, startIndex == "end"} -body {
     text .t
     .t insert end "xxyz xyz x. the\nfoo -forward bar xxxxx BaR foo\nxyz xxyzx"
@@ -4515,7 +4513,7 @@ test text-22.20 {TextSearchCmd procedure, bad stopIndex} -body {
     .t search abc 1.0 lousy
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "lousy"}
+} -returnCodes error -result {bad text index "lousy"}
 test text-22.21 {TextSearchCmd procedure, pattern case conversion} -body {
     text .t
     .t insert end "xxyz xyz x. the\nfoo -forward bar xxxxx BaR foo\nxyz xxyzx"
@@ -4529,7 +4527,7 @@ test text-22.22 {TextSearchCmd procedure, bad regular expression pattern} -body 
     .t search -regexp a( 1.0
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {cannot compile regular expression pattern: parentheses () not balanced}
+} -returnCodes error -result {cannot compile regular expression pattern: parentheses () not balanced}
 test text-22.23 {TextSearchCmd procedure, skip dummy last line} -body {
     text .t
     .t insert end "xxyz xyz x. the\nfoo -forward bar xxxxx BaR foo\nxyz xxyzx"
@@ -4833,7 +4831,7 @@ test text-22.56 {TextSearchCmd procedure, error setting variable} -body {
     .t search -count a(2) xyz 1.0
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {can't set "a(2)": variable isn't array}
+} -returnCodes error -result {can't set "a(2)": variable isn't array}
 test text-22.57 {TextSearchCmd procedure, wrap-around} -body {
     text .t
     .t insert end "xxyz xyz x. the\nfoo -forward bar xxxxx BaR foo\nxyz xxyzx"
@@ -6464,7 +6462,7 @@ test text-23.1 {TkTextGetTabs procedure} -setup {
     .t configure -tabs "\{{}"
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {unmatched open brace in list}
+} -returnCodes error -result {unmatched open brace in list}
 test text-23.2 {TkTextGetTabs procedure} -setup {
     text .t -highlightthickness 0 -bd 0 -relief flat -padx 0 -width 150
     pack .t
@@ -6473,7 +6471,7 @@ test text-23.2 {TkTextGetTabs procedure} -setup {
     .t configure -tabs xyz
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {expected screen distance but got "xyz"}
+} -returnCodes error -result {expected screen distance but got "xyz"}
 test text-23.3 {TkTextGetTabs procedure} -setup {
     text .t -highlightthickness 0 -bd 0 -relief flat -padx 0 -width 150
     pack .t
@@ -6521,7 +6519,7 @@ test text-23.6 {TkTextGetTabs procedure} -setup {
     .t configure -tabs {100 left 200 lork}
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad tab alignment "lork": must be left, right, center, or numeric}
+} -returnCodes error -result {bad tab alignment "lork": must be left, right, center, or numeric}
 test text-23.7 {TkTextGetTabs procedure} -setup {
     text .t -highlightthickness 0 -bd 0 -relief flat -padx 0 -width 150
     pack .t
@@ -6530,7 +6528,7 @@ test text-23.7 {TkTextGetTabs procedure} -setup {
     .t configure -tabs {100 !44 200 lork}
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {expected screen distance but got "!44"}
+} -returnCodes error -result {expected screen distance but got "!44"}
 
 
 test text-24.1 {TextDumpCmd procedure, bad args} -body {
@@ -6572,7 +6570,7 @@ test text-24.5 {TextDumpCmd procedure, bad args} -body {
     .t dump bogus
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad text index "bogus"}
+} -returnCodes error -result {bad text index "bogus"}
 test text-24.6 {TextDumpCmd procedure, one index} -body {
     pack [text .t]
     .t insert 1.0 "One Line"
@@ -6806,7 +6804,7 @@ test text-25.1 {text widget vs hidden commands} -body {
     destroy .t
     set x [list [winfo children .] [interp hidden]]
     expr {$x eq $y}
-} -result {1}
+} -result 1
 
 
 test text-26.1 {bug fix - 1642} -body {
@@ -6828,7 +6826,7 @@ test text-27.1 {TextEditCmd procedure, argument parsing} -body {
     .t edit
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t edit option ?arg ...?"}
+} -returnCodes error -result {wrong # args: should be ".t edit option ?arg ...?"}
 test text-27.2 {TextEditCmd procedure, argument parsing} -body {
     pack [text .t]
     .t edit gorp
@@ -6899,7 +6897,7 @@ test text-27.8 {TextEditCmd procedure, modified flag} -body {
     .t edit modified
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-27.9 {TextEditCmd procedure, reset modified flag} -body {
     text .t
     pack .t
@@ -6908,7 +6906,7 @@ test text-27.9 {TextEditCmd procedure, reset modified flag} -body {
     .t edit modified
 } -cleanup {
     destroy .t
-} -result {0}
+} -result 0
 test text-27.10 {TextEditCmd procedure, set modified flag} -body {
     text .t
     pack .t
@@ -6916,7 +6914,7 @@ test text-27.10 {TextEditCmd procedure, set modified flag} -body {
     .t edit modified
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-27.11 {TextEditCmd procedure, set modified flag repeat} -setup {
     text .t
     pack .t
@@ -6986,7 +6984,7 @@ test text-27.14a {<<Modified>> virtual event - propagation to peers} -body {
     set ::retval
 } -cleanup {
     destroy .t .tt
-} -result {4}
+} -result 4
 test text-27.15 {<<Selection>> virtual event on sel tagging} -body {
     set ::retval no_selection
     pack [text .t]
@@ -7645,13 +7643,13 @@ test text-29.1 {tabs - must be positive and must be increasing} -body {
     .t configure -tabs 0
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {tab stop "0" is not at a positive distance}
+} -returnCodes error -result {tab stop "0" is not at a positive distance}
 test text-29.2 {tabs - must be positive and must be increasing} -body {
     pack [text .t -wrap none]
     .t configure -tabs -5
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {tab stop "-5" is not at a positive distance}
+} -returnCodes error -result {tab stop "-5" is not at a positive distance}
 test text-29.3 {tabs - must be positive and must be increasing} -body {
     pack [text .t -wrap none]
     .t configure -tabs {10c 5c}
@@ -7667,7 +7665,7 @@ test text-29.4 {tabs - must be positive and must be increasing} -body {
     set result 1
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 
 
 test text-30.1 {repeated insert and scroll} -body {
@@ -7680,7 +7678,7 @@ test text-30.1 {repeated insert and scroll} -body {
     set result 1
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-30.2 {repeated insert and scroll} -body {
     pack [text .t]
     for {set i 0} {$i < 30} {incr i} {
@@ -7691,7 +7689,7 @@ test text-30.2 {repeated insert and scroll} -body {
     set result 1
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-30.3 {repeated insert and scroll} -body {
     pack [text .t]
     for {set i 0} {$i < 30} {incr i} {
@@ -7702,7 +7700,7 @@ test text-30.3 {repeated insert and scroll} -body {
     set result 1
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 test text-30.4 {repeated insert and scroll} -body {
     pack [text .t]
     for {set i 0} {$i < 30} {incr i} {
@@ -7713,7 +7711,7 @@ test text-30.4 {repeated insert and scroll} -body {
     set result 1
 } -cleanup {
     destroy .t
-} -result {1}
+} -result 1
 
 
 test text-31.1 {peer widgets} -body {
@@ -8003,11 +8001,9 @@ test text-31.18 {peer widgets} -setup {
     pack [text .t]
     set res {}
 } -body {
-    set str ""
     for {set i 1} {$i < 20} {incr i} {
-	append str "Line $i\n"
+	   .t insert end "Line $i\n"
     }
-    .t insert end $str
     .t tag add sel 1.0 11.0
     lappend res [.t index sel.first]
     lappend res [.t index sel.last]
@@ -8017,16 +8013,14 @@ test text-31.18 {peer widgets} -setup {
 } -result {1.0 11.0}
 test text-31.19 {peer widgets} -body {
     pack [text .t]
-    set str ""
     for {set i 1} {$i < 20} {incr i} {
-	append str "Line $i\n"
+	   .t insert end "Line $i\n"
     }
-    .t insert end $str
     .t tag delete sel
     .t index sel.first
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {text doesn't contain any characters tagged with "sel"}
+} -returnCodes error -result {text doesn't contain any characters tagged with "sel"}
 
 
 test text-32.1 {line heights on creation} -setup {
@@ -8173,14 +8167,14 @@ test text-33.1 {TextWidgetCmd procedure, "peer" option} -setup {
     .t peer foo 1
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad peer option "foo": must be create or names}
+} -returnCodes error -result {bad peer option "foo": must be create or names}
 test text-33.2 {TextWidgetCmd procedure, "peer" option} -setup {
     text .t
 } -body {
     .t peer names foo
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {wrong # args: should be ".t peer names"}
+} -returnCodes error -result {wrong # args: should be ".t peer names"}
 test text-33.3 {TextWidgetCmd procedure, "peer" option} -setup {
     text .t
 } -body {
@@ -8201,7 +8195,7 @@ test text-33.5 {TextWidgetCmd procedure, "peer" option} -setup {
     .t peer create foo
 } -cleanup {
     destroy .t
-} -returnCodes {error} -result {bad window path name "foo"}
+} -returnCodes error -result {bad window path name "foo"}
 test text-33.6 {TextWidgetCmd procedure, "peer" option} -setup {
     text .t
     set res {}
