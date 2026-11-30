@@ -633,22 +633,18 @@ namespace eval ::tk::test::generic {
 	set ID [incr waitUntil(count)]
 	set duration 0
 	set cmd [list expr $condition]
-	set waitUntil(timeoutReached,$ID) 0
-	set timeoutID [after $timeout [namespace code [list set waitUntil(timeoutReached,$ID) 1]]]
+	set waitUntil($ID,waitVar) 0
+	set timeoutID [after $timeout [namespace code [list set waitUntil($ID,waitVar) -1]]]
 	while {1} {
-	    if {$waitUntil(timeoutReached,$ID)} {
-		unset waitUntil(timeoutReached,$ID)
-		return -code error "wait for condition \"$condition\" timed out (> $timeout ms)"
-	    }
 	    if {[catch {uplevel 1 $cmd} result]} {
 		# evaluating the condition resulted in an error
 		after cancel $timeoutID
-		unset waitUntil(timeoutReached,$ID)
+		unset waitUntil($ID,waitVar)
 		return -code error $result
 	    } elseif {$result} {
 		# condition true
 		after cancel $timeoutID
-		unset waitUntil(timeoutReached,$ID)
+		unset waitUntil($ID,waitVar)
 		break
 	    }
 
@@ -657,7 +653,13 @@ namespace eval ::tk::test::generic {
 	    # from the minimum 1 ms.
 	    #
 	    set duration [expr {$duration == 0?1:2 * $duration}]
-	    pause $duration
+	    set afterID [after $duration [list incr waitUntil($ID,waitVar)]]
+	    vwait waitUntil($ID,waitVar)
+	    if {$waitUntil($ID,waitVar) == -1} {
+		after cancel $afterID
+		unset waitUntil($ID,waitVar)
+		return -code error "wait for condition \"$condition\" timed out (> $timeout ms)"
+	    }
 	}
 	if {$duration == 0} {
 	    return -code error "condition \"$condition\" was true already before the proc's invocation"
