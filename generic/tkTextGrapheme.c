@@ -12,6 +12,7 @@
  *      ICU-derived dictionaries.
  *
  * Copyright (c) 2026 Kevin Walzer.
+ * Copyright (c) 2026 Marc Culler.
  *
  * See the file "license.terms" for information on usage and redistribution.
  */
@@ -23,52 +24,113 @@
 #include <stdlib.h>
 #include "dictionaries.h"
 
+#define TK_BREAK_GRAPHEME 1
+#define TK_BREAK_WORD     2
+#define TK_BREAK_LINE     3
+#define TK_BREAK_SENTENCE 4
+
+/*
+ * Static functions used in tkTextGrapheme.inc to back up to a codepoint from
+ * which it is safe to iterate forward when finding the next or previous break.
+ */
+
+static int
+isSafeGraphemeBase(
+    mjb_codepoint cp)
+{
+    int32_t gcb = 0;
+    int32_t incb = 0;
+
+    if (cp >= 0x20 && cp <= 0x7E) {
+        return 1;
+    }
+    if (mjb_codepoint_is_extended_pictographic(cp)) {
+        return 0;
+    }
+    if (mjb_codepoint_property_int(cp, MJB_PR_GRAPHEME_CLUSTER_BREAK, &gcb) != MJB_STATUS_OK ||
+        gcb != MJB_GC_OTHER) {
+        return 0;
+    }
+    if (mjb_codepoint_property_int(cp, MJB_PR_INDIC_CONJUNCT_BREAK, &incb) != MJB_STATUS_OK ||
+        incb != MJB_INCB_NONE) {
+        return 0;
+    }
+    return 1;
+}
+
+static size_t
+safeStartOffset(
+    const mjb_text *text,
+    size_t byteOffset,
+    int break_type)
+{
+    const unsigned char *u = (const unsigned char *)text->buffer;
+    if (byteOffset <= 1) {
+        return 0;
+    }
+    size_t pos = byteOffset;
+    /* Move back until pos is the offset of a UTF-8 lead byte. */
+    if (pos < text->byte_length) {
+        while (pos > 0 && (u[pos] & 0xC0) == 0x80) {
+            pos--;
+        }
+    }
+    /* For grapheme breaks look for two consecutive codepoints which are safe. */
+    if (break_type == TK_BREAK_GRAPHEME) {
+        int prevWasSafeBase = 0;
+        while (pos > 0) {
+            size_t cpEnd = pos;
+            mjb_codepoint cp;
+            if (mjb_decode_previous(text, MJB_MALFORMED_REPLACE, &pos, &cp, NULL) != MJB_STATUS_OK) {
+                return 0;
+            }
+            if (isSafeGraphemeBase(cp)) {
+                if (prevWasSafeBase) {
+                    return cpEnd;
+                }
+                prevWasSafeBase = 1;
+            } else {
+                prevWasSafeBase = 0;
+            }
+        }
+        return 0;
+    }
+    /* For other break types, start after a newline if possible. */
+    while (pos > 0) {
+        pos--;
+        if (u[pos] == '\n') {
+            return (pos + 1 < byteOffset) ? (pos + 1) : pos;
+        }
+    }
+    return 0;
+}
+
 /*
  * Define standard utility functions for the various break types using the
  * templates in tkTextGrapheme.inc.  See the comments in that file for
  * information about these functions.
  */
 
-#undef BREAK_TYPE
-#undef BREAK_FUNCTION
-#undef BREAK_NEXT_FUNCTION
-#undef BREAK_PREV_FUNCTION
-#define BREAK_TYPE mjb_grapheme_break
+#define TK_BREAK_TYPE TK_BREAK_GRAPHEME
 #define BREAK_FUNCTION mojibake_grapheme_breaks
 #define BREAK_NEXT_FUNCTION mojibake_grapheme_next
 #define BREAK_PREV_FUNCTION mojibake_grapheme_prev
 #include "tkTextGrapheme.inc"
-#undef BREAK_TYPE
-#undef BREAK_FUNCTION
-#undef BREAK_NEXT_FUNCTION
-#undef BREAK_PREV_FUNCTION
-#define BREAK_TYPE mjb_line_break
-#define BREAK_FUNCTION mojibake_line_breaks_base
-#define BREAK_NEXT_FUNCTION mojibake_line_next
-#define BREAK_PREV_FUNCTION mojibake_line_prev
-#include "tkTextGrapheme.inc"
-#undef BREAK_TYPE
-#undef BREAK_FUNCTION
-#undef BREAK_NEXT_FUNCTION
-#undef BREAK_PREV_FUNCTION
-#define BREAK_TYPE mjb_word_break
+#define TK_BREAK_TYPE TK_BREAK_WORD
 #define BREAK_FUNCTION mojibake_word_breaks_base
 #define BREAK_NEXT_FUNCTION mojibake_word_next
 #define BREAK_PREV_FUNCTION mojibake_word_prev
 #include "tkTextGrapheme.inc"
-#undef BREAK_TYPE
-#undef BREAK_FUNCTION
-#undef BREAK_NEXT_FUNCTION
-#undef BREAK_PREV_FUNCTION
-#define BREAK_TYPE mjb_sentence_break
+#define TK_BREAK_TYPE TK_BREAK_LINE
+#define BREAK_FUNCTION mojibake_line_breaks_base
+#define BREAK_NEXT_FUNCTION mojibake_line_next
+#define BREAK_PREV_FUNCTION mojibake_line_prev
+#include "tkTextGrapheme.inc"
+#define TK_BREAK_TYPE TK_BREAK_SENTENCE
 #define BREAK_FUNCTION mojibake_sentence_breaks
 #define BREAK_NEXT_FUNCTION mojibake_sentence_next
 #define BREAK_PREV_FUNCTION mojibake_sentence_prev
 #include "tkTextGrapheme.inc"
-#undef BREAK_TYPE
-#undef BREAK_FUNCTION
-#undef BREAK_NEXT_FUNCTION
-#undef BREAK_PREV_FUNCTION
 
 /*
  * ---------------------------------------------------------------
