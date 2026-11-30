@@ -26,6 +26,7 @@
 #include "tkText.h"
 #include "tkTextTagSet.h"
 #include "tkRangeList.h"
+#include <mojibake.h>
 
 #include <stdlib.h>
 #include <assert.h>
@@ -2480,6 +2481,84 @@ HasRtlChars(
 /*
  *----------------------------------------------------------------------
  *
+ * ResolveBidiLevels --
+ *
+ *	Resolve the embedding levels of a paragraph (UAX #9, its direction
+ *	taken from its first strong character), rule L1 applied as for a
+ *	single line.
+ *
+ * Results:
+ *	An array of one level per byte, to free with Tcl_Free, or NULL if the
+ *	paragraph cannot be resolved. A character removed by rule X9 gets the
+ *	level of the character before it. mojibake gives the offset of the
+ *	first byte of each character.
+ *
+ * Side effects:
+ *	Memory is allocated.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static unsigned char *
+ResolveBidiLevels(
+    const char *buf,
+    size_t byteLen,
+    int *paragraphLevelPtr)
+{
+    mjb_bidi_paragraph paragraph;
+    mjb_text text;
+    mjb_status status;
+    unsigned char *levels;
+    char *copy = NULL;
+    size_t i;
+
+    if (byteLen == 0) {
+	return NULL;
+    }
+
+    /*
+     * mojibake rejects the C0 80 of a NUL in a Tcl string: pass it as
+     * C2 80, U+0080, of the same length and bidi class (BN).
+     */
+
+    for (i = 0; i + 1 < byteLen; i++) {
+	if ((unsigned char) buf[i] == 0xC0 && (unsigned char) buf[i + 1] == 0x80) {
+	    if (copy == NULL) {
+		copy = (char *)Tcl_Alloc(byteLen);
+		memcpy(copy, buf, byteLen);
+	    }
+	    copy[i++] = (char) 0xC2;
+	}
+    }
+    text = mjb_text_utf8(copy ? copy : buf, byteLen);
+    status = mjb_bidi_resolve(&text, MJB_DIRECTION_AUTO, &paragraph);
+    if (copy) {
+	Tcl_Free(copy);
+    }
+    if (status != MJB_STATUS_OK) {
+	return NULL;
+    }
+    levels = (unsigned char *)Tcl_Alloc(byteLen);
+    memset(levels, paragraph.paragraph_level, byteLen);
+    for (i = 0; i < paragraph.count; i++) {
+	size_t start = paragraph.chars[i].byte_offset;
+	size_t end = byteLen;
+
+	if (i + 1 < paragraph.count) {
+	    end = paragraph.chars[i + 1].byte_offset;
+	}
+	if (start < end && end <= byteLen) {
+	    memset(levels + start, paragraph.chars[i].level, end - start);
+	}
+    }
+    *paragraphLevelPtr = paragraph.paragraph_level;
+    mjb_bidi_paragraph_free(&paragraph);
+    return levels;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * GetBidiLevels --
  *
  *	Give the bidi embedding level (UAX #9) of each byte of a logical
@@ -2538,7 +2617,7 @@ GetBidiLevels(
 	    }
 	}
 	if (hasRtl) {
-	    dInfoPtr->bidiLevels = mojibake_bidi_levels(Tcl_DStringValue(&chars),
+	    dInfoPtr->bidiLevels = ResolveBidiLevels(Tcl_DStringValue(&chars),
 		    Tcl_DStringLength(&chars), &dInfoPtr->bidiParagraphLevel);
 	    dInfoPtr->bidiNumBytes = Tcl_DStringLength(&chars);
 	}
@@ -16076,6 +16155,19 @@ DrawCharsInContext(
 
 # endif /* TK_EMULATE_DRAW_IN_CONTEXT */
 
+/*
+ * Visual extents of the characters of a string laid out as a whole: only the
+ * font system of aqua gives them, elsewhere the visual order is taken to be
+ * the logical order.
+ */
+
+# ifdef MAC_OSX_TK
+#  define GetCharsVisualExtents(tkfont, source, numBytes, lefts, rights) \
+	TkpGetCharsVisualExtents(tkfont, source, numBytes, lefts, rights, NULL)
+# else
+#  define GetCharsVisualExtents(tkfont, source, numBytes, lefts, rights) 0
+# endif
+
 static void
 DrawChars(
     TkText *textPtr,
@@ -16132,8 +16224,8 @@ DrawChars(
 
 	    MeasureChars(sValuePtr->tkfont, string, numBytes, 0, numBytes, 0, -1, 0, &fullWidth);
 	    if ((ext = (int *)Tcl_AttemptAlloc(2 * numBytes * sizeof(int)))) {
-		if (TkpGetCharsVisualExtents(sValuePtr->tkfont, string, numBytes, ext,
-			ext + numBytes, NULL)) {
+		if (GetCharsVisualExtents(sValuePtr->tkfont, string, numBytes, ext,
+			ext + numBytes)) {
 		    Tcl_Size i;
 
 		    for (fullWidth = ext[numBytes], i = 1; i < numBytes; i++) {

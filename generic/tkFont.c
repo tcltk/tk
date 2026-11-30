@@ -2107,37 +2107,6 @@ Tk_UnderlineCharsInContext(
 	    y + fontPtr->underlinePos, (unsigned) (endX - startX),
 	    (unsigned) fontPtr->underlineHeight);
 }
-
-#ifndef MAC_OSX_TK
-/*
- *---------------------------------------------------------------------------
- *
- * TkpGetCharsVisualExtents --
- *
- *	Font systems which do not give the visual position of the characters
- *	of a string laid out as a whole.
- *
- * Results:
- *	Always 0: the visual order is taken to be the logical order.
- *
- * Side effects:
- *	None.
- *
- *---------------------------------------------------------------------------
- */
-
-int
-TkpGetCharsVisualExtents(
-    TCL_UNUSED(Tk_Font),
-    TCL_UNUSED(const char *),
-    TCL_UNUSED(Tcl_Size),
-    TCL_UNUSED(int *),
-    TCL_UNUSED(int *),
-    TCL_UNUSED(unsigned char *))
-{
-    return 0;
-}
-#endif /* !MAC_OSX_TK */
 
 /*
  *---------------------------------------------------------------------------

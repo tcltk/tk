@@ -2129,10 +2129,6 @@ MODULE_SCOPE int	mojibake_sentence_prev(const char *buf,
 			    size_t byteLen, size_t byteOffset,
 			    size_t *prevOffset);
 
-/* UAX #9 - Bidirectional embedding levels of a paragraph */
-MODULE_SCOPE unsigned char *mojibake_bidi_levels(const char *buf,
-			    size_t byteLen, int *paragraphLevelPtr);
-
 /*
  * Dictionary-enhanced breaking for scripts without spaces:
  * Thai U+0E00-0E7F, Lao U+0E80-0EFF, Khmer U+1780-17FF/19E0-19FF,
