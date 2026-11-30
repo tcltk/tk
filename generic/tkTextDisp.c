@@ -16163,7 +16163,7 @@ DrawCharsInContext(
 
 # ifdef MAC_OSX_TK
 #  define GetCharsVisualExtents(tkfont, source, numBytes, lefts, rights) \
-	TkpGetCharsVisualExtents(tkfont, source, numBytes, lefts, rights, NULL)
+	TkpGetCharsVisualExtents(tkfont, source, numBytes, lefts, rights)
 # else
 #  define GetCharsVisualExtents(tkfont, source, numBytes, lefts, rights) 0
 # endif
