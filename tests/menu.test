@@ -4523,14 +4523,14 @@ proc tallMenu {} {
     .m1 post 100 0
     update
 }
-test menu-44.1 {menu higher than the screen is limited to the screen} -constraints {
+test menu-44.1 {menu higher than the screen is limited to the screen, not to the work area - bug cd210ff3ad} -constraints {
     x11
 } -setup {
     deleteWindows
     tallMenu
 } -body {
     lassign [.m1 yview] first last
-    list [expr {[winfo height .m1] <= [winfo screenheight .]}] $first \
+    list [expr {[winfo height .m1] == [winfo screenheight .]}] $first \
 	    [expr {$last > 0.0 && $last < 1.0}]
 } -cleanup {
     .m1 unpost
