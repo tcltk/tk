@@ -4967,7 +4967,7 @@ UpdateGeometryInfo(
 {
     TkWindow *winPtr = (TkWindow *)clientData;
     WmInfo *wmPtr = winPtr->wmInfoPtr;
-    int x, y, width, height, min, max, maxWidth, maxHeight;
+    int x, y, width, height, min, max, maxWidth, maxHeight, naturalMax;
     unsigned long serial;
 
     wmPtr->flags &= ~WM_UPDATE_PENDING;
@@ -4997,14 +4997,17 @@ UpdateGeometryInfo(
     /*
      * Account for window max/min width. The natural size is also limited
      * by the default maximum, so that the window fits in the work area.
+     * This does not apply to override-redirect windows such as menus: the
+     * window manager does not manage them and they may cover the panels.
      */
 
     GetMaxSize(wmPtr, &maxWidth, &maxHeight);
+    naturalMax = !Tk_Attributes((Tk_Window) winPtr)->override_redirect;
 
     if (wmPtr->gridWin != NULL) {
 	min = winPtr->reqWidth
 		+ (wmPtr->minWidth - wmPtr->reqGridWidth)*wmPtr->widthInc;
-	if (wmPtr->maxWidth > 0 || wmPtr->width == -1) {
+	if (wmPtr->maxWidth > 0 || (naturalMax && wmPtr->width == -1)) {
 	    max = winPtr->reqWidth
 		+ (maxWidth - wmPtr->reqGridWidth)*wmPtr->widthInc;
 	} else {
@@ -5012,7 +5015,7 @@ UpdateGeometryInfo(
 	}
     } else {
 	min = wmPtr->minWidth;
-	max = (wmPtr->maxWidth > 0 || wmPtr->width == -1) ? maxWidth : 0;
+	max = (wmPtr->maxWidth > 0 || (naturalMax && wmPtr->width == -1)) ? maxWidth : 0;
     }
     if (width < min) {
 	width = min;
@@ -5039,7 +5042,7 @@ UpdateGeometryInfo(
     if (wmPtr->gridWin != NULL) {
 	min = winPtr->reqHeight
 		+ (wmPtr->minHeight - wmPtr->reqGridHeight)*wmPtr->heightInc;
-	if (wmPtr->maxHeight > 0 || wmPtr->height == -1) {
+	if (wmPtr->maxHeight > 0 || (naturalMax && wmPtr->height == -1)) {
 	    max = winPtr->reqHeight
 		+ (maxHeight - wmPtr->reqGridHeight)*wmPtr->heightInc;
 	} else {
@@ -5047,7 +5050,7 @@ UpdateGeometryInfo(
 	}
     } else {
 	min = wmPtr->minHeight;
-	max = (wmPtr->maxHeight > 0 || wmPtr->height == -1) ? maxHeight : 0;
+	max = (wmPtr->maxHeight > 0 || (naturalMax && wmPtr->height == -1)) ? maxHeight : 0;
     }
     if (height < min) {
 	height = min;
