@@ -12,6 +12,8 @@
 #include "tkWinInt.h"
 #elif defined(MAC_OSX_TK)
 #include "tkMacOSXPrivate.h"
+#elif defined(TK_USE_WAYLAND)
+#include "tkWaylandInt.h"
 #endif
 
 #define DEF_TREE_ROWS		"10"
@@ -20,6 +22,8 @@
 #define DEF_STRIPED		"0"
 #define DEF_COLWIDTH		"200"
 #define DEF_MINWIDTH		"20"
+#define DEF_HEADINGHEIGHT	25
+#define DEF_ROWHEIGHT		20
 
 static const Tk_Anchor DEFAULT_IMAGEANCHOR = TK_ANCHOR_W;
 static const int DEFAULT_INDENT = 20;
@@ -1997,25 +2001,28 @@ static Ttk_Layout TreeviewGetLayout(
 	return 0;
     }
 
-    /* Compute heading height */
+    /* Compute heading height from Heading style. */
     Ttk_RebindSublayout(tv->tree.headingLayout, &tv->tree.column0);
     Ttk_LayoutSize(tv->tree.headingLayout, 0, &width, &tv->tree.headingHeight);
     tv->tree.headingHeight += 2;
 
+    /* Check if there is a style specified heading height, if so use it. */
     if ((objPtr = Ttk_QueryOption(treeLayout, "-headingheight", 0))) {
 	(void)Tk_GetPixelsFromObj(NULL, tv->core.tkwin, objPtr, &height);
-    }
-    if (height > 0) {
-	tv->tree.headingHeight = height;
-    }
-    if (tv->tree.headingHeight <= 0) {
-	tv->tree.headingHeight = 25;
+	if (height > 0) {
+	    tv->tree.headingHeight = height;
+	}
     }
 
-    /* Get row height from style, or compute it to fit Item and Cell.
-     * Pick up default font from the Treeview style. */
+    /* If no heading height, use default. */
+    if (tv->tree.headingHeight <= 0) {
+	tv->tree.headingHeight = DEF_HEADINGHEIGHT;
+    }
+
+    /* Compute row height from Item and Cell styles using Treeview style font. */
     style = Ttk_LayoutStyle(treeLayout);
     Ttk_TagSetDefaults(tv->tree.tagTable, style, &displayItem);
+    displayItem.paddingObj = NULL; /* Override so widget padding isn't used */
 
     Ttk_RebindSublayout(tv->tree.itemLayout, &displayItem);
     Ttk_LayoutSize(tv->tree.itemLayout, 0, &width, &tv->tree.rowHeight);
@@ -2029,16 +2036,21 @@ static Ttk_Layout TreeviewGetLayout(
 	tv->tree.rowHeight = cellHeight;
     }
 
+    /* Check if there is a style specified row height, if so use it. */
     if ((objPtr = Ttk_QueryOption(treeLayout, "-rowheight", 0))) {
+	height = 0;
 	(void)Tk_GetPixelsFromObj(NULL, tv->core.tkwin, objPtr, &height);
-    }
-    if (height > 0) {
-	tv->tree.rowHeight = height;
-    }
-    if (tv->tree.rowHeight < 1) {
-	tv->tree.rowHeight = 20;
+	if (height > 0) {
+	    tv->tree.rowHeight = height;
+	}
     }
 
+    /* If no row height, use default */
+    if (tv->tree.rowHeight <= 0) {
+	tv->tree.rowHeight = DEF_ROWHEIGHT;
+    }
+
+    /* Get column separator width from style */
     if ((objPtr = Ttk_QueryOption(treeLayout, "-columnseparatorwidth", 0))) {
 	(void)Tk_GetPixelsFromObj(NULL, tv->core.tkwin, objPtr, &tv->tree.colSeparatorWidth);
     }
@@ -2247,6 +2259,7 @@ static void PrepareItem(
     Tcl_Obj *colorObj;
 
     Ttk_TagSetDefaults(tv->tree.tagTable, style, displayItem);
+    displayItem->paddingObj = NULL; /* Override so widget padding isn't used */
     colorObj = displayItem->backgroundObj;
     OverrideStriped(tv, item, displayItem);
     Ttk_TagSetValues(tv->tree.tagTable, item->tagset, displayItem);
@@ -2633,14 +2646,15 @@ static void TreeviewDisplay(void *clientData, Drawable d)
 	/* Clean up the temporary resources */
 	Tk_FreePixmap(Tk_Display(tkwin), p);
 	Tk_FreeGC(Tk_Display(tkwin), gc);
-#elif defined(MAC_OSX_TK)
+#else
+# if defined(MAC_OSX_TK)
 	Ttk_Theme currentTheme = Ttk_GetCurrentTheme(tv->core.interp);
 	Ttk_Theme aquaTheme = Ttk_GetTheme(tv->core.interp, "aqua");
 	if (currentTheme == aquaTheme && [NSApp macOSVersion] > 100800) {
 	    y -= 4;
 	    height += 4;
 	}
-
+# endif
 	Tk_ClipDrawableToRect(Tk_Display(tkwin), d, x, y, width, height);
 	DrawTreeArea(tv, d);
 	Tk_ClipDrawableToRect(Tk_Display(tkwin), d, 0, 0, -1, -1);

@@ -229,12 +229,10 @@ bind Text <Return> {
 	}
     }
 }
-
 # RTL Auto-Detection on Map Event
 bind Text <Map> {+
     ::tk::TextAutoEnableRtl %W
 }
-
 bind Text <Delete> {
     if {[%W cget -state] eq "normal"} {
 	if {[tk::TextCursorInSelection %W]} {
@@ -1381,7 +1379,6 @@ proc ::tk_textCut w {
 proc ::tk_textPaste w {
     if {[$w cget -state] eq "normal"} {
 	::tk::TextInsertSelection $w CLIPBOARD
-
 	::tk::TextScheduleRtlDetection $w
     }
 }

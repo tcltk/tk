@@ -1,0 +1,449 @@
+Tk Wayland README
+-----------------
+
+This is the directory of the Wayland version of Tk. It is the native Wayland 
+backend:  Tk talks to the Wayland compositor directly, through GLFW, 
+instead of going through an X server or XWayland.
+
+The information in this file is maintained at:
+        https://www.tcl-lang.org//doc/howto/compile.html
+
+For information on platforms where Tcl/Tk is known to compile, along with any
+porting notes for getting it to work on those platforms, see:
+        https://www.tcl-lang.org//software/tcltk/platforms.html
+
+To compile for X11, see the README file in the directory ../unix. 
+To compile for a PC running Windows, see the README file in the
+directory ../win. To compile for MacOSX, see the README file in the
+directory ../macosx.
+
+What is different from the X11 build
+------------------------------------
+
+The Wayland backend is selected with --enable-wayland (see (d) below).
+./configure must be run from the Unix directory, because Wayland runs on 
+Unix.  It is not an X11 build with a compatibility shim, and it is not
+selected automatically: the default, with no --enable-wayland, is X11
+(or Aqua on macOS).
+
+When --enable-wayland is given, configure:
+
+  - sets TK_WINDOWINGSYSTEM=WAYLAND and defines TK_USE_WAYLAND,
+  - clears the X11 linkage variables (XLIBSW, XINCLUDES) so no X11
+    libraries leak into the build, and defines
+    X11_BACKEND_DISABLED_FOR_WAYLAND,
+  - disables Xft, XRender, and the XScreenSaver extension. Those are
+    X11-only. Xft in particular has no role in a Wayland build.
+  - builds the sources in ../wayland (WAYLAND_OBJS / WAYLAND_SRCS in
+    Makefile.in) instead of the X11 objects, plus the bundled
+    NanoVG renderer (wayland/nanovg.c) and the xdg-shell / xdg-output
+    protocol sources (xdg-shell-protocol.c, xdg-output-protocol.c).
+  - links with -Wl,-Bsymbolic-functions (WAYLAND_LDFLAGS).
+
+Rendering, fonts, and text follow the same split. Drawing goes
+through NanoVG on OpenGL ES. Fonts go through fontconfig +
+HarfBuzz, handled by tkWaylandFont.c. Bidirectional text goes
+through the bundled SheenBidi (unix/bidi/SheenBidi.c, unity-included
+by the font code); the X11/Xft-dependent tkUnixBidiFont.c must never
+appear in a Wayland build. Xft is never consulted.
+
+Clipboard, input, and window management are native Wayland as well:
+the selection is owned by Tk itself via wl_data_device /
+wl_data_source / wl_data_offer (tkWaylandClipboard.c), with no
+wl-clipboard build dependency and no wl-copy / wl-paste helpers.
+Keyboard handling uses xkbcommon. Menus and popups use wl_subsurface
+and wl_shm. Decorations are client-side, via libdecor. The system
+tray / status-notifier support uses sd-bus (libsystemd).
+
+Input methods do NOT use the Wayland text-input protocol. IME /
+preedit support is via IBus over D-Bus (IBus is the default on
+GNOME / RHEL / Fedora / Ubuntu; the Fcitx 5 IBus-compatible
+front-end is only partial compatibility). 
+
+Dependencies
+------------
+
+All of the dependencies below are hard requirements when
+--enable-wayland is used, except where marked otherwise. Unlike the
+X11 build, where a missing optional library degrades gracefully (Xft
+off, photo compositing in software, accessibility off), configure
+aborts with AC_MSG_ERROR if any Wayland dependency below is missing.
+Install them before running configure; there is no fallback path.
+
+The pkg-config module names are the ones configure probes with
+pkg-config --exists. Version floors are taken verbatim from
+configure.ac. Package names are the ones printed by configure's own
+error messages.
+
+Required: windowing / compositor interface
+...........................................
+
+    wayland-client >= 1.18    Client connection to the compositor.
+                              Probed together with wayland-cursor:
+                              pkg-config --exists "wayland-client >= 1.18"
+    wayland-cursor >= 1.18    Cursor themes / cursor images.
+    wayland-egl >= 1.18       EGL binding for Wayland surfaces.
+                              Also requires the <wayland-egl.h> header
+                              (struct wl_egl_window) to compile.
+    xkbcommon >= 0.5.0        Keyboard maps / key symbols
+                              (pkg-config module "xkbcommon").
+
+Required: window system integration / rendering
+................................................
+
+    glfw3 >= 3.4, built with Wayland support
+                              Window / context / event integration.
+                              Configure adds -lEGL and defines
+                              -DGLFW_EXPOSE_NATIVE_WAYLAND
+                              -DGLFW_EXPOSE_NATIVE_EGL, and treats
+                              "GLFW found but wayland-client missing"
+                              as an error: a GLFW built for X11 only
+                              is not enough, it must be rebuilt with
+                              Wayland support enabled.
+    libdecor-0 >= 0.1.0       Client-side decorations. Without it most
+                              compositors show broken or missing window
+                              decorations.
+    glesv2 (OpenGL ES 3.0)   Rendering backend for NanoVG. Probed
+                              first via pkg-config "glesv2"; if that
+                              fails, configure falls back to checking
+                              for the GLES3/gl3.h header plus -lGLESv2
+                              (glGetString) directly.
+    NanoVG                    Bundled, not external. Built from
+                              wayland/nanovg.c. No external check.
+
+Required: fonts / text
+......................
+
+    fontconfig >= 2.12        Font discovery / matching.
+    harfbuzz >= 2.8.2         Text shaping. Required for Wayland
+                              unconditionally (on X11 it is only
+                              required when --enable-bidi is on).
+                              Makefile.in puts HB_CFLAGS / HB_LIBS
+                              into both WAYLAND_CFLAGS and WAYLAND_LIBS,
+                              and tkWaylandInt.h includes <hb.h>
+                              unconditionally.
+    SheenBidi                 Bundled, not external. Sources in
+                              unix/bidi/. Enabled by --enable-bidi
+                              (default: yes, see below). With bidi on,
+                              UNIX_FONT_OBJS is
+                              "tkWaylandFont.o SheenBidi.o"; with
+                              --disable-bidi it is just
+                              "tkWaylandFont.o".
+
+Required: accessibility
+.......................
+
+    atk + atk-bridge-2.0      ATK / AT-SPI accessibility.
+                              Probed twice, and the two probes do not
+                              behave the same way:
+                              - the Wayland block probes them with a
+                                hard AC_MSG_ERROR if missing;
+                              - the general accessibility block later
+                                in configure.ac probes them with
+                                PKG_CHECK_MODULES and, on failure,
+                                only warns and falls back to
+                                --disable-accessibility.
+                              In practice the hard Wayland probe runs
+                              first, so a Wayland build without ATK
+                              fails at configure time. Do not rely on
+                              the soft fallback for Wayland.
+    speech-dispatcher         libspeechd, for spoken announcements.
+                              (pkg-config module "speech-dispatcher".)
+                              Only added to LIBS when accessibility is
+                              enabled (see --enable-accessibility
+                              below). Configure adds it via
+                              SPEECHD_LIBS in LIBS; it is deliberately
+                              NOT in WAYLAND_LIBS in Makefile.in, and
+                              there is no hard-coded -lspeechd in the
+                              Wayland libraries, so it never leaks
+                              into Aqua/macOS or
+                              --disable-accessibility builds.
+                              The general accessibility block treats
+                              a missing libspeechd as a soft fallback
+                              (warn + disable accessibility), but as
+                              with ATK, the Wayland block's hard
+                              requirements come first.
+
+Required: system services
+.........................
+
+    libsystemd (sd-bus)       D-Bus system-tray / status-notifier
+                              support (SDBUSD_CFLAGS / SDBUSD_LIBS,
+                              HAVE_SD_BUS). Probed as pkg-config
+                              "libsystemd".
+    libcups                   Printing. Allowed on both X11 and
+                              Wayland. Probed via cups-config, not
+                              pkg-config; --enable-libcups (default:
+                              on) controls it. Optional in the sense
+                              that a missing cups-config simply leaves
+                              CUPS_CFLAGS / CUPS_LIBS empty.
+
+Explicitly NOT used by a Wayland build
+......................................
+
+    X11 / libX11 / Xlib, Xft, Xrender, XScreenSaver, XINCLUDES,
+    XLIBSW. All are cleared or skipped. Do not install them expecting
+    them to change Wayland behaviour, and do not add -lX11 / Xft
+    flags by hand.
+    wl-clipboard / wl-copy / wl-paste. Not a build dependency and
+    not used at runtime; the clipboard is native (see above).
+
+Installing the dependencies
+---------------------------
+
+Debian / Ubuntu (the combined list configure itself prints on
+failure, plus the accessibility / printing packages):
+
+    sudo apt install libwayland-dev \
+        libxkbcommon-dev libglfw3-dev libgles2-mesa-dev \
+        libdecor-0-dev libfontconfig-dev libsystemd-dev \
+        libharfbuzz-dev libatk1.0-dev libatk-bridge2.0-dev \
+        libwayland-egl1 libspeechd-dev
+
+    Note: libwayland-egl1 is the runtime package configure names for
+    the <wayland-egl.h> header check; on some Debian/Ubuntu releases
+    the header itself ships in libwayland-dev. If the header check
+    fails after installing the list above, make sure the -dev package
+    that provides wayland-egl.h is present.
+
+Fedora / RHEL:
+
+    sudo dnf install wayland-devel libxkbcommon-devel glfw-devel \
+        mesa-libGLES-devel libdecor-devel fontconfig-devel \
+        systemd-devel harfbuzz-devel atk-devel \
+        at-spi2-atk-devel speech-dispatcher-devel
+
+    (wayland-devel provides wayland-client, wayland-cursor,
+    wayland-egl, and wayland-egl.h on Fedora/RHEL.)
+
+Arch:
+
+    sudo pacman -S wayland libxkbcommon glfw-wayland mesa \
+        libdecor fontconfig systemd-libs harfbuzz atk \
+        at-spi2-atk speech-dispatcher
+
+    Note: on Arch the GLFW package must be the Wayland variant
+    (glfw-wayland), not a plain X11-only glfw build.
+
+How To Compile And Install Tk (Wayland):
+----------------------------------------
+
+(a) Make sure that the Tcl release is present in the directory
+    ../../tcl<version> (or else use the "--with-tcl" switch described below).
+    This release of Tk will only work with the equivalently versioned Tcl
+    release. Also, be sure that you have configured Tcl before you configure
+    Tk. Tk 9.2 requires Tcl 9.1+ (configure errors out otherwise).
+
+(b) Check for patches as described in ../README.
+
+(c) If you have already compiled Tk once in this directory and are now
+    preparing to compile again in the same directory but for a different
+    platform, or if you have applied patches, type "make distclean" to discard
+    all the configuration information computed previously. This matters
+    more than usual when switching between X11 and Wayland: the two
+    builds select different object lists, different FONTSYSTEM values
+    ("wayland" vs "xft"/"core"), and different link lines. Do not
+    reuse an X11 build tree for a Wayland build without distclean.
+
+(d) Type "./configure --enable-wayland". This runs a configuration script
+    created by GNU autoconf, which configures Tk for your system and creates
+    a Makefile. The configure script allows you to customize the Tk
+    configuration for your site; for details on how you can do this, type
+    "./configure -help" or refer to the autoconf documentation (not
+    included here). Tk's "configure" script supports the following special
+    switches in addition to the standard ones:
+
+        --with-tcl=DIR          Specifies the directory containing the Tcl
+                                binaries and Tcl's platform-dependent
+                                configuration information. By default the Tcl
+                                directory is assumed to be in the location
+                                given by (a) above.
+        --enable-wayland        Use Wayland (with GLFW) instead of X11
+                                (default: off). This is the switch that
+                                selects this backend. Without it you get
+                                an X11 build even on a Wayland desktop.
+        --enable-shared         If this switch is specified, Tk will compile
+                                itself as a shared library if it can figure
+                                out how to do that on this platform. This is
+                                the default on platforms where we know how to
+                                build shared libraries.
+        --disable-shared        If this switch is specified, Tk will compile
+                                itself as a static library.
+        --disable-rpath         Turns off use of the rpath link option on
+                                platforms that would otherwise use it.
+        --enable-symbols        Build with debugging symbols. By default
+                                standard debugging symbols are used. You can
+                                specify the value "mem" to include
+                                TCL_MEM_DEBUG memory debugging.
+        --disable-symbols       Build without debugging symbols
+        --enable-64bit          Enable 64bit support (where applicable)
+        --disable-64bit         Disable 64bit support (where applicable)
+        --enable-64bit-vis      Enable 64bit Sparc VIS support
+        --disable-64bit-vis     Disable 64bit Sparc VIS support
+        --enable-bidi           Enable bidirectional/RTL text support using
+                                SheenBidi (default: yes). On Wayland this
+                                does NOT force Xft on (unlike X11, where
+                                bidi forces Xft). With --disable-bidi,
+                                SheenBidi.o is dropped from
+                                UNIX_FONT_OBJS.
+        --disable-bidi          Disable bidirectional/RTL text support.
+        --enable-accessibility  Enable accessibility support using
+                                ATK/Atk-bridge and libspeechd
+                                (default: yes). Both libraries must be
+                                found; if either is missing the general
+                                accessibility block warns and falls
+                                back to "no". See "Required:
+                                accessibility" above: for a Wayland
+                                build the earlier hard ATK probe means
+                                a missing ATK still fails configure.
+                                Passing --disable-accessibility skips
+                                all accessibility checks entirely.
+        --enable-libcups        Use libcups (default: on). Allowed on
+                                both X11 and Wayland.
+        --disable-libcups       Build without libcups.
+        --enable-man-symlinks   Use symlinks for linking the manpages that
+                                should be reachable under several names.
+        --enable-man-compression=PROG
+                                Compress the manpages using PROG.
+        --enable-man-suffix=STRING
+                                Add STRING to the name of each of the manual
+                                pages. If specified without giving STRING, the
+                                suffix will be "tk".
+        --enable-zipfs         Build with Zipfs support (default: on).
+
+    Switches that exist in the X11 README but do NOT apply to Wayland
+    (configure ignores / force-disables them for a Wayland build):
+
+        --with-x=DIR            X11 location. Not used; X11 linkage is
+                                cleared when --enable-wayland is given.
+        --disable-xft           Xft is already disabled by
+                                --enable-wayland; there is nothing to
+                                turn off.
+        --disable-xrender       XRender is X11-only and skipped for
+                                Wayland.
+
+    Mac OS X only (not applicable to a Wayland build):
+
+        --enable-framework      Package Tk as a framework.
+        --disable-corefoundation Disable use of CoreFoundation API.
+        --enable-aqua           Use Aqua windowing system rather than X11,
+                                requires --enable-corefoundation with Tcl and
+                                Tk.
+
+    Note: by default gcc will be used if it can be located on the PATH. If you
+    want to use cc instead of gcc, set the CC environment variable to "cc"
+    before running configure. It is not safe to change the Makefile to use gcc
+    after configure is run.
+
+    Note: be sure to use only absolute path names (those starting with "/") in
+    the --prefix and --exec-prefix options.
+
+    Note: pkg-config is used to find HarfBuzz, Xft, Xrender, ATK and
+    libspeechd (and, for Wayland, the Wayland / GLFW / libdecor / GLES /
+    fontconfig / sd-bus modules listed above). When cross-compiling,
+    configure looks for the pkg-config of the host first (e.g.
+    aarch64-linux-gnu-pkg-config).
+
+(e) Type "make". This will create a library archive called "libtk<version>.a"
+    or "libtk<version>.so" and an interpreter application called "wish" that
+    allows you to type Tcl/Tk commands interactively or execute script files.
+    It will also create a stub library archive "libtkstub<version>.a" that
+    developers may link against other C code to produce loadable extensions
+    that call into Tk's public interface routines.
+
+(f) If the make fails then you'll have to personalize the Makefile for your
+    site or possibly modify the distribution in other ways. First check the
+    porting Web page above to see if there are hints for compiling on your
+    system. If you need to modify Makefile, there are comments at the
+    beginning of it that describe the things you might want to change and how
+    to change them. For Wayland failures, check the configure output first:
+    a missing Wayland dependency fails at configure time, not at link time,
+    and the error message names the package to install.
+
+(g) Type "make install" to install Tk's binaries and script files in standard
+    places. You'll need write permission on the installation directories to do
+    this. The installation directories are determined by the "configure"
+    script and may be specified with the --prefix and --exec-prefix options to
+    "configure". See the Makefile for information on what directories were
+    chosen. You should not override these choices by modifying the Makefile,
+    or by copying files post-install. The installed binaries have embedded
+    within them path values relative to the install directory. If you change
+    your mind about where Tk should be installed, start this procedure over
+    again from step (a) so that the path embedded in the binaries agrees with
+    the install location.
+
+    The Wayland build installs the same freedesktop.org .desktop entry
+    as the X11 build (INSTALL_DESKTOP_ENTRY is set for X11 and Wayland,
+    empty for Aqua), plus the Tk application icon it references.
+
+(h) At this point you can play with Tk by running the installed "wish"
+    executable, or via the "make shell" target, and typing Tcl/Tk commands at
+    the interactive prompt. Run it from inside a Wayland session (a
+    compositor must be running); there is no X server involved, so
+    DISPLAY is not used and X-only setup (.Xdefaults, xrdb, X resources)
+    does not apply.
+
+If you have trouble compiling Tk, see the URL noted above about working
+platforms. It contains information that people have provided about changes
+they had to make to compile Tk in various environments. We're also interested
+in hearing how to change the configuration setup so that Tk compiles on
+additional platforms "out of the box".
+
+Note: Do not specify either of the TCL_LIBRARY and TK_LIBRARY environment
+variables in a production installation, as this can cause conflicts between
+different versions of the libraries. Instead, the libraries should have the
+correct locations of their associated script directories built into them.
+
+Test suite
+----------
+
+Tk has a substantial self-test suite, consisting of a set of scripts in the
+subdirectory "tests". To run the test suite just type "make test" in this
+directory. You should then see a printout of the test files processed. If any
+errors occur, you'll see a much more substantial printout for each error. See
+the README file in the "tests" directory for more information on the test
+suite.
+
+Wayland-specific test notes (these replace the X11 notes about
+.Xdefaults / the X display):
+
+  - Run the tests under a Wayland compositor. The suite needs a
+    compositor to connect to; it does not run against an X server.
+  - In order to avoid false error reports, be sure to run the tests
+    with an empty resource database (the X11 README's advice to remove
+    your .Xdefaults file / entries starting with *). Also, don't try
+    to do anything else with your display or keyboard while the tests
+    are running, or you may get false violations.
+  - If the test suite generates errors, most likely they are due to
+    non-portable tests that are interacting badly with your system
+    configuration. We are gradually eliminating the non-portable
+    tests, but this release includes many new tests so there will
+    probably be some portability problems. As long as the test suite
+    doesn't core dump, it's probably safe to conclude that any errors
+    represent portability problems in the test suite and not fundamental
+    flaws with Tk.
+
+There are also a number of visual tests for things such as screen layout,
+Postscript generation, etc. These tests all have to be run by manually
+enabling the "userInteraction" constraint when testing, and the results have
+to be verified visually. This can be done with:
+
+    make test TESTFLAGS="-constraints userInteraction"
+
+Some tests will present a main window with a bunch of menus, which you can use
+to select various tests.
+
+Where the dependency list comes from
+------------------------------------
+
+Dependency names, version floors, and install commands above are taken
+from unix/configure.ac (--enable-wayland block, bidi block, libcups
+block, and accessibility block) and the corresponding variables in
+unix/Makefile.in (WAYLAND_CFLAGS / WAYLAND_LIBS, HB_CFLAGS / HB_LIBS,
+ATK_CFLAGS / ATK_LIBS, SPEECHD_CFLAGS / SPEECHD_LIBS, BIDI_CFLAGS,
+FONTSYSTEM, WAYLAND_LDFLAGS). Where configure.ac and Makefile.in
+disagree about how a dependency is wired in (notably ATK /
+libspeechd: hard error in the Wayland block, soft fallback in the
+general accessibility block; libspeechd in LIBS via @LIBS@, not in
+WAYLAND_LIBS), both behaviors are noted above rather than silently
+picking one.
