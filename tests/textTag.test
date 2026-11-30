@@ -330,17 +330,17 @@ test textTag-1.37 {configuration options} -body {
 } -cleanup {
     .t tag configure x -underlinecolor [lindex [.t tag configure x -underlinecolor] 3]
 } -returnCodes error -result {unknown color name "stupid"}
-test textTag-1.38 {configuration options} -body {
+test textTag-1r.38 {configuration options} -body {
     .t tag configure x -undo eh
 } -cleanup {
     .t tag configure x -undo 1
 } -returnCodes error -result {expected boolean value but got "eh"}
-test textTag-1.39 {configuration options} -setup {
+test textTag-1r.39 {configuration options} -setup {
     .t tag configure x -underline [lindex [.t tag configure x -underline] 3]
 } -body {
     .t tag cget x -undo
 } -result {1}
-test textTag-1.40 {configuration options} -setup {
+test textTag-1r.40 {configuration options} -setup {
     text .u
 } -body {
     .u configure -undotagging 0
@@ -349,14 +349,14 @@ test textTag-1.40 {configuration options} -setup {
 } -cleanup {
     destroy .u
 } -result {0}
-test textTag-1.41 {configuration options, -locale} -body {
+test textTag-1.38 {configuration options, -locale} -body {
     .t tag configure x -locale en_US
     .t tag add x 1.0 1.3
     list [.t locale 1.0] [.t locale 1.2] [.t locale 1.3]
 } -cleanup {
     .t tag configure x -locale {}
 } -result {en_US en_US C}
-test textTag-1.42 {configuration options, tag -locale overrides widget -locale} -body {
+test textTag-1.39 {configuration options, tag -locale overrides widget -locale} -body {
     .t configure -locale TCL8
     .t tag configure x -locale nl_NL
     list [.t locale 1.0] [.t locale 1.2] [.t locale 1.3]
@@ -364,7 +364,7 @@ test textTag-1.42 {configuration options, tag -locale overrides widget -locale} 
     .t tag configure x -locale {}
     .t configure -locale C
 } -result {nl_NL nl_NL tcl8}
-test textTag-1.43 {widget -locale change triggers relayout} -body {
+test textTag-1r.43 {widget -locale change triggers relayout} -body {
     # Changing the widget -locale must invalidate the layout so that
     # [.t locale] reflects the new value; it used to stay "C" until an
     # unrelated relayout (e.g. a -lang change) happened.
@@ -890,7 +890,7 @@ test textTag-8.3 {TkTextTagCmd - "names" option} -setup {
 } -cleanup {
     .t tag delete {*}[.t tag names]
 } -result {c {a b}}
-test textTag-8.4 {TkTextTagCmd - "names" option, the "sel" tag of each peer} -setup {
+test textTag-8r.4 {TkTextTagCmd - "names" option, the "sel" tag of each peer} -setup {
     .t tag delete {*}[.t tag names]
     .t tag remove sel 1.0 end
     .t tag configure a -background black
@@ -1255,7 +1255,7 @@ test textTag-13.3 {TkTextTagCmd - "remove" option} -setup {
     destroy .t.e
     .t tag remove sel 1.0 end
 } -result {Text}
-test textTag-13.4 {TkTextTagCmd - "remove" option} -setup {
+test textTag-13r.4 {TkTextTagCmd - "remove" option} -setup {
     text .tt
 } -body {
     for {set n 1} {$n <= 10} {incr n} {
@@ -1735,7 +1735,7 @@ test textTag-19.5 {punctuation and whitespace in RTL lines - bug 5d983ebf48} -bo
 } -result {1 1 1 0 0 0 0}
 
 
-test textTag-19.1 {Repick after tag add/remove} -setup {
+test textTag-19r.1 {Repick after tag add/remove} -setup {
     destroy .t
 } -body {
     pack [text .t]
@@ -1754,7 +1754,7 @@ test textTag-19.1 {Repick after tag add/remove} -setup {
     destroy .t
 } -result {enter leave}
 
-test textTag-20.1 {undo and redo of tag raise, then destroy} -setup {
+test textTag-20r.1 {undo and redo of tag raise, then destroy} -setup {
     destroy .t
 } -body {
     text .t -undo 1
@@ -1775,7 +1775,7 @@ test textTag-20.1 {undo and redo of tag raise, then destroy} -setup {
     destroy .t
 } -result {{sel P B} {sel B P} {sel P B} {sel B P}}
 
-test textTag-20.2 {tag raise and lower update the elide state} -setup {
+test textTag-20r.2 {tag raise and lower update the elide state} -setup {
     destroy .t
     text .t
 } -body {
@@ -1797,7 +1797,7 @@ test textTag-20.2 {tag raise and lower update the elide state} -setup {
     destroy .t
 } -result {cdhi {} cdhi {}}
 
-test textTag-20.3 {undo and redo of a tag priority change update the elide state} -setup {
+test textTag-20r.3 {undo and redo of a tag priority change update the elide state} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1819,7 +1819,7 @@ test textTag-20.3 {undo and redo of a tag priority change update the elide state
     destroy .t
 } -result {{} cd {}}
 
-test textTag-20.4 {lowering a tag with -elide 0 can elide text} -setup {
+test textTag-20r.4 {lowering a tag with -elide 0 can elide text} -setup {
     destroy .t
     text .t
 } -body {
@@ -1837,7 +1837,7 @@ test textTag-20.4 {lowering a tag with -elide 0 can elide text} -setup {
     destroy .t
 } -result {nabc abc}
 
-test textTag-20.5 {setting -elide to {} next to another elided range} -setup {
+test textTag-20r.5 {setting -elide to {} next to another elided range} -setup {
     destroy .t
     text .t
 } -body {
@@ -1856,7 +1856,7 @@ test textTag-20.5 {setting -elide to {} next to another elided range} -setup {
     destroy .t
 } -result {xk {}}
 
-test textTag-20.6 {setting -elide to {} next to another elided range, several lines} -setup {
+test textTag-20r.6 {setting -elide to {} next to another elided range, several lines} -setup {
     destroy .t
     text .t
 } -body {
@@ -1873,7 +1873,7 @@ test textTag-20.6 {setting -elide to {} next to another elided range, several li
     destroy .t
 } -result {ad ef gh}
 
-test textTag-20.7 {setting -elide 0 to {} can elide text} -setup {
+test textTag-20r.7 {setting -elide 0 to {} can elide text} -setup {
     destroy .t
     text .t
 } -body {
@@ -1891,7 +1891,7 @@ test textTag-20.7 {setting -elide 0 to {} can elide text} -setup {
     destroy .t
 } -result {abcdef abef}
 
-test textTag-21.1 {a new tag leaves -underline, -overstrike and -indentbackground unset} -setup {
+test textTag-21r.1 {a new tag leaves -underline, -overstrike and -indentbackground unset} -setup {
     text .t21
 } -body {
     .t21 tag configure x -justify right
@@ -1899,7 +1899,7 @@ test textTag-21.1 {a new tag leaves -underline, -overstrike and -indentbackgroun
 } -cleanup {
     destroy .t21
 } -result {{} {} {}}
-test textTag-21.2 {a higher tag without -underline keeps the underline of a lower tag} -constraints {
+test textTag-21r.2 {a higher tag without -underline keeps the underline of a lower tag} -constraints {
     testpixel
 } -setup {
     # White glyphs: only the black underline is seen.

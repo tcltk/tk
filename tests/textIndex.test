@@ -324,25 +324,25 @@ test textIndex-4.8 {TkTextGetIndex, tags} {
     .t tag delete z
     set result
 } {1.0 1.1}
-test textIndex-4.9 {TkTextGetIndex, tags} {
+test textIndex-4r.9 {TkTextGetIndex, tags} {
     .t tag add "" 1.0
     set result [.t index .first]
     .t tag delete ""
     set result
 } {1.0}
-test textIndex-4.10 {TkTextGetIndex, tags} {
+test textIndex-4r.10 {TkTextGetIndex, tags} {
     .t mark set current x.first
     .t index x.current.first
 } {2.8}
-test textIndex-4.11 {TkTextGetIndex, tags} {
+test textIndex-4r.11 {TkTextGetIndex, tags} {
     .t mark set current x.first
     .t index x.current.last
 } {2.11}
-test textIndex-4.12 {TkTextGetIndex, tags} {
+test textIndex-4r.12 {TkTextGetIndex, tags} {
     .t mark set current 1.0
     list [catch {.t index x.current.first} msg] $msg
 } {1 {character near current position isn't tagged with "x"}}
-test textIndex-4.13 {TkTextGetIndex, tags} {
+test textIndex-4r.13 {TkTextGetIndex, tags} {
     .t tag add "" 1.0
     .t mark set current 1.0
     set result [.t index .current.first]
@@ -912,7 +912,7 @@ test textIndex-19.13 {Display lines} {
     destroy .txt .sbar
 } {}
 
-test textIndex-19.14 {Display lines + lines with Unicode text} failsOnXQuarz {
+test textIndex-19r.14 {Display lines + lines with Unicode text} failsOnXQuarz {
     destroy .t
     pack [text .t -font {Courier -24} -borderwidth 0 -highlightthickness 0]
     update
@@ -941,7 +941,7 @@ test textIndex-19.14 {Display lines + lines with Unicode text} failsOnXQuarz {
     set checkedOK
 } {1}
 
-test textIndex-19.15 {Display lines with elided lines} {
+test textIndex-19.14 {Display lines with elided lines} {
     catch {destroy .t}
     pack [text .t]
     for {set n 1} {$n <= 1000} {incr n} {
@@ -955,7 +955,7 @@ test textIndex-19.15 {Display lines with elided lines} {
     lappend res [.t index "951.0 + 7 displaylines"]
 } {952.0 958.0}
 
-test textIndex-19.16 {Display lines with elided lines} {
+test textIndex-19r.16 {Display lines with elided lines} {
     catch {destroy .t}
     pack [text .t]
     for {set n 1} {$n <= 10} {incr n} {
@@ -1130,7 +1130,7 @@ test textIndex-26.2 {GetIndex errors out if mark, image, window, or tag is outsi
 } {1.0 {bad text index "mymark"} 1.0 {bad text index "redsquare"} 1.2\
    {bad text index ".f"} 1.3 {text doesn't contain any characters tagged with "mytag"}}
 
-test textIndex-27.1 {TkTextGetIndex bug (wish8.6)} -body {
+test textIndex-27r.1 {TkTextGetIndex bug (wish8.6)} -body {
     catch {destroy .t}
     text .t
     .t insert current "Tes"
@@ -1138,7 +1138,7 @@ test textIndex-27.1 {TkTextGetIndex bug (wish8.6)} -body {
     .t insert end "t"
     .t get 1.0 "1.0 lineend"
 } -result {Test}
-test textIndex-27.2 {TkTextGetIndex bug (wish8.6)} -body {
+test textIndex-27r.2 {TkTextGetIndex bug (wish8.6)} -body {
     catch {destroy .t}
     text .t
     .t insert end "a"
@@ -1146,7 +1146,7 @@ test textIndex-27.2 {TkTextGetIndex bug (wish8.6)} -body {
     .t index 1.0
 } -result {1.0}
 
-test textIndex-28.1 {ComputeDisplayLineInfo, display lineend on a line merged by elision} -body {
+test textIndex-28r.1 {ComputeDisplayLineInfo, display lineend on a line merged by elision} -body {
     pack [text .t2 -wrap none]
     .t2 insert end "line one\nline two\nelided three\nelided four\nline five\nline six\nline seven"
     .t2 tag configure hide -elide 1
@@ -1160,7 +1160,7 @@ test textIndex-28.1 {ComputeDisplayLineInfo, display lineend on a line merged by
     destroy .t2
 } -result {5.9 5.9}
 
-test textIndex-29.1 {wordstart and wordend: an embedded image belongs to the word around it} -setup {
+test textIndex-29r.1 {wordstart and wordend: an embedded image belongs to the word around it} -setup {
     image create photo textIndexImage -width 4 -height 4
     text .t2
 } -body {
@@ -1175,9 +1175,9 @@ test textIndex-29.1 {wordstart and wordend: an embedded image belongs to the wor
 
 # An index position is a character, an embedded image or window, or a soft
 # hyphen; "+ N indices" counted the bytes of a character. Without the fix,
-# textIndex-30.2 to 30.4 fail an assertion in a debug build, and corrupt the
+# textIndex-30r.2 to 30r.4 fail an assertion in a debug build, and corrupt the
 # text or crash otherwise.
-test textIndex-30.1 {indices count the characters, not their bytes} -setup {
+test textIndex-30r.1 {indices count the characters, not their bytes} -setup {
     text .t2
 } -body {
     .t2 insert end "\u00e9\u00e9ab"
@@ -1185,7 +1185,7 @@ test textIndex-30.1 {indices count the characters, not their bytes} -setup {
 } -cleanup {
     destroy .t2
 } -result {1.2 1.0}
-test textIndex-30.2 {tag a multi-byte character before an embedded image} -setup {
+test textIndex-30r.2 {tag a multi-byte character before an embedded image} -setup {
     image create photo textIndexImage -width 4 -height 4
     text .t2
 } -body {
@@ -1198,7 +1198,7 @@ test textIndex-30.2 {tag a multi-byte character before an embedded image} -setup
     destroy .t2
     image delete textIndexImage
 } -result [list {1.0 1.1} "\u00e9x" 1.2]
-test textIndex-30.3 {replace over the insertion cursor with combining marks and a soft hyphen} -setup {
+test textIndex-30r.3 {replace over the insertion cursor with combining marks and a soft hyphen} -setup {
     text .t2
 } -body {
     .t2 insert end "abcdefgh\nijkl"
@@ -1207,7 +1207,7 @@ test textIndex-30.3 {replace over the insertion cursor with combining marks and 
 } -cleanup {
     destroy .t2
 } -result {1.4 4}
-test textIndex-30.4 {one index after a combining mark before a soft hyphen} -setup {
+test textIndex-30r.4 {one index after a combining mark before a soft hyphen} -setup {
     text .t2
 } -body {
     .t2 insert end "a\u0301\u00adb"

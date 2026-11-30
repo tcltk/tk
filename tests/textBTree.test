@@ -975,7 +975,7 @@ test btree-14.2 {TkTextIsElided} -setup {
 } -cleanup {
     destroy .t
 } -result {1.0}
-test btree-14.3 {Bug [bdd1f64523] - switch the -elide state of a tag} -setup {
+test btree-14r.3 {Bug [bdd1f64523] - switch the -elide state of a tag} -setup {
     destroy .t
     text .t
 } -body {
@@ -988,7 +988,7 @@ test btree-14.3 {Bug [bdd1f64523] - switch the -elide state of a tag} -setup {
     destroy .t
 } -result {}
 
-test btree-14.4 {Bug [ad458a3a72] - cross-toggling the -elide state of interleaved tags} -setup {
+test btree-14r.4 {Bug [ad458a3a72] - cross-toggling the -elide state of interleaved tags} -setup {
     destroy .t
     text .t
 } -body {
@@ -1006,7 +1006,7 @@ test btree-14.4 {Bug [ad458a3a72] - cross-toggling the -elide state of interleav
     destroy .t
 } -result {}
 
-test btree-14.5 {Bug [ad458a3a72] - editing across revised elide boundaries} -setup {
+test btree-14r.5 {Bug [ad458a3a72] - editing across revised elide boundaries} -setup {
     destroy .t
     text .t
 } -body {
@@ -1029,7 +1029,7 @@ test btree-14.5 {Bug [ad458a3a72] - editing across revised elide boundaries} -se
     destroy .t
 } -result "text_dentext_ellipsetext_hiddenX\n"
 
-test btree-14.6 {Bug [ad458a3a72] - cross-toggling -elide with RTL (Hebrew) content} -setup {
+test btree-14r.6 {Bug [ad458a3a72] - cross-toggling -elide with RTL (Hebrew) content} -setup {
     destroy .t
     text .t
 } -body {
@@ -1050,7 +1050,7 @@ test btree-14.6 {Bug [ad458a3a72] - cross-toggling -elide with RTL (Hebrew) cont
     destroy .t
 } -result "שלוםעולםשלוםעולם\n"
 
-test btree-14.7 {Bug [ad458a3a72] - elide toggling and editing across mixed LTR/RTL boundaries} -setup {
+test btree-14r.7 {Bug [ad458a3a72] - elide toggling and editing across mixed LTR/RTL boundaries} -setup {
     destroy .t
     text .t
 } -body {
@@ -1073,7 +1073,7 @@ test btree-14.7 {Bug [ad458a3a72] - elide toggling and editing across mixed LTR/
     destroy .t
 } -result "abfمرحباX\n"
 
-test btree-14.8 {tag remove at head of an elided range keeps the B-tree consistent} -setup {
+test btree-14r.8 {tag remove at head of an elided range keeps the B-tree consistent} -setup {
     destroy .t
     text .t
 } -body {
@@ -1088,7 +1088,7 @@ test btree-14.8 {tag remove at head of an elided range keeps the B-tree consiste
     destroy .t
 } -result "abef\n"
 
-test btree-14.9 {tag delete of overlapping elided tags keeps the B-tree consistent} -setup {
+test btree-14r.9 {tag delete of overlapping elided tags keeps the B-tree consistent} -setup {
     destroy .t
     text .t
 } -body {
@@ -1105,7 +1105,7 @@ test btree-14.9 {tag delete of overlapping elided tags keeps the B-tree consiste
     destroy .t
 } -result "aaabbbccc\n"
 
-test btree-14.10 {enclosing elide tag over an already elided inner range} -setup {
+test btree-14r.10 {enclosing elide tag over an already elided inner range} -setup {
     destroy .t
     text .t
 } -body {
@@ -1120,7 +1120,7 @@ test btree-14.10 {enclosing elide tag over an already elided inner range} -setup
 } -cleanup {
     destroy .t
 } -result "accc\n"
-test btree-14.11 {load into a widget preserving tags keeps the B-tree consistent} -setup {
+test btree-14r.11 {load into a widget preserving tags keeps the B-tree consistent} -setup {
     destroy .t
     text .t
 } -body {
@@ -1141,7 +1141,7 @@ test btree-14.11 {load into a widget preserving tags keeps the B-tree consistent
 
 
 
-test btree-14.12 {delete spanning two disjoint elided regions} -setup {
+test btree-14r.12 {delete spanning two disjoint elided regions} -setup {
     destroy .t
     text .t
 } -body {
@@ -1158,7 +1158,7 @@ test btree-14.12 {delete spanning two disjoint elided regions} -setup {
     destroy .t
 } -result {aaabdeee aaaeee}
 
-test btree-14.13 {delete spanning two adjacent elided regions} -setup {
+test btree-14r.13 {delete spanning two adjacent elided regions} -setup {
     destroy .t
     text .t
 } -body {
@@ -1175,7 +1175,7 @@ test btree-14.13 {delete spanning two adjacent elided regions} -setup {
     destroy .t
 } -result {aaacddd aaddd}
 
-test btree-14.14 {delete whole line containing two elided regions} -setup {
+test btree-14r.14 {delete whole line containing two elided regions} -setup {
     destroy .t
     text .t
 } -body {
@@ -1192,7 +1192,7 @@ test btree-14.14 {delete whole line containing two elided regions} -setup {
     destroy .t
 } -result {{} {}}
 
-test btree-14.15 {delete spanning three elided regions} -setup {
+test btree-14r.15 {delete spanning three elided regions} -setup {
     destroy .t
     text .t
 } -body {
@@ -1211,7 +1211,7 @@ test btree-14.15 {delete spanning three elided regions} -setup {
     destroy .t
 } -result {aabg aag}
 
-test btree-14.16 {undo of a delete crossing the end of an elided region} -setup {
+test btree-14r.16 {undo of a delete crossing the end of an elided region} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1234,7 +1234,7 @@ test btree-14.16 {undo of a delete crossing the end of an elided region} -setup 
     destroy .t
 } -result {aaabcc aaabbbccc {1.3 1.6} aaabcc aaabbbccc {1.3 1.6}}
 
-test btree-14.17 {undo of a delete covering the start of an elided region} -setup {
+test btree-14r.17 {undo of a delete covering the start of an elided region} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1255,7 +1255,7 @@ test btree-14.17 {undo of a delete covering the start of an elided region} -setu
     destroy .t
 } -result {abccc 4 {1.1 1.2} aaabbbccc {1.3 1.6} abccc}
 
-test btree-14.18 {undo of a delete covering a whole elided region} -setup {
+test btree-14r.18 {undo of a delete covering a whole elided region} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1276,7 +1276,7 @@ test btree-14.18 {undo of a delete covering a whole elided region} -setup {
     destroy .t
 } -result {aaaccc aaabbbccc {1.3 1.6} aaaccc aaaccc}
 
-test btree-14.19 {undo of a delete spanning two elided regions} -setup {
+test btree-14r.19 {undo of a delete spanning two elided regions} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1301,7 +1301,7 @@ test btree-14.19 {undo of a delete spanning two elided regions} -setup {
     destroy .t
 } -result {aaabdeee aaaeee aaabbbcccdddeee {1.3 1.6} {1.9 1.12} aaabdeee aaabbbcccdddeee}
 
-test btree-14.20 {destroy widget with undo tokens holding elision switches} -setup {
+test btree-14r.20 {destroy widget with undo tokens holding elision switches} -setup {
     destroy .t
 } -body {
     foreach del {{1.4 1.7} {1.1 1.5} {1.3 1.6}} {
@@ -1326,7 +1326,7 @@ test btree-14.20 {destroy widget with undo tokens holding elision switches} -set
     destroy .t
 } -result {}
 
-test btree-14.21 {multiline deletes crossing elided region boundaries} -setup {
+test btree-14r.21 {multiline deletes crossing elided region boundaries} -setup {
     destroy .t
     text .t
 } -body {
@@ -1351,7 +1351,7 @@ test btree-14.21 {multiline deletes crossing elided region boundaries} -setup {
     destroy .t
 } -result [list "aaa\nbcc\nddd" {2.0 2.1} "aaa\nbd\neee" "aaa\n\neee"]
 
-test btree-14.22 {undo of a delete inside a multiline elided region (elided newline)} -setup {
+test btree-14r.22 {undo of a delete inside a multiline elided region (elided newline)} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1374,7 +1374,7 @@ test btree-14.22 {undo of a delete inside a multiline elided region (elided newl
     destroy .t
 } -result [list "aaa\nbbcc\nddd" "aaa\nbbb\nccc\nddd" {2.1 3.2} "aaa\nbc\nddd" "aaa\nbbcc\nddd" {2.1 3.2}]
 
-test btree-14.23 {undo of a multiline delete crossing the end of an elided region} -setup {
+test btree-14r.23 {undo of a multiline delete crossing the end of an elided region} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1397,7 +1397,7 @@ test btree-14.23 {undo of a multiline delete crossing the end of an elided regio
     destroy .t
 } -result [list "aaa\nbcc\nddd" {2.0 2.1} "aaa\nbbb\nccc\nddd" {2.0 2.3} "aaa\n\nccc\nddd" "aaa\nbcc\nddd" {2.0 2.3}]
 
-test btree-14.24 {undo of a multiline delete covering the start of an elided region} -setup {
+test btree-14r.24 {undo of a multiline delete covering the start of an elided region} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1420,7 +1420,7 @@ test btree-14.24 {undo of a multiline delete covering the start of an elided reg
     destroy .t
 } -result [list "aaa\nbcc\nddd" {2.1 2.3} "aaa\nbbb\nccc\nddd" {3.0 3.3} "aaa\nbcc\nddd" {3.0 3.3}]
 
-test btree-14.25 {undo of a multiline delete spanning two elided regions} -setup {
+test btree-14r.25 {undo of a multiline delete spanning two elided regions} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1445,7 +1445,7 @@ test btree-14.25 {undo of a multiline delete spanning two elided regions} -setup
     destroy .t
 } -result [list "aaa\nbd\neee" "aaa\n\neee" "aaa\nbbb\nccc\nddd\neee" {2.0 2.3} {4.0 4.3} "aaa\nbd\neee" {2.0 2.3} {4.0 4.3}]
 
-test btree-14.26 {undo of a multiline delete covering a whole elided region} -setup {
+test btree-14r.26 {undo of a multiline delete covering a whole elided region} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1468,7 +1468,7 @@ test btree-14.26 {undo of a multiline delete covering a whole elided region} -se
     destroy .t
 } -result [list "ac" "aaa\nbbb\nccc" {2.0 2.3} "ac" {2.0 2.3}]
 
-test btree-14.27 {no join of delete undo tokens holding switches} -setup {
+test btree-14r.27 {no join of delete undo tokens holding switches} -setup {
     destroy .t
 } -body {
     text .t -undo 1
@@ -1492,7 +1492,7 @@ test btree-14.27 {no join of delete undo tokens holding switches} -setup {
     destroy .t
 } -result {ab aXXYYb {1.1 1.5} ab {1.1 1.5}}
 
-test btree-14.136 {free a joined delete undo token} -setup {
+test btree-14r.136 {free a joined delete undo token} -setup {
     destroy .t
 } -body {
     # The two deletes join into one undo token, its segment array reallocated
@@ -1508,7 +1508,7 @@ test btree-14.136 {free a joined delete undo token} -setup {
     destroy .t
 } -result {}
 
-test btree-14.28 {delete of the newline before a line starting with an elided region} -setup {
+test btree-14r.28 {delete of the newline before a line starting with an elided region} -setup {
     destroy .t
     text .t
 } -body {
@@ -1523,7 +1523,7 @@ test btree-14.28 {delete of the newline before a line starting with an elided re
     destroy .t
 } -result {aaaabbbb {1.4 1.7} aaaab}
 
-test btree-14.29 {delete of all visible text between two elided regions} -setup {
+test btree-14r.29 {delete of all visible text between two elided regions} -setup {
     destroy .t
     text .t
 } -body {
@@ -1540,7 +1540,7 @@ test btree-14.29 {delete of all visible text between two elided regions} -setup 
     destroy .t
 } -result {wwa w}
 
-test btree-14.30 {delete of all visible text between two elided regions, with undo} -setup {
+test btree-14r.30 {delete of all visible text between two elided regions, with undo} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1566,7 +1566,7 @@ test btree-14.30 {delete of all visible text between two elided regions, with un
     destroy .t
 } -result {wwa w wwcza {1.1 1.2} {1.4 1.5} wcz wwa w {1.1 1.2} {1.4 1.5}}
 
-test btree-14.31 {delete range delimited by elided regions on separate lines} -setup {
+test btree-14r.31 {delete range delimited by elided regions on separate lines} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1589,7 +1589,7 @@ test btree-14.31 {delete range delimited by elided regions on separate lines} -s
     destroy .t
 } -result [list aaXXbb aabb "aaXa\nbXbb" {1.2 1.3} {2.1 2.2} aaXXbb]
 
-test btree-14.32 {delete adjacent to a single elided region, with marks at the boundary} -setup {
+test btree-14r.32 {delete adjacent to a single elided region, with marks at the boundary} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1611,7 +1611,7 @@ test btree-14.32 {delete adjacent to a single elided region, with marks at the b
     destroy .t
 } -result {atrrf}
 
-test btree-14.33 {two overlapping deletes capturing the same switch, then stack teardown} -setup {
+test btree-14r.33 {two overlapping deletes capturing the same switch, then stack teardown} -setup {
     destroy .t
 } -body {
     # The re-inserted link of the first token used to be re-captured by the
@@ -1645,7 +1645,7 @@ test btree-14.33 {two overlapping deletes capturing the same switch, then stack 
     destroy .t
 } -result {aac aaabbbccc {1.3 1.6} aac}
 
-test btree-14.34 {pulled switches do not swallow boundary marks} -setup {
+test btree-14r.34 {pulled switches do not swallow boundary marks} -setup {
     destroy .t
 } -body {
     set res [list]
@@ -1677,7 +1677,7 @@ test btree-14.34 {pulled switches do not swallow boundary marks} -setup {
     destroy .t
 } -result {1.2 1.2}
 
-test btree-14.35 {delete to end with elided final newline, full round trip} -setup {
+test btree-14r.35 {delete to end with elided final newline, full round trip} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1698,7 +1698,7 @@ test btree-14.35 {delete to end with elided final newline, full round trip} -set
     destroy .t
 } -result {abcd {1.2 1.4} abcdefgh {1.2 2.0} abcd {1.2 1.4} abcd {1.2 1.4}}
 
-test btree-14.36 {delete to end with tagged (non-elided) final newline} -setup {
+test btree-14r.36 {delete to end with tagged (non-elided) final newline} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1712,7 +1712,7 @@ test btree-14.36 {delete to end with tagged (non-elided) final newline} -setup {
     destroy .t
 } -result {abcd {}}
 
-test btree-14.37 {whole document elided, delete all, undo} -setup {
+test btree-14r.37 {whole document elided, delete all, undo} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1727,7 +1727,7 @@ test btree-14.37 {whole document elided, delete all, undo} -setup {
     destroy .t
 } -result {{} {} abcdefgh {1.0 2.0}}
 
-test btree-14.38 {multiline delete to end, elided region crosses final newline} -setup {
+test btree-14r.38 {multiline delete to end, elided region crosses final newline} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1744,7 +1744,7 @@ test btree-14.38 {multiline delete to end, elided region crosses final newline} 
     destroy .t
 } -result [list "line1\nl" {} "line1\nline2\nline3" {2.3 4.0}]
 
-test btree-14.39 {delete to end starting at a line start} -setup {
+test btree-14r.39 {delete to end starting at a line start} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1758,7 +1758,7 @@ test btree-14.39 {delete to end starting at a line start} -setup {
     destroy .t
 } -result [list "line1\n" 3.0]
 
-test btree-14.40 {undo delete of tail of elided range, elide tag has -undo 0} -setup {
+test btree-14r.40 {undo delete of tail of elided range, elide tag has -undo 0} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1780,7 +1780,7 @@ test btree-14.40 {undo delete of tail of elided range, elide tag has -undo 0} -s
     destroy .t
 } -result {aaabbbccc {1.3 1.4} aaabbccc aaabcc {1.3 1.4} aaacc aaabbbccc {1.3 1.4} aaabbccc}
 
-test btree-14.41 {undo delete of head of elided range, elide tag has -undo 0} -setup {
+test btree-14r.41 {undo delete of head of elided range, elide tag has -undo 0} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1802,7 +1802,7 @@ test btree-14.41 {undo delete of head of elided range, elide tag has -undo 0} -s
     destroy .t
 } -result {aaabbbccc {1.5 1.6} aaabbccc abccc {1.1 1.2} accc aaabbbccc {1.5 1.6} aaabbccc}
 
-test btree-14.42 {undo delete of middle of elided range splits it, -undo 0} -setup {
+test btree-14r.42 {undo delete of middle of elided range splits it, -undo 0} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1821,7 +1821,7 @@ test btree-14.42 {undo delete of middle of elided range splits it, -undo 0} -set
     destroy .t
 } -result {{1.3 1.4 1.7 1.8} aaabbbccc}
 
-test btree-14.43 {undo delete of a whole elided range, -undo 0: no ghost zone} -setup {
+test btree-14r.43 {undo delete of a whole elided range, -undo 0: no ghost zone} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1845,7 +1845,7 @@ test btree-14.43 {undo delete of a whole elided range, -undo 0: no ghost zone} -
     destroy .t
 } -result {{} aaabbbccc aacc {} aaabbbccc}
 
-test btree-14.44 {undo delete, elided range covered by -undo 0 and -undo 1 tags} -setup {
+test btree-14r.44 {undo delete, elided range covered by -undo 0 and -undo 1 tags} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1865,7 +1865,7 @@ test btree-14.44 {undo delete, elided range covered by -undo 0 and -undo 1 tags}
     destroy .t
 } -result {{1.3 1.4} {1.3 1.6} aaaccc}
 
-test btree-14.45 {undo delete spanning two elided ranges merged by the deletion, -undo 0} -setup {
+test btree-14r.45 {undo delete spanning two elided ranges merged by the deletion, -undo 0} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1884,7 +1884,7 @@ test btree-14.45 {undo delete spanning two elided ranges merged by the deletion,
     destroy .t
 } -result {aabdee {1.2 1.4} {1.2 1.3 1.7 1.8} aabccdee}
 
-test btree-14.46 {undo delete of elided range unelided in the meantime} -setup {
+test btree-14r.46 {undo delete of elided range unelided in the meantime} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1904,7 +1904,7 @@ test btree-14.46 {undo delete of elided range unelided in the meantime} -setup {
     destroy .t
 } -result {{1.3 1.6} aaabbbccc}
 
-test btree-14.47 {undo delete of range whose tag became elided in the meantime} -setup {
+test btree-14r.47 {undo delete of range whose tag became elided in the meantime} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1923,7 +1923,7 @@ test btree-14.47 {undo delete of range whose tag became elided in the meantime} 
     destroy .t
 } -result {{1.3 1.6} aaaccc}
 
-test btree-14.48 {undo delete in multiline elided range with elided newline, -undo 0} -setup {
+test btree-14r.48 {undo delete in multiline elided range with elided newline, -undo 0} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1944,7 +1944,7 @@ test btree-14.48 {undo delete in multiline elided range with elided newline, -un
     destroy .t
 } -result [list {1.2 2.1} "aabb\nccc" {1.2 2.1} "aabb\nccc"]
 
-test btree-14.49 {undo multiline delete across the branch and the elided newline, -undo 0} -setup {
+test btree-14r.49 {undo multiline delete across the branch and the elided newline, -undo 0} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -1961,7 +1961,7 @@ test btree-14.49 {undo multiline delete across the branch and the elided newline
     destroy .t
 } -result [list {2.2 3.1} "aaa\nbbcc"]
 
-test btree-14.50 {untagged insert at the junction of adjacent elide tags splits the range} -setup {
+test btree-14r.50 {untagged insert at the junction of adjacent elide tags splits the range} -setup {
     destroy .t
     text .t
 } -body {
@@ -1982,7 +1982,7 @@ test btree-14.50 {untagged insert at the junction of adjacent elide tags splits 
     destroy .t
 } -result {5 aigh}
 
-test btree-14.51 {elided insert after an untagged insert at an elide tag junction} -setup {
+test btree-14r.51 {elided insert after an untagged insert at an elide tag junction} -setup {
     destroy .t
     text .t
 } -body {
@@ -2004,7 +2004,7 @@ test btree-14.51 {elided insert after an untagged insert at an elide tag junctio
     destroy .t
 } -result {5 aigh}
 
-test btree-14.52 {untagged insert at elide tag junction, multiline zones} -setup {
+test btree-14r.52 {untagged insert at elide tag junction, multiline zones} -setup {
     destroy .t
     text .t
 } -body {
@@ -2023,7 +2023,7 @@ test btree-14.52 {untagged insert at elide tag junction, multiline zones} -setup
     destroy .t
 } -result {4 aiz}
 
-test btree-14.53 {delete up to the branch after an untagged insert at a junction} -setup {
+test btree-14r.53 {delete up to the branch after an untagged insert at a junction} -setup {
     destroy .t
     text .t
 } -body {
@@ -2043,7 +2043,7 @@ test btree-14.53 {delete up to the branch after an untagged insert at a junction
     destroy .t
 } -result {aiefgh aigh}
 
-test btree-14.54 {insert at the end boundary of an elided range stays outside} -setup {
+test btree-14r.54 {insert at the end boundary of an elided range stays outside} -setup {
     destroy .t
     text .t
 } -body {
@@ -2059,7 +2059,7 @@ test btree-14.54 {insert at the end boundary of an elided range stays outside} -
     destroy .t
 } -result {5 aigh}
 
-test btree-14.121 {insert text with an -elide 0 tag inside an elided range} -setup {
+test btree-14r.121 {insert text with an -elide 0 tag inside an elided range} -setup {
     destroy .t
     text .t
 } -body {
@@ -2075,7 +2075,7 @@ test btree-14.121 {insert text with an -elide 0 tag inside an elided range} -set
     destroy .t
 } -result "row 1 abcdef\nrow 2 abcdef\nroxy\n6 abcdef\nrow 7 abcdef\nrow 8 abcdef\nrow 9 abcdef\n\n"
 
-test btree-14.55 {redo of an insert adjacent to an elided range start, switches annihilated meanwhile} -setup {
+test btree-14r.55 {redo of an insert adjacent to an elided range start, switches annihilated meanwhile} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2095,7 +2095,7 @@ test btree-14.55 {redo of an insert adjacent to an elided range start, switches 
     destroy .t
 } -result [list {} "llbhb\nill" {1.2 1.5}]
 
-test btree-14.56 {undo of a delete bordering an elided range whose switches died by un-eliding} -setup {
+test btree-14r.56 {undo of a delete bordering an elided range whose switches died by un-eliding} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2116,7 +2116,7 @@ test btree-14.56 {undo of a delete bordering an elided range whose switches died
     destroy .t
 } -result [list "llbhb\nill" {1.2 1.5}]
 
-test btree-14.57 {link variant: redo of an insert adjacent to an elided range end} -setup {
+test btree-14r.57 {link variant: redo of an insert adjacent to an elided range end} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2136,7 +2136,7 @@ test btree-14.57 {link variant: redo of an insert adjacent to an elided range en
     destroy .t
 } -result [list {} "bhbxx\nill" {1.0 1.3}]
 
-test btree-14.58 {undo of a delete merging two elided ranges, unelided in the meantime} -setup {
+test btree-14r.58 {undo of a delete merging two elided ranges, unelided in the meantime} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2159,7 +2159,7 @@ test btree-14.58 {undo of a delete merging two elided ranges, unelided in the me
     destroy .t
 } -result {aaabbbccc {1.0 1.3 1.6 1.9} aaabbbccc}
 
-test btree-14.64 {untagged insert at elide junction, another elided range follows} -setup {
+test btree-14r.64 {untagged insert at elide junction, another elided range follows} -setup {
     destroy .t
     text .t
 } -body {
@@ -2181,7 +2181,7 @@ test btree-14.64 {untagged insert at elide junction, another elided range follow
     destroy .t
 } -result {akfgjkl 8}
 
-test btree-14.65 {undo restoring whole untagged lines inside an elided range, -undo 0} -setup {
+test btree-14r.65 {undo restoring whole untagged lines inside an elided range, -undo 0} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2201,7 +2201,7 @@ test btree-14.65 {undo restoring whole untagged lines inside an elided range, -u
     destroy .t
 } -result [list {1.1 2.0 4.0 4.2} "abbb\nccc\nd"]
 
-test btree-14.66 {untagged whole-line insert at the junction of two elide tags} -setup {
+test btree-14r.66 {untagged whole-line insert at the junction of two elide tags} -setup {
     destroy .t
     text .t
 } -body {
@@ -2219,7 +2219,7 @@ test btree-14.66 {untagged whole-line insert at the junction of two elide tags} 
     destroy .t
 } -result [list {4.0 6.0} {7.0 9.0} "X\n"]
 
-test btree-14.67 {undo of a delete over a zone whose tag was unelided and re-elided} -setup {
+test btree-14r.67 {undo of a delete over a zone whose tag was unelided and re-elided} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2242,7 +2242,7 @@ test btree-14.67 {undo of a delete over a zone whose tag was unelided and re-eli
     destroy .t
 } -result {{1.3 1.7 1.12 1.16} 012789ABGHIJ0123456789}
 
-test btree-14.68 {redo after a reconciled undo, split of the middle of a range} -setup {
+test btree-14r.68 {redo after a reconciled undo, split of the middle of a range} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2263,7 +2263,7 @@ test btree-14.68 {redo after a reconciled undo, split of the middle of a range} 
     destroy .t
 } -result {aaabbccc {1.3 1.5}}
 
-test btree-14.69 {redo after a reconciled undo, deletion spanning two zones} -setup {
+test btree-14r.69 {redo after a reconciled undo, deletion spanning two zones} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2282,7 +2282,7 @@ test btree-14.69 {redo after a reconciled undo, deletion spanning two zones} -se
     destroy .t
 } -result {aabdee {1.2 1.4}}
 
-test btree-14.70 {single char delete with a fragmented line before a tiny elided zone} -setup {
+test btree-14r.70 {single char delete with a fragmented line before a tiny elided zone} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2304,7 +2304,7 @@ test btree-14.70 {single char delete with a fragmented line before a tiny elided
     destroy .t
 } -result {38}
 
-test btree-14.71 {delete through a branch carrying piled up marks} -setup {
+test btree-14r.71 {delete through a branch carrying piled up marks} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2321,7 +2321,7 @@ test btree-14.71 {delete through a branch carrying piled up marks} -setup {
     destroy .t
 } -result {111}
 
-test btree-14.72 {undo and redo of tag clear over an elide tag} -setup {
+test btree-14r.72 {undo and redo of tag clear over an elide tag} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2344,7 +2344,7 @@ test btree-14.72 {undo and redo of tag clear over an elide tag} -setup {
     destroy .t
 } -result {{} aaabbbccc {} aaabbbccc}
 
-test btree-14.73 {tag add of an elide tag: undo record must be set up before the elide update} -setup {
+test btree-14r.73 {tag add of an elide tag: undo record must be set up before the elide update} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2371,7 +2371,7 @@ test btree-14.73 {tag add of an elide tag: undo record must be set up before the
     destroy .t
 } -result {abcpqrdefr3456789ABCDEFGHIJ {1.0 1.27} {} abcpqrdefr3456789ABCDEFGHIJ {1.0 1.27}}
 
-test btree-14.74 {tag clear of an untagged range, tagged content beyond the range} -setup {
+test btree-14r.74 {tag clear of an untagged range, tagged content beyond the range} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2391,7 +2391,7 @@ test btree-14.74 {tag clear of an untagged range, tagged content beyond the rang
     destroy .t
 } -result [list "abcdef\nghijkl" {2.1 2.3}]
 
-test btree-14.75 {tag clear of content carrying only tags excluded from undo} -setup {
+test btree-14r.75 {tag clear of content carrying only tags excluded from undo} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2410,7 +2410,7 @@ test btree-14.75 {tag clear of content carrying only tags excluded from undo} -s
     destroy .t
 } -result {{} aaabbbccc}
 
-test btree-14.76 {tag clear of a subrange of an elided range} -setup {
+test btree-14r.76 {tag clear of a subrange of an elided range} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -2430,7 +2430,7 @@ test btree-14.76 {tag clear of a subrange of an elided range} -setup {
     destroy .t
 } -result {{1.5 1.8} abcdeij}
 
-test btree-14.77 {removing the tail of an elided range starting on the first line} -setup {
+test btree-14r.77 {removing the tail of an elided range starting on the first line} -setup {
     destroy .t
     text .t
 } -body {
@@ -2452,7 +2452,7 @@ test btree-14.77 {removing the tail of an elided range starting on the first lin
     destroy .t
 } -result {{1.5 3.1} {1.5 3.1 3.3 3.4}}
 
-test btree-14.78 {undo tag clear: first recorded segment on a later line} -setup {
+test btree-14r.78 {undo tag clear: first recorded segment on a later line} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2480,7 +2480,7 @@ test btree-14.78 {undo tag clear: first recorded segment on a later line} -setup
     destroy .t
 } -result {{2.0 2.5} {3.4 3.9}}
 
-test btree-14.79 {tag clear across lines: the line cache must take references} -setup {
+test btree-14r.79 {tag clear across lines: the line cache must take references} -setup {
     destroy .t
     text .t -undo 0
 } -body {
@@ -2497,7 +2497,7 @@ test btree-14.79 {tag clear across lines: the line cache must take references} -
     destroy .t
 } -result {ok}
 
-test btree-14.81 {undo tag clear: interior segment boundaries must be merged} -setup {
+test btree-14r.81 {undo tag clear: interior segment boundaries must be merged} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2526,7 +2526,7 @@ test btree-14.81 {undo tag clear: interior segment boundaries must be merged} -s
     destroy .t
 } -result {{} {} {}}
 
-test btree-14.82 {undo restoring a switch pair nested inside a newer elided range} -setup {
+test btree-14r.82 {undo restoring a switch pair nested inside a newer elided range} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2555,7 +2555,7 @@ test btree-14.82 {undo restoring a switch pair nested inside a newer elided rang
     destroy .t
 } -result {{2.5 2.10} {1.35 2.2 2.11 2.12} 68}
 
-test btree-14.83 {nested restore with a wide section between the two links} -setup {
+test btree-14r.83 {nested restore with a wide section between the two links} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2583,7 +2583,7 @@ test btree-14.83 {nested restore with a wide section between the two links} -set
     destroy .t
 } -result {2.5 2.10}
 
-test btree-14.84 {undo of tag clear drops a non-undoable elide tag: recompute the elide info} -setup {
+test btree-14r.84 {undo of tag clear drops a non-undoable elide tag: recompute the elide info} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2608,7 +2608,7 @@ test btree-14.84 {undo of tag clear drops a non-undoable elide tag: recompute th
     destroy .t
 } -result {{1.1 1.2 2.2 2.3} {}}
 
-test btree-14.85 {undo of tag clear drops an elide tag: switches within one line} -setup {
+test btree-14r.85 {undo of tag clear drops an elide tag: switches within one line} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2631,7 +2631,7 @@ test btree-14.85 {undo of tag clear drops an elide tag: switches within one line
     destroy .t
 } -result {{1.6 1.8} {}}
 
-test btree-14.86 {tag clear: a boundary line must not reuse the other boundary's recomputed summary} -setup {
+test btree-14r.86 {tag clear: a boundary line must not reuse the other boundary's recomputed summary} -setup {
     destroy .t
     text .t -undo 0
 } -body {
@@ -2652,7 +2652,7 @@ test btree-14.86 {tag clear: a boundary line must not reuse the other boundary's
     destroy .t
 } -result {2.1 2.2}
 
-test btree-14.87 {redo of a tag clear after redo of the add re-aliases the boundary lines} -setup {
+test btree-14r.87 {redo of a tag clear after redo of the add re-aliases the boundary lines} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2680,7 +2680,7 @@ test btree-14.87 {redo of a tag clear after redo of the add re-aliases the bound
     destroy .t
 } -result {2.12 2.16}
 
-test btree-14.88 {tag clear amputating an elided multiline range from the left} -setup {
+test btree-14r.88 {tag clear amputating an elided multiline range from the left} -setup {
     destroy .t
     text .t -undo 0
 } -body {
@@ -2696,7 +2696,7 @@ test btree-14.88 {tag clear amputating an elided multiline range from the left} 
     destroy .t
 } -result {2.1 2.2}
 
-test btree-14.89 {restore proc: drop of a switch enrolled in two tokens leaves no dangling fork} -setup {
+test btree-14r.89 {restore proc: drop of a switch enrolled in two tokens leaves no dangling fork} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2724,7 +2724,7 @@ test btree-14.89 {restore proc: drop of a switch enrolled in two tokens leaves n
     destroy .t
 } -result {{} abcdefghijklmnopqrst}
 
-test btree-14.90 {elide recompute walk: a link insertion pairs with the still open kept branch} -setup {
+test btree-14r.90 {elide recompute walk: a link insertion pairs with the still open kept branch} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2751,7 +2751,7 @@ test btree-14.90 {elide recompute walk: a link insertion pairs with the still op
     destroy .t
 } -result {{} {} {}}
 
-test btree-14.91 {elide recompute walk: link insertion search anchored on a mark range start} -setup {
+test btree-14r.91 {elide recompute walk: link insertion search anchored on a mark range start} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2808,7 +2808,7 @@ test btree-14.91 {elide recompute walk: link insertion search anchored on a mark
     destroy .t
 } -result {1 {} {1.1 1.3 1.8 1.9}}
 
-test btree-14.92 {elide walk: a removed switch must not swallow the transition} -setup {
+test btree-14r.92 {elide walk: a removed switch must not swallow the transition} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
     # The number of displayed chars must match the elision by tags (E0/E1
@@ -2884,7 +2884,7 @@ test btree-14.92 {elide walk: a removed switch must not swallow the transition} 
     rename elideConsistent-14-92 {}
 } -result {1 1 1 1}
 
-test btree-14.93 {elide walk: enforce reciprocity when the kept link claims the kept branch} -setup {
+test btree-14r.93 {elide walk: enforce reciprocity when the kept link claims the kept branch} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -2998,7 +2998,7 @@ test btree-14.93 {elide walk: enforce reciprocity when the kept link claims the 
     destroy .t
 } -result {29 {1.4 1.28} {1.8 1.10 1.12 1.13 1.16 1.25}}
 
-test btree-14.94 {elide walk: a link insertion must not silently orphan the mutual old fork} -setup {
+test btree-14r.94 {elide walk: a link insertion must not silently orphan the mutual old fork} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -3154,7 +3154,7 @@ ktjshczjwpqxw}
     destroy .t
 } -result {44 {1.1 2.14} {1.1 3.13}}
 
-test btree-14.95 {elide walk: dangling switch beyond the range resolved by elide state} -setup {
+test btree-14r.95 {elide walk: dangling switch beyond the range resolved by elide state} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -3323,7 +3323,7 @@ phflavrk}
     destroy .t
 } -result {14 {} {1.2 1.3 2.3 2.5}}
 
-test btree-14.96 {tag clear across nodes: backward bound anchored on the range end} -setup {
+test btree-14r.96 {tag clear across nodes: backward bound anchored on the range end} -setup {
     destroy .t
     text .t
 } -body {
@@ -3353,7 +3353,7 @@ test btree-14.96 {tag clear across nodes: backward bound anchored on the range e
     destroy .t
 } -result {{} {2.0 2.4 280.0 280.4} {}}
 
-test btree-14.97 {undo of a tag clear crossing nodes: flush every dirty node} -setup {
+test btree-14r.97 {undo of a tag clear crossing nodes: flush every dirty node} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -3391,7 +3391,7 @@ test btree-14.97 {undo of a tag clear crossing nodes: flush every dirty node} -s
     destroy .t
 } -result {{5.2 5.6 250.2 250.6} {} {5.2 5.6 250.2 250.6}}
 
-test btree-14.98 {undo of a tag clear: consume the skip on exact segment fit} -setup {
+test btree-14r.98 {undo of a tag clear: consume the skip on exact segment fit} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -3419,7 +3419,7 @@ test btree-14.98 {undo of a tag clear: consume the skip on exact segment fit} -s
     destroy .t
 } -result {{1.0 1.3} {1.4 3.2} {} {2.1 3.2} {1.0 1.3} {1.4 3.2}}
 
-test btree-14.99 {tag search: range start inside the segment ending a line} -setup {
+test btree-14r.99 {tag search: range start inside the segment ending a line} -setup {
     destroy .t
     text .t
 } -body {
@@ -3444,7 +3444,7 @@ test btree-14.99 {tag search: range start inside the segment ending a line} -set
     destroy .t
 } -result {{2.0 2.1} {} {}}
 
-test btree-14.100 {elide walk: adjacent switches left by a verbatim restore} -setup {
+test btree-14r.100 {elide walk: adjacent switches left by a verbatim restore} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -3480,7 +3480,7 @@ test btree-14.100 {elide walk: adjacent switches left by a verbatim restore} -se
     destroy .t
 } -result {1 {} {} 1 {} {}}
 
-test btree-14.101 {adding a suppressor tag starting inside an elided range} -setup {
+test btree-14r.101 {adding a suppressor tag starting inside an elided range} -setup {
     destroy .t
     text .t
 } -body {
@@ -3507,7 +3507,7 @@ test btree-14.101 {adding a suppressor tag starting inside an elided range} -set
     destroy .t
 } -result {7 5 11}
 
-test btree-14.102 {retained tag undo token is visible to canundo/undodepth} -setup {
+test btree-14r.102 {retained tag undo token is visible to canundo/undodepth} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -3532,7 +3532,7 @@ test btree-14.102 {retained tag undo token is visible to canundo/undodepth} -set
     destroy .t
 } -result {1 {} abcdefghij}
 
-test btree-14.103 {no tag undo annihilation when the ranges differ} -setup {
+test btree-14r.103 {no tag undo annihilation when the ranges differ} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -3554,7 +3554,7 @@ test btree-14.103 {no tag undo annihilation when the ranges differ} -setup {
     destroy .t
 } -result {1.5 1.10}
 
-test btree-14.104 {no merge of opposite-sense tag undo tokens} -setup {
+test btree-14r.104 {no merge of opposite-sense tag undo tokens} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -3576,7 +3576,7 @@ test btree-14.104 {no merge of opposite-sense tag undo tokens} -setup {
     destroy .t
 } -result {1.8 1.15}
 
-test btree-14.105 {undo delete reconcile span found from tags, not stale forks} -setup {
+test btree-14r.105 {undo delete reconcile span found from tags, not stale forks} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0
 } -body {
@@ -3624,7 +3624,7 @@ test btree-14.105 {undo delete reconcile span found from tags, not stale forks} 
     destroy .t
 } -result {1}
 
-test btree-14.106 {insert with elided hyphen tags at the meeting point of two elided ranges} -setup {
+test btree-14r.106 {insert with elided hyphen tags at the meeting point of two elided ranges} -setup {
     destroy .t
     text .t -hyphens 1
 } -body {
@@ -3648,7 +3648,7 @@ test btree-14.106 {insert with elided hyphen tags at the meeting point of two el
     destroy .t
 } -result {axygh}
 
-test btree-14.107 {load: shared tag bit fields rebuilt for surviving tags} -setup {
+test btree-14r.107 {load: shared tag bit fields rebuilt for surviving tags} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -3672,7 +3672,7 @@ test btree-14.107 {load: shared tag bit fields rebuilt for surviving tags} -setu
     destroy .t
 } -result {{new ntent} 0}
 
-test btree-14.108 {load: content with elided ranges} -setup {
+test btree-14r.108 {load: content with elided ranges} -setup {
     destroy .t
 } -body {
     # The chaining protocol between LoadPerformElision and its callers
@@ -3701,7 +3701,7 @@ test btree-14.108 {load: content with elided ranges} -setup {
     destroy .t
 } -result {bbdd aaaddd {} aabb}
 
-test btree-14.109 {steadymarks: undo of a mark unset (mark-based undo index)} -setup {
+test btree-14r.109 {steadymarks: undo of a mark unset (mark-based undo index)} -setup {
     destroy .t
     text .t -undo 1 -steadymarks 1
 } -body {
@@ -3724,7 +3724,7 @@ test btree-14.109 {steadymarks: undo of a mark unset (mark-based undo index)} -s
     destroy .t
 } -result {{current insert} {} abcdefghijklmnop}
 
-test btree-14.110 {delete -inclusive with user mark boundaries} -setup {
+test btree-14r.110 {delete -inclusive with user mark boundaries} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -3751,7 +3751,7 @@ test btree-14.110 {delete -inclusive with user mark boundaries} -setup {
     destroy .t
 } -result {20 {current insert} 35 20}
 
-test btree-14.111 {delete -inclusive without -marks leaves user mark boundaries alone} -setup {
+test btree-14r.111 {delete -inclusive without -marks leaves user mark boundaries alone} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -3767,7 +3767,7 @@ test btree-14.111 {delete -inclusive without -marks leaves user mark boundaries 
     destroy .t
 } -result {20 {current insert m1 m2}}
 
-test btree-14.112 {delete -marks -inclusive spanning multiple lines} -setup {
+test btree-14r.112 {delete -marks -inclusive spanning multiple lines} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -3793,7 +3793,7 @@ test btree-14.112 {delete -marks -inclusive spanning multiple lines} -setup {
     destroy .t
 } -result {aabb {current insert} aabb}
 
-test btree-14.113 {delete -marks -inclusive of an empty range is a no-op} -setup {
+test btree-14r.113 {delete -marks -inclusive of an empty range is a no-op} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -3814,7 +3814,7 @@ test btree-14.113 {delete -marks -inclusive of an empty range is a no-op} -setup
     destroy .t
 } -result {aaaaaaaaaa {current insert m1 m2} 1}
 
-test btree-14.114 {undo of a delete with a mark moved away from the collapse point} -setup {
+test btree-14r.114 {undo of a delete with a mark moved away from the collapse point} -setup {
     destroy .t
     text .t -undo 1 -autoseparators 0 -steadymarks 1
 } -body {
@@ -3837,7 +3837,7 @@ test btree-14.114 {undo of a delete with a mark moved away from the collapse poi
     destroy .t
 } -result {abcdefgh 0}
 
-test btree-14.115 {delete -marks with a normal mark on the last line keeps the final newline} -setup {
+test btree-14r.115 {delete -marks with a normal mark on the last line keeps the final newline} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -3854,7 +3854,7 @@ test btree-14.115 {delete -marks with a normal mark on the last line keeps the f
 } -cleanup {
     destroy .t
 } -result {2.0 {} 0}
-test btree-14.116 {delete -marks -inclusive with a mark boundary on one side only} -setup {
+test btree-14r.116 {delete -marks -inclusive with a mark boundary on one side only} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -3871,7 +3871,7 @@ test btree-14.116 {delete -marks -inclusive with a mark boundary on one side onl
 } -cleanup {
     destroy .t
 } -result [list "ab\nc" 0 3.0]
-test btree-14.117 {delete -marks -inclusive, mark as left bound, char index as right bound} -setup {
+test btree-14r.117 {delete -marks -inclusive, mark as left bound, char index as right bound} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -3885,7 +3885,7 @@ test btree-14.117 {delete -marks -inclusive, mark as left bound, char index as r
 } -cleanup {
     destroy .t
 } -result {aef 0}
-test btree-14.118 {delete -marks up to end deletes the marks of the whole range} -setup {
+test btree-14r.118 {delete -marks up to end deletes the marks of the whole range} -setup {
     destroy .t
     text .t -undo 1
 } -body {
@@ -3902,11 +3902,11 @@ test btree-14.118 {delete -marks up to end deletes the marks of the whole range}
 } -cleanup {
     destroy .t
 } -result {{} 0 0}
-test btree-14.119 {delete -inclusive without -marks with a single mark bound leaves it alone} -setup {
+test btree-14r.119 {delete -inclusive without -marks with a single mark bound leaves it alone} -setup {
     destroy .t
     text .t -undo 1
 } -body {
-    # Companion of btree-14.111: the wrapped mark bound becomes an inner
+    # Companion of btree-14r.111: the wrapped mark bound becomes an inner
     # segment of the range, without -marks it survives the deletion.
     .t debug 1
     .t insert end "abcdef"
@@ -3918,7 +3918,7 @@ test btree-14.119 {delete -inclusive without -marks with a single mark bound lea
     destroy .t
 } -result {aef 1 1.1}
 
-test btree-14.125 {-hyphentags without a soft hyphen in the inserted text} -setup {
+test btree-14r.125 {-hyphentags without a soft hyphen in the inserted text} -setup {
     destroy .t
     text .t
 } -body {
@@ -3932,7 +3932,7 @@ test btree-14.125 {-hyphentags without a soft hyphen in the inserted text} -setu
     destroy .t
 } -result {gx {}}
 
-test btree-14.126 {inserted text and soft hyphen with the same elide tag} -setup {
+test btree-14r.126 {inserted text and soft hyphen with the same elide tag} -setup {
     destroy .t
     text .t
 } -body {
@@ -3947,7 +3947,7 @@ test btree-14.126 {inserted text and soft hyphen with the same elide tag} -setup
     destroy .t
 } -result {ab cd}
 
-test btree-14.122 {chars after a soft hyphen merge with the following chars} -setup {
+test btree-14r.122 {chars after a soft hyphen merge with the following chars} -setup {
     destroy .t
     text .t
 } -body {
@@ -3960,7 +3960,7 @@ test btree-14.122 {chars after a soft hyphen merge with the following chars} -se
     destroy .t
 } -result {text g 1.0 text hx 1.2}
 
-test btree-14.123 {soft hyphen and newline inserted into a line with other tags} -setup {
+test btree-14r.123 {soft hyphen and newline inserted into a line with other tags} -setup {
     destroy .t
     text .t
 } -body {
@@ -3975,7 +3975,7 @@ test btree-14.123 {soft hyphen and newline inserted into a line with other tags}
     destroy .t
 } -result {abcs- o}
 
-test btree-14.124 {-hyphentags over several lines} -setup {
+test btree-14r.124 {-hyphentags over several lines} -setup {
     destroy .t
     text .t
 } -body {
@@ -3989,7 +3989,7 @@ test btree-14.124 {-hyphentags over several lines} -setup {
     destroy .t
 } -result {1.1 1.2 3.1 3.2}
 
-test btree-14.127 {untagged soft hyphen inserted into a text with an elided range} -setup {
+test btree-14r.127 {untagged soft hyphen inserted into a text with an elided range} -setup {
     destroy .t
     text .t
 } -body {
@@ -4005,7 +4005,7 @@ test btree-14.127 {untagged soft hyphen inserted into a text with an elided rang
     destroy .t
 } -result {b-c}
 
-test btree-14.128 {two untagged soft hyphens} -setup {
+test btree-14r.128 {two untagged soft hyphens} -setup {
     destroy .t
     text .t
 } -body {
@@ -4018,7 +4018,7 @@ test btree-14.128 {two untagged soft hyphens} -setup {
     destroy .t
 } -result {2}
 
-test btree-14.129 {chars inserted before a soft hyphen merge with the preceding chars} -setup {
+test btree-14r.129 {chars inserted before a soft hyphen merge with the preceding chars} -setup {
     destroy .t
     text .t
 } -body {
@@ -4035,7 +4035,7 @@ test btree-14.129 {chars inserted before a soft hyphen merge with the preceding 
 } -result {text abx 1.0 text cd 1.4 text {
 } 1.6 text efy 2.0 text gh 2.4}
 
-test btree-14.130 {soft hyphens with an -elide 0 hyphen tag inside an elided range} -setup {
+test btree-14r.130 {soft hyphens with an -elide 0 hyphen tag inside an elided range} -setup {
     destroy .t
     text .t
 } -body {
@@ -4053,7 +4053,7 @@ test btree-14.130 {soft hyphens with an -elide 0 hyphen tag inside an elided ran
     destroy .t
 } -result {a-}
 
-test btree-14.131 {delete -marks from a normal mark, the mark dies with the range} -setup {
+test btree-14r.131 {delete -marks from a normal mark, the mark dies with the range} -setup {
     destroy .t
     text .t
 } -body {
@@ -4068,7 +4068,7 @@ test btree-14.131 {delete -marks from a normal mark, the mark dies with the rang
     destroy .t
 } -result {aef 0}
 
-test btree-14.132 {delete -marks up to a normal mark, the mark dies with the range} -setup {
+test btree-14r.132 {delete -marks up to a normal mark, the mark dies with the range} -setup {
     destroy .t
     text .t
 } -body {
@@ -4083,7 +4083,7 @@ test btree-14.132 {delete -marks up to a normal mark, the mark dies with the ran
     destroy .t
 } -result {aef 0}
 
-test btree-14.133 {delete -marks with a normal mark between the last chars and the newline} -setup {
+test btree-14r.133 {delete -marks with a normal mark between the last chars and the newline} -setup {
     destroy .t
     text .t
 } -body {
@@ -4102,7 +4102,7 @@ test btree-14.133 {delete -marks with a normal mark between the last chars and t
     destroy .t
 } -result {2.0 {} 0 0}
 
-test btree-14.134 {soft hyphen inserted inside an elided char segment of the same tag} -setup {
+test btree-14r.134 {soft hyphen inserted inside an elided char segment of the same tag} -setup {
     destroy .t
     text .t
 } -body {
@@ -4118,11 +4118,11 @@ test btree-14.134 {soft hyphen inserted inside an elided char segment of the sam
     destroy .t
 } -result {a}
 
-test btree-14.135 {untagged soft hyphen inserted inside a char segment, elided range elsewhere} -setup {
+test btree-14r.135 {untagged soft hyphen inserted inside a char segment, elided range elsewhere} -setup {
     destroy .t
     text .t
 } -body {
-    # Same as btree-14.134 without tag, with an elided range elsewhere.
+    # Same as btree-14r.134 without tag, with an elided range elsewhere.
     .t debug 1
     .t insert end abcdef
     .t tag configure B -elide 1
@@ -4134,7 +4134,7 @@ test btree-14.135 {untagged soft hyphen inserted inside a char segment, elided r
     destroy .t
 } -result {abu-vcdf}
 
-test btree-14.59 {RebuildSections: no short unpinned section before a link} -setup {
+test btree-14r.59 {RebuildSections: no short unpinned section before a link} -setup {
     destroy .t
     text .t
 } -body {
@@ -4156,7 +4156,7 @@ test btree-14.59 {RebuildSections: no short unpinned section before a link} -set
     destroy .t
 } -result {63}
 
-test btree-14.60 {RebuildSections: no isolated branch section after the quota} -setup {
+test btree-14r.60 {RebuildSections: no isolated branch section after the quota} -setup {
     destroy .t
     text .t
 } -body {
@@ -4177,7 +4177,7 @@ test btree-14.60 {RebuildSections: no isolated branch section after the quota} -
     destroy .t
 } -result {55}
 
-test btree-14.61 {DeleteRange: unlinked boundary marks rebalance their section} -setup {
+test btree-14r.61 {DeleteRange: unlinked boundary marks rebalance their section} -setup {
     destroy .t
     text .t
 } -body {
@@ -4199,7 +4199,7 @@ test btree-14.61 {DeleteRange: unlinked boundary marks rebalance their section} 
     destroy .t
 } -result {63}
 
-test btree-14.62 {SplitSection: no isolated branch when marks pile up at a branch} -setup {
+test btree-14r.62 {SplitSection: no isolated branch when marks pile up at a branch} -setup {
     destroy .t
     text .t
 } -body {
@@ -4220,7 +4220,7 @@ test btree-14.62 {SplitSection: no isolated branch when marks pile up at a branc
     destroy .t
 } -result {1.2 6}
 
-test btree-14.63 {SplitSection: piling up marks without elision stays sane} -setup {
+test btree-14r.63 {SplitSection: piling up marks without elision stays sane} -setup {
     destroy .t
     text .t
 } -body {
@@ -4239,7 +4239,7 @@ test btree-14.63 {SplitSection: piling up marks without elision stays sane} -set
     destroy .t
 } -result {1.25 2.0}
 
-test btree-14.120 {Bug [ad458a3a72] - tag remove across adjacent elided ranges of different tags} -setup {
+test btree-14r.120 {Bug [ad458a3a72] - tag remove across adjacent elided ranges of different tags} -setup {
     destroy .t
     text .t
 } -body {
@@ -4611,7 +4611,7 @@ test btree-18.9 {tag search back, large complex btree spans} -setup {
 } -result {{500.0 520.0} {200.0 220.0}}
 
 
-test btree-19.0 {test toggle chain 1} -setup {
+test btree-19r.0 {test toggle chain 1} -setup {
     text .t
 } -body {
     .t insert end "abcdefghijklmnopqrstuvwxyzabcdef"
@@ -4625,7 +4625,7 @@ test btree-19.0 {test toggle chain 1} -setup {
 } -cleanup {
     destroy .t
 } -result {}
-test btree-19.1 {test toggle chain 2} -setup {
+test btree-19r.1 {test toggle chain 2} -setup {
     text .t
 } -body {
     .t insert end "abcdefghijklmnopqrstuvwxyzabcdef"
@@ -4639,7 +4639,7 @@ test btree-19.1 {test toggle chain 2} -setup {
 } -cleanup {
     destroy .t
 } -result {}
-test btree-19.2 {test toggle chain 3} -setup {
+test btree-19r.2 {test toggle chain 3} -setup {
     text .t
 } -body {
     .t insert end "abcdefghijklmnopqrstuvwxyzabcdef"
@@ -4653,7 +4653,7 @@ test btree-19.2 {test toggle chain 3} -setup {
 } -cleanup {
     destroy .t
 } -result {}
-test btree-19.3 {test toggle chain 4} -setup {
+test btree-19r.3 {test toggle chain 4} -setup {
     text .t
 } -body {
     .t insert end "abcdefghijklmnopqrstuvwxyzabcdef"
@@ -4668,7 +4668,7 @@ test btree-19.3 {test toggle chain 4} -setup {
     destroy .t
 } -result {}
     text .t
-test btree-19.4 {test toggle chain 5} -setup {
+test btree-19r.4 {test toggle chain 5} -setup {
 } -body {
     .t insert end "abcdefghijklmnopqrstuvwxyzabcdef"
     .t tag add x 1.0 1.2
@@ -4681,7 +4681,7 @@ test btree-19.4 {test toggle chain 5} -setup {
 } -cleanup {
     destroy .t
 } -result {}
-test btree-19.5 {test toggle chain 6} -setup {
+test btree-19r.5 {test toggle chain 6} -setup {
     text .t
 } -body {
     .t insert end "abcdefghijklmnopqrstuvwxyzabcdef"
@@ -4696,7 +4696,7 @@ test btree-19.5 {test toggle chain 6} -setup {
 } -cleanup {
     destroy .t
 } -result {}
-test btree-19.6 {test toggle chain 7} -setup {
+test btree-19r.6 {test toggle chain 7} -setup {
     text .t
 } -body {
     .t insert end "abcdefghijklmnopqrstuvwxyzabcdef"
@@ -4711,7 +4711,7 @@ test btree-19.6 {test toggle chain 7} -setup {
 } -cleanup {
     destroy .t
 } -result {}
-test btree-19.7 {test toggle chain 8} -setup {
+test btree-19r.7 {test toggle chain 8} -setup {
     text .t
 } -body {
     .t insert end "abcdefghijklmnopqrstuvwxyzabcdef"
@@ -4726,7 +4726,7 @@ test btree-19.7 {test toggle chain 8} -setup {
 } -cleanup {
     destroy .t
 } -result {}
-test btree-19.8 {test toggle chain 9} -setup {
+test btree-19r.8 {test toggle chain 9} -setup {
     text .t
 } -body {
     .t insert end "abcdefghijklmnopqrstuvwxyzabcdef"

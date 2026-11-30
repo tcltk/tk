@@ -104,18 +104,18 @@ test textMark-2.3 {TkTextMarkCmd - "names" option} -setup {
     .t mark set "b c" 2.3
     lsort [.t mark names]
 } -result {a {b c} current insert}
-test textMark-2.4 {TkTextMarkCmd - "names" option} -setup {
+test textMark-2r.4 {TkTextMarkCmd - "names" option} -setup {
     .t mark unset {*}[.t mark names]
 } -body {
     .t mark names -discardspecial
 } -result {}
-test textMark-2.5 {TkTextMarkCmd - "names" option} -body {
+test textMark-2r.5 {TkTextMarkCmd - "names" option} -body {
     .t mark names ins*
 } -result {insert}
-test textMark-2.6 {TkTextMarkCmd - "names" option} -body {
+test textMark-2r.6 {TkTextMarkCmd - "names" option} -body {
     .t mark names -discardspecial ins*
 } -result {}
-test textMark-2.7 {TkTextMarkCmd - "names" option - -discardspecial without pattern} -setup {
+test textMark-2r.7 {TkTextMarkCmd - "names" option - -discardspecial without pattern} -setup {
     .t mark unset {*}[.t mark names]
 } -body {
     .t mark set a 1.1
@@ -139,7 +139,7 @@ test textMark-3.5 {TkTextMarkCmd - "set" option} -body {
     .t mark set a end
     .t index a
 } -result {8.0}
-test textMark-3.6 {TkTextMarkCmd - "set" option} -returnCodes error -body {
+test textMark-3r.6 {TkTextMarkCmd - "set" option} -returnCodes error -body {
     .t mark s a b c
 } -result {bad text index "b"}
 
@@ -286,21 +286,21 @@ test textMark-7.9 {MarkFindNext - mark set in a text widget and retrieved from a
     .t mark set mymark 1.0
     lsort [list [.pt mark next 1.0] [.pt mark next mymark] [.pt mark next current]]
 } -result {current insert mymark}
-test textMark-7.10 {MarkFindNext - discard special marks} -setup {
+test textMark-7r.10 {MarkFindNext - discard special marks} -setup {
     .t mark unset {*}[.t mark names]
 } -body {
     .t mark set current 1.0
     .t mark set insert 3.0
     .t mark next -discardspecial begin
 } -result {}
-test textMark-7.11 {MarkFindNext - match pattern} -setup {
+test textMark-7r.11 {MarkFindNext - match pattern} -setup {
     .t mark unset {*}[.t mark names]
 } -body {
     .t mark set current 1.0
     .t mark set insert 3.0
     .t mark next begin ins*
 } -result {insert}
-test textMark-7.12 {MarkFindNext - match pattern - discard special marks} -setup {
+test textMark-7r.12 {MarkFindNext - match pattern - discard special marks} -setup {
     .t mark unset {*}[.t mark names]
 } -body {
     .t mark set current 1.0
@@ -364,21 +364,21 @@ test textMark-8.9 {MarkFindPrev - mark set in a text widget and retrieved from a
     .t mark set mymark 1.0
     lsort [list [.pt mark prev end] [.pt mark prev current] [.pt mark prev insert]]
 } -result {current insert mymark}
-test textMark-8.10 {MarkFindPrev - discard special marks} -setup {
+test textMark-8r.10 {MarkFindPrev - discard special marks} -setup {
     .t mark unset {*}[.t mark names]
 } -body {
     .t mark set insert 3.0
     .t mark set current end
     .t mark prev -discardspecial end
 } -result {}
-test textMark-8.11 {MarkFindPrev - match pattern} -setup {
+test textMark-8r.11 {MarkFindPrev - match pattern} -setup {
     .t mark unset {*}[.t mark names]
 } -body {
     .t mark set insert 3.0
     .t mark set current 2.0
     .t mark prev end ins*
 } -result {insert}
-test textMark-8.12 {MarkFindPrev - match pattern - discard special marks} -setup {
+test textMark-8r.12 {MarkFindPrev - match pattern - discard special marks} -setup {
     .t mark unset {*}[.t mark names]
 } -body {
     .t mark set insert 3.0
@@ -386,7 +386,7 @@ test textMark-8.12 {MarkFindPrev - match pattern - discard special marks} -setup
     .t mark prev -discardspecial end ins*
 } -result {}
 
-test textMark-9.1 {ChangeGravity - the insert mark must be re-linked too} -setup {
+test textMark-9r.1 {ChangeGravity - the insert mark must be re-linked too} -setup {
     destroy .tt
     text .tt
     .tt debug 1
@@ -402,7 +402,7 @@ test textMark-9.1 {ChangeGravity - the insert mark must be re-linked too} -setup
 } -cleanup {
     destroy .tt
 } -result {left 1.4}
-test textMark-9.2 {ChangeGravity - left gravity insert mark honored on empty widget} -setup {
+test textMark-9r.2 {ChangeGravity - left gravity insert mark honored on empty widget} -setup {
     destroy .tt
     text .tt
     .tt debug 1
@@ -415,22 +415,22 @@ test textMark-9.2 {ChangeGravity - left gravity insert mark honored on empty wid
     destroy .tt
 } -result {left 1.0}
 
-test textMark-10.1 {TkTextMarkCmd - "compare" option - argument parsing} -returnCodes error -body {
+test textMark-10r.1 {TkTextMarkCmd - "compare" option - argument parsing} -returnCodes error -body {
     .t mark compare a <
 } -result {wrong # args: should be ".t mark compare markName1 op markName2"}
-test textMark-10.2 {TkTextMarkCmd - "compare" option - unknown mark} -setup {
+test textMark-10r.2 {TkTextMarkCmd - "compare" option - unknown mark} -setup {
     .t mark unset {*}[.t mark names]
 } -returnCodes error -body {
     .t mark compare gorp == insert
 } -result {bad comparison operand "gorp": must be an existing mark}
-test textMark-10.3 {TkTextMarkCmd - "compare" option} -setup {
+test textMark-10r.3 {TkTextMarkCmd - "compare" option} -setup {
     .t mark unset {*}[.t mark names]
 } -body {
     .t mark set m1 1.1
     .t mark set m2 2.0
     list [.t mark compare m1 < m2] [.t mark compare m2 < m1] [.t mark compare m1 == m1]
 } -result {1 0 1}
-test textMark-10.4 {TkTextMarkCmd - "compare" option - same position uses chain order} -setup {
+test textMark-10r.4 {TkTextMarkCmd - "compare" option - same position uses chain order} -setup {
     .t mark unset {*}[.t mark names]
 } -body {
     .t mark set m1 1.1
@@ -440,7 +440,7 @@ test textMark-10.4 {TkTextMarkCmd - "compare" option - same position uses chain 
     list [.t mark compare m1 == m2] [expr {[.t mark compare m1 < m2] != [.t mark compare m2 < m1]}]
 } -result {0 1}
 
-test textMark-11.1 {steadymarks - create+unset in the same pending change annihilate} -setup {
+test textMark-11r.1 {steadymarks - create+unset in the same pending change annihilate} -setup {
     destroy .tt
     text .tt -undo 1 -steadymarks 1
     .tt debug 1
@@ -460,7 +460,7 @@ test textMark-11.1 {steadymarks - create+unset in the same pending change annihi
 } -cleanup {
     destroy .tt
 } -result {0 1 0 {}}
-test textMark-11.2 {steadymarks - undo of mark unset revives the mark} -setup {
+test textMark-11r.2 {steadymarks - undo of mark unset revives the mark} -setup {
     destroy .tt
     text .tt -undo 1 -steadymarks 1
     .tt debug 1
@@ -484,7 +484,7 @@ test textMark-11.2 {steadymarks - undo of mark unset revives the mark} -setup {
 } -cleanup {
     destroy .tt
 } -result {1 m 1}
-test textMark-11.3 {steadymarks - undo/redo drain around a revived mark} -setup {
+test textMark-11r.3 {steadymarks - undo/redo drain around a revived mark} -setup {
     destroy .tt
     text .tt -undo 1 -steadymarks 1
     .tt debug 1
@@ -503,7 +503,7 @@ test textMark-11.3 {steadymarks - undo/redo drain around a revived mark} -setup 
 } -cleanup {
     destroy .tt
 } -result {1}
-test textMark-11.4 {steadymarks - undo of a mark move restores the position} -setup {
+test textMark-11r.4 {steadymarks - undo of a mark move restores the position} -setup {
     destroy .tt
     text .tt -undo 1 -steadymarks 1
     .tt debug 1
@@ -525,7 +525,7 @@ test textMark-11.4 {steadymarks - undo of a mark move restores the position} -se
 } -cleanup {
     destroy .tt
 } -result {1.2 1.4}
-test textMark-11.5 {steadymarks - undo index anchored on a moved then unset mark} -setup {
+test textMark-11r.5 {steadymarks - undo index anchored on a moved then unset mark} -setup {
     destroy .tt
     text .tt -undo 1 -autoseparators 0 -steadymarks 1
 } -body {
@@ -549,7 +549,7 @@ test textMark-11.5 {steadymarks - undo index anchored on a moved then unset mark
     destroy .tt
 } -result {abcdef}
 
-test textMark-12.1 {steadymarks - redo of a mark set whose name is alive again} -setup {
+test textMark-12r.1 {steadymarks - redo of a mark set whose name is alive again} -setup {
     destroy .tt
     text .tt -undo 1 -autoseparators 0 -steadymarks 1
 } -body {
@@ -576,7 +576,7 @@ test textMark-12.1 {steadymarks - redo of a mark set whose name is alive again} 
     destroy .tt
 } -result {abc 1.1 {} 1.0 mk1 abc 1.1}
 
-test textMark-12.2 {steadymarks - undo of a deletion whose range was anchored on a moved mark} -setup {
+test textMark-12r.2 {steadymarks - undo of a deletion whose range was anchored on a moved mark} -setup {
     destroy .tt
     text .tt -undo 1 -autoseparators 0 -steadymarks 1
 } -body {
@@ -597,7 +597,7 @@ test textMark-12.2 {steadymarks - undo of a deletion whose range was anchored on
 } -cleanup {
     destroy .tt
 } -result {abcdef 1.2}
-test textMark-12.3 {steadymarks - the undo of a deletion survives the death of its neighbouring marks} -setup {
+test textMark-12r.3 {steadymarks - the undo of a deletion survives the death of its neighbouring marks} -setup {
     destroy .tt
     text .tt -undo 1 -autoseparators 0 -steadymarks 1
 } -body {
@@ -621,7 +621,7 @@ test textMark-12.3 {steadymarks - the undo of a deletion survives the death of i
     destroy .tt
 } -result {abcdef}
 
-test textMark-12.4 {steadymarks - the redo of a mark set restores position and gravity} -setup {
+test textMark-12r.4 {steadymarks - the redo of a mark set restores position and gravity} -setup {
     destroy .tt
     text .tt -undo 1 -autoseparators 0 -steadymarks 1
 } -body {
@@ -644,7 +644,7 @@ test textMark-12.4 {steadymarks - the redo of a mark set restores position and g
 } -cleanup {
     destroy .tt
 } -result {right left right 1.0}
-test textMark-12.5 {steadymarks - replay of a mark unset whose mark was unlinked} -setup {
+test textMark-12r.5 {steadymarks - replay of a mark unset whose mark was unlinked} -setup {
     destroy .tt
     text .tt -undo 1 -autoseparators 0 -steadymarks 1
 } -body {
@@ -667,7 +667,7 @@ test textMark-12.5 {steadymarks - replay of a mark unset whose mark was unlinked
 } -cleanup {
     destroy .tt
 } -result {0}
-test textMark-12.6 {a destroyed token must not preserve a mark living in the tree} -setup {
+test textMark-12r.6 {a destroyed token must not preserve a mark living in the tree} -setup {
     destroy .tt
     text .tt -undo 1 -autoseparators 0 -steadymarks 1
 } -body {
@@ -692,7 +692,7 @@ test textMark-12.6 {a destroyed token must not preserve a mark living in the tre
     destroy .tt
 } -result {m1 m2 m9}
 
-test textMark-12.7 {mark set applies an explicit direction when the index is the mark itself} -setup {
+test textMark-12r.7 {mark set applies an explicit direction when the index is the mark itself} -setup {
     destroy .tt
     text .tt
     .tt debug 1
@@ -711,7 +711,7 @@ test textMark-12.7 {mark set applies an explicit direction when the index is the
 } -cleanup {
     destroy .tt
 } -result {right right 1.3}
-test textMark-12.8 {mark set with self-resolving index, steadymarks and undo} -setup {
+test textMark-12r.8 {mark set with self-resolving index, steadymarks and undo} -setup {
     destroy .tt
     text .tt -undo 1 -steadymarks 1
     .tt debug 1

@@ -1986,7 +1986,7 @@ test textDisp-11.22 {TkTextSetYView, peer has -startline} {
     destroy .top.p
     set res
 } {Line 5}
-test textDisp-11.23 {TkTextSetYView, see on a display line entirely elided} {
+test textDisp-11r.23 {TkTextSetYView, see on a display line entirely elided} {
     .top.t delete 1.0 end
     .top.t configure -wrap none
     wm geometry .top 300x200+0+0
@@ -4187,7 +4187,7 @@ test textDisp-24.25 {TkTextCharLayoutProc, justification and tabs} -setup {
 } -cleanup {
     destroy .tt
 } -result {1}
-test textDisp-24.26 {TkTextCharLayoutProc, full justification keeps the tabs} -setup {
+test textDisp-24r.26 {TkTextCharLayoutProc, full justification keeps the tabs} -setup {
     text .tt -tabs {40 80} -justify full -wrap char -font $fixedFont
     pack .tt
 } -body {
@@ -4198,7 +4198,7 @@ test textDisp-24.26 {TkTextCharLayoutProc, full justification keeps the tabs} -s
 } -cleanup {
     destroy .tt
 } -result {1}
-test textDisp-24.27 {TkTextCharLayoutProc, tabs are ignored in lines justified right or center} -setup {
+test textDisp-24r.27 {TkTextCharLayoutProc, tabs are ignored in lines justified right or center} -setup {
     text .tt -tabs {40} -wrap char -font $fixedFont
     pack .tt
 } -body {
@@ -4443,7 +4443,7 @@ test textDisp-26.14.2 {AdjustForTab procedure, not enough space} {
     set res
 } [list [xchar 16] [xchar 8] [xchar 16] [xchar 8]]
 
-test textDisp-26.15 {AdjustForTab procedure, default tab stops with -wrap none, Bug [5d950fd28a]} {
+test textDisp-26r.15 {AdjustForTab procedure, default tab stops with -wrap none, Bug [5d950fd28a]} {
     .t delete 1.0 end
     .t configure -wrap none
     .t insert end "a\tb"
@@ -4451,7 +4451,7 @@ test textDisp-26.15 {AdjustForTab procedure, default tab stops with -wrap none, 
     .t configure -wrap char
     set res
 } [xchar 8]
-test textDisp-26.16 {AdjustForTab, numeric tab with -wrap none} {
+test textDisp-26r.16 {AdjustForTab, numeric tab with -wrap none} {
     # A numeric tab must align the decimal point on the tab stop
     # regardless of the wrap mode; -wrap none (maxX == -1) used to
     # collapse it to a single space width.
@@ -5437,7 +5437,7 @@ test textDisp-37.4 {RTL text: the insertion cursor does not change the text arou
     unset -nocomplain str n res font bboxes i j
 } -result {}
 
-test textDisp-38.1 {line metrics invalidation after multiline deletes crossing elided regions} -setup {
+test textDisp-38r.1 {line metrics invalidation after multiline deletes crossing elided regions} -setup {
     destroy .t1
     text .t1 -undo 1
 } -body {
@@ -5455,7 +5455,7 @@ test textDisp-38.1 {line metrics invalidation after multiline deletes crossing e
     destroy .t1
 } -result "zywczwly\ncwtfu"
 
-test textDisp-38.2 {deleting a middle line with synchronized metrics (range list gap)} -setup {
+test textDisp-38r.2 {deleting a middle line with synchronized metrics (range list gap)} -setup {
     destroy .t1
     text .t1
 } -body {
@@ -5473,7 +5473,7 @@ test textDisp-38.2 {deleting a middle line with synchronized metrics (range list
     destroy .t1
 } -result "aaa\nbbb\nddd\neee"
 
-test textDisp-38.3 {burst of deletes across elided regions keeps the range list consistent} -setup {
+test textDisp-38r.3 {burst of deletes across elided regions keeps the range list consistent} -setup {
     destroy .t1
     text .t1
 } -body {
@@ -5499,7 +5499,7 @@ test textDisp-38.3 {burst of deletes across elided regions keeps the range list 
 # restrict proc nor the code following the pumping may touch the freed
 # display info. See setupPumpDestroyTest in the utility procs above.
 
-test textDisp-39.1 {destroy the widget while [see] pumps the event queue} -constraints {
+test textDisp-39r.1 {destroy the widget while [see] pumps the event queue} -constraints {
     testtext
 } -setup {
     setupPumpDestroyTest
@@ -5511,7 +5511,7 @@ test textDisp-39.1 {destroy the widget while [see] pumps the event queue} -const
     catch {destroy .top}
 } -result {0 0 alive}
 
-test textDisp-39.2 {destroy the widget while [index @x,y] pumps the event queue} -constraints {
+test textDisp-39r.2 {destroy the widget while [index @x,y] pumps the event queue} -constraints {
     testtext
 } -setup {
     setupPumpDestroyTest
@@ -5523,7 +5523,7 @@ test textDisp-39.2 {destroy the widget while [index @x,y] pumps the event queue}
     catch {destroy .top}
 } -result {1 0 alive}
 
-test textDisp-39.3 {destroy the widget while [bbox] pumps the event queue} -constraints {
+test textDisp-39r.3 {destroy the widget while [bbox] pumps the event queue} -constraints {
     testtext
 } -setup {
     setupPumpDestroyTest
@@ -5535,7 +5535,7 @@ test textDisp-39.3 {destroy the widget while [bbox] pumps the event queue} -cons
     catch {destroy .top}
 } -result {0 0 alive}
 
-test textDisp-39.4 {destroy the widget while [dlineinfo] pumps the event queue} -constraints {
+test textDisp-39r.4 {destroy the widget while [dlineinfo] pumps the event queue} -constraints {
     testtext
 } -setup {
     setupPumpDestroyTest
@@ -5547,7 +5547,7 @@ test textDisp-39.4 {destroy the widget while [dlineinfo] pumps the event queue} 
     catch {destroy .top}
 } -result {0 0 alive}
 
-test textDisp-39.5 {destroy the widget while [yview] pumps the event queue} -constraints {
+test textDisp-39r.5 {destroy the widget while [yview] pumps the event queue} -constraints {
     testtext
 } -setup {
     setupPumpDestroyTest
@@ -5559,7 +5559,7 @@ test textDisp-39.5 {destroy the widget while [yview] pumps the event queue} -con
     catch {destroy .top}
 } -result {0 0 alive}
 
-test textDisp-39.6 {destroy the widget while [xview] pumps the event queue} -constraints {
+test textDisp-39r.6 {destroy the widget while [xview] pumps the event queue} -constraints {
     testtext
 } -setup {
     setupPumpDestroyTest
@@ -5571,7 +5571,7 @@ test textDisp-39.6 {destroy the widget while [xview] pumps the event queue} -con
     catch {destroy .top}
 } -result {0 0 alive}
 
-test textDisp-39.7 {destroy the widget while [count -update] pumps the event queue} -constraints {
+test textDisp-39r.7 {destroy the widget while [count -update] pumps the event queue} -constraints {
     testtext
 } -setup {
     setupPumpDestroyTest
@@ -5583,7 +5583,7 @@ test textDisp-39.7 {destroy the widget while [count -update] pumps the event que
     catch {destroy .top}
 } -result {0 0 alive}
 
-test textDisp-39.8 {destroy the widget while the redisplay pumps the event queue} -constraints {
+test textDisp-39r.8 {destroy the widget while the redisplay pumps the event queue} -constraints {
     testtext
 } -setup {
     setupPumpDestroyTest
@@ -5599,7 +5599,7 @@ test textDisp-39.8 {destroy the widget while the redisplay pumps the event queue
     catch {destroy .top}
 } -result {0 alive}
 
-test textDisp-39.9 {destroy the widget while [clear] pumps the event queue} -constraints {
+test textDisp-39r.9 {destroy the widget while [clear] pumps the event queue} -constraints {
     testtext
 } -setup {
     setupPumpDestroyTest
@@ -5611,7 +5611,7 @@ test textDisp-39.9 {destroy the widget while [clear] pumps the event queue} -con
     catch {destroy .top}
 } -result {0 0 alive}
 
-test textDisp-40.1 {Thai line breaking in label widget (UAX 14)} -setup {
+test textDisp-38.1 {Thai line breaking in label widget (UAX 14)} -setup {
     # Thai phrase: "ประเทศไทยมีประชากรมาก" (no spaces)
     label .l1 -text "ประเทศไทยมีประชากรมาก" \
 	-font $fixedFont -width 20
@@ -5622,7 +5622,7 @@ test textDisp-40.1 {Thai line breaking in label widget (UAX 14)} -setup {
     destroy .l1
 } -result {}
 
-test textDisp-40.2 {Mixed Thai text insertion in text widget (UAX 29)} -setup {
+test textDisp-38.2 {Mixed Thai text insertion in text widget (UAX 29)} -setup {
     text .t1 -font $fixedFont -width 30 -height 3
     pack .t1
 } -body {
@@ -5633,7 +5633,7 @@ test textDisp-40.2 {Mixed Thai text insertion in text widget (UAX 29)} -setup {
     destroy .t1
 } -result {}
 
-test textDisp-41.1 {codepoint wrap of logical lines of 512 bytes or more} -setup {
+test textDisp-41r.1 {codepoint wrap of logical lines of 512 bytes or more} -setup {
     destroy .t1
     text .t1 -wrap codepoint -font $fixedFont -width 20 -height 5
     pack .t1
@@ -5660,7 +5660,7 @@ test textDisp-41.1 {codepoint wrap of logical lines of 512 bytes or more} -setup
     destroy .t1
 } -result {1 c}
 
-test textDisp-41.2 {codepoint wrap of a line with mandatory breaks inside} -setup {
+test textDisp-41r.2 {codepoint wrap of a line with mandatory breaks inside} -setup {
     destroy .t1
     text .t1 -wrap codepoint -font $fixedFont -width 80
     pack .t1
@@ -5674,7 +5674,7 @@ test textDisp-41.2 {codepoint wrap of a line with mandatory breaks inside} -setu
     destroy .t1
 } -result 7
 
-test textDisp-41.3 {codepoint wrap of Thai text at word boundaries} -setup {
+test textDisp-41r.3 {codepoint wrap of Thai text at word boundaries} -setup {
     destroy .t1
     text .t1 -wrap codepoint -font $fixedFont -width 20
     pack .t1
@@ -5712,7 +5712,7 @@ test textDisp-41.3 {codepoint wrap of Thai text at word boundaries} -setup {
     destroy .t1
 } -result {1 {}}
 
-test textDisp-41.4 {wrap mode set by a tag, different from the one of the widget} -setup {
+test textDisp-41r.4 {wrap mode set by a tag, different from the one of the widget} -setup {
     destroy .t1
     set res {}
 } -body {
@@ -5731,7 +5731,7 @@ test textDisp-41.4 {wrap mode set by a tag, different from the one of the widget
     destroy .t1
 } -result {2 2 2}
 
-test textDisp-41.5 {word wrap of Thai text at word boundaries} -setup {
+test textDisp-41r.5 {word wrap of Thai text at word boundaries} -setup {
     destroy .t1
     text .t1 -wrap word -font $fixedFont -width 20
     pack .t1
@@ -5769,7 +5769,7 @@ test textDisp-41.5 {word wrap of Thai text at word boundaries} -setup {
     destroy .t1
 } -result {1 {}}
 
-test textDisp-41.6 {word wrap ignores the other break locations of a line with Thai} -setup {
+test textDisp-41r.6 {word wrap ignores the other break locations of a line with Thai} -setup {
     destroy .t1
     set res {}
 } -body {
@@ -5786,7 +5786,7 @@ test textDisp-41.6 {word wrap ignores the other break locations of a line with T
     destroy .t1
 } -result {1.8 1.12}
 
-test textDisp-41.7 {codepoint wrap of a line with elided text} -setup {
+test textDisp-41r.7 {codepoint wrap of a line with elided text} -setup {
     destroy .t1
     set res {}
 } -body {
@@ -5809,7 +5809,7 @@ test textDisp-41.7 {codepoint wrap of a line with elided text} -setup {
 } -cleanup {
     destroy .t1
 } -result {5 4 5 4}
-test textDisp-41.8 {codepoint wrap of logical lines joined by an elided newline} -setup {
+test textDisp-41r.8 {codepoint wrap of logical lines joined by an elided newline} -setup {
     destroy .t1
     set res {}
 } -body {
@@ -5861,7 +5861,7 @@ proc charsDisplayCheck {w} {
     }
     list [expr {$n > 0}] $res
 }
-test textDisp-42.1 {x position of drawn text, chunks sharing a base chunk} -setup {
+test textDisp-42r.1 {x position of drawn text, chunks sharing a base chunk} -setup {
     destroy .t1
 } -body {
     text .t1 -wrap none -font $fixedFont -width 30 -height 2
@@ -5875,7 +5875,7 @@ test textDisp-42.1 {x position of drawn text, chunks sharing a base chunk} -setu
 } -cleanup {
     destroy .t1
 } -result {1 {}}
-test textDisp-42.2 {x position of drawn text, chunks sharing a base chunk, xview} -setup {
+test textDisp-42r.2 {x position of drawn text, chunks sharing a base chunk, xview} -setup {
     destroy .t1
 } -body {
     text .t1 -wrap none -font $fixedFont -width 30 -height 2
@@ -5891,7 +5891,7 @@ test textDisp-42.2 {x position of drawn text, chunks sharing a base chunk, xview
 } -cleanup {
     destroy .t1
 } -result {1 {}}
-test textDisp-42.3 {x position of drawn text, tabs and embedded windows, xview} -setup {
+test textDisp-42r.3 {x position of drawn text, tabs and embedded windows, xview} -setup {
     destroy .t1
 } -body {
     text .t1 -wrap none -font $fixedFont -width 30 -height 3 -tabs {80 480 580}
@@ -5909,7 +5909,7 @@ test textDisp-42.3 {x position of drawn text, tabs and embedded windows, xview} 
 } -cleanup {
     destroy .t1
 } -result {1 {}}
-test textDisp-43.1 {break chunk moved by a numeric tab, on a line one pixel wide} -setup {
+test textDisp-43r.1 {break chunk moved by a numeric tab, on a line one pixel wide} -setup {
     destroy .t1
 } -body {
     # A window one pixel wide; tab = ~, soft hyphen = _. Same lines as a
@@ -5950,7 +5950,7 @@ proc displayLineCodePoints {w} {
 }
 # e + combining acute accent, twice, then woman + ZWJ + laptop (one emoji).
 set graphemeText "e[format %c 0x301]e[format %c 0x301][format %c 0x1F469][format %c 0x200D][format %c 0x1F4BB]"
-test textDisp-44.1 {no line break inside a grapheme cluster, line one pixel wide} -setup {
+test textDisp-39.1 {no line break inside a grapheme cluster, line one pixel wide} -setup {
     destroy .t1
     set res {}
 } -body {
@@ -5970,7 +5970,7 @@ test textDisp-44.1 {no line break inside a grapheme cluster, line one pixel wide
 } -result {char {U+0065.U+0301 U+0065.U+0301 U+1F469.U+200D.U+1F4BB}\
 word {U+0065.U+0301 U+0065.U+0301 U+1F469.U+200D.U+1F4BB}\
 codepoint {U+0065.U+0301 U+0065.U+0301 U+1F469.U+200D.U+1F4BB}}
-test textDisp-44.2 {no line break inside an emoji ZWJ sequence, widget one character wide} -setup {
+test textDisp-39.2 {no line break inside an emoji ZWJ sequence, widget one character wide} -setup {
     destroy .t1
     set res {}
 } -body {
@@ -5989,7 +5989,7 @@ test textDisp-44.2 {no line break inside an emoji ZWJ sequence, widget one chara
 word {U+0065.U+0301 U+0065.U+0301 U+1F469.U+200D.U+1F4BB}\
 codepoint {U+0065.U+0301 U+0065.U+0301 U+1F469.U+200D.U+1F4BB}}
 
-test textDisp-45.1 {layout of the text in a window which has not been mapped uses the requested size - bug 7d8d10e4a9} -setup {
+test textDisp-38.3 {layout of the text in a window which has not been mapped uses the requested size - bug 7d8d10e4a9} -setup {
     toplevel .top
     wm withdraw .top
     text .top.t -width 20 -height 5 -wrap char -font {Courier 12}
@@ -6066,7 +6066,7 @@ proc textDispUnderlined {w line first last} {
     return $res
 }
 
-test textDisp-46.1 {right-to-left line: the characters are placed from right to left} -constraints {
+test textDisp-46r.1 {right-to-left line: the characters are placed from right to left} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
@@ -6078,7 +6078,7 @@ test textDisp-46.1 {right-to-left line: the characters are placed from right to 
 } -cleanup {
     destroy .t1
 } -result -1
-test textDisp-46.2 {right-to-left line: the positions do not change when the selection splits the line} -constraints {
+test textDisp-46r.2 {right-to-left line: the positions do not change when the selection splits the line} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
@@ -6093,7 +6093,7 @@ test textDisp-46.2 {right-to-left line: the positions do not change when the sel
 } -cleanup {
     destroy .t1
 } -result {-1 1 {}}
-test textDisp-46.3 {right-to-left line: the first character is at the right end of the line} -constraints {
+test textDisp-46r.3 {right-to-left line: the first character is at the right end of the line} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
@@ -6115,7 +6115,7 @@ test textDisp-46.3 {right-to-left line: the first character is at the right end 
 } -cleanup {
     destroy .t1
 } -result {1.0 1.8}
-test textDisp-46.4 {mixed line: a right-to-left run between left-to-right words} -constraints {
+test textDisp-46r.4 {mixed line: a right-to-left run between left-to-right words} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 40 -height 3 -wrap none
@@ -6132,7 +6132,7 @@ test textDisp-46.4 {mixed line: a right-to-left run between left-to-right words}
 } -cleanup {
     destroy .t1
 } -result {1 -1 1 1 1}
-test textDisp-46.5 {mixed line: the positions do not change when the selection splits the right-to-left run} -constraints {
+test textDisp-46r.5 {mixed line: the positions do not change when the selection splits the right-to-left run} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 40 -height 3 -wrap none
@@ -6148,7 +6148,7 @@ test textDisp-46.5 {mixed line: the positions do not change when the selection s
 } -cleanup {
     destroy .t1
 } -result {-1 1 {}}
-test textDisp-46.6 {right-to-left line: a number between two words is drawn left to right} -constraints {
+test textDisp-46r.6 {right-to-left line: a number between two words is drawn left to right} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
@@ -6167,7 +6167,7 @@ test textDisp-46.6 {right-to-left line: a number between two words is drawn left
     destroy .t1
 } -result {-1 1 -1 1 1}
 
-test textDisp-46.7 {right-to-left line: beside the text, the end of the line is on the left} -constraints {
+test textDisp-46r.7 {right-to-left line: beside the text, the end of the line is on the left} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
@@ -6191,7 +6191,7 @@ test textDisp-46.7 {right-to-left line: beside the text, the end of the line is 
 } -cleanup {
     destroy .t1
 } -result {1.9 1.0}
-test textDisp-46.8 {right-to-left line: the end of the line is left of the characters} -constraints {
+test textDisp-46r.8 {right-to-left line: the end of the line is left of the characters} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
@@ -6204,7 +6204,7 @@ test textDisp-46.8 {right-to-left line: the end of the line is left of the chara
     destroy .t1
 } -result 1
 
-test textDisp-46.9 {right-to-left line: a word in another font keeps its place in the line} -constraints {
+test textDisp-46r.9 {right-to-left line: a word in another font keeps its place in the line} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
@@ -6224,7 +6224,7 @@ test textDisp-46.9 {right-to-left line: a word in another font keeps its place i
 } -cleanup {
     destroy .t1
 } -result {-1 -1 -1 1 1}
-test textDisp-46.10 {mixed line: a right-to-left run with a word in another font} -constraints {
+test textDisp-46r.10 {mixed line: a right-to-left run with a word in another font} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 40 -height 3 -wrap none
@@ -6245,7 +6245,7 @@ test textDisp-46.10 {mixed line: a right-to-left run with a word in another font
 } -cleanup {
     destroy .t1
 } -result {-1 -1 1 1 1}
-test textDisp-46.11 {right-to-left line: an embedded window between two words} -constraints {
+test textDisp-46r.11 {right-to-left line: an embedded window between two words} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
@@ -6263,7 +6263,7 @@ test textDisp-46.11 {right-to-left line: an embedded window between two words} -
 } -cleanup {
     destroy .t1
 } -result {1 1 1}
-test textDisp-46.12 {right-to-left line with a word in another font: the characters under the pointer} -constraints {
+test textDisp-46r.12 {right-to-left line with a word in another font: the characters under the pointer} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
@@ -6282,7 +6282,7 @@ test textDisp-46.12 {right-to-left line with a word in another font: the charact
     destroy .t1
 } -result {{} 1 {}}
 
-test textDisp-46.13 {right-to-left paragraph wrapped on several display lines} -constraints {
+test textDisp-46r.13 {right-to-left paragraph wrapped on several display lines} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 12 -height 6 -wrap word
@@ -6310,7 +6310,7 @@ test textDisp-46.13 {right-to-left paragraph wrapped on several display lines} -
     unset -nocomplain textDispRows
 } -result {{-1 1} {}}
 
-test textDisp-46.14 {right-to-left line: the words are drawn at the place of their characters} -constraints {
+test textDisp-46r.14 {right-to-left line: the words are drawn at the place of their characters} -constraints {
     bidiLayout testpixel
 } -setup {
     text .t1 -font {TkDefaultFont 20} -width 30 -height 2 -wrap none -background white \
@@ -6338,7 +6338,7 @@ test textDisp-46.14 {right-to-left line: the words are drawn at the place of the
 } -cleanup {
     destroy .t1
 } -result {0 0 1}
-test textDisp-46.15 {right-to-left line: an underlined word} -constraints {
+test textDisp-46r.15 {right-to-left line: an underlined word} -constraints {
     bidiLayout testpixel
 } -setup {
     # White glyphs: only the black underline is seen.
@@ -6373,7 +6373,7 @@ test textDisp-46.15 {right-to-left line: an underlined word} -constraints {
 } -cleanup {
     destroy .t1
 } -result {1 0}
-test textDisp-46.16 {right-to-left line with a NUL: the other characters keep their places} -constraints {
+test textDisp-46r.16 {right-to-left line with a NUL: the other characters keep their places} -constraints {
     bidiLayout
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
@@ -6386,7 +6386,7 @@ test textDisp-46.16 {right-to-left line with a NUL: the other characters keep th
     destroy .t1
 } -result 1
 
-test textDisp-46.17 {right-to-left line: a range ending with a space before a number is underlined in place} -constraints {
+test textDisp-46r.17 {right-to-left line: a range ending with a space before a number is underlined in place} -constraints {
     bidiLayout testpixel
 } -setup {
     # The range is the last letter of the first word, the space after it and
@@ -6403,7 +6403,7 @@ test textDisp-46.17 {right-to-left line: a range ending with a space before a nu
 } -cleanup {
     destroy .t1
 } -result {0 1 1 1 1 0}
-test textDisp-46.18 {right-to-left line: the underline of a part of a word has the width of its joined letters} -constraints {
+test textDisp-46r.18 {right-to-left line: the underline of a part of a word has the width of its joined letters} -constraints {
     bidiLayout testpixel
 } -setup {
     text .t1 -font {TkDefaultFont 20} -width 30 -height 2 -wrap none -background white \
@@ -6429,7 +6429,7 @@ unset textDispHebrew textDispHebrewNum textDispArabic
 # chunks may reallocate. Without the fix, these tests read freed memory: ASan
 # (with a Tcl using the system malloc) reports it, and TCL_MEM_DEBUG, which
 # fills freed blocks, changes the result of textDisp-47.2.
-test textDisp-47.1 {bbox in the first chunk of a stretch reallocated by the next chunk} -setup {
+test textDisp-47r.1 {bbox in the first chunk of a stretch reallocated by the next chunk} -setup {
     toplevel .top
     text .top.t -wrap none -font $fixedFont -width 60 -height 3
     pack .top.t
@@ -6444,7 +6444,7 @@ test textDisp-47.1 {bbox in the first chunk of a stretch reallocated by the next
     destroy .top
     unset -nocomplain bbox
 } -result {5 1}
-test textDisp-47.2 {hyphen rule "ck" when the chunk after the hyphen reallocates the stretch} -setup {
+test textDisp-47r.2 {hyphen rule "ck" when the chunk after the hyphen reallocates the stretch} -setup {
     toplevel .top
     text .top.t -wrap word -font $fixedFont -width 115 -height 3 -hyphens 1 -locale de
     pack .top.t
@@ -6461,7 +6461,7 @@ test textDisp-47.2 {hyphen rule "ck" when the chunk after the hyphen reallocates
     destroy .top
 } -result {1.110 3}
 
-test textDisp-48.1 {index @x,y inside a multi-byte character in a font of its own} -setup {
+test textDisp-40.1 {index @x,y inside a multi-byte character in a font of its own} -setup {
     destroy .t1
     set res {}
 } -body {
@@ -6485,7 +6485,7 @@ test textDisp-48.1 {index @x,y inside a multi-byte character in a font of its ow
 } -cleanup {
     destroy .t1
 } -result {1.0 1.0}
-test textDisp-48.2 {display lineend at a multi-byte character ending the display line - bug 18f35ed566} -setup {
+test textDisp-40.2 {display lineend at a multi-byte character ending the display line - bug 18f35ed566} -setup {
     destroy .t1
     set res {}
 } -body {
@@ -6503,7 +6503,7 @@ test textDisp-48.2 {display lineend at a multi-byte character ending the display
     destroy .t1
 } -result {1.1 1 1.1 1}
 
-test textDisp-49.1 {many text widgets complete their line metrics update - bug 1348333}  -constraints notWayland -setup {
+test textDisp-41.1 {many text widgets complete their line metrics update - bug 1348333}  -constraints notWayland -setup {
     toplevel .tt
 } -body {
     # About 600 widgets are needed to show the bug.  A small font keeps the
@@ -6537,7 +6537,7 @@ test textDisp-49.1 {many text widgets complete their line metrics update - bug 1
     unset -nocomplain i j f t n pending
 } -result 0
 
-test textDisp-50.1 {the char info of a chunk after a tag boundary is freed} -constraints {
+test textDisp-42.1 {the char info of a chunk after a tag boundary is freed} -constraints {
     memory
 } -setup {
     proc getbytes {} {
@@ -6606,7 +6606,7 @@ proc countDiffs {a b} {
     }
     return $n
 }
-test textDisp-50.2 {a word moved to the next line and cut by a tag or by marks: the line above is drawn} -constraints {
+test textDisp-42.2 {a word moved to the next line and cut by a tag or by marks: the line above is drawn} -constraints {
     testpixel
 } -setup {
     toplevel .pix
@@ -6671,7 +6671,7 @@ proc cellInk {w x y width height} {
     }
     return $sum
 }
-test textDisp-50.3 {the insertion cursor does not move the text after it} -setup {
+test textDisp-42.3 {the insertion cursor does not move the text after it} -setup {
     toplevel .pix
     wm geometry .pix +0+0
     text .pix.t -font TkDefaultFont -width 60 -height 3 -wrap none
@@ -6682,7 +6682,7 @@ test textDisp-50.3 {the insertion cursor does not move the text after it} -setup
 } -cleanup {
     destroy .pix
 } -result {}
-test textDisp-50.4 {the insertion cursor does not move right-to-left text} -setup {
+test textDisp-42.4 {the insertion cursor does not move right-to-left text} -setup {
     toplevel .pix
     wm geometry .pix +0+0
     text .pix.t -font TkDefaultFont -width 60 -height 3 -wrap none
@@ -6693,7 +6693,7 @@ test textDisp-50.4 {the insertion cursor does not move right-to-left text} -setu
 } -cleanup {
     destroy .pix
 } -result {}
-test textDisp-50.5 {the insertion cursor does not change the shape of Arabic text} -setup {
+test textDisp-42.5 {the insertion cursor does not change the shape of Arabic text} -setup {
     toplevel .pix
     wm geometry .pix +0+0
     text .pix.t -font TkDefaultFont -width 60 -height 3 -wrap none
@@ -6704,7 +6704,7 @@ test textDisp-50.5 {the insertion cursor does not change the shape of Arabic tex
 } -cleanup {
     destroy .pix
 } -result {}
-test textDisp-50.6 {a mark does not change the shape of Arabic text} -setup {
+test textDisp-42.6 {a mark does not change the shape of Arabic text} -setup {
     toplevel .pix
     wm geometry .pix +0+0
     text .pix.t -font TkDefaultFont -width 60 -height 3 -wrap none
@@ -6715,7 +6715,7 @@ test textDisp-50.6 {a mark does not change the shape of Arabic text} -setup {
 } -cleanup {
     destroy .pix
 } -result {}
-test textDisp-50.7 {the insertion cursor does not move the glyphs} -constraints {
+test textDisp-42.7 {the insertion cursor does not move the glyphs} -constraints {
     testpixel nonPortable
 } -setup {
     toplevel .pix
@@ -6742,7 +6742,7 @@ test textDisp-50.7 {the insertion cursor does not move the glyphs} -constraints 
     destroy .pix
     unset -nocomplain ref res i
 } -result {}
-test textDisp-50.8 {the block cursor draws the character under it over its glyph} -constraints {
+test textDisp-42.8 {the block cursor draws the character under it over its glyph} -constraints {
     testpixel aqua
 } -setup {
     toplevel .pix
@@ -6776,7 +6776,7 @@ test textDisp-50.8 {the block cursor draws the character under it over its glyph
     destroy .pix
     unset -nocomplain ink left i x y w h
 } -result 1
-test textDisp-50.9 {the edge of the selection does not change the drawing of joined letters} -constraints {
+test textDisp-42.9 {the edge of the selection does not change the drawing of joined letters} -constraints {
     testpixel aqua
 } -setup {
     toplevel .pix
@@ -6816,7 +6816,7 @@ proc redColumns {w} {
     }
     return $res
 }
-test textDisp-51.1 {the insertion cursor after a space wrapped at the end of a line} -constraints {
+test textDisp-51r.1 {the insertion cursor after a space wrapped at the end of a line} -constraints {
     testpixel
 } -setup {
     text .t1 -font TkDefaultFont -width 40 -height 3 -wrap word \
@@ -6841,7 +6841,7 @@ test textDisp-51.1 {the insertion cursor after a space wrapped at the end of a l
     destroy .t1
     unset -nocomplain x y w before
 } -result 1
-test textDisp-51.2 {the second letter of a ligature alone in a chunk draws nothing} -constraints {
+test textDisp-51r.2 {the second letter of a ligature alone in a chunk draws nothing} -constraints {
     testpixel aqua
 } -setup {
     text .t1 -font {Helvetica 14} -width 40 -height 3 -wrap none \
@@ -6878,10 +6878,10 @@ proc hyphensMoveText {w} {
 }
 # With -hyphens, the layout of a display line frees its unused hyphens, not the
 # other chunks without width; an unused hyphen without a char chunk before it
-# becomes an elided chunk. Without the fix, textDisp-52.1 fails an assertion in
+# becomes an elided chunk. Without the fix, textDisp-52r.1 fails an assertion in
 # CharUndisplayProc in a debug build, 52.4 and 52.6 crash, and 52.5 too in a
 # debug build.
-test textDisp-52.1 {hyphenation does not move the text after a mark alone in its chunk} -setup {
+test textDisp-52r.1 {hyphenation does not move the text after a mark alone in its chunk} -setup {
     text .t1 -font $fixedFont -width 40 -height 3 -wrap word
     pack .t1
 } -body {
@@ -6893,7 +6893,7 @@ test textDisp-52.1 {hyphenation does not move the text after a mark alone in its
 } -cleanup {
     destroy .t1
 } -result {}
-test textDisp-52.2 {hyphenation does not drop the second of two tabs} -setup {
+test textDisp-52r.2 {hyphenation does not drop the second of two tabs} -setup {
     text .t1 -font $fixedFont -width 40 -height 3 -wrap word
     pack .t1
 } -body {
@@ -6903,7 +6903,7 @@ test textDisp-52.2 {hyphenation does not drop the second of two tabs} -setup {
 } -cleanup {
     destroy .t1
 } -result {}
-test textDisp-52.3 {hyphenation does not change the bboxes of elided characters} -setup {
+test textDisp-52r.3 {hyphenation does not change the bboxes of elided characters} -setup {
     text .t1 -font $fixedFont -width 40 -height 3 -wrap word
     pack .t1
 } -body {
@@ -6919,7 +6919,7 @@ proc hyphenTakesNoRoom {w index next} {
     lassign [$w bbox $index] x y width
     expr {$width == 0 && $x == [lindex [$w bbox $next] 0]}
 }
-test textDisp-52.4 {an unused hyphen at the start of a line takes no room} -setup {
+test textDisp-52r.4 {an unused hyphen at the start of a line takes no room} -setup {
     text .t1 -font $fixedFont -width 40 -height 3 -wrap word -hyphens 1
     pack .t1
 } -body {
@@ -6930,7 +6930,7 @@ test textDisp-52.4 {an unused hyphen at the start of a line takes no room} -setu
 } -cleanup {
     destroy .t1
 } -result 1
-test textDisp-52.5 {an unused hyphen after elided characters at the start of a line} -setup {
+test textDisp-52r.5 {an unused hyphen after elided characters at the start of a line} -setup {
     text .t1 -font $fixedFont -width 40 -height 3 -wrap word -hyphens 1
     pack .t1
 } -body {
@@ -6943,7 +6943,7 @@ test textDisp-52.5 {an unused hyphen after elided characters at the start of a l
 } -cleanup {
     destroy .t1
 } -result 1
-test textDisp-52.6 {an unused hyphen after the insertion cursor takes no room} -setup {
+test textDisp-52r.6 {an unused hyphen after the insertion cursor takes no room} -setup {
     text .t1 -font $fixedFont -width 40 -height 3 -wrap word -hyphens 1 \
 	    -insertunfocussed solid
     pack .t1

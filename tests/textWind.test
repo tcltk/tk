@@ -1674,7 +1674,7 @@ test textWind-18.3 {embedded window destruction in cascade} -setup {
     destroy .t .f
 } -result {}
 
-test textWind-19.1 {windows of a line scrolled out at the bottom are unmapped} -setup {
+test textWind-19r.1 {windows of a line scrolled out at the bottom are unmapped} -setup {
     catch {destroy .fr}
     frame .fr -width 200 -height 150
     pack propagate .fr 0
