@@ -6932,6 +6932,104 @@ test textDisp-51r.2 {the second letter of a ligature alone in a chunk draws noth
     destroy .t1
     unset -nocomplain ref
 } -result 1
+test textDisp-51r.3 {the bbox of a space wrapped at the end of a line is the room left} -setup {
+    text .t1 -font TkDefaultFont -width 40 -height 3 -wrap word \
+	    -borderwidth 0 -highlightthickness 0 -padx 0
+    pack .t1
+    update
+} -body {
+    # The newline, then also the insertion cursor, follow the space on its line.
+    .t1 insert end "abcdefgh"
+    update
+    lassign [.t1 bbox 1.7] x y w h
+    .t1 tag configure margin -rmargin [expr {[winfo width .t1] - $x - $w - 1}]
+    .t1 insert end " "
+    .t1 tag add margin 1.0 end
+    set res {}
+    foreach mark {1.0 1.8 1.9} {
+	.t1 mark set insert $mark
+	update
+	lappend res [expr {[.t1 bbox 1.8] eq [list [expr {$x + $w}] $y 1 $h]}]
+    }
+    set res
+} -cleanup {
+    destroy .t1
+    unset -nocomplain x y w h res mark
+} -result {1 1 1}
+test textDisp-51r.4 {right or center justification of a line wrapped at a space: the space keeps the room left} -setup {
+    text .t1 -font TkDefaultFont -width 40 -height 3 -wrap word \
+	    -borderwidth 0 -highlightthickness 0 -padx 0
+    pack .t1
+    update
+} -body {
+    # The letters stay where -justify left puts them.
+    .t1 insert end "abcdefgh"
+    update
+    lassign [.t1 bbox 1.7] x y w
+    .t1 tag configure margin -rmargin [expr {[winfo width .t1] - $x - $w - 2}]
+    .t1 insert end " ijk"
+    .t1 tag add margin 1.0 end
+    set res {}
+    foreach justify {left right center} {
+	.t1 tag configure margin -justify $justify
+	update
+	lappend res [.t1 bbox 1.7]
+    }
+    llength [lsort -unique $res]
+} -cleanup {
+    destroy .t1
+    unset -nocomplain x y w res justify
+} -result 1
+test textDisp-51r.5 {full justification shares out the room left to a space wrapped at the end of a line} -setup {
+    text .t1 -font TkDefaultFont -width 40 -height 3 -wrap word \
+	    -borderwidth 0 -highlightthickness 0 -padx 0
+    pack .t1
+    update
+} -body {
+    # The last word is flush with the right margin: the right edge of its last
+    # letter moves by the room (with fractional advances, not its left edge).
+    .t1 insert end "ab cd efgh"
+    update
+    lassign [.t1 bbox 1.9] x y w
+    .t1 tag configure margin -rmargin [expr {[winfo width .t1] - $x - $w - 2}] -justify full
+    .t1 insert end " ijk"
+    .t1 tag add margin 1.0 end
+    update
+    lassign [.t1 bbox 1.9] x2 y w2
+    expr {$x2 + $w2 - ($x + $w)}
+} -cleanup {
+    destroy .t1
+    unset -nocomplain x y w x2 w2
+} -result 2
+test textDisp-51r.6 {right-to-left line: the bbox of a space wrapped at its end is the room left} -constraints {
+    bidiLayout
+} -setup {
+    text .t1 -font TkDefaultFont -width 40 -height 3 -wrap word \
+	    -borderwidth 0 -highlightthickness 0 -padx 0
+    pack .t1
+} -body {
+    # Mirror of textDisp-51r.3, the room on the left of the word. The text is
+    # there when the widget is mapped, so that its line is justified right
+    # (tk_rtl_right).
+    .t1 insert end [format %c%c%c%c 0x5E9 0x5DC 0x5D5 0x5DD]
+    update
+    lassign [.t1 bbox 1.0] x0 y w0 h
+    lassign [.t1 bbox 1.3] x3
+    .t1 tag configure margin -rmargin [expr {[winfo width .t1] - ($x0 + $w0 - $x3) - 2}]
+    .t1 insert end " "
+    .t1 tag add margin 1.0 end
+    set res {}
+    foreach mark {1.0 1.4 1.5} {
+	.t1 mark set insert $mark
+	update
+	lassign [.t1 bbox 1.3] x3
+	lappend res [expr {[.t1 bbox 1.4] eq [list [expr {$x3 - 2}] $y 2 $h]}]
+    }
+    set res
+} -cleanup {
+    destroy .t1
+    unset -nocomplain x0 y w0 h x3 res mark
+} -result {1 1 1}
 
 # The indices of line 1 of $w whose bbox changes with -hyphens.
 proc hyphensMoveText {w} {

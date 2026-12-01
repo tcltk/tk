@@ -3696,6 +3696,7 @@ LayoutDoWidthAdjustmentForContextDrawing(
 {
 #if defined(TK_LAYOUT_WITH_BASE_CHUNKS) && TK_DRAW_IN_CONTEXT
     TkTextDispChunk *chunkPtr = data->chunkPtr;
+    int right = chunkPtr->x + chunkPtr->width;
 
     if (chunkPtr->prevPtr) {
 	chunkPtr->x += chunkPtr->prevPtr->xAdjustment;
@@ -3705,6 +3706,14 @@ LayoutDoWidthAdjustmentForContextDrawing(
 	int newWidth;
 
 	CharChunkMeasureChars(chunkPtr, NULL, 0, 0, -1, 0, -1, data->textPtr->spaceMode, 0, &newWidth);
+	if (chunkPtr->wrappedAtSpace && data->justify != TK_TEXT_JUSTIFY_FULL) {
+	    /*
+	     * The measure leaves out the space wrapped at the end of the line, which keeps
+	     * the room left (see TkTextCharLayoutProc). Full justification shares it out.
+	     */
+
+	    newWidth = MAX(newWidth, right - chunkPtr->x);
+	}
 	chunkPtr->xAdjustment = newWidth - chunkPtr->width;
 	chunkPtr->width = newWidth;
     }
@@ -14119,11 +14128,12 @@ CharBboxProc(
 
     CharChunkMeasureChars(chunkPtr, NULL, 0, 0, byteIndex, chunkPtr->x, -1, textPtr->spaceMode, 0, xPtr);
 
-    if (byteIndex >= ciPtr->numBytes) {
+    if (byteIndex >= ciPtr->numBytes - chunkPtr->wrappedAtSpace) {
 	/*
 	 * This situation only happens if the last character in a line is a
 	 * space character, in which case it absorbs all of the extra space in
-	 * the line (see TkTextCharLayoutProc).
+	 * the line (see TkTextCharLayoutProc). A wrapped space is not measured,
+	 * the context of the chunk leaves it out.
 	 */
 
 	*widthPtr = maxX - *xPtr;
