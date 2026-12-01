@@ -1,8 +1,8 @@
 /*
- * This file contains macro based templates for functions that use mojibake to
- * manage grapheme cluster, word, line and sentence breaks.  To use the file
- * define the following macros and then include the file.  The macros should be
- * undef'ed after the include statement.
+ * This file contains macro-based templates for functions that use mojibake to
+ * manage grapheme, word, line and sentence breaks.  To use the file,
+ * define the following macros and then include the file.  The macros are
+ * undefined at the end of this file.  .
  *
  *  TK_BREAK_TYPE
  *  BREAK_FUNCTION
@@ -10,8 +10,8 @@
  *  BREAK_PREV_FUNCTION
  *
  * The purpose of the templates is to improve readability and maintainability
- * of these utility functions which are almost identical, differing only in the
- * break type.
+ * of these utility functions which are almost identical for each break type,
+ * differing primarily in the break type.
  */
 
 #if TK_BREAK_TYPE == TK_BREAK_GRAPHEME
@@ -98,7 +98,7 @@ BREAK_FUNCTION(
  *   Find the first TK_BREAK_TYPE boundary in a TUTF-8 buffer which is larger
  *   than a given byte offset.
  *
- *   Searches backward fron the offset to find an offset from which a mojibake
+ *   Searches backward from the offset to find an offset from which a mojibake
  *   iteration can be safely started with a zero state.  Then uses mojibake to
  *   iterate through the buffer, ignoring any break at the \x80 byte of an
  *   encoded nul codepoint.  Writes the offset of the first allowed break after

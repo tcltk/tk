@@ -30,29 +30,43 @@
 #define TK_BREAK_SENTENCE 4
 
 /*
- * Static functions used in tkTextGrapheme.inc to back up to a codepoint from
- * which it is safe to iterate forward when finding the next or previous break.
+ * These tatic functions are used in tkTextGrapheme.inc to back up to a
+ * codepoint from which it is safe to iterate forward when finding the next or
+ * previous break.  This requires that the codepoint not be joined to or
+ * modified by any previous codepoint.  Being classified as MJB_GC_OTHER is a
+ * necessary but not sufficient condition for this.
  */
 
 static int
 isSafeGraphemeBase(
     mjb_codepoint cp)
 {
-    int32_t gcb = 0;
-    int32_t incb = 0;
+    int32_t bt = 0;
+    int sc;
 
+    /* Printable ascii chars are always safe. */
     if (cp >= 0x20 && cp <= 0x7E) {
         return 1;
     }
+    /* Reject anything which is not classified as MJB_GC_OTHER. */
+    sc = mjb_codepoint_property_int(cp, MJB_PR_GRAPHEME_CLUSTER_BREAK, &bt); 
+    if (sc != MJB_STATUS_OK || bt != MJB_GC_OTHER) {
+        return 0;
+    }
+    /*
+     * Pictograph codepoints in an emoji might be joined to an earlier
+     * codepoint, even though they are classified as MJB_GC_OTHER.
+     */
     if (mjb_codepoint_is_extended_pictographic(cp)) {
         return 0;
     }
-    if (mjb_codepoint_property_int(cp, MJB_PR_GRAPHEME_CLUSTER_BREAK, &gcb) != MJB_STATUS_OK ||
-        gcb != MJB_GC_OTHER) {
-        return 0;
-    }
-    if (mjb_codepoint_property_int(cp, MJB_PR_INDIC_CONJUNCT_BREAK, &incb) != MJB_STATUS_OK ||
-        incb != MJB_INCB_NONE) {
+    /*
+     * Some Indic conjunct breaks are classified as MJB_GC_OTHER, but are not
+     * safe starting points since they occur in the middle of a joined
+     * character.
+     */
+    sc = mjb_codepoint_property_int(cp, MJB_PR_INDIC_CONJUNCT_BREAK, &bt); 
+    if (sc != MJB_STATUS_OK || bt != MJB_INCB_NONE) {
         return 0;
     }
     return 1;
@@ -75,22 +89,29 @@ safeStartOffset(
             pos--;
         }
     }
-    /* For grapheme breaks look for two consecutive codepoints which are safe. */
+    /* For grapheme breaks look for a safe codepoint followed by another safe
+     * codepoint. This ensures that the second codepoint is not modified by
+     * any predecessor.
+     */
     if (break_type == TK_BREAK_GRAPHEME) {
-        int prevWasSafeBase = 0;
+        int secondIsSafe = 0;
         while (pos > 0) {
-            size_t cpEnd = pos;
+            size_t second = pos;
             mjb_codepoint cp;
-            if (mjb_decode_previous(text, MJB_MALFORMED_REPLACE, &pos, &cp, NULL) != MJB_STATUS_OK) {
+	    int sc = mjb_decode_previous(text, MJB_MALFORMED_REPLACE,
+					 &pos, &cp, NULL);
+            if (sc != MJB_STATUS_OK) {
+		/* Oh no! better scan from the beginning. */
                 return 0;
             }
             if (isSafeGraphemeBase(cp)) {
-                if (prevWasSafeBase) {
-                    return cpEnd;
-                }
-                prevWasSafeBase = 1;
+                if (secondIsSafe) {
+                    return second;
+                } else {
+		    secondIsSafe = 1;
+		}
             } else {
-                prevWasSafeBase = 0;
+                secondIsSafe = 0;
             }
         }
         return 0;

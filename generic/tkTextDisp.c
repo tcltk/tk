@@ -16155,19 +16155,6 @@ DrawCharsInContext(
 
 # endif /* TK_EMULATE_DRAW_IN_CONTEXT */
 
-/*
- * Visual extents of the characters of a string laid out as a whole: only the
- * font system of aqua gives them, elsewhere the visual order is taken to be
- * the logical order.
- */
-
-# ifdef MAC_OSX_TK
-#  define GetCharsVisualExtents(tkfont, source, numBytes, lefts, rights) \
-	TkpGetCharsVisualExtents(tkfont, source, numBytes, lefts, rights)
-# else
-#  define GetCharsVisualExtents(tkfont, source, numBytes, lefts, rights) 0
-# endif
-
 static void
 DrawChars(
     TkText *textPtr,
@@ -16217,23 +16204,12 @@ DrawChars(
 	    /*
 	     * A right-to-left stretch is aligned on its right side, where its first
 	     * character is drawn: a space at its end may be left out by the layout
-	     * (wrappedAtSpace), and drawn outside of the string by the font system.
+	     * (wrappedAtSpace).
 	     */
 
-	    int fullWidth, rangeWidth, *ext;
+	    int fullWidth, rangeWidth;
 
 	    MeasureChars(sValuePtr->tkfont, string, numBytes, 0, numBytes, 0, -1, 0, &fullWidth);
-	    if ((ext = (int *)Tcl_AttemptAlloc(2 * numBytes * sizeof(int)))) {
-		if (GetCharsVisualExtents(sValuePtr->tkfont, string, numBytes, ext,
-			ext + numBytes)) {
-		    Tcl_Size i;
-
-		    for (fullWidth = ext[numBytes], i = 1; i < numBytes; i++) {
-			fullWidth = MAX(fullWidth, ext[numBytes + i]);
-		    }
-		}
-		Tcl_Free(ext);
-	    }
 	    baseX = baseRight + xDisplacement - fullWidth;
 	    MeasureChars(sValuePtr->tkfont, string, numBytes, start, len, 0, -1, 0, &rangeWidth);
 	    offsetX -= MAX(0, rangeWidth - chunkPtr->width);
