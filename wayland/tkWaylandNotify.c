@@ -844,7 +844,22 @@ static TkWaylandResizeState resizeStates[TKWL_MAX_RESIZE_WINDOWS];
  * TkWaylandResizeStateFor --
  *
  *      Look up (or optionally create) the resize state entry for a
- *      given GLFW window.
+ *      given GLFW window.  Each entry tracks the newest pending
+ *      framebuffer size reported by GLFW and the framebuffer size for
+ *      which the FBO and layout were last built.  When create is
+ *      non-zero and no entry exists for the window, a free slot is
+ *      claimed and initialized with pending and applied sizes set to
+ *      -1 (meaning "none").
+ *
+ * Results:
+ *      Returns a pointer to the TkWaylandResizeState entry for the
+ *      given window, or NULL if no entry exists and either create is
+ *      zero or no free slot is available.
+ *
+ * Side effects:
+ *      When create is non-zero and a free slot is found, the slot is
+ *      claimed for the window and its fields are initialized.  A
+ *      diagnostic message is logged when no free slot is available.
  *
  *----------------------------------------------------------------------
  */
@@ -876,9 +891,24 @@ TkWaylandResizeStateFor(GLFWwindow *window, int create)
  *
  * TkWaylandFramebufferSizeCallback --
  *
- *      Called when framebuffer size changes.  Only records the newest
- *      size; layout, FBO, and damage work is coalesced into
- *      TkWaylandApplyPendingResizes().
+ *      Called by GLFW when the framebuffer size of a window changes.
+ *      Only records the newest size in the window's resize state
+ *      entry; no layout, GL, or damage work is done here.  Layout,
+ *      FBO, and damage work is coalesced into
+ *      TkWaylandApplyPendingResizes(), which runs once per event-loop
+ *      iteration.  The GLFW callback can fire many times per drag
+ *      tick, re-entrantly, mid-event-loop, so doing work here would
+ *      be both wasteful and unsafe.  Intermediate sizes are dropped
+ *      in favor of the newest one.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      Records the pending framebuffer size in the resize state for
+ *      the window.  Invalid (non-positive) sizes are ignored.  A
+ *      diagnostic message is logged when the size is invalid or when
+ *      no resize state slot is available.
  *
  *----------------------------------------------------------------------
  */
@@ -916,12 +946,29 @@ TkWaylandFramebufferSizeCallback(
  *
  * TkWaylandApplyPendingResizes --
  *
- *      One coalesced resize pass per event-loop iteration.  Grow-only FBO
- *      with headroom (realloc only when the window outgrows the allocated
- *      FBO, and then by 1.5x, not by 1px), preserve old pixels, and damage
- *      only the newly exposed strips.  On shrink, reuse the FBO untouched:
- *      the old pixels are already correct.  Presenting happens in
- *      DisplayAllWindows; the preserved buffer is presentable immediately.
+ *      One coalesced resize pass per event-loop iteration.  For each
+ *      window with a pending framebuffer size, applies the newest size
+ *      using a grow-only FBO with headroom (realloc only when the
+ *      window outgrows the allocated FBO, and then by 1.5x, not by
+ *      1px), preserving old pixels and damaging only the newly exposed
+ *      strips.  On shrink, or on growth within the existing headroom,
+ *      the FBO is reused untouched, since the old pixels are already
+ *      correct.  Presenting happens later in DisplayAllWindows; the
+ *      preserved buffer is presentable immediately.  Only re-lays-out
+ *      the widget tree when the logical window size actually changed,
+ *      so that a scale-only framebuffer change does not ping-pong.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May reallocate, clear, and blit the window's NanoVG
+ *      framebuffer; updates the applied framebuffer size in the
+ *      resize state; updates the Tk window's changes width and height;
+ *      and, when the logical size changed, invokes
+ *      TkWaylandMenubarResize(), GenerateConfigureNotify(), and queues
+ *      expose events for the newly exposed strips (or the whole window
+ *      on shrink).  Diagnostic messages are logged at various points.
  *
  *----------------------------------------------------------------------
  */
@@ -1110,7 +1157,30 @@ TkWaylandApplyPendingResizes(void)
     }
 }
 
-/* Helper function to process configure events. */
+/*
+ *----------------------------------------------------------------------
+ *
+ * GenerateConfigureNotify --
+ *
+ *      Recursively deliver ConfigureNotify events for a window and its
+ *      mapped, non-toplevel descendants.  The traversal visits
+ *      children first (depth-first) and then, when includeWin is
+ *      non-zero, issues a TkDoConfigureNotify() for the window itself.
+ *      Mapped toplevel children are skipped, since their configuration
+ *      is handled through their own paths.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      Calls TkDoConfigureNotify() for winPtr when includeWin is
+ *      non-zero, and for each mapped non-toplevel descendant
+ *      encountered during the recursive traversal.  A diagnostic
+ *      message is logged for each window notified.
+ *
+ *----------------------------------------------------------------------
+ */
+
 static void
 GenerateConfigureNotify(
     TkWindow *winPtr,
