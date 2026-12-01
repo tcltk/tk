@@ -8944,7 +8944,9 @@ test text-39.1 {no scroll command before the text is mapped - bug 991849} -setup
     tkwait visibility .top.t
     update
     # The line heights are computed asynchronously: the first y values after
-    # mapping may be estimates, only the last ones are final.
+    # mapping may be estimates, the last ones are final once all are computed.
+    .top.t sync
+    update
     set last {}
     foreach {cmd first end} $log {
 	dict set last $cmd [list $first $end]

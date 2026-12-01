@@ -9894,11 +9894,12 @@ DisplayText(
     /*
      * Update the vertical scrollbar, if there is one. Note: it's important to
      * clear REDRAW_PENDING here, just in case the scroll function does
-     * something that requires redisplay.
+     * something that requires redisplay. Not before the widget is mapped
+     * (bug 991849): the flag stays set until then.
      */
 
   doScrollbars:
-    if (textPtr->flags & UPDATE_SCROLLBARS) {
+    if ((textPtr->flags & UPDATE_SCROLLBARS) && Tk_IsMapped(textPtr->tkwin)) {
 
 	/*
 	 * Update the vertical scrollbar, if any.
@@ -12575,6 +12576,13 @@ GetYView(
 	Tcl_ListObjAppendElement(interp, listObj, Tcl_NewDoubleObj(first));
 	Tcl_ListObjAppendElement(interp, listObj, Tcl_NewDoubleObj(last));
 	Tcl_SetObjResult(interp, listObj);
+    } else if (!Tk_IsMapped(textPtr->tkwin)) {
+	/*
+	 * Postpone the scrollbar update until the window is mapped: the size of
+	 * an unmapped window is not final. [Bug 991849]
+	 */
+
+	textPtr->flags |= UPDATE_SCROLLBARS;
     } else {
 	dInfoPtr->curPixelPos.yFirst = yMin + dInfoPtr->topPixelOffset;
 	dInfoPtr->curPixelPos.yLast = yMax + dInfoPtr->topPixelOffset;
