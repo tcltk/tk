@@ -2,7 +2,7 @@
  * This file contains macro-based templates for functions that use mojibake to
  * manage grapheme, word, line and sentence breaks.  To use the file,
  * define the following macros and then include the file.  The macros are
- * undefined at the end of this file.  .
+ * undefined at the end of this file.
  *
  *  TK_BREAK_TYPE
  *  BREAK_FUNCTION

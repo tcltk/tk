@@ -30,7 +30,7 @@
 #define TK_BREAK_SENTENCE 4
 
 /*
- * These tatic functions are used in tkTextGrapheme.inc to back up to a
+ * These static functions are used in tkTextGrapheme.inc to back up to a
  * codepoint from which it is safe to iterate forward when finding the next or
  * previous break.  This requires that the codepoint not be joined to or
  * modified by any previous codepoint.  Being classified as MJB_GC_OTHER is a
