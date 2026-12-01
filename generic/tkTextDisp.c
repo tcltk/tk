@@ -122,10 +122,11 @@
  * TK_EMULATE_DRAW_IN_CONTEXT:
  *
  *	Set where each char chunk is drawn alone, at its own x: see
- *	DrawCharsInContext.
+ *	DrawCharsInContext. The font systems of aqua, Wayland and X11 (with
+ *	bidi) draw a range of a string in its context.
  */
 
-#if defined(TK_DRAW_IN_CONTEXT) && (defined(_WIN32) || defined(__UNIX__))
+#if defined(TK_DRAW_IN_CONTEXT) && defined(_WIN32)
 # define TK_EMULATE_DRAW_IN_CONTEXT
 #endif
 
