@@ -6827,6 +6827,32 @@ test textDisp-42.10 {a right-to-left word followed by a space is drawn at the pl
     destroy .pix
     unset -nocomplain res space x y w h
 } -result {0 0 0}
+test textDisp-42r.4 {a grapheme cluster cut by a tag or the insertion cursor is drawn once} -constraints {
+    testpixel
+} -setup {
+    toplevel .pix
+    wm geometry .pix +0+0
+    text .pix.t -font {TkDefaultFont 24} -width 20 -height 3 -wrap none \
+	    -foreground black -background white -insertwidth 0 \
+	    -borderwidth 0 -highlightthickness 0
+    pack .pix.t
+    .pix.t tag configure cut -background white
+} -body {
+    .pix.t insert end "xe\u0301y\n"
+    .pix.t mark set insert 2.0
+    set ref [linePixels .pix.t 1]
+    set res {}
+    foreach range {{1.2 1.3} {1.2 1.4}} {
+	.pix.t tag add cut {*}$range
+	lappend res [countDiffs [linePixels .pix.t 1] $ref]
+	.pix.t tag remove cut 1.0 end
+    }
+    .pix.t mark set insert 1.2
+    lappend res [countDiffs [linePixels .pix.t 1] $ref]
+} -cleanup {
+    destroy .pix
+    unset -nocomplain ref res range
+} -result {0 0 0}
 
 # The x of the red pixels of the middle row of display line 1 of $w.
 proc redColumns {w} {

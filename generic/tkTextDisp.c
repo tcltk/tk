@@ -16182,6 +16182,42 @@ DrawCharsInContext(
 
 # endif /* TK_EMULATE_DRAW_IN_CONTEXT */
 
+/*
+ * First cluster boundary at or after byte pos of source: the clusters of glyphs of
+ * Wayland's font system, grapheme clusters for X11.
+ */
+
+# if defined(TK_USE_WAYLAND)
+static int
+ClusterBoundaryAtOrAfter(
+    Tk_Font tkfont,
+    const char *source,
+    Tcl_Size numBytes,
+    int pos)
+{
+    while (pos < numBytes && TkWaylandClusterBoundaryAtOrBefore(tkfont, source, numBytes, pos) != pos) {
+	pos = Tcl_UtfNext(source + pos) - source;
+    }
+    return pos;
+}
+# elif defined(__UNIX__)
+static int
+ClusterBoundaryAtOrAfter(
+    TCL_UNUSED(Tk_Font),
+    const char *source,
+    Tcl_Size numBytes,
+    int pos)
+{
+    size_t b;
+
+    if (pos > 0 && pos < numBytes && mojibake_grapheme_prev(source, numBytes, pos + 1, &b)
+	    && (int) b != pos && mojibake_grapheme_next(source, numBytes, pos, &b)) {
+	pos = b;
+    }
+    return pos;
+}
+# endif /* __UNIX__ */
+
 static void
 DrawChars(
     TkText *textPtr,
@@ -16216,12 +16252,29 @@ DrawChars(
 
 	assert(ciPtr->numBytes >= (Tcl_Size)offsetBytes);
 
+	stylePtr = chunkPtr->stylePtr;
+	sValuePtr = stylePtr->sValuePtr;
+
+#if defined(TK_USE_WAYLAND) || defined(__UNIX__)
+	/*
+	 * The font systems of Wayland and X11 draw every cluster of glyphs which a range
+	 * overlaps. A cluster cut by a chunk boundary (insertion cursor, tag) is drawn by
+	 * the chunk where it starts, up to its end: the chunk holding only its end, such as
+	 * a combining mark, may have no width and is not drawn.
+	 */
+
+	{
+	    int end = ClusterBoundaryAtOrAfter(sValuePtr->tkfont, string, numBytes, start + len);
+
+	    start = ClusterBoundaryAtOrAfter(sValuePtr->tkfont, string, numBytes, start);
+	    len = MAX(0, end - start);
+	}
+#endif /* TK_USE_WAYLAND || __UNIX__ */
+
 	if (len == 0 || (string[start + len - 1] == '\t' && --len == 0)) {
 	    return;
 	}
 
-	stylePtr = chunkPtr->stylePtr;
-	sValuePtr = stylePtr->sValuePtr;
 	ciPtr = (const CharInfo *)chunkPtr->clientData;
 	xDisplacement = x - TkTextChunkX(chunkPtr);
 	fgGC = GetForegroundGC(textPtr, chunkPtr);
