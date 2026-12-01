@@ -6325,10 +6325,18 @@ test textDisp-46r.13 {right-to-left paragraph wrapped on several display lines} 
     dict for {y xs} $textDispRows {
 	lappend res [textDispOrder $xs]
     }
-    list [lsort -unique $res] [textDispRoundTrip .t1 1 0 29]
+    # With a font filling a line to the pixel, the space where it wraps has no
+    # width: no pixel to find it at.
+    set bad {}
+    foreach i [textDispRoundTrip .t1 1 0 29] {
+	if {[lindex [.t1 bbox 1.$i] 2] > 0} {
+	    lappend bad $i
+	}
+    }
+    list [lsort -unique $res] $bad
 } -cleanup {
     destroy .t1
-    unset -nocomplain textDispRows
+    unset -nocomplain textDispRows bad
 } -result {{-1 1} {}}
 
 test textDisp-46r.14 {right-to-left line: the words are drawn at the place of their characters} -constraints {
@@ -6395,11 +6403,13 @@ test textDisp-46r.15 {right-to-left line: an underlined word} -constraints {
     destroy .t1
 } -result {1 0}
 test textDisp-46r.16 {right-to-left line with a NUL: the other characters keep their places} -constraints {
-    bidiLayout
+    bidiLayout aquaOrWin32
 } -setup {
     text .t1 -font TkDefaultFont -width 30 -height 3 -wrap none
     pack .t1
 } -body {
+    # Not on X11 and Wayland, as textGrapheme-8.1: their font systems do not
+    # measure a NUL in a shaped string as a character of zero width.
     .t1 insert end "[string range $textDispHebrew 0 3]\0[string range $textDispHebrew 4 end]\n$textDispHebrew"
     update
     expr {[concat [textDispCharXs .t1 1 0 4] [textDispCharXs .t1 1 5 10]] eq [textDispCharXs .t1 2 0 9]}
@@ -6908,7 +6918,9 @@ test textDisp-51r.1 {the insertion cursor after a space wrapped at the end of a 
     .t1 mark set insert 1.8
     set before [redColumns .t1]
     .t1 mark set insert "1.0 lineend"
-    expr {[lindex [redColumns .t1] 0] > [lindex $before 0]}
+    # The right edges: the text is drawn over the cursor, a glyph may cover its
+    # left column.
+    expr {[lindex [redColumns .t1] end] > [lindex $before end]}
 } -cleanup {
     destroy .t1
     unset -nocomplain x y w before
