@@ -2091,6 +2091,8 @@ MODULE_SCOPE int	mojibake_grapheme_next(const char *buf,
 MODULE_SCOPE int	mojibake_grapheme_prev(const char *buf,
 			    size_t byteLen, size_t byteOffset,
 			    size_t *prevOffset);
+MODULE_SCOPE int	mojibake_cannot_start_line_at(const char *buf,
+			    size_t byteLen, size_t pos);
 
 /*
  * Full UAX #14 / UAX #29 API - implemented in tkTextGrapheme.c

@@ -15859,6 +15859,20 @@ TkTextCharLayoutProc(
 			GetBaseChars(chunkPtr), ciPtr->baseOffset + cut, ciPtr->baseOffset, -1,
 			chunkPtr->x, -1, spaceMode, 0, &nextX);
 	    }
+
+	    /*
+	     * A character which may not start a line, such as Khmer U+17D4, belongs
+	     * to the word before it: when the line has no break, the cut is made
+	     * after its cluster, even if this overflows the width.
+	     */
+
+	    if (bytesThatFit > 0 && mojibake_cannot_start_line_at(p, maxBytes, bytesThatFit)
+		    && mojibake_grapheme_next(p, maxBytes, bytesThatFit, &cut)
+		    && (int) cut > bytesThatFit) {
+		bytesThatFit = CharChunkMeasureChars(chunkPtr, GetBaseChars(chunkPtr),
+			ciPtr->baseOffset + cut, ciPtr->baseOffset, -1, chunkPtr->x, -1, spaceMode, 0,
+			&nextX);
+	    }
 	}
 	if (spaceMode == TEXT_SPACEMODE_TRIM) {
 	    while (IsBlank(p[bytesThatFit])) {
