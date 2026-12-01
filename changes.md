@@ -4,6 +4,21 @@ changes to the Tk source code at
 
 > [Tk Source Code](https://core.tcl-lang.org/tk/)
 
+Release Tk 9.0.6 arises from the check-in with tag `core-9-0-6`.
+
+Tk 9.0.6 continues the Tk 9.0 series of releases.  The Tk 9.0 series
+does not support Tcl 8.6.  The Tk 9.0 series extends the Tcl 9.0 series.
+To make use of Tk 9.0.6, first a Tcl 9.0 release must be present.
+As new Tk features are developed, expect them to appear in Tk 9, but not
+in Tk 8.
+
+Tk patch releases have the primary purpose of delivering bug fixes
+to the userbase.
+
+# Bug fixes
+ - [menus taller than the _NET_WORKAREA height are truncated](https://core.tcl-lang.org/tk/tktview/cd210f)
+ - [Aqua: implement stippling for text](https://core.tcl-lang.org/tk/tktview/4cf7dc)
+
 Release Tk 9.0.5 arises from the check-in with tag `core-9-0-5`.
 
 Tk 9.0.5 continues the Tk 9.0 series of releases.  The Tk 9.0 series
@@ -197,8 +212,6 @@ to the userbase.
  - [On X11, invoke buttons when mouse button 1 is released](https://core.tcl-lang.org/tk/tktview/356526)
  - ["winfo screenwidth/height" fail to track resolution changes on X11](https://core.tcl-lang.org/tk/tktview/314137)
  - [Windows: access violation in Tk_GetHWND when implicit focus is released on Leave](https://core.tcl-lang.org/tk/tktview/ae18a4)
- - [menus taller than the _NET_WORKAREA height are truncated](https://core.tcl-lang.org/tk/tktview/cd210f)
- - [Aqua: implement stippling for text](https://core.tcl-lang.org/tk/tktview/4cf7dc)
 
 Release Tk 9.0.4 arises from the check-in with tag `core-9-0-4`.
 
