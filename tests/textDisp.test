@@ -5666,13 +5666,13 @@ test textDisp-41r.2 {codepoint wrap of a line with mandatory breaks inside} -set
     pack .t1
 } -body {
     # The break locations after the first mandatory break were left undefined.
-    # Each mandatory break is displayed on a line of its own, as with -wrap word.
+    # Each mandatory break ends its display line (UAX #14), as with -wrap word.
     .t1 insert end "one\vtwo\fthree\u2028four five"
     update
     .t1 count -displaylines 1.0 end
 } -cleanup {
     destroy .t1
-} -result 7
+} -result 4
 
 test textDisp-41r.3 {codepoint wrap of Thai text at word boundaries} -setup {
     destroy .t1
@@ -5838,6 +5838,27 @@ test textDisp-41r.8 {codepoint wrap of logical lines joined by an elided newline
 } -cleanup {
     destroy .t1
 } -result same
+test textDisp-41r.9 {a mandatory break ends its display line, the break staying at its end} -setup {
+    destroy .t1
+    text .t1 -font $fixedFont -width 80
+    pack .t1
+    set res {}
+} -body {
+    # The font system of aqua alone ended the line there, and before the break too.
+    # A break right before the newline does not add a display line.
+    .t1 insert end "one\vtwo\fthree\u2028four five\nsix\v\nseven"
+    foreach mode {word char codepoint none} {
+	.t1 configure -wrap $mode
+	update
+	lappend res [.t1 count -displaylines 1.0 end]
+    }
+    .t1 configure -wrap word
+    update
+    lappend res [.t1 index "1.0 + 1 displaylines"] [.t1 index "1.0 + 3 displaylines"]
+} -cleanup {
+    destroy .t1
+    unset -nocomplain res mode
+} -result {6 6 6 3 1.4 1.14}
 
 # Each text drawn by DrawChars (tk_textCharsDisplay, debug on) must start at the
 # x position of the bbox of its first character, when visible.

@@ -2159,6 +2159,8 @@ MODULE_SCOPE bool	TkTextIndexForwChars(const TkText *textPtr, const TkTextIndex 
 MODULE_SCOPE void	TkTextIndexOfX(TkText *textPtr, int x, TkTextIndex *indexPtr);
 MODULE_SCOPE int	TkTextIndexYPixels(TkText *textPtr, const TkTextIndex *indexPtr);
 MODULE_SCOPE void	TkTextComputeBreakLocations(const char *text, unsigned len, char *brks);
+MODULE_SCOPE int	TkTextIsMandatoryBreak(const unsigned char *p, size_t n,
+			    const unsigned char *end);
 MODULE_SCOPE bool	TkTextIsComplexScript(const char *p);
 MODULE_SCOPE bool	TkTextHasComplexScript(const char *text, size_t len);
 MODULE_SCOPE void	TkTextComputeWordBreaks(const char *text, size_t len, unsigned char *breaks);

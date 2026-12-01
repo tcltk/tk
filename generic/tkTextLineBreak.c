@@ -223,8 +223,8 @@ TkTextComputeWordBreaks(
  * mandatory breaks as break opportunities.
  */
 
-static int
-IsMandatoryBreak(
+int
+TkTextIsMandatoryBreak(
     const unsigned char *p,
     size_t n,
     const unsigned char *end)
@@ -298,7 +298,7 @@ ComputeBreakLocations(
 	if (n > 1) {
 	    memset(brks + i, LINEBREAK_INSIDEACHAR, n - 1);
 	}
-	if (IsMandatoryBreak(text + i, n, end)) {
+	if (TkTextIsMandatoryBreak(text + i, n, end)) {
 	    brks[i + n - 1] = LINEBREAK_MUSTBREAK;
 	} else if (i + n < len && breaks[i + n]) {
 	    brks[i + n - 1] = LINEBREAK_ALLOWBREAK;

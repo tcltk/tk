@@ -2984,6 +2984,55 @@ LayoutGetNextSegment(
     return NULL;
 }
 
+/*
+ * Number of bytes of segPtr from byteOffset, within maxBytes, up to and including the first
+ * mandatory break (UAX #14), which ends the display line; 0 if there is none. The newline,
+ * and a break right before it, end the logical line instead.
+ */
+
+static unsigned
+MandatoryBreakEnd(
+    TkTextSegment *segPtr,
+    int byteOffset,
+    unsigned maxBytes)
+{
+    const unsigned char *base = (const unsigned char *) segPtr->body.chars + byteOffset;
+    const unsigned char *end = (const unsigned char *) segPtr->body.chars + segPtr->size;
+    const unsigned char *p, *q;
+
+    for (p = base; p < base + maxBytes; p = q) {
+	q = (const unsigned char *) Tcl_UtfNext((const char *) p);
+	if (*p != '\n' && TkTextIsMandatoryBreak(p, q - p, end)) {
+	    const TkTextSegment *nextPtr = (q < end) ? NULL : LayoutGetNextSegment(segPtr);
+
+	    if ((q < end) ? *q == '\n' : (nextPtr && nextPtr->body.chars[0] == '\n')) {
+		return 0;
+	    }
+	    return q - base;
+	}
+    }
+    return 0;
+}
+
+/*
+ * Whether the characters from p to end are a mandatory break (UAX #14), followed by the
+ * newline ending the logical line, if any.
+ */
+
+static bool
+IsFinalMandatoryBreak(
+    const char *p,
+    const char *end)
+{
+    const char *q = Tcl_UtfNext(p);
+
+    if (q + 1 == end && *q == '\n') {
+	end = q;
+    }
+    return q == end && TkTextIsMandatoryBreak((const unsigned char *) p, q - p,
+	    (const unsigned char *) end);
+}
+
 static TkTextDispChunk *
 LayoutGetNextCharChunk(
     TkTextDispChunk *chunkPtr)
@@ -3948,6 +3997,7 @@ LayoutChars(
     int adjustForNumericTab = 0;
     unsigned maxBytes;
     unsigned numBytes;
+    unsigned breakEnd = 0;	/* Offset in segPtr after a mandatory break ending the chunk. */
     int maxX;
 
     assert(size - byteOffset > 0); /* this will ensure maxBytes > 0 */
@@ -3983,21 +4033,12 @@ LayoutChars(
 	byteOffset = 0;
     } else if (segPtr->typePtr != &tkTextHyphenType
 		&& segPtr->sectionPtr) { /* ignore artifical segments (spelling changes) */
-	if (data->wrapMode == TEXT_WRAPMODE_CODEPOINT) {
-	    const char *brks = chunkPtr->brks;
-	    unsigned i;
+	if (data->wrapMode != TEXT_WRAPMODE_NONE) {
+	    unsigned n = MandatoryBreakEnd(segPtr, byteOffset, maxBytes);
 
-	    assert(brks);
-	    assert(brks + maxBytes <= data->brks + data->breakInfo->brksSize);
-
-	    for (i = 1; i < maxBytes; ++i) {
-		assert(brks[i] <= LINEBREAK_INSIDEACHAR);
-		if (brks[i] == LINEBREAK_MUSTBREAK) {
-		    if (i < maxBytes - 2 && base[i] != '\n') {
-			maxBytes = i + 1;
-		    }
-		    break;
-		}
+	    if (n > 0) {
+		maxBytes = n;
+		breakEnd = byteOffset + n;
 	    }
 	}
 
@@ -4349,6 +4390,10 @@ LayoutChars(
 	}
     }
 
+    if (breakEnd > 0 && byteOffset + maxBytes == breakEnd) {
+	chunkPtr->breakIndex = chunkPtr->numBytes;
+	return false; /* the display line ends after its mandatory break */
+    }
     return true;
 }
 
@@ -15887,6 +15932,13 @@ TkTextCharLayoutProc(
 	     */
 
 	    bytesThatFit += 1;
+	} else if (IsFinalMandatoryBreak(p + bytesThatFit, p + maxBytes)) {
+	    /*
+	     * So does a mandatory break ending the chunk, which a font system may leave
+	     * out of the line it measures.
+	     */
+
+	    bytesThatFit = maxBytes;
 	} else if (spaceMode == TEXT_SPACEMODE_NONE
 		&& nextX <= maxX
 		&& ((1 << wrapMode) & ((1 << TEXT_WRAPMODE_WORD) | (1 << TEXT_WRAPMODE_CODEPOINT)))
