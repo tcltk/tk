@@ -682,6 +682,7 @@ ChunkIsRtl(const char *chars, Tcl_Size numBytes)
 #define DLINE_UNLINK	  1
 #define DLINE_FREE_TEMP	  2
 
+#ifdef TK_DEBUG_TEXT_REDISPLAY_COUNTERS
 /*
  * The following counters keep statistics about redisplay that can be checked
  * to see how clever this code is at reducing redisplays.
@@ -694,6 +695,7 @@ static int numCopies;		/* Number of calls to XCopyArea to copy part
 static int lineHeightsRecalculated;
 				/* Number of line layouts purely for height
 				 * calculation purposes.*/
+#endif
 /*
  * Forward declarations for functions defined later in this file:
  */
@@ -3656,7 +3658,9 @@ FreeDLines(
     DLine *nextDLinePtr;
 
     if (action == DLINE_FREE_TEMP) {
+#ifdef TK_DEBUG_TEXT_REDISPLAY_COUNTERS
 	lineHeightsRecalculated++;
+#endif
 	if (tkTextDebug) {
 	    char string[TK_POS_CHARS];
 
@@ -3967,7 +3971,9 @@ DisplayDLine(
 #else
     Tk_ClipDrawableToRect(display, pixmap, 0, 0, -1, -1);
 #endif /* TK_NO_DOUBLE_BUFFERING */
+#ifdef TK_DEBUG_TEXT_REDISPLAY_COUNTERS
     linesRedrawn++;
+#endif
 }
 
 /*
@@ -5743,7 +5749,9 @@ DisplayText(
 	RestartLineMetricsUpdate(textPtr);
 	goto doScrollbars;
     }
+#ifdef TK_DEBUG_TEXT_REDISPLAY_COUNTERS
     numRedisplays++;
+#endif
     if (tkTextDebug) {
 	CLEAR("tk_textRedraw");
     }
@@ -5900,7 +5908,9 @@ DisplayText(
 	    TextInvalidateRegion(textPtr, damageRgn);
 #endif
 	}
+#ifdef TK_DEBUG_TEXT_REDISPLAY_COUNTERS
 	numCopies++;
+#endif
 	XDestroyRegion(damageRgn);
     }
 
