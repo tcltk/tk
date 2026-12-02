@@ -225,8 +225,9 @@ static void		UnlinkWindow(TkWindow *winPtr);
  * job is handled by the X server.
  */
 
+#if defined(MAC_OSX_TK) || defined(_WIN32)
 static int displayBeingClosed = 0;
-
+#endif
 
 /*
  *----------------------------------------------------------------------
@@ -251,7 +252,9 @@ static void
 TkCloseDisplay(
     TkDisplay *dispPtr)
 {
+#if defined(MAC_OSX_TK) || defined(_WIN32)
     displayBeingClosed = 1;
+#endif
     TkClipCleanup(dispPtr);
 
     if (dispPtr->name != NULL) {
