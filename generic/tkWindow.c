@@ -217,6 +217,7 @@ static int		NameWindow(Tcl_Interp *interp, TkWindow *winPtr,
 			    TkWindow *parentPtr, const char *name);
 static void		UnlinkWindow(TkWindow *winPtr);
 
+#if defined(MAC_OSX_TK) || defined(_WIN32)
 /*
  * This static variable only makes sense for macOS and Windows, which never
  * have more than one display.  It is set by TkCloseDisplay, and when set
@@ -226,6 +227,7 @@ static void		UnlinkWindow(TkWindow *winPtr);
  */
 
 static int displayBeingClosed = 0;
+#endif
 
 
 /*
@@ -251,7 +253,9 @@ static void
 TkCloseDisplay(
     TkDisplay *dispPtr)
 {
+#if defined(MAC_OSX_TK) || defined(_WIN32)
     displayBeingClosed = 1;
+#endif
     TkClipCleanup(dispPtr);
 
     if (dispPtr->name != NULL) {
