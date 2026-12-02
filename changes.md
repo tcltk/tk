@@ -18,6 +18,7 @@ to the userbase.
 # Bug fixes
  - [menus taller than the _NET_WORKAREA height are truncated](https://core.tcl-lang.org/tk/tktview/cd210f)
  - [Aqua: implement stippling for text](https://core.tcl-lang.org/tk/tktview/4cf7dc)
+ - [Aqua: crash after passing zero-pixel image to tk systray create](https://core.tcl-lang.org/tk/tktview/49da37)
 
 Release Tk 9.0.5 arises from the check-in with tag `core-9-0-5`.
 
