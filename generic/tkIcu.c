@@ -180,7 +180,8 @@ TkIcuStartEndOfClusterCmd(
 	} else {
 	    /* first scan */
 	    byteIndex = ByteOffsetForCharIndex(tclBytes, index);
-	    mojibake_grapheme_prev(tclBytes, tclLen, byteIndex + 1, &utf8Result);
+	    mojibake_grapheme_prev(tclBytes, tclLen, byteIndex + 1,
+				   (size_t*) &utf8Result);
 	}
     } else {      /* endOfCluster */
 	if (index >= uniLen) {
@@ -191,7 +192,8 @@ TkIcuStartEndOfClusterCmd(
 	} else {
 	    /* first scan */
 	    byteIndex = ByteOffsetForCharIndex(tclBytes, index);
-	    mojibake_grapheme_next(tclBytes, tclLen, byteIndex, &utf8Result);
+	    mojibake_grapheme_next(tclBytes, tclLen, byteIndex,
+				   (size_t*) &utf8Result);
 	}
     }
     /* Convert the TUTF-8 byte index to a Unicode character index for the
