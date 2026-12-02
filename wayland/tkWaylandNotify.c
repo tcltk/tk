@@ -119,6 +119,13 @@ static void TkWaylandApplyPendingResizes(void);
 static int tkWaylandFlushingIdle = 0;
 
 /*
+ * Set by TkWaylandApplyPendingResizes when a framebuffer size could not be
+ * applied yet (window or NanoVG context not ready).  SetupProc then wakes
+ * Tcl within one frame so the size is retried instead of being lost.
+ */
+static int resizeRetryNeeded = 0;
+
+/*
  * Direct reference to the IBus bus so the notifier can drain it without
  * going through the file-handler path.  The bus is private to
  * tkWaylandKey.c; we declare it extern here rather than exposing it in a
@@ -504,7 +511,8 @@ TkWaylandSetupProc(TCL_UNUSED(void *),
     if (r > 0 || queued) {
         /* Socket activity detected - process without blocking */
         Tcl_SetMaxBlockTime(&noBlock);
-    } else if (displayPending || keyRepeatPossible || !flushed) {
+    } else if (displayPending || keyRepeatPossible || !flushed
+	    || resizeRetryNeeded) {
         /*
          * Display the windows whose display was throttled, let GLFW's key
          * repeat fire, or retry sending requests.
@@ -978,12 +986,14 @@ TkWaylandApplyPendingResizes(void)
 {
     int i;
 
+    resizeRetryNeeded = 0;
+
     for (i = 0; i < TKWL_MAX_RESIZE_WINDOWS; i++) {
 	TkWaylandResizeState *st = &resizeStates[i];
 	GLFWwindow *window;
 	TkWindow *winPtr;
 	glfwTkInfo *infoPtr;
-	int fbW, fbH, oldWinW, oldWinH, newWinW, newWinH;
+	int firstApply, fbW, fbH, oldWinW, oldWinH, newWinW, newWinH;
 
 	if (!st->window || st->pendingFbW < 0) {
 	    continue;
@@ -996,16 +1006,27 @@ TkWaylandApplyPendingResizes(void)
 	    continue;
 	}
 	winPtr = TkWaylandGetTkWindow(window);
-	if (!winPtr || !winPtr->privatePtr) {
+	if (!winPtr) {
 	    DEBUG_LOG("TkWaylandApplyPendingResizes: No Tk window!");
-	    continue;
+	    continue;		/* Window is gone: drop the size. */
 	}
 	infoPtr = glfwGetWindowUserPointer(window);
-	if (!infoPtr || !infoPtr->vg) {
-	    DEBUG_LOG("TkWaylandApplyPendingResizes: No NVG context for %s",
+	if (!winPtr->privatePtr || !infoPtr || !infoPtr->vg) {
+	    /*
+	     * The window exists but is not fully set up yet (GLFW reports
+	     * the initial framebuffer size during creation).  Keep the size
+	     * pending and retry on the next pass; dropping it here left
+	     * appliedFb at -1 so the first layout/menubar pass only ran on
+	     * the first user resize.
+	     */
+	    DEBUG_LOG("TkWaylandApplyPendingResizes: %s not ready, retrying",
 		      Tk_PathName(winPtr));
+	    st->pendingFbW = fbW;
+	    st->pendingFbH = fbH;
+	    resizeRetryNeeded = 1;
 	    continue;
 	}
+	firstApply = (st->appliedFbW < 0);
 	DEBUG_LOG("TkWaylandApplyPendingResizes: applying %dx%d to %s",
 		  fbW, fbH, Tk_PathName(winPtr));
 
@@ -1015,6 +1036,9 @@ TkWaylandApplyPendingResizes(void)
 	if (newWinW <= 0 || newWinH <= 0) {
 	    DEBUG_LOG("TkWaylandApplyPendingResizes: invalid logical size %dx%d",
 		      newWinW, newWinH);
+	    st->pendingFbW = fbW;
+	    st->pendingFbH = fbH;
+	    resizeRetryNeeded = 1;
 	    continue;
 	}
 	DEBUG_LOG("TkWaylandApplyPendingResizes: logical size %dx%d "
@@ -1153,6 +1177,19 @@ TkWaylandApplyPendingResizes(void)
 		    TkWaylandQueueExposeEvent(winPtr, 0, 0, newWinW, newWinH);
 		}
 	    }
+	}
+	/*
+	 * First application with an unchanged logical size: the block above
+	 * did not run, so the menubar was never laid out and nothing was
+	 * exposed.  Do both now so menus draw without needing a resize.
+	 */
+	if (firstApply && newWinW == oldWinW && newWinH == oldWinH
+		&& winPtr->privatePtr->fb) {
+	    DEBUG_LOG("TkWaylandApplyPendingResizes: initial layout for %s",
+		      Tk_PathName(winPtr));
+	    TkWaylandMenubarResize(winPtr);
+	    tkWaylandInvalidateClipRectsForTree(winPtr);
+	    ExposeSubtree(winPtr);
 	}
     }
 }
