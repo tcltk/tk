@@ -241,6 +241,18 @@ test systray-18 {systray icon existence check} -constraints {
     image delete _book
 } -result {1}
 
+test systray-19 {systray icon creation with zero pixel image, bug 49da3717bd} -setup {
+    catch {tk systray destroy}
+    image create photo _zero
+} -body {
+    tk systray create -image _zero
+    # Test should not crash when image size changes.
+    _zero configure -width 1 -height 1
+} -cleanup {
+    tk systray destroy
+    image delete _zero
+} -result {}
+
 
 test sysnotify-1 {system notification popup} -constraints {
     sessionBus

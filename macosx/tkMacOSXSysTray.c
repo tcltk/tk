@@ -264,8 +264,8 @@ MacSystrayObjCmd(
 	    icon = TkMacOSXGetNSImageFromTkImage(d, tk_image,
 						 width, height);
 	    [statusItem setImagewithImage: icon];
-	    Tk_FreeImage(tk_image);
 	}
+	Tk_FreeImage(tk_image);
 
 	/*
 	 * Set the text for the tooltip.
