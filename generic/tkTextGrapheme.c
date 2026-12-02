@@ -26,33 +26,48 @@
 
 #define TK_BREAK_GRAPHEME 1
 #define TK_BREAK_WORD     2
-#define TK_BREAK_LINE     3
-#define TK_BREAK_SENTENCE 4
+#define TK_BREAK_LINE     4
+#define TK_BREAK_SENTENCE 8
 
 /*
- * Static functions used in tkTextGrapheme.inc to back up to a codepoint from
- * which it is safe to iterate forward when finding the next or previous break.
+ * These static functions are used in tkTextGrapheme.inc to back up to the
+ * start of a codepoint from which it is safe to iterate forward, starting
+ * with a mojibake state in which all fields except the index are zero.  This
+ * requires that the codepoint be the base character of a grapheme cluster,
+ * that it not be preceded by any combining marks, and that it is not joined
+ * to any preceding codepoing.  Any safe character will be classified as
+ * MJB_GC_OTHER, but some characters classified as MJB_GC_OTHER are not safe.
  */
 
 static int
 isSafeGraphemeBase(
     mjb_codepoint cp)
 {
-    int32_t gcb = 0;
-    int32_t incb = 0;
+    int32_t bt = 0;
+    int sc;
 
+    /* Printable ascii chars are always safe. */
     if (cp >= 0x20 && cp <= 0x7E) {
         return 1;
     }
+    /* Anything which is not classified as MJB_GC_OTHER is considered unsafe. */
+    sc = mjb_codepoint_property_int(cp, MJB_PR_GRAPHEME_CLUSTER_BREAK, &bt); 
+    if (sc != MJB_STATUS_OK || bt != MJB_GC_OTHER) {
+        return 0;
+    }
+    /*
+     * Pictograph codepoints in an emoji might be joined to an earlier
+     * codepoint, even though they are classified as MJB_GC_OTHER.
+     */
     if (mjb_codepoint_is_extended_pictographic(cp)) {
         return 0;
     }
-    if (mjb_codepoint_property_int(cp, MJB_PR_GRAPHEME_CLUSTER_BREAK, &gcb) != MJB_STATUS_OK ||
-        gcb != MJB_GC_OTHER) {
-        return 0;
-    }
-    if (mjb_codepoint_property_int(cp, MJB_PR_INDIC_CONJUNCT_BREAK, &incb) != MJB_STATUS_OK ||
-        incb != MJB_INCB_NONE) {
+    /*
+     * Some Indic conjuncts are classified as MJB_GC_OTHER, but are not safe
+     * because they occur in the middle of a combining character sequence.
+     */
+    sc = mjb_codepoint_property_int(cp, MJB_PR_INDIC_CONJUNCT_BREAK, &bt); 
+    if (sc != MJB_STATUS_OK || bt != MJB_INCB_NONE) {
         return 0;
     }
     return 1;
@@ -62,40 +77,47 @@ static size_t
 safeStartOffset(
     const mjb_text *text,
     size_t byteOffset,
-    int break_type)
+    int tkBreakType)
 {
     const unsigned char *u = (const unsigned char *)text->buffer;
     if (byteOffset <= 1) {
         return 0;
     }
     size_t pos = byteOffset;
-    /* Move back until pos is the offset of a UTF-8 lead byte. */
+    /* Move back until pos is the offset of a UTF-8 leading byte. */
     if (pos < text->byte_length) {
         while (pos > 0 && (u[pos] & 0xC0) == 0x80) {
             pos--;
         }
     }
-    /* For grapheme breaks look for two consecutive codepoints which are safe. */
-    if (break_type == TK_BREAK_GRAPHEME) {
-        int prevWasSafeBase = 0;
+    /* For grapheme breaks, look for a safe codepoint followed by another safe
+     * codepoint. This ensures that the second codepoint is not joined to or
+     * combined with any preceding codepoint.
+     */
+    if (tkBreakType == TK_BREAK_GRAPHEME) {
+        int secondIsSafe = 0;
         while (pos > 0) {
-            size_t cpEnd = pos;
+            size_t second = pos;
             mjb_codepoint cp;
-            if (mjb_decode_previous(text, MJB_MALFORMED_REPLACE, &pos, &cp, NULL) != MJB_STATUS_OK) {
+	    int sc = mjb_decode_previous(text, MJB_MALFORMED_REPLACE,
+					 &pos, &cp, NULL);
+            if (sc != MJB_STATUS_OK) {
+		/* Oh no! We should try scanning from the beginning. */
                 return 0;
             }
             if (isSafeGraphemeBase(cp)) {
-                if (prevWasSafeBase) {
-                    return cpEnd;
-                }
-                prevWasSafeBase = 1;
+                if (secondIsSafe) {
+                    return second;
+                } else {
+		    secondIsSafe = 1;
+		}
             } else {
-                prevWasSafeBase = 0;
+                secondIsSafe = 0;
             }
         }
         return 0;
     }
-    /* For other break types, start after a newline if possible. */
+    /* For other break types start after a newline, if possible. */
     while (pos > 0) {
         pos--;
         if (u[pos] == '\n') {
@@ -107,8 +129,9 @@ safeStartOffset(
 
 /*
  * Define standard utility functions for the various break types using the
- * templates in tkTextGrapheme.inc.  See the comments in that file for
- * information about these functions.
+ * macro-based templates in tkTextGrapheme.inc.  See the comments in that file
+ * for information about these functions.  One suite of functions is defined
+ * each time the file is included. 
  */
 
 #define TK_BREAK_TYPE TK_BREAK_GRAPHEME

@@ -68,10 +68,10 @@ BREAK_FUNCTION(
     }
     memset(breaks, 0, byteLen + 1);
     if (byteLen == 0) {
-	breaks[0]=1;
+	breaks[0] = 1;
 	return 1;
     }
-    breaks[0]=1;
+    breaks[0] = 1;
     mjb_text text = mjb_text_utf8(buf, byteLen);
     while ((bt = MJB_NEXT(&text, &state)) != MJB_BT_NOT_SET) {
 	if (bt == MJB_BT_NO_BREAK) {
@@ -87,7 +87,7 @@ BREAK_FUNCTION(
 	    }
 	}
     }
-    breaks[byteLen]=1;
+    breaks[byteLen] = 1;
     return 1;
 }
 
@@ -166,7 +166,7 @@ BREAK_NEXT_FUNCTION(
  *   Find the offset of the last BREAK_TYPE boundary before a given byte offset
  *   in a TUTF-8 buffer.
  *
- *   Searches backward fron the offset to find an offset from which a mojibake
+ *   Searches backward from the offset to find an offset from which a mojibake
  *   iteration can be safely started with a zero state.  Then uses mojibake to
  *   iterate through the buffer, ignoring any break at the \x80 byte of an
  *   encoded nul codepoint, and remembering the last break offset.  As soon as
