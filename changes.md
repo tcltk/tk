@@ -16,6 +16,10 @@ to the userbase.
 
 # Bug fixes
  - All bugfixes released in Tk 9.0.5
+ - [menus taller than the _NET_WORKAREA height are truncated](https://core.tcl-lang.org/tk/tktview/cd210f)
+ - [Aqua: implement stippling for text](https://core.tcl-lang.org/tk/tktview/4cf7dc)
+ - [Aqua: crash after passing zero-pixel image to tk systray create](https://core.tcl-lang.org/tk/tktview/49da37)
+ - [Aqua: avoid crash in tk sysnotify](https://core.tcl-lang.org/tk/tktview/005656)
  - [MS-Win: tk_getOpenFile and tk_getSaveFile leak memory when -initialfile is given more than once](https://core.tcl-lang.org/tk/tktview/7ca431)
  - [Text widget: wrong bbox widths for non-ASCII characters with bidi text rendering](https://core.tcl-lang.org/tk/tktview/7579c3)
  - [loop race in canvas Enter / Leave bindings](https://core.tcl-lang.org/tk/tktview/181359)
