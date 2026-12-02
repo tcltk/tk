@@ -198,6 +198,7 @@ to the userbase.
  - [Aqua: tests send-13.1 and send-13.2 fail with "-singleproc 0"](https://core.tcl-lang.org/tk/tktview/e898fa)
  - [make "winfo isdark" answer on X11](https://core.tcl-lang.org/tk/tktview/fb4d58)
  - [menus taller than the _NET_WORKAREA height are truncated](https://core.tcl-lang.org/tk/tktview/cd210f)
+ - [Aqua: crash after passing zero-pixel image to tk systray create](https://core.tcl-lang.org/tk/tktview/49da37)
 
 Release Tk 9.1.0 arises from the check-in with tag `core-9-1-0`.
 
