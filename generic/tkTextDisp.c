@@ -4572,8 +4572,9 @@ DisplayText(
 	if (TkScrollWindow(textPtr->tkwin, dInfoPtr->scrollGC, dInfoPtr->x,
 		oldY, dInfoPtr->maxX-dInfoPtr->x, height, 0, y-oldY,
 		damageRgn)) {
-#ifndef MACOSX_TK
-	    /* No point in doing this on macOS. The DLines get redrawn anyway.*/
+#if !defined(MAC_OSX_TK) && !defined(TK_USE_WAYLAND)
+	    /* No point in doing this on macOS or Wayland.
+	     * The DLines get redrawn anyway. */
 	    TextInvalidateRegion(textPtr, damageRgn);
 #endif
 	}
