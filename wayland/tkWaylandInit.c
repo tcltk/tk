@@ -34,6 +34,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Implemented in tkWaylandNotify.c. */
+MODULE_SCOPE void TkWaylandSyncFramebuffer(TkWindow *toplevelPtr);
+
 /*
  * TKWL_EARLY_EXPOSE_QUEUED is set the first time TkWaylandBeginDraw queues
  * an early Expose for a window that has never been focused, so that the
@@ -1444,6 +1447,14 @@ TkWaylandBeginDraw(
     if (IsUnmappedEmptyRoot(winPtr)) return TCL_ERROR;
     glfwTkInfo *infoPtr = getGlfwTkInfo(glfwWindow);
     if (!infoPtr) return TCL_ERROR;
+
+    /*
+     * GLFW has already reported the new framebuffer size/scale, but the FBO
+     * is resized later in TkWaylandApplyPendingResizes().  Catch the FBO up
+     * now so this frame's viewport never exceeds it (which magnified the
+     * content until the deferred resize ran).
+     */
+    TkWaylandSyncFramebuffer(winPtr);
     if ((infoPtr->flags & TKWL_NEVER_FOCUSED)
 	    && !(infoPtr->flags & TKWL_EARLY_EXPOSE_QUEUED)) {
 	/*
@@ -1512,7 +1523,33 @@ TkWaylandBeginDraw(
     }
     infoPtr->flags |= TKWL_IS_DRAWING;
 
-    nvgBeginFrame(dcPtr->vg, Tk_Width(winPtr), Tk_Height(winPtr), scale);
+    /*
+     * The frame size must be consistent with the viewport that EndDraw
+     * sets from the live framebuffer size, or everything is magnified or
+     * shrunk by the ratio of the two.  Tk_Width/Tk_Height are only updated
+     * in TkWaylandApplyPendingResizes() (and are the 200x200 default of the
+     * bootstrap window early on), so they can lag the window GLFW reports.
+     * Flat backgrounds hide that; text does not, so it looked "zoomed" until
+     * the deferred resize ran.  Derive the logical frame size from the
+     * framebuffer instead: one logical unit is then always exactly `scale'
+     * pixels, which is also the unit the clip rectangles are built in
+     * (see getBounds() in tkWaylandSubwindows.c).  When the Tk size is
+     * current this is identical to Tk_Width/Tk_Height.
+     */
+    float frameW = (float) Tk_Width(winPtr);
+    float frameH = (float) Tk_Height(winPtr);
+    if (scale > 0.0f) {
+	frameW = (float) _bw / scale;
+	frameH = (float) _bh / scale;
+    }
+    if ((int) (frameW + 0.5f) != Tk_Width(winPtr)
+	    || (int) (frameH + 0.5f) != Tk_Height(winPtr)) {
+	DEBUG_LOG("BeginDraw: Tk size %dx%d differs from fb %dx%d / scale %f"
+		  " = %.1fx%.1f for %s",
+		  Tk_Width(winPtr), Tk_Height(winPtr), _bw, _bh, scale,
+		  frameW, frameH, Tk_PathName(winPtr));
+    }
+    nvgBeginFrame(dcPtr->vg, frameW, frameH, scale);
 
     /*
      * Initialize the NVGcontext with data from our gc.  (This must be

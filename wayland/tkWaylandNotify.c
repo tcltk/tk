@@ -952,101 +952,31 @@ TkWaylandFramebufferSizeCallback(
 /*
  *----------------------------------------------------------------------
  *
- * TkWaylandApplyPendingResizes --
+ * TkWaylandEnsureFboSize --
  *
- *      One coalesced resize pass per event-loop iteration.  For each
- *      window with a pending framebuffer size, applies the newest size
- *      using a grow-only FBO with headroom (realloc only when the
- *      window outgrows the allocated FBO, and then by 1.5x, not by
- *      1px), preserving old pixels and damaging only the newly exposed
- *      strips.  On shrink, or on growth within the existing headroom,
- *      the FBO is reused untouched, since the old pixels are already
- *      correct.  Presenting happens later in DisplayAllWindows; the
- *      preserved buffer is presentable immediately.  Only re-lays-out
- *      the widget tree when the logical window size actually changed,
- *      so that a scale-only framebuffer change does not ping-pong.
+ *      Make sure the toplevel's backing-store FBO is at least fbW x fbH
+ *      pixels.  Grows with 1.5x headroom, copies the old pixels top-anchored
+ *      and clears only the fresh allocation.  Shrinks and growth inside the
+ *      existing allocation reuse the FBO untouched.  The caller must have
+ *      made window's GL context current.
  *
  * Results:
  *      None.
  *
  * Side effects:
- *      May reallocate, clear, and blit the window's NanoVG
- *      framebuffer; updates the applied framebuffer size in the
- *      resize state; updates the Tk window's changes width and height;
- *      and, when the logical size changed, invokes
- *      TkWaylandMenubarResize(), GenerateConfigureNotify(), and queues
- *      expose events for the newly exposed strips (or the whole window
- *      on shrink).  Diagnostic messages are logged at various points.
+ *      May replace winPtr->privatePtr->fb.
  *
  *----------------------------------------------------------------------
  */
 
 static void
-TkWaylandApplyPendingResizes(void)
+TkWaylandEnsureFboSize(
+    TkWindow *winPtr,
+    glfwTkInfo *infoPtr,
+    GLFWwindow *window,
+    int fbW,
+    int fbH)
 {
-    int i;
-
-    resizeRetryNeeded = 0;
-
-    for (i = 0; i < TKWL_MAX_RESIZE_WINDOWS; i++) {
-	TkWaylandResizeState *st = &resizeStates[i];
-	GLFWwindow *window;
-	TkWindow *winPtr;
-	glfwTkInfo *infoPtr;
-	int firstApply, fbW, fbH, oldWinW, oldWinH, newWinW, newWinH;
-
-	if (!st->window || st->pendingFbW < 0) {
-	    continue;
-	}
-	window = st->window;
-	fbW = st->pendingFbW;
-	fbH = st->pendingFbH;
-	st->pendingFbW = st->pendingFbH = -1;
-	if (fbW == st->appliedFbW && fbH == st->appliedFbH) {
-	    continue;
-	}
-	winPtr = TkWaylandGetTkWindow(window);
-	if (!winPtr) {
-	    DEBUG_LOG("TkWaylandApplyPendingResizes: No Tk window!");
-	    continue;		/* Window is gone: drop the size. */
-	}
-	infoPtr = glfwGetWindowUserPointer(window);
-	if (!winPtr->privatePtr || !infoPtr || !infoPtr->vg) {
-	    /*
-	     * The window exists but is not fully set up yet (GLFW reports
-	     * the initial framebuffer size during creation).  Keep the size
-	     * pending and retry on the next pass; dropping it here left
-	     * appliedFb at -1 so the first layout/menubar pass only ran on
-	     * the first user resize.
-	     */
-	    DEBUG_LOG("TkWaylandApplyPendingResizes: %s not ready, retrying",
-		      Tk_PathName(winPtr));
-	    st->pendingFbW = fbW;
-	    st->pendingFbH = fbH;
-	    resizeRetryNeeded = 1;
-	    continue;
-	}
-	firstApply = (st->appliedFbW < 0);
-	DEBUG_LOG("TkWaylandApplyPendingResizes: applying %dx%d to %s",
-		  fbW, fbH, Tk_PathName(winPtr));
-
-	oldWinW = winPtr->changes.width;
-	oldWinH = winPtr->changes.height;
-	glfwGetWindowSize(window, &newWinW, &newWinH);
-	if (newWinW <= 0 || newWinH <= 0) {
-	    DEBUG_LOG("TkWaylandApplyPendingResizes: invalid logical size %dx%d",
-		      newWinW, newWinH);
-	    st->pendingFbW = fbW;
-	    st->pendingFbH = fbH;
-	    resizeRetryNeeded = 1;
-	    continue;
-	}
-	DEBUG_LOG("TkWaylandApplyPendingResizes: logical size %dx%d "
-		  "(was %dx%d) for %s",
-		  newWinW, newWinH, oldWinW, oldWinH, Tk_PathName(winPtr));
-
-	glfwMakeContextCurrent(window);
-	{
 	    NVGLUframebuffer *oldFb = winPtr->privatePtr->fb;
 	    int allocW = 0, allocH = 0;
 
@@ -1142,7 +1072,165 @@ TkWaylandApplyPendingResizes(void)
 	    /* Else: shrink, or grow inside the headroom allocation:
 	     * reuse the FBO untouched.  No copy, no clear, no realloc.
 	     * The delta expose below repaints the new strip. */
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandSyncFramebuffer --
+ *
+ *      Called by TkWaylandBeginDraw before a frame is started.  GLFW reports
+ *      the new framebuffer size (and content scale) immediately, but the FBO
+ *      is only resized later by TkWaylandApplyPendingResizes().  A frame
+ *      drawn in between used a viewport larger than the FBO, which magnified
+ *      everything (text first) until the resize was applied.  This brings
+ *      only the FBO up to date, early; layout, ConfigureNotify and exposes
+ *      stay deferred to TkWaylandApplyPendingResizes().
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May replace the toplevel's FBO.  Does nothing while a frame is
+ *      in progress on this window.
+ *
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE void
+TkWaylandSyncFramebuffer(
+    TkWindow *toplevelPtr)
+{
+    GLFWwindow *window;
+    glfwTkInfo *infoPtr;
+    int fbW = 0, fbH = 0, allocW = 0, allocH = 0;
+
+    if (!toplevelPtr || !toplevelPtr->privatePtr) {
+	return;
+    }
+    window = toplevelPtr->privatePtr->glfwWindow;
+    if (!window) {
+	return;
+    }
+    infoPtr = glfwGetWindowUserPointer(window);
+    if (!infoPtr || !infoPtr->vg || (infoPtr->flags & TKWL_IS_DRAWING)) {
+	return;
+    }
+    glfwGetFramebufferSize(window, &fbW, &fbH);
+    if (fbW <= 0 || fbH <= 0) {
+	return;
+    }
+    glfwMakeContextCurrent(window);
+    if (toplevelPtr->privatePtr->fb) {
+	nvgImageSize(infoPtr->vg, toplevelPtr->privatePtr->fb->image,
+		&allocW, &allocH);
+	if (fbW <= allocW && fbH <= allocH) {
+	    return;
 	}
+    }
+    DEBUG_LOG("TkWaylandSyncFramebuffer: FBO %dx%d -> at least %dx%d for %s",
+	      allocW, allocH, fbW, fbH, Tk_PathName(toplevelPtr));
+    TkWaylandEnsureFboSize(toplevelPtr, infoPtr, window, fbW, fbH);
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandApplyPendingResizes --
+ *
+ *      One coalesced resize pass per event-loop iteration.  For each
+ *      window with a pending framebuffer size, applies the newest size
+ *      using a grow-only FBO with headroom (realloc only when the
+ *      window outgrows the allocated FBO, and then by 1.5x, not by
+ *      1px), preserving old pixels and damaging only the newly exposed
+ *      strips.  On shrink, or on growth within the existing headroom,
+ *      the FBO is reused untouched, since the old pixels are already
+ *      correct.  Presenting happens later in DisplayAllWindows; the
+ *      preserved buffer is presentable immediately.  Only re-lays-out
+ *      the widget tree when the logical window size actually changed,
+ *      so that a scale-only framebuffer change does not ping-pong.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May reallocate, clear, and blit the window's NanoVG
+ *      framebuffer; updates the applied framebuffer size in the
+ *      resize state; updates the Tk window's changes width and height;
+ *      and, when the logical size changed, invokes
+ *      TkWaylandMenubarResize(), GenerateConfigureNotify(), and queues
+ *      expose events for the newly exposed strips (or the whole window
+ *      on shrink).  Diagnostic messages are logged at various points.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+TkWaylandApplyPendingResizes(void)
+{
+    int i;
+
+    resizeRetryNeeded = 0;
+
+    for (i = 0; i < TKWL_MAX_RESIZE_WINDOWS; i++) {
+	TkWaylandResizeState *st = &resizeStates[i];
+	GLFWwindow *window;
+	TkWindow *winPtr;
+	glfwTkInfo *infoPtr;
+	int firstApply, fbW, fbH, oldWinW, oldWinH, newWinW, newWinH;
+
+	if (!st->window || st->pendingFbW < 0) {
+	    continue;
+	}
+	window = st->window;
+	fbW = st->pendingFbW;
+	fbH = st->pendingFbH;
+	st->pendingFbW = st->pendingFbH = -1;
+	if (fbW == st->appliedFbW && fbH == st->appliedFbH) {
+	    continue;
+	}
+	winPtr = TkWaylandGetTkWindow(window);
+	if (!winPtr) {
+	    DEBUG_LOG("TkWaylandApplyPendingResizes: No Tk window!");
+	    continue;		/* Window is gone: drop the size. */
+	}
+	infoPtr = glfwGetWindowUserPointer(window);
+	if (!winPtr->privatePtr || !infoPtr || !infoPtr->vg) {
+	    /*
+	     * The window exists but is not fully set up yet (GLFW reports
+	     * the initial framebuffer size during creation).  Keep the size
+	     * pending and retry on the next pass; dropping it here left
+	     * appliedFb at -1 so the first layout/menubar pass only ran on
+	     * the first user resize.
+	     */
+	    DEBUG_LOG("TkWaylandApplyPendingResizes: %s not ready, retrying",
+		      Tk_PathName(winPtr));
+	    st->pendingFbW = fbW;
+	    st->pendingFbH = fbH;
+	    resizeRetryNeeded = 1;
+	    continue;
+	}
+	firstApply = (st->appliedFbW < 0);
+	DEBUG_LOG("TkWaylandApplyPendingResizes: applying %dx%d to %s",
+		  fbW, fbH, Tk_PathName(winPtr));
+
+	oldWinW = winPtr->changes.width;
+	oldWinH = winPtr->changes.height;
+	glfwGetWindowSize(window, &newWinW, &newWinH);
+	if (newWinW <= 0 || newWinH <= 0) {
+	    DEBUG_LOG("TkWaylandApplyPendingResizes: invalid logical size %dx%d",
+		      newWinW, newWinH);
+	    st->pendingFbW = fbW;
+	    st->pendingFbH = fbH;
+	    resizeRetryNeeded = 1;
+	    continue;
+	}
+	DEBUG_LOG("TkWaylandApplyPendingResizes: logical size %dx%d "
+		  "(was %dx%d) for %s",
+		  newWinW, newWinH, oldWinW, oldWinH, Tk_PathName(winPtr));
+
+	glfwMakeContextCurrent(window);
+	TkWaylandEnsureFboSize(winPtr, infoPtr, window, fbW, fbH);
 	st->appliedFbW = fbW;
 	st->appliedFbH = fbH;
 
@@ -1188,6 +1276,19 @@ TkWaylandApplyPendingResizes(void)
 	    DEBUG_LOG("TkWaylandApplyPendingResizes: initial layout for %s",
 		      Tk_PathName(winPtr));
 	    TkWaylandMenubarResize(winPtr);
+	    tkWaylandInvalidateClipRectsForTree(winPtr);
+	    ExposeSubtree(winPtr);
+	}
+	/*
+	 * Scale-only change (e.g. the fractional scale arriving after the
+	 * first configure): the logical size is the same, so nothing above
+	 * repainted, but the FBO now has a different pixel size and the old
+	 * pixels were drawn at the old scale.  Repaint everything.
+	 */
+	if (!firstApply && newWinW == oldWinW && newWinH == oldWinH
+		&& winPtr->privatePtr->fb) {
+	    DEBUG_LOG("TkWaylandApplyPendingResizes: scale-only change for %s",
+		      Tk_PathName(winPtr));
 	    tkWaylandInvalidateClipRectsForTree(winPtr);
 	    ExposeSubtree(winPtr);
 	}
