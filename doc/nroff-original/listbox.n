@@ -188,7 +188,9 @@ by \fIoption\fR.
 command.
 .\" METHOD: configure
 .TP
-\fIpathName \fBconfigure\fR ?\fIoption\fR? ?\fIvalue option value ...\fR?
+\fIpathName \fBconfigure\fR ?\fIoption\fR?
+.TP
+\fIpathName \fBconfigure\fR \fIoption value\fR ?\fIoption value ...\fR?
 .
 Query or modify the configuration options of the widget.
 If no \fIoption\fR is specified, returns a list describing all of
@@ -239,7 +241,7 @@ If \fIindex\fR is \fBend\fR the return value is a count of the number
 of elements in the listbox (not the index of the last element).
 .\" METHOD: insert
 .TP
-\fIpathName \fBinsert \fIindex \fR?\fIelement element ...\fR?
+\fIpathName \fBinsert \fIindex \fR?\fIelement ...\fR?
 .
 Inserts zero or more new elements in the list just before the
 element given by \fIindex\fR.  If \fIindex\fR is specified as
@@ -254,7 +256,9 @@ by \fIoption\fR. \fIOption\fR may have any of the values accepted
 by the \fBitemconfigure\fR command.
 .\" METHOD: itemconfigure
 .TP
-\fIpathName \fBitemconfigure \fIindex\fR ?\fIoption\fR? ?\fIvalue\fR? ?\fIoption value ...\fR?
+\fIpathName \fBitemconfigure \fIindex\fR ?\fIoption\fR?
+.TP
+\fIpathName \fBitemconfigure \fIindex\fR \fIoption value\fR  ?\fIoption value ...\fR?
 .
 Query or modify the configuration options of an item in the listbox.
 If no \fIoption\fR is specified, returns a list describing all of

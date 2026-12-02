@@ -41,7 +41,9 @@ should be preceded by \fB\-\|\-\fR to distinguish it from a misspelled
 \fIoption\fR.
 .\" METHOD: configure
 .TP
-\fBfont configure \fIfontname\fR ?\fIoption\fR? ?\fIvalue option value ...\fR?
+\fBfont configure \fIfontname\fR ?\fIoption\fR?
+.TP
+\fBfont configure \fIfontname\fR \fIoption value\fR ?\fIoption value ...\fR?
 .
 Query or modify the desired attributes for the named font called
 \fIfontname\fR.  If no \fIoption\fR is specified, returns a list describing

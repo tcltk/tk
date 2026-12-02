@@ -127,7 +127,10 @@ pathName option ?arg ...?
 [pathName]{.ins} [cget]{.sub} [option]{.arg}
 : Returns the current value of the configuration option given by *option*. *Option* may have any of the values accepted by the **listbox** command.
 
-[pathName]{.ins} [configure]{.sub} [option]{.optarg} [value option value]{.optdot}
+[pathName]{.ins} [configure]{.sub} [option]{.optarg}
+: see below ...
+
+[pathName]{.ins} [configure]{.sub} [option]{.arg} [value]{.arg} [option value]{.optdot}
 : Query or modify the configuration options of the widget. If no *option* is specified, returns a list describing all of the available options for *pathName* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list).  If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified).  If one or more *option-value* pairs are specified, then the command modifies the given widget option(s) to have the given value(s);  in this case the command returns an empty string. *Option* may have any of the values accepted by the **listbox** command.
 
 [pathName]{.ins} [curselection]{.sub}
@@ -142,13 +145,16 @@ pathName option ?arg ...?
 [pathName]{.ins} [index]{.sub} [index]{.arg}
 : Returns the integer index value that corresponds to *index*. If *index* is **end** the return value is a count of the number of elements in the listbox (not the index of the last element).
 
-[pathName]{.ins} [insert]{.sub} [index]{.arg} [element element]{.optdot}
+[pathName]{.ins} [insert]{.sub} [index]{.arg} [element]{.optdot}
 : Inserts zero or more new elements in the list just before the element given by *index*.  If *index* is specified as **end** then the new elements are added to the end of the list.  Returns an empty string.
 
 [pathName]{.ins} [itemcget]{.sub} [index]{.arg} [option]{.arg}
 : Returns the current value of the item configuration option given by *option*. *Option* may have any of the values accepted by the **itemconfigure** command.
 
-[pathName]{.ins} [itemconfigure]{.sub} [index]{.arg} [option]{.optarg} [value]{.optarg} [option value]{.optdot}
+[pathName]{.ins} [itemconfigure]{.sub} [index]{.arg} [option]{.optarg}
+: see below ...
+
+[pathName]{.ins} [itemconfigure]{.sub} [index]{.arg} [option]{.arg} [value]{.arg} [option value]{.optdot}
 : Query or modify the configuration options of an item in the listbox. If no *option* is specified, returns a list describing all of the available options for the item (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list).  If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified).  If one or more *option-value* pairs are specified, then the command modifies the given widget option(s) to have the given value(s);  in this case the command returns an empty string. The following options are currently supported for items:
 
     [-background]{.lit} [color]{.arg}

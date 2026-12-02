@@ -544,8 +544,19 @@ After the coordinates there may be any number of *option*-*value* pairs, each of
 
 The following standard options are supported by arcs:
 
-::: {.info DISPLAY="yes"}
-**-dash**	**-activedash** **-disableddash**	**-dashoffset** **-fill**	**-activefill** **-disabledfill**	**-offset** **-outline**	**-activeoutline** **-disabledoutline**	**-outlineoffset** **-outlinestipple**	**-activeoutlinestipple** **-disabledoutlinestipple**	**-stipple** **-activestipple**	**-disabledstipple** **-state**	**-tags** **-width**	**-activewidth** **-disabledwidth**
+::: {.display} :::
+**-dash**	**-activedash**
+**-disableddash**	**-dashoffset**
+**-fill**	**-activefill**
+**-disabledfill**	**-offset**
+**-outline**	**-activeoutline**
+**-disabledoutline**	**-outlineoffset**
+**-outlinestipple**	**-activeoutlinestipple**
+**-disabledoutlinestipple**	**-stipple**
+**-activestipple**	**-disabledstipple**
+**-state**	**-tags**
+**-width**	**-activewidth**
+**-disabledwidth**
 :::
 
 The following extra options are supported for arcs:
@@ -587,8 +598,9 @@ The arguments *x* and *y* or *coordList* (which must have two elements) specify 
 
 The following standard options are supported by bitmaps:
 
-::: {.info DISPLAY="yes"}
-**-anchor**	**-state** **-tags**
+::: {.display} :::
+**-anchor**	**-state**
+**-tags**
 :::
 
 The following extra options are supported for bitmaps:
@@ -634,8 +646,9 @@ The arguments *x* and *y* or *coordList* specify the coordinates of a point used
 
 The following standard options are supported by images:
 
-::: {.info DISPLAY="yes"}
-**-anchor**	**-state** **-tags**
+::: {.display} :::
+**-anchor**	**-state**
+**-tags**
 :::
 
 The following extra options are supported for images:
@@ -663,8 +676,15 @@ The arguments *x1* through *yn* or *coordList* give the coordinates for a series
 
 The following standard options are supported by lines:
 
-::: {.info DISPLAY="yes"}
-**-dash**	**-activedash** **-disableddash**	**-dashoffset** **-fill**	**-activefill** **-disabledfill**	**-stipple** **-activestipple**	**-disabledstipple** **-state**	**-tags** **-width**	**-activewidth** **-disabledwidth**
+::: {.display} :::
+**-dash**	**-activedash**
+**-disableddash**	**-dashoffset**
+**-fill**	**-activefill**
+**-disabledfill**	**-stipple**
+**-activestipple**	**-disabledstipple**
+**-state**	**-tags**
+**-width**	**-activewidth**
+**-disabledwidth**
 :::
 
 The following extra options are supported for lines:
@@ -701,8 +721,19 @@ The arguments *x1*, *y1*, *x2*, and *y2* or *coordList* give the coordinates of 
 
 The following standard options are supported by ovals:
 
-::: {.info DISPLAY="yes"}
-**-dash**	**-activedash** **-disableddash**	**-dashoffset** **-fill**	**-activefill** **-disabledfill**	**-offset** **-outline**	**-activeoutline** **-disabledoutline**	**-outlineoffset** **-outlinestipple**	**-activeoutlinestipple** **-disabledoutlinestipple**	**-stipple** **-activestipple**	**-disabledstipple** **-state**	**-tags** **-width**	**-activewidth** **-disabledwidth**
+::: {.display} :::
+**-dash**	**-activedash**
+**-disableddash**	**-dashoffset**
+**-fill**	**-activefill**
+**-disabledfill**	**-offset**
+**-outline**	**-activeoutline**
+**-disabledoutline**	**-outlineoffset**
+**-outlinestipple**	**-activeoutlinestipple**
+**-disabledoutlinestipple**	**-stipple**
+**-activestipple**	**-disabledstipple**
+**-state**	**-tags**
+**-width**	**-activewidth**
+**-disabledwidth**
 :::
 
 There are no oval-specific options.
@@ -720,8 +751,19 @@ The arguments *x1* through *yn* or *coordList* specify the coordinates for three
 
 The following standard options are supported by polygons:
 
-::: {.info DISPLAY="yes"}
-**-dash**	**-activedash** **-disableddash**	**-dashoffset** **-fill**	**-activefill** **-disabledfill**	**-offset** **-outline**	**-activeoutline** **-disabledoutline**	**-outlineoffset** **-outlinestipple**	**-activeoutlinestipple** **-disabledoutlinestipple**	**-stipple** **-activestipple**	**-disabledstipple** **-state**	**-tags** **-width**	**-activewidth** **-disabledwidth**
+::: {.display} :::
+**-dash**	**-activedash**
+**-disableddash**	**-dashoffset**
+**-fill**	**-activefill**
+**-disabledfill**	**-offset**
+**-outline**	**-activeoutline**
+**-disabledoutline**	**-outlineoffset**
+**-outlinestipple**	**-activeoutlinestipple**
+**-disabledoutlinestipple**	**-stipple**
+**-activestipple**	**-disabledstipple**
+**-state**	**-tags**
+**-width**	**-activewidth**
+**-disabledwidth**
 :::
 
 The following extra options are supported for polygons:
@@ -751,8 +793,19 @@ The arguments *x1*, *y1*, *x2*, and *y2* or *coordList* (which must have four el
 
 The following standard options are supported by rectangles:
 
-::: {.info DISPLAY="yes"}
-**-dash**	**-activedash** **-disableddash**	**-dashoffset** **-fill**	**-activefill** **-disabledfill**	**-offset** **-outline**	**-activeoutline** **-disabledoutline**	**-outlineoffset** **-outlinestipple**	**-activeoutlinestipple** **-disabledoutlinestipple**	**-stipple** **-activestipple**	**-disabledstipple** **-state**	**-tags** **-width**	**-activewidth** **-disabledwidth**
+::: {.display} :::
+**-dash**	**-activedash**
+**-disableddash**	**-dashoffset**
+**-fill**	**-activefill**
+**-disabledfill**	**-offset**
+**-outline**	**-activeoutline**
+**-disabledoutline**	**-outlineoffset**
+**-outlinestipple**	**-activeoutlinestipple**
+**-disabledoutlinestipple**	**-stipple**
+**-activestipple**	**-disabledstipple**
+**-state**	**-tags**
+**-width**	**-activewidth**
+**-disabledwidth**
 :::
 
 There are no rectangle-specific options.
@@ -770,8 +823,12 @@ The arguments *x* and *y* or *coordList* (which must have two elements) specify 
 
 The following standard options are supported by text items:
 
-::: {.info DISPLAY="yes"}
-**-anchor**	**-fill** **-activefill**	**-disabledfill** **-stipple**	**-activestipple** **-disabledstipple**	**-state** **-tags**
+::: {.display} :::
+**-anchor**	**-fill**
+**-activefill**	**-disabledfill**
+**-stipple**	**-activestipple**
+**-disabledstipple**	**-state**
+**-tags**
 :::
 
 The following extra options are supported for text items:
@@ -808,8 +865,9 @@ The arguments *x* and *y* or *coordList* (which must have two elements) specify 
 
 The following standard options are supported by window items:
 
-::: {.info DISPLAY="yes"}
-**-anchor**	**-state** **-tags**
+::: {.display} :::
+**-anchor**	**-state**
+**-tags**
 :::
 
 The following extra options are supported for window items:

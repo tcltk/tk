@@ -31,7 +31,10 @@ The **font** command provides several facilities for dealing with fonts, such as
 [font]{.cmd} [actual]{.sub} [font]{.arg} [[-displayof]{.lit} [window]{.arg}]{.optarg} [option]{.optarg} [--]{.optlit} [char]{.optarg}
 : Returns information about the actual attributes that are obtained when *font* is used on *window*'s display; the actual attributes obtained may differ from the attributes requested due to platform-dependent limitations, such as the availability of font families and point sizes. *font* is a font description; see [Font descriptions] below.  If the *window* argument is omitted, it defaults to the main window.  If *option* is specified, returns the value of that attribute; if it is omitted, the return value is a list of all the attributes and their values. See [Font options] below for a list of the possible attributes.  If the *char* argument is supplied, it must be a single character. The font attributes returned will be those of the specific font used to render that character, which will be different from the base font if the base font does not contain the given character.  If *char* may be a hyphen, it should be preceded by **--** to distinguish it from a misspelled *option*.
 
-[font]{.cmd} [configure]{.sub} [fontname]{.arg} [option]{.optarg} [value option value]{.optdot}
+[font]{.cmd} [configure]{.sub} [fontname]{.arg} [option]{.optarg}
+: see below ...
+
+[font]{.cmd} [configure]{.sub} [fontname]{.arg} [option]{.arg} [value]{.arg} [option value]{.optdot}
 : Query or modify the desired attributes for the named font called *fontname*.  If no *option* is specified, returns a list describing all the options and their values for *fontname*.  If a single *option* is specified with no *value*, then returns the current value of that attribute.  If one or more *option*-*value* pairs are specified, then the command modifies the given named font to have the given values; in this case, all widgets using that font will redisplay themselves using the new attributes for the font.  See [Font options] below for a list of the possible attributes.
 
     Note that on Aqua/macOS, the system fonts (see [Platform specific fonts] below) may not be actually altered because they are implemented by the system theme. To achieve the effect of modification, use **font actual** to get their configuration and **font create** to synthesize a copy of the font which can be modified.
@@ -68,8 +71,10 @@ The following formats are accepted as a font description anywhere *font* is spec
 \[3\] *family* ?*size*? ?*style*? ?*style ...*?
 : A properly formed list whose first element is the desired font *family* and whose optional second element is the desired *size*. The interpretation of the *size* attribute follows the same rules described for **-size** in [Font options] below.  Any additional optional arguments following the *size* are font *style*s.  Possible values for the *style* arguments are as follows:
 
-    **normal**	**bold**	**roman**	**italic** **underline**	**overstrike**
-:::
+    ::: {.display} :::
+    **normal**	**bold**	**roman**	**italic**
+    **underline**	**overstrike**
+    :::
 
 \[4\] X-font names (XLFD)
 : A Unix-centric font name of the form *-foundry-family-weight-slant-setwidth-addstyle-pixel-point-resx-resy-spacing-width-charset-encoding*. The "**\***" character may be used to skip individual fields that the user does not care about.  There must be exactly one "**\***" for each field skipped, except that a "**\***" at the end of the XLFD skips any remaining fields; the shortest valid XLFD is simply "**\***", signifying all fields as defaults.  Any fields that were skipped are given default values.  For compatibility, an XLFD always chooses a font of the specified pixel size (not point size); although this interpretation is not strictly correct, all existing applications using XLFDs assumed that one "point" was in fact one pixel and would display incorrectly (generally larger) if the correct size font were actually used.
@@ -166,19 +171,32 @@ The following system fonts are supported:
 **MS Windows**
 : The following fonts are supported, and are mapped to the user's style defaults.
 
-    **system**	**ansi**	**device** **systemfixed**	**ansifixed**	**oemfixed**
-:::
+    ::: {.display} :::
+    **system**	**ansi**	**device**
+    **systemfixed**	**ansifixed**	**oemfixed**
+    :::
 
 **macOS**
 : The following fonts are supported, and are mapped to the user's style defaults.
 
+    ::: {.display} :::
     **system**	**application**	**menu**
-:::
+    :::
 
     Additionally, the following named fonts provide access to the Aqua theme fonts:
 
-    **systemSystemFont**	**systemEmphasizedSystemFont** **systemSmallSystemFont**	**systemSmallEmphasizedSystemFont** **systemApplicationFont**	**systemLabelFont** **systemViewsFont**	**systemMenuTitleFont** **systemMenuItemFont**	**systemMenuItemMarkFont** **systemMenuItemCmdKeyFont**	**systemWindowTitleFont** **systemPushButtonFont**	**systemUtilityWindowTitleFont** **systemAlertHeaderFont**	**systemToolbarFont** **systemMiniSystemFont**	**systemDetailSystemFont** **systemDetailEmphasizedSystemFont**
-:::
+    ::: {.display} :::
+    **systemSystemFont**	**systemEmphasizedSystemFont**
+    **systemSmallSystemFont**	**systemSmallEmphasizedSystemFont**
+    **systemApplicationFont**	**systemLabelFont**
+    **systemViewsFont**	**systemMenuTitleFont**
+    **systemMenuItemFont**	**systemMenuItemMarkFont**
+    **systemMenuItemCmdKeyFont**	**systemWindowTitleFont**
+    **systemPushButtonFont**	**systemUtilityWindowTitleFont**
+    **systemAlertHeaderFont**	**systemToolbarFont**
+    **systemMiniSystemFont**	**systemDetailSystemFont**
+    **systemDetailEmphasizedSystemFont**
+    :::
 
 
 # Example

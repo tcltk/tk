@@ -91,8 +91,10 @@ In addition to the standard **cget**, **configure**, **identify element**, **ins
 
 The combobox widget also supports the following [ttk::entry][ttk_entry] widget commands:
 
-::: {.info DISPLAY="yes"}
-**bbox**	**delete**	**icursor** **index**	**insert**	**selection** **xview**
+::: {.display} :::
+**bbox**	**delete**	**icursor**
+**index**	**insert**	**selection**
+**xview**
 :::
 
 # Virtual events

@@ -72,8 +72,12 @@ The following options are supported for the **event generate** command.  These c
 [-detail]{.lit} [detail]{.arg}
 : *Detail* specifies the *detail* field for the event and must be one of the following:
 
-    **NotifyAncestor**	**NotifyNonlinearVirtual** **NotifyDetailNone**	**NotifyPointer** **NotifyInferior**	**NotifyPointerRoot** **NotifyNonlinear**	**NotifyVirtual**
-:::
+    ::: {.display} :::
+    **NotifyAncestor**	**NotifyNonlinearVirtual**
+    **NotifyDetailNone**	**NotifyPointer**
+    **NotifyInferior**	**NotifyPointerRoot**
+    **NotifyNonlinear**	**NotifyVirtual**
+    :::
 
     Valid for **Enter**, **Leave**, **FocusIn** and **FocusOut** events. Corresponds to the **%d** substitution for binding scripts.
 

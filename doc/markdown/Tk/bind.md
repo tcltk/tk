@@ -76,8 +76,17 @@ Some widgets (e.g. [menu] and [text]) issue virtual events when their internal s
 
 Modifiers consist of any of the following values:
 
-::: {.info DISPLAY="yes"}
-**Control**	**Mod1**, **M1**, **Command** **Alt**	**Mod2**, **M2**, **Option** **Shift**	**Mod3**, **M3**, **Num** **Lock**	**Mod4**, **M4**, **Fn** **Extended**	**Mod5**, **M5** **Button1**, **B1**	**Meta**, **M** **Button2**, **B2**	**Double** **Button3**, **B3**	**Triple** **Button4**, **B4**	**Quadruple** **Button5**, **B5**
+::: {.display} :::
+**Control**	**Mod1**, **M1**, **Command**
+**Alt**	**Mod2**, **M2**, **Option**
+**Shift**	**Mod3**, **M3**, **Num**
+**Lock**	**Mod4**, **M4**, **Fn**
+**Extended**	**Mod5**, **M5**
+**Button1**, **B1**	**Meta**, **M**
+**Button2**, **B2**	**Double**
+**Button3**, **B3**	**Triple**
+**Button4**, **B4**	**Quadruple**
+**Button5**, **B5**
 :::
 
 Where more than one value is listed, separated by commas, the values are equivalent. Most of the modifiers have the obvious X meanings. For example, **Button1** requires that button 1 be depressed when the event occurs. For a binding to match a given event, the modifiers in the event must include all of those specified in the event pattern. An event may also contain additional modifiers not specified in the binding. For example, if button 1 is pressed while the shift and control keys are down, the pattern **<Control-Button-1>** will match the event, but **<Mod1-Button-1>** will not. If no modifiers are specified, then any combination of modifiers may be present in the event.
@@ -94,8 +103,17 @@ The **Extended** modifier is, at present, specific to Windows.  It appears on ev
 
 The *type* field may be any of the standard X event types, with a few extra abbreviations.  The *type* field will also accept a couple non-standard X event types that were added to better support the Macintosh and Windows platforms.  Below is a list of all the valid types; where two names appear together, they are synonyms.
 
-::: {.info DISPLAY="yes"}
-**Activate**	**Destroy**	**Map** **Button**, **ButtonPress**	**Enter**	**MapRequest** **ButtonRelease**	**Expose**	**Motion** **Circulate**	**FocusIn**	**MouseWheel** **TouchpadScroll**	**CirculateRequest**	**FocusOut** **Property**	**Colormap**	**Gravity** **Reparent**	**Configure**	**Key**, **KeyPress** **ResizeRequest**	**ConfigureRequest**	**KeyRelease** **Unmap**   **Create**	**Leave**	**Visibility** **Deactivate**
+::: {.display} :::
+**Activate**	**Destroy**	**Map**
+**Button**, **ButtonPress**	**Enter**	**MapRequest**
+**ButtonRelease**	**Expose**	**Motion**
+**Circulate**	**FocusIn**	**MouseWheel**
+**TouchpadScroll**	**CirculateRequest**	**FocusOut**
+**Property**	**Colormap**	**Gravity**
+**Reparent**	**Configure**	**Key**, **KeyPress**
+**ResizeRequest**	**ConfigureRequest**	**KeyRelease**
+**Unmap**   **Create**	**Leave**	**Visibility**
+**Deactivate**
 :::
 
 Most of the above events have the same fields and behaviors as events in the X Windowing system.  You can find more detailed descriptions of these events in any X window programming book.  A couple of the events are extensions to the X event system to support features unique to the Macintosh and Windows platforms.  We provide a little more detail on these events here.  These include:
@@ -214,13 +232,20 @@ The *script* argument to **bind** is a Tcl script, called the "binding script" w
 **%d**
 : The *detail* or *user\_data* field from the event.  The **%d** is replaced by a string identifying the detail.  For **Enter**, **Leave**, **FocusIn**, and **FocusOut** events, the string will be one of the following:
 
-    **NotifyAncestor**	**NotifyNonlinearVirtual** **NotifyDetailNone**	**NotifyPointer** **NotifyInferior**	**NotifyPointerRoot** **NotifyNonlinear**	**NotifyVirtual**
-:::
+    ::: {.display} :::
+    **NotifyAncestor**	**NotifyNonlinearVirtual**
+    **NotifyDetailNone**	**NotifyPointer**
+    **NotifyInferior**	**NotifyPointerRoot**
+    **NotifyNonlinear**	**NotifyVirtual**
+    :::
 
     For **ConfigureRequest** events, the string will be one of:
 
-    **Above**	**Opposite** **Below**	**None** **BottomIf**	**TopIf**
-:::
+    ::: {.display} :::
+    **Above**	**Opposite**
+    **Below**	**None**
+    **BottomIf**	**TopIf**
+    :::
 
     For virtual events, the string will be whatever value is stored in the *user\_data* field when the event was created (typically with [event generate][event]), or the empty string if the field is NULL. Virtual events corresponding to key sequence presses (see [event add][event] for details) set the *user\_data* to NULL. For events other than these, the string "**??**" is substituted.
 

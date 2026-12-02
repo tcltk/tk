@@ -20,6 +20,7 @@ geometry manager that arranges widgets in rows and columns inside
 of another window, called the geometry container (or container window).
 The \fBgrid\fR command can have any of several forms, depending
 on the \fIoption\fR argument:
+.\" METHOD: window
 .TP
 \fBgrid \fIwindow \fR?\fIwindow ...\fR? ?\fIoptions\fR?
 .

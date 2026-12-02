@@ -34,7 +34,7 @@ grid - Geometry manager that arranges widgets in a grid
 
 The **grid** command is used to communicate with the grid geometry manager that arranges widgets in rows and columns inside of another window, called the geometry container (or container window). The **grid** command can have any of several forms, depending on the *option* argument:
 
-**grid** *window* ?*window ...*? ?*options*?
+[grid]{.cmd} [window]{.arg} [window]{.optdot} [options]{.optarg}
 : If the first argument to **grid** is suitable as the first window argument to **grid configure**, either a window name (any value starting with **.**) or one of the characters **x** or **^** (see the [Relative placement] section below), then the command is processed in the same way as **grid configure**.
 
 [grid]{.cmd} [anchor]{.sub} [window]{.arg} [anchor]{.optarg}
