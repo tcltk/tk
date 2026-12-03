@@ -96,6 +96,17 @@ On Windows, the following attributes may be set.
 \fB\-disabled\fR
 .
 Specifies whether the window is in a disabled state.
+.\" OPTION: -hidden
+.TP
+\fB\-hidden\fR
+.
+Specifies whether the toplevel is hidden, as described for macOS below.
+On Windows a hidden toplevel gets completely drawn when this attribute is
+set to false, just before it is displayed.  This processes the pending
+\fBMap\fR, \fBUnmap\fR, \fBConfigure\fR and \fBExpose\fR events of the
+toplevel and runs the idle callbacks, but unlike \fBupdate\fR it does not
+process any other event.  A raise operation does not unhide a hidden
+toplevel.
 .\" OPTION: -toolwindow
 .TP
 \fB\-toolwindow\fR

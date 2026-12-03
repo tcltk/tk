@@ -289,6 +289,9 @@ typedef struct TkWmInfo {
  *				AUTO=1,DARK=1: undefined, may not happen
  *				Note: auto mode means that the system decides.
  * WM_APPEARANCE_PENDING	Set when an AppearanceIdleProc call is pending,
+ * WM_HIDDEN -			Non-zero means that the "-hidden" attribute is
+ *				set: the wrapper is cloaked, i.e. it is still
+ *				composed by the DWM but it is not shown.
  */
 
 #define WM_NEVER_MAPPED			(1<<0)
@@ -308,6 +311,7 @@ typedef struct TkWmInfo {
 #define WM_OVERRIDE_APPEARANCE		(1<<14)
 #define WM_APPEARANCE_DARK		(1<<15)
 #define WM_APPEARANCE_PENDING		(1<<16)
+#define WM_HIDDEN			(1<<17)
 
 /*
  * Window styles for various types of toplevel windows.
@@ -409,6 +413,7 @@ static void		GetMaxSize(WmInfo *wmPtr,
 static void		GetMinSize(WmInfo *wmPtr,
 			    int *minWidthPtr, int *minHeightPtr);
 static TkWindow *	GetTopLevel(HWND hwnd);
+static Tk_RestrictProc	HiddenRestrictProc;
 static void		InitWm(void);
 static bool		InstallColormaps(HWND hwnd, int message,
 			    bool isForemost);
@@ -417,6 +422,7 @@ static void		InvalidateSubTreeDepth(TkWindow *winPtr);
 static int		ParseGeometry(Tcl_Interp *interp, const char *string,
 			    TkWindow *winPtr);
 static void		RefreshColormap(Colormap colormap, TkDisplay *dispPtr);
+static void		SetHidden(TkWindow *winPtr, BOOL hidden);
 static void		SetLimits(HWND hwnd, MINMAXINFO *info);
 static void		TkWmStackorderToplevelWrapperMap(TkWindow *winPtr,
 			    Display *display, Tcl_HashTable *table);
@@ -2071,6 +2077,9 @@ UpdateWrapper(
 	Tcl_DStringFree(&titleString);
 	SetWindowLongPtrW(wmPtr->wrapper, GWLP_USERDATA, (LONG_PTR) winPtr);
 	tsdPtr->createWindow = NULL;
+	if (wmPtr->flags & WM_HIDDEN) {
+	    SetHidden(winPtr, TRUE);
+	}
 
 	if (wmPtr->exStyleConfig & WS_EX_LAYERED) {
 	    /*
@@ -3030,6 +3039,119 @@ WmAspectCmd(
 /*
  *----------------------------------------------------------------------
  *
+ * HiddenRestrictProc --
+ *
+ *	This Tk_RestrictProc is used by SetHidden while a hidden toplevel
+ *	gets drawn. Only the events which are needed to map, lay out and
+ *	draw the windows of that toplevel are processed.
+ *
+ * Results:
+ *	TK_PROCESS_EVENT or TK_DEFER_EVENT.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static Tk_RestrictAction
+HiddenRestrictProc(
+    void *arg,			/* Toplevel which is being revealed. */
+    XEvent *eventPtr)		/* Event to examine. */
+{
+    TkWindow *winPtr;
+
+    switch (eventPtr->type) {
+    case MapNotify:
+    case UnmapNotify:
+    case ConfigureNotify:
+    case Expose:
+	break;
+    default:
+	return TK_DEFER_EVENT;
+    }
+    winPtr = (TkWindow *) Tk_IdToWindow(eventPtr->xany.display,
+	    eventPtr->xany.window);
+    while ((winPtr != NULL) && !(winPtr->flags & TK_TOP_HIERARCHY)) {
+	winPtr = winPtr->parentPtr;
+    }
+    return (winPtr == arg) ? TK_PROCESS_EVENT : TK_DEFER_EVENT;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * SetHidden --
+ *
+ *	Hides or reveals a toplevel, for "wm attributes -hidden". The wrapper
+ *	of a hidden toplevel is cloaked: it can be mapped and drawn like any
+ *	other window, but it is not shown. A toplevel gets drawn before it is
+ *	revealed, so that it never appears partly drawn.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	Revealing a toplevel runs its pending map, configure and expose
+ *	handlers and all the idle tasks. No other event is processed.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+SetHidden(
+    TkWindow *winPtr,		/* Toplevel to hide or to reveal. */
+    BOOL hidden)		/* TRUE to hide it, FALSE to reveal it. */
+{
+    WmInfo *wmPtr = winPtr->wmInfoPtr;
+
+    if (hidden) {
+	wmPtr->flags |= WM_HIDDEN;
+    } else {
+	Tk_RestrictProc *prevProc;
+	void *prevArg;
+	bool more;
+
+	/*
+	 * Draw the toplevel while it is still cloaked: RedrawWindow sends the
+	 * pending WM_PAINT messages, which queue Expose events, and the idle
+	 * tasks do the drawing. This is repeated because mapping a window
+	 * creates the windows of its children. A handler may destroy the
+	 * toplevel, or forget it: its WmInfo is gone then.
+	 */
+
+	Tcl_Preserve(winPtr);
+	prevProc = Tk_RestrictEvents(HiddenRestrictProc, winPtr, &prevArg);
+	do {
+	    more = false;
+	    if (wmPtr->wrapper != NULL) {
+		RedrawWindow(wmPtr->wrapper, NULL, NULL,
+			RDW_UPDATENOW | RDW_ALLCHILDREN);
+	    }
+	    while (Tcl_ServiceEvent(TCL_WINDOW_EVENTS)) {
+		more = true;
+	    }
+	    while (Tcl_DoOneEvent(TCL_IDLE_EVENTS)) {
+		more = true;
+	    }
+	    wmPtr = winPtr->wmInfoPtr;
+	} while (more && (wmPtr != NULL));
+	Tk_RestrictEvents(prevProc, prevArg, &prevArg);
+	Tcl_Release(winPtr);
+	if (wmPtr == NULL) {
+	    return;
+	}
+	wmPtr->flags &= ~WM_HIDDEN;
+    }
+    if (wmPtr->wrapper != NULL) {
+	DwmSetWindowAttribute(wmPtr->wrapper, DWMWA_CLOAK, &hidden,
+		sizeof(hidden));
+    }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * WmAttributesCmd --
  *
  *	This function is invoked to process the "wm attributes" Tcl command.
@@ -3054,6 +3176,7 @@ WmAttributesCmd(
 {
     WmInfo *wmPtr = winPtr->wmInfoPtr;
     LONG style, exStyle, styleBit, *stylePtr = NULL;
+    LONG hidden = wmPtr->flags & WM_HIDDEN;
     const char *string;
     int boolValue;
     Tcl_Size i, length;
@@ -3071,6 +3194,7 @@ WmAttributesCmd(
 		" ?-transparentcolor ?color??"
 		" ?-disabled ?bool??"
 		" ?-fullscreen ?bool??"
+		" ?-hidden ?bool??"
 		" ?-toolwindow ?bool??"
 		" ?-topmost ?bool??");
 	return TCL_ERROR;
@@ -3100,6 +3224,9 @@ WmAttributesCmd(
 	Tcl_ListObjAppendElement(NULL, objPtr,
 		Tcl_NewBooleanObj(wmPtr->flags & WM_FULLSCREEN));
 	Tcl_ListObjAppendElement(NULL, objPtr,
+		Tcl_NewStringObj("-hidden", TCL_INDEX_NONE));
+	Tcl_ListObjAppendElement(NULL, objPtr, Tcl_NewBooleanObj(hidden));
+	Tcl_ListObjAppendElement(NULL, objPtr,
 		Tcl_NewStringObj("-toolwindow", TCL_INDEX_NONE));
 	Tcl_ListObjAppendElement(NULL, objPtr,
 		Tcl_NewBooleanObj(exStyle & WS_EX_TOOLWINDOW));
@@ -3124,6 +3251,9 @@ WmAttributesCmd(
 	} else if (strncmp(string, "-fullscreen", length) == 0) {
 	    config_fullscreen = 1;
 	    styleBit = 0;
+	} else if (strncmp(string, "-hidden", length) == 0) {
+	    stylePtr = &hidden;
+	    styleBit = WM_HIDDEN;
 	} else if ((length > 3)
 		&& (strncmp(string, "-toolwindow", length) == 0)) {
 	    stylePtr = &exStyle;
@@ -3155,7 +3285,7 @@ WmAttributesCmd(
 	    }
 	} else if (i == 3) {
 	    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-		    "bad attribute \"%s\": must be -alpha, -appearance, -disabled, -fullscreen, -toolwindow, -topmost, or -transparentcolor",
+		    "bad attribute \"%s\": must be -alpha, -appearance, -disabled, -fullscreen, -hidden, -toolwindow, -topmost, or -transparentcolor",
 		    string));
 	    Tcl_SetErrorCode(interp, "TK", "WM", "ATTR", "UNRECOGNIZED", (char *)NULL);
 	    return TCL_ERROR;
@@ -3443,6 +3573,9 @@ WmAttributesCmd(
 	}
 
 	TkpWmSetFullScreen(winPtr, fullscreen_attr);
+    }
+    if (hidden != (wmPtr->flags & WM_HIDDEN)) {
+	SetHidden(winPtr, hidden != 0);
     }
 
     return TCL_OK;
