@@ -14,11 +14,15 @@
 
 #include "tkInt.h"
 #include "tkPort.h"
-#ifdef _WIN32
+
+#if defined(_WIN32)
 #include "tkWinInt.h"
+#elif defined(TK_USE_WAYLAND)
+#include "tkWaylandInt.h"
 #elif !defined(MAC_OSX_TK)
 #include "tkUnixInt.h"
 #endif
+
 #include "tkUuid.h"
 
 /*
@@ -226,8 +230,9 @@ static void		UnlinkWindow(TkWindow *winPtr);
  * job is handled by the X server.
  */
 
+#if defined(MAC_OSX_TK) || defined(_WIN32)
 static bool displayBeingClosed = false;
-
+#endif
 
 /*
  *----------------------------------------------------------------------
@@ -252,7 +257,9 @@ static void
 TkCloseDisplay(
     TkDisplay *dispPtr)
 {
+#if defined(MAC_OSX_TK) || defined(_WIN32)
     displayBeingClosed = true;
+#endif
     TkClipCleanup(dispPtr);
 
     if (dispPtr->name != NULL) {
@@ -899,7 +906,6 @@ TkCreateMainWindow(
     Tcl_InitHashTable(&mainPtr->imageTable, TCL_STRING_KEYS);
     mainPtr->strictMotif = 0;
     mainPtr->alwaysShowSelection = 0;
-    mainPtr->tclUpdateObjProc = NULL;
     mainPtr->tclUpdateObjProc2 = NULL;
     if (Tcl_LinkVar(interp, "tk_strictMotif", &mainPtr->strictMotif,
 	    TCL_LINK_BOOLEAN) != TCL_OK) {
@@ -966,10 +972,6 @@ TkCreateMainWindow(
 	    cmdInfo.isNativeObjectProc && !cmdInfo.deleteProc) {
 	    if ((cmdInfo.isNativeObjectProc == 2) && !cmdInfo.objClientData2) {
 		mainPtr->tclUpdateObjProc2 = cmdInfo.objProc2;
-#ifndef TCL_NO_DEPRECATED
-	    } else if (!cmdInfo.objClientData) {
-		mainPtr->tclUpdateObjProc = (void *)cmdInfo.objProc;
-#endif /* TCL_NO_DEPRECATED */
 	    }
 	}
 	if (cmdPtr->flags & USEINITPROC) {
@@ -1612,7 +1614,7 @@ Tk_DestroyWindow(
 	TkWmRemoveFromColormapWindows(winPtr);
     }
     if (winPtr->window != None) {
-#if defined(MAC_OSX_TK) || defined(_WIN32)
+#if defined(MAC_OSX_TK) || defined(_WIN32) || defined(TK_USE_WAYLAND)
 	XDestroyWindow(winPtr->display, winPtr->window);
 #else
 	if ((winPtr->flags & TK_TOP_HIERARCHY)
@@ -1697,13 +1699,6 @@ Tk_DestroyWindow(
 				    cmdPtr->name,
 				    winPtr->mainPtr->tclUpdateObjProc2,
 				    NULL, NULL);
-#ifndef TCL_NO_DEPRECATED
-			} else if (winPtr->mainPtr->tclUpdateObjProc != NULL) {
-			    Tcl_CreateObjCommand(winPtr->mainPtr->interp,
-				    cmdPtr->name,
-				    (Tcl_ObjCmdProc *)winPtr->mainPtr->tclUpdateObjProc,
-				    NULL, NULL);
-#endif /* TCL_NO_DEPRECATED */
 			}
 		    } else {
 			Tcl_CreateObjCommand2(winPtr->mainPtr->interp,
