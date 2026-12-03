@@ -137,6 +137,8 @@ BytesPerLine(
 
 HICON
 CreateIcoFromPhoto(
+    Tcl_Interp *interp,         /* Interpreter for error reporting. */
+    const char *name,           /* Name of the image. */
     int width,                  /* Width of image. */
     int height,                 /* Height of image. */
     Tk_PhotoImageBlock block)   /* Image block to convert. */
@@ -173,6 +175,10 @@ CreateIcoFromPhoto(
     iconInfo.hbmColor = CreateDIBSection(NULL, &bmInfo, DIB_RGB_COLORS,
 	    &bgraPixel.voidPtr, NULL, 0);
     if (!iconInfo.hbmColor) {
+    failed:
+	Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+		"failed to create an iconphoto with image \"%s\"", name));
+	Tcl_SetErrorCode(interp, "TK", "WM", "ICONPHOTO", "ICON", (char *)NULL);
 	return NULL;
     }
 
@@ -200,7 +206,7 @@ CreateIcoFromPhoto(
 	    &bgraMask.voidPtr, NULL, 0);
     if (!iconInfo.hbmMask) {
 	DeleteObject(iconInfo.hbmColor);
-	return NULL;
+	goto failed;
     }
 
     memset(bgraMask.ptr, 0, width*height/8);
@@ -213,7 +219,7 @@ CreateIcoFromPhoto(
     DeleteObject(iconInfo.hbmColor);
     DeleteObject(iconInfo.hbmMask);
     if (hIcon == NULL) {
-	return NULL;
+	goto failed;
     }
 
     return hIcon;

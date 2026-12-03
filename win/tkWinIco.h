@@ -78,8 +78,7 @@ typedef struct {
 
 DWORD BytesPerLine(LPBITMAPINFOHEADER lpBMIH);
 LPSTR FindDIBBits(LPSTR lpbi);
-HICON CreateIcoFromPhoto(int width, int height, Tk_PhotoImageBlock block);
-
+HICON CreateIcoFromPhoto(Tcl_Interp *interp, const char *name, int width, int height, Tk_PhotoImageBlock block);
 
 /*
  * Local Variables:
@@ -88,6 +87,3 @@ HICON CreateIcoFromPhoto(int width, int height, Tk_PhotoImageBlock block);
  * fill-column: 78
  * End:
  */
-
-
-
