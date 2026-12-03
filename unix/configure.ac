@@ -1350,7 +1350,7 @@ eval "TK_LIB_FILE=${TK_LIB_FILE}"
 # since on some platforms TK_LIB_FILE contains shell escapes.
 
 AS_IF([test "${SHARED_BUILD}" = "1" -a "${SHLIB_SUFFIX}" != ""], [
-    SHLIB_LD_LIBS="${SHLIB_LD_LIBS} \${TCL_STUB_LIB_SPEC}"
+    SHLIB_LD_LIBS="\${TCL_STUB_LIB_SPEC} ${SHLIB_LD_LIBS}"
     TCL_STUB_FLAGS="-DUSE_TCL_STUBS"
 ])
 
