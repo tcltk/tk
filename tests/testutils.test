@@ -47,7 +47,6 @@ proc deleteTimerEvents {} {
 }
 
 set timingDebug 1
-tcltest::configure -iterations 5
 
 #
 # TESTS

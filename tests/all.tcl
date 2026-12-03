@@ -20,7 +20,10 @@ package require tcltest 2.2
 #
 
 # Temporary configuration for branch ftd-progstate
-tcltest::configure -file testutils.test -match "eval* wait* mwe-*" -constraints testutils -verbose beps
+tcltest::configure -file testutils.test -constraints testutils -verbose beps
+tcltest::configure -match "eval* wait* mwe-*"
+catch {tcltest::configure -iterations 5}; # supported by tcltest >= 2.6.0
+
 
 # Options provided by the package tcltest
 #
