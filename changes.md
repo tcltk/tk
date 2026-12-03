@@ -200,6 +200,7 @@ to the userbase.
  - [Aqua: a right-to-left word followed by a space is drawn one space too far left](https://core.tcl-lang.org/tk/tktview/9cc968)
  - [Aqua: crash after passing zero-pixel image to tk systray create](https://core.tcl-lang.org/tk/tktview/49da37)
  - [Aqua: avoid crash in tk sysnotify](https://core.tcl-lang.org/tk/tktview/005656)
+ - [windowing system includes after Tcl includes](https://core.tcl-lang.org/tk/tktview/e24c4c)
 
 Release Tk 9.1.0 arises from the check-in with tag `core-9-1-0`.
 
