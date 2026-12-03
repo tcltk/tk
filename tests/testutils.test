@@ -32,6 +32,9 @@ source [file join [tcltest::configure -testdir] main.tcl]
 
 # Ensure a pristine initial window state
 resetWindows
+wm geometry . +100+100
+pack propagate . 0
+update
 
 assert {"testutils" in [info procs testutils]}
 
@@ -39,11 +42,18 @@ assert {"testutils" in [info procs testutils]}
 # LOCAL UTILITY PROCS
 #
 
+# deleteTimerEvents --
+#
+#    Used in test setup or cleanup sections to prevent that any timer events
+#    from previous tests interfere with subsequent tests.
+#
 proc deleteTimerEvents {} {
     foreach id [after info] {
+	puts "Warning: left-over timer event $id was cancelled:"
+	puts [after info $id]
 	after cancel $id
-	puts "Warning: left-over timer event $id was cancelled"
     }
+    update; # service any timer events that were already queued
 }
 
 set timingDebug 1
@@ -425,11 +435,14 @@ test testutils-4.4 {repeated creation/deletion of requesting namespace doesn't f
     namespace delete ::zez
 }
 
-test waitForWindowEvent-1.0 {timeout} -body {
+test waitForWindowEvent-1.0 {timeout} -setup {
+    deleteTimerEvents
+} -body {
     waitForWindowEvent . <<WaitForEvent>> 10
 } -result "wait for <<WaitForEvent>> event on . timed out (> 10 ms)" -returnCodes error
 
 test waitForWindowEvent-1.1 {don't stop waiting if event received by child of intended toplevel} -setup {
+    deleteTimerEvents
     pack [frame .f]; # Apparently the frame needs to be mapped once to receive
     update;	     # the window event generated in the test's body. You may
 		     # "pack forget .f" after the first mapping, but we don't
@@ -447,6 +460,7 @@ test waitForWindowEvent-1.1 {don't stop waiting if event received by child of in
 } -result "wait for <<WaitForEvent>> event on . timed out (> 100 ms)" -returnCodes error
 
 test waitForWindowEvent-1.2 {stop waiting if event received by intended toplevel} -setup {
+    deleteTimerEvents
     if {$timingDebug} {
 	testutils import timing
 	dt.reset
@@ -484,8 +498,9 @@ test waitUntil-1.1 {invalid timeout value} -body {
 } -result {invalid timeout value "bogus"} -returnCodes error
 
 test waitUntil-2.1 {timeout default value} -body {
+    deleteTimerEvents
     set x 0
-    set afterID [after 150 {set x 1}]; # expected time out after 127 ms
+    set afterID [after 150 {set x 1}]; # expected time out after 100 ms
     waitUntil {$x == 1}
 } -cleanup {
     after cancel $afterID
@@ -493,10 +508,19 @@ test waitUntil-2.1 {timeout default value} -body {
 } -result {wait for condition "$x == 1" timed out (> 100 ms)} -returnCodes error
 
 test waitUntil-2.2 {custom timeout argument} -body {
+    deleteTimerEvents
     set result [list]
     set x 0
     set afterID [after 50 {set x 1}]
-    lappend result [catch {waitUntil {$x == 1} 19} errMsg]; # expected time out after 31 ms
+    if {$timingDebug} {
+	testutils import timing
+	dt.reset
+    }
+    lappend result [catch {waitUntil {$x == 1} 19} errMsg]; # expected time out after 19 ms
+    if {$timingDebug} {
+	set duration [dt.get]
+	puts "duration = $duration (19 expected)"
+    }
     lappend result $errMsg
     lappend result [expr {$afterID in [after info]}]
     lappend result $x
@@ -506,6 +530,7 @@ test waitUntil-2.2 {custom timeout argument} -body {
 } -result {1 {wait for condition "$x == 1" timed out (> 19 ms)} 1 0}
 
 test waitUntil-3.0 {condition true before invocation, complain} -body {
+    deleteTimerEvents
     set x 1
     waitUntil {$x == 1}
 } -cleanup {
@@ -514,6 +539,7 @@ test waitUntil-3.0 {condition true before invocation, complain} -body {
 -returnCodes error
 
 test waitUntil-3.1 {condition reached while waiting} -body {
+    deleteTimerEvents
     if {$timingDebug} {
 	testutils import timing
 	dt.reset
@@ -541,7 +567,9 @@ test waitUntil-4.2 {evaluation of condition results in error} -body {
     waitUntil {$_nonExistentVariable} 10
 } -result {can't read "_nonExistentVariable": no such variable} -returnCodes error -match glob
 
-test waitUntil-4.3.1 {reentrancy, two simultaneous waiting procs -> condition true before on #2} -body {
+test waitUntil-4.3.1 {reentrancy, two simultaneous waiting procs -> condition true before on #2} -setup {
+    deleteTimerEvents
+} -body {
     set x 0
     after 10 {set x 1}
     waitUntil {[waitUntil {$x == 1}] eq ""}
@@ -549,18 +577,22 @@ test waitUntil-4.3.1 {reentrancy, two simultaneous waiting procs -> condition tr
     unset -nocomplain x
 } -result {condition "[waitUntil {$x == 1}] eq """ was true already before the proc's invocation} -returnCodes error
 
-test waitUntil-4.3.2 {reentrancy, two simultaneous waitings -> timeout on #1} -body {
+test waitUntil-4.3.2 {reentrancy, two simultaneous waitings -> timeout on #1} -setup {
+    deleteTimerEvents
+} -body {
     set x 0
     waitUntil {[waitUntil {$x == 1} 10] eq ""} 20
 } -cleanup {
     unset -nocomplain x
 } -result {wait for condition "$x == 1" timed out (> 10 ms)} -returnCodes error
 
-test waitUntil-4.3.3 {reentrancy, two simultaneous waitings, blocking order xy} -body {
+test waitUntil-4.3.3 {reentrancy, two simultaneous waitings, blocking order xy} -setup {
+    deleteTimerEvents
+    set result [list ]
+} -body {
     set x 0
     set y 0
-    set result [list ]
-    after 50 {set x 1; set y 1}; # detect condition true at 64 ms (is first after 32)
+    after 50 {set x 1; set y 1}; # detect condition true at 63 ms
     after idle {
 	waitUntil {($y == 1) && ([lappend result y:$x$y] ne "dummy")}
     }
@@ -570,14 +602,16 @@ test waitUntil-4.3.3 {reentrancy, two simultaneous waitings, blocking order xy} 
     unset -nocomplain x y result
 } -result {y:11 x:11}
 
-test waitUntil-4.3.4 {reentrancy, three simultaneous waitings, blocking order xyz} -body {
+test waitUntil-4.3.4 {reentrancy, three simultaneous waitings, blocking order xyz} -setup {
+    deleteTimerEvents
+    set result [list ]
+} -body {
     set x 0
     set y 0
     set z 0
-    set result [list ]
     after 10 {set x 1}
     after 20 {set y 1}
-    after 50 {set z 1}; # detect condition true at 64 ms (is first after 32)
+    after 50 {set z 1}; # detect condition true at 63 ms
 			# x and y conditions are evaluated to true immediately
 			# after z-condition is evaluated to true
     after idle {
@@ -592,14 +626,16 @@ test waitUntil-4.3.4 {reentrancy, three simultaneous waitings, blocking order xy
     unset -nocomplain x y z result
 } -result {z:111 y:111 x:111}
 
-test waitUntil-4.3.5 {reentrancy, three simultaneous waitings, blocking order xyz} -body {
+test waitUntil-4.3.5 {reentrancy, three simultaneous waitings, blocking order xyz} -setup {
+    deleteTimerEvents
+    set result [list ]
+} -body {
     set x 0
     set y 0
     set z 0
-    set result [list ]
-    after 10 {set z 1}; # detect condition true at 16 ms (first after 8)
-    after 25 {set y 1}; # detect condition true at 32 ms (first after 16)
-    after 50 {set x 1}; # detect condition true after 64 ms (first after 32)
+    after 10 {set z 1}; # detect condition true at 15 ms
+    after 25 {set y 1}; # detect condition true at 31 ms
+    after 50 {set x 1}; # detect condition true at 63 ms
     after idle {
 	after idle {
 	    waitUntil {($z == 1) && ([lappend result z:$x$y$z] ne "dummy")}
@@ -669,7 +705,7 @@ test mwe-2.3 {configure, restore defaults} -setup {
     lappend result [expr {[mwe configure] eq "-events {<Destroy> <Configure> <Unmap> <Map> <Visibility>  <Expose> <Leave> <Enter> <FocusOut> <FocusIn>} -logvar {}"}]
 } -cleanup {
     mwe off
-    unset -nocomplain result
+    unset -nocomplain result dummy2
 } -result {1 1}
 
 test mwe-3.1 {log monitoring result in log variable} -setup {
@@ -712,15 +748,18 @@ testutils forget event
 #
 testutils import pointer
 
-test waitForPointerWin-1.0 {timeout} -body {
+test waitForPointerWin-1.0 {timeout} -setup {
+    deleteTimerEvents
+} -body {
     #
     # Let the initial pointer position determine the window parameter passed to
     # waitForPointerWin.
     #
-    waitForPointerWin [expr {[getPointerWin] eq "."?{}:"."}] 1
-} -result {waiting for window * to become the pointer window timed out (> 1 ms)} -returnCodes error -match glob
+    waitForPointerWin [expr {[getPointerWin] eq "."?{}:"."}] 10
+} -result {waiting for window * to become the pointer window timed out (> 10 ms)} -returnCodes error -match glob
 
 test waitForPointerWin-1.1 {condition reached, two cases: warp into Tk root window and into root window of the screen} -setup {
+    deleteTimerEvents
     deleteWindows
     wm deiconify .
     wm geometry . 200x200+100+100
@@ -758,8 +797,7 @@ testutils forget pointer
 #
 testutils import timing
 
-test dt-1.1 {Exercise a timing run, default granularity (milliseconds)} -constraints testutils -setup {
-} -body {
+test dt-1.1 {Exercise a timing run, default granularity (milliseconds)} -constraints testutils -body {
     dt.reset
     expr {[dt.get] <= 1}
 } -result 1
