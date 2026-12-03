@@ -928,7 +928,7 @@ WinSystrayCmd(
     enum { OPT_CALLBACK, OPT_IMAGE, OPT_TEXT };
     int cmd, opt;
 
-    HICON hIcon;
+    HICON hIcon = NULL;
     Tcl_Size i;
     IcoInterpInfo *icoInterpPtr = (IcoInterpInfo*) clientData;
     IcoInfo *icoPtr = NULL;
@@ -1001,19 +1001,21 @@ WinSystrayCmd(
 		    return TCL_ERROR;
 		}
 		Tk_PhotoGetSize(photo, &width, &height);
-		Tk_PhotoGetImage(photo, &block);
-		hIcon = CreateIcoFromPhoto(width, height, block);
-		if (hIcon == NULL) {
-		    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-			    "failed to create an iconphoto with image \"%s\"", Tcl_GetString(imageObj)));
-		    return TCL_ERROR;
+		if ((width > 0) && (height > 0)) {
+		    Tk_PhotoGetImage(photo, &block);
+		    hIcon = CreateIcoFromPhoto(interp, Tcl_GetString(imageObj), width, height, block);
+		    if (!hIcon) {
+			return TCL_ERROR;
+		    }
 		}
 	    }
 	    if (cmd == CMD_ADD) {
 		icoPtr = NewIcon(interp, icoInterpPtr, hIcon);
 	    } else {
 		if (imageObj != NULL) {
-		    DestroyIcon(icoPtr->hIcon);
+		    if (icoPtr->hIcon) {
+			DestroyIcon(icoPtr->hIcon);
+		    }
 		    icoPtr->hIcon = hIcon;
 		}
 	    }
