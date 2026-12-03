@@ -314,6 +314,7 @@ static int watchedIBusFd = -1;
 static int keyRepeatPossible = 0;
 static void TkWaylandSetupProc(void *clientData, int flags);
 static void TkWaylandCheckProc(void *clientData, int flags);
+static int TkWaylandFirstConfigurePending(void);
 
 /* Idle loop presentation architecture. */
 
@@ -323,7 +324,9 @@ static void
 TkWaylandDisplayIdleCallback(TCL_UNUSED(void *))
 {
     displayIdleQueued = 0;
-    TkWaylandDisplayAllWindows();
+    if (!TkWaylandFirstConfigurePending()) {
+	TkWaylandDisplayAllWindows();
+    }
 }
 
 /*
@@ -458,7 +461,22 @@ TkWaylandSetupProc(TCL_UNUSED(void *),
 	tkWaylandFlushingIdle = 0;
     }
 
-    int displayPending = TkWaylandDisplayAllWindows();
+    /*
+     * Do not present a frame that was drawn before the compositor's
+     * first configure.  The idle display procs have already run by
+     * now (Tcl runs them before SetupProc), so a pre-configure frame
+     * may already be sitting in the FBO -- presenting it is exactly
+     * the huge first frame.  Skipping the present here is safe: the
+     * first ApplyPendingResizes() above ran MenubarResize +
+     * ExposeSubtree() for the newly configured window, so the next
+     * pass redraws it at the correct logical size and presents that.
+     * Still run DisplayAllWindows() once everything is configured,
+     * so normal frames are never throttled.
+     */
+    int displayPending = 0;
+    if (!TkWaylandFirstConfigurePending()) {
+	displayPending = TkWaylandDisplayAllWindows();
+    }
 
     struct wl_display *display = glfwGetWaylandDisplay();
     if (!display) {
@@ -897,6 +915,66 @@ TkWaylandResizeStateFor(GLFWwindow *window, int create)
 /*
  *----------------------------------------------------------------------
  *
+ * TkWaylandFirstConfigurePending --
+ *
+ *      True if some live toplevel has a GLFW window but has not yet
+ *      had its first framebuffer size applied by
+ *      TkWaylandApplyPendingResizes().  Until that first apply, the
+ *      window has no trustworthy logical size: Tk's changes.width /
+ *      changes.height are still the requested size, the FBO may have
+ *      been sized from the raw framebuffer size, and any frame drawn
+ *      now is drawn at framebuffer pixels as if they were logical
+ *      pixels -- on a HiDPI / fractional-scale output that is the
+ *      10x-too-large first frame in the screencast, and for a newly
+ *      opened child toplevel (e.g. the widget-demo treeview) it
+ *      sticks, because that bad frame is presented and nothing
+ *      re-exposes the whole window afterwards.
+ *
+ *      Popups / menus have no resize-state entry, so they are never
+ *      blocked by this: the earlier regression where menus stopped
+ *      drawing came from gating on a per-window flag that popups
+ *      never cleared.
+ *
+ * Results:
+ *      True if a first configure is still outstanding, false otherwise.
+ *
+ * Side effects:
+ *      None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static int
+TkWaylandFirstConfigurePending(void)
+{
+    int i;
+
+    for (i = 0; i < TKWL_MAX_RESIZE_WINDOWS; i++) {
+	TkWaylandResizeState *st = &resizeStates[i];
+	TkWindow *winPtr;
+
+	if (!st->window || st->appliedFbW >= 0) {
+	    continue;
+	}
+	/* No entry / already applied: nothing outstanding.  An entry
+	 * with applied < 0 is a live window waiting for its first
+	 * configure -- but only if the Tk window still exists.  A
+	 * stale entry for a destroyed window must not block presentation
+	 * forever. */
+	winPtr = TkWaylandGetTkWindow(st->window);
+	if (!winPtr) {
+	    st->window = NULL;
+	    st->pendingFbW = st->pendingFbH = -1;
+	    continue;
+	}
+	return 1;
+    }
+    return 0;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * TkWaylandFramebufferSizeCallback --
  *
  *      Called by GLFW when the framebuffer size of a window changes.
@@ -1217,6 +1295,37 @@ TkWaylandApplyPendingResizes(void)
 	oldWinW = winPtr->changes.width;
 	oldWinH = winPtr->changes.height;
 	glfwGetWindowSize(window, &newWinW, &newWinH);
+	/*
+	 * First apply only: if Tk's stored size is (nearly) the raw
+	 * framebuffer size, it was seeded from the framebuffer before
+	 * the compositor configure arrived (the 10x case: framebuffer
+	 * pixels mistaken for logical pixels).  Recover the logical
+	 * size from the content scale instead of trusting it, so the
+	 * layout that follows is built for logical pixels.  GLFW
+	 * returns the scale the compositor actually assigned; on a
+	 * 1x output this is a no-op (fb / 1 == fb, and GetWindowSize
+	 * already agrees).
+	 */
+	if (firstApply) {
+	    float xscale = 1.0f, yscale = 1.0f;
+	    glfwGetWindowContentScale(window, &xscale, &yscale);
+	    if (xscale > 0.0f && yscale > 0.0f) {
+		int scaledW = (int)(fbW / xscale + 0.5f);
+		int scaledH = (int)(fbH / yscale + 0.5f);
+		/* Only correct when the stored size looks like raw
+		 * framebuffer pixels, not a real logical size. */
+		if (newWinW == fbW && newWinH == fbH
+			&& (scaledW != newWinW || scaledH != newWinH)) {
+		    DEBUG_LOG("TkWaylandApplyPendingResizes: first apply, "
+			      "correcting framebuffer-seeded logical %dx%d -> "
+			      "%dx%d (scale %g x %g)",
+			      newWinW, newWinH, scaledW, scaledH,
+			      (double)xscale, (double)yscale);
+		    newWinW = scaledW;
+		    newWinH = scaledH;
+		}
+	    }
+	}
 	if (newWinW <= 0 || newWinH <= 0) {
 	    DEBUG_LOG("TkWaylandApplyPendingResizes: invalid logical size %dx%d",
 		      newWinW, newWinH);
