@@ -634,7 +634,7 @@ namespace eval ::tk::test::generic {
 	set duration 0
 	set cmd [list expr $condition]
 	set waitUntil($ID,waitVar) 0
-	set timeoutID [after $timeout [namespace code [list set waitUntil($ID,waitVar) -1]]]
+	set timeoutID [after $timeout [list set [namespace current]::waitUntil($ID,waitVar) -1]]
 	while {1} {
 	    if {[catch {uplevel 1 $cmd} result]} {
 		# evaluating the condition resulted in an error
@@ -653,8 +653,8 @@ namespace eval ::tk::test::generic {
 	    # from the minimum 1 ms.
 	    #
 	    set duration [expr {$duration == 0?1:2 * $duration}]
-	    set afterID [after $duration [list incr waitUntil($ID,waitVar)]]
-	    vwait waitUntil($ID,waitVar)
+	    set afterID [after $duration [list incr [namespace current]::waitUntil($ID,waitVar)]]
+	    vwait [namespace current]::waitUntil($ID,waitVar)
 	    if {$waitUntil($ID,waitVar) == -1} {
 		after cancel $afterID
 		unset waitUntil($ID,waitVar)
