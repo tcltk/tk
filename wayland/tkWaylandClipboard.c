@@ -72,9 +72,9 @@ static WaylandClipboard clip = {0};
 static void WaylandPublish(const char *text, size_t len);
 static void WaylandClear(void);
 static void WaylandDispatch(void);
-static void ClipSourceSetup(ClientData clientData, int flags);
-static void ClipSourceCheck(ClientData clientData, int flags);
-static void ClipExitHandler(ClientData clientData);
+static void ClipSourceSetup(void *clientData, int flags);
+static void ClipSourceCheck(void *clientData, int flags);
+static void ClipExitHandler(void *clientData);
 static void WaylandTryClaimSource(void);
 static void QueueClipboardLost(void);
 
@@ -1036,8 +1036,9 @@ WaylandDispatch(void)
  */
 
 static void
-ClipSourceSetup(TCL_UNUSED(ClientData),
-		int flags)
+ClipSourceSetup(
+    TCL_UNUSED(void *),
+    int flags)
 {
     static const Tcl_Time zero = {0, 0};
     int pending = 0;
@@ -1061,8 +1062,9 @@ ClipSourceSetup(TCL_UNUSED(ClientData),
 }
 
 static void
-ClipSourceCheck(TCL_UNUSED(ClientData),
-		int flags)
+ClipSourceCheck(
+    TCL_UNUSED(void *),
+    int flags)
 {
     if (flags & TCL_FILE_EVENTS) {
 	WaylandDispatch();
@@ -1204,7 +1206,8 @@ TkWaylandClipboardCleanup(void)
  */
 
 static void
-ClipExitHandler(TCL_UNUSED(ClientData))
+ClipExitHandler(
+    TCL_UNUSED(void *))
 {
     TkWaylandClipboardCleanup();
 }

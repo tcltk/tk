@@ -478,14 +478,14 @@ TkWaylandHandleProtocol(WmInfo *wmPtr, int protocol)
             if (interp == NULL) {
                 continue;
             }
-            Tcl_Preserve((ClientData)interp);
-            Tcl_Preserve((ClientData)wmPtr->winPtr);
+            Tcl_Preserve(interp);
+            Tcl_Preserve(wmPtr->winPtr);
             int result = Tcl_EvalEx(interp, protPtr->command, -1, TCL_EVAL_GLOBAL);
             if (result != TCL_OK) {
                 Tcl_BackgroundError(interp);
             }
-            Tcl_Release((ClientData)wmPtr->winPtr);
-            Tcl_Release((ClientData)interp);
+            Tcl_Release(wmPtr->winPtr);
+            Tcl_Release(interp);
             return 1;
         }
     }

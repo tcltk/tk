@@ -210,7 +210,7 @@ static int pendingRootIsMenubar = 0;
 static int pendingRootIsPassive = 0;
 
 /* Menu stack management. */
-static void MenuStackWindowEventProc(ClientData clientData, XEvent *eventPtr);
+static void MenuStackWindowEventProc(void *clientData, XEvent *eventPtr);
 static void MenuStackPop(int toDepth);
 static int MenuStackFindLevel(TkMenu *menuPtr);
 static int MenuIsPassive(TkMenu *menuPtr);
@@ -592,7 +592,7 @@ TkpMenuNewEntry(TCL_UNUSED(TkMenuEntry *)) /* mePtr */
  */
 
 static void
-MenuStackWindowEventProc(ClientData clientData, XEvent *eventPtr)
+MenuStackWindowEventProc(void *clientData, XEvent *eventPtr)
 {
     TkMenu *menuPtr = (TkMenu *)clientData;
     int i;
@@ -3112,7 +3112,7 @@ MenuStackPop(
         memset(entry, 0, sizeof(*entry));
         if (poppedTkwin) {
             Tk_DeleteEventHandler(poppedTkwin, StructureNotifyMask,
-            MenuStackWindowEventProc, (ClientData)poppedMenuPtr);
+            MenuStackWindowEventProc, poppedMenuPtr);
         }
     }
 }
@@ -3879,7 +3879,7 @@ TkWaylandPostMenuAtAnchor(
     }
 
     Tk_CreateEventHandler(menuPtr->tkwin, StructureNotifyMask,
-                       MenuStackWindowEventProc, (ClientData)menuPtr);
+                       MenuStackWindowEventProc, menuPtr);
 
     MenuDrawIntoPopup(menuPtr, popup);
 

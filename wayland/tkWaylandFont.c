@@ -4771,7 +4771,7 @@ static const struct {
  */
 
 static void
-CreateStandardNamedFonts(ClientData clientData)
+CreateStandardNamedFonts(void *clientData)
 {
     TkMainInfo *mainPtr = (TkMainInfo *) clientData;
     if (mainPtr == NULL || mainPtr->winPtr == NULL) {
@@ -4845,7 +4845,7 @@ CreateStandardNamedFonts(ClientData clientData)
 
 static void
 MainWindowDestroyed(
-    ClientData clientData,
+    void *clientData,
     XEvent *eventPtr)
 {
     if (eventPtr->type == DestroyNotify) {
@@ -4877,7 +4877,7 @@ TkpFontPkgInit(TkMainInfo *mainPtr)
         fcInitialized = 1;
     }
 
-    Tcl_DoWhenIdle(CreateStandardNamedFonts, (ClientData) mainPtr);
+    Tcl_DoWhenIdle(CreateStandardNamedFonts, mainPtr);
 
     /*
      * The application can be deleted before the idle callback runs (e.g.

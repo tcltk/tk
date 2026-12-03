@@ -2452,7 +2452,7 @@ TkWaylandIbusFdClose(void)
 
 static void
 IbusBusHandler(
-    ClientData clientData,  /* sd_bus * for the IBus connection. */
+    void *clientData,  /* sd_bus * for the IBus connection. */
     int mask)               /* TCL_READABLE when fd has data. */
 {
     sd_bus *bus = (sd_bus *)clientData;
@@ -2517,7 +2517,7 @@ IbusBusHandler(
 
 static void
 IbusEventSetup(
-    ClientData clientData,  /* Unused (may be NULL). */
+    TCL_UNUSED(void *),
     int flags)              /* TCL_WINDOW_EVENTS when setting up window events. */
 {
     if (!(flags & TCL_WINDOW_EVENTS) || !ibus_bus) return;
@@ -2569,7 +2569,7 @@ IbusEventSetup(
 
 static void
 IbusEventCheck(
-    ClientData clientData,  /* Unused (may be NULL). */
+    TCL_UNUSED(void *),
     int flags)              /* TCL_WINDOW_EVENTS when checking window events. */
 {
     if (!(flags & TCL_WINDOW_EVENTS) || !ibus_bus) return;
