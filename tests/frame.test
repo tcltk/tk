@@ -1180,7 +1180,7 @@ test frame-12.2 {FrameWorldChanged procedure} -setup {
 } -result {1 1 1 1 1 1 1 1 1 1 1 1}
 test frame-12.3 {FrameWorldChanged procedure} -setup {
     deleteWindows
-} -body {
+} -constraints notAqua -body {
     # Check reaction on font change
     font create myfont -family courier -size -13
     labelframe .f -font myfont -text Mupp

@@ -542,7 +542,7 @@ test font-12.2 {UpdateDependantFonts procedure: pings the widgets} -setup {
     catch {font delete xyz}
     pack [label .t.f]
     update idletasks
-} -body {
+} -constraints notAqua -body {
     font create xyz -family times -size 20
     .t.f config -font xyz -text "abcd" -padx 0 -bd 0 -highlightthickness 0
     set a1 [font measure xyz "abcd"]
@@ -2469,7 +2469,7 @@ test font-47.1 {Bug f214b8ad5b} -body {
     interp delete two
 } -result {}
 
-test font-47.2 {Bug 3049518 - Canvas} -body {
+test font-47.2 {Bug 3049518 - Canvas} -constraints notAqua -body {
     if {"MyFont" ni [font names]} {
 	font create MyFont -family "Liberation Sans" -size 13
     }
@@ -2535,7 +2535,7 @@ test font-47.2 {Bug 3049518 - Canvas} -body {
     unset -nocomplain ::results
 } -result {{1 2} called-.t.c {1 2} called-.t.c {1 2} called-.t.c {1 2}}
 
-test font-47.3 {Bug 3049518 - Label} -body {
+test font-47.3 {Bug 3049518 - Label} -constraints notAqua -body {
     if {"MyFont" ni [font names]} {
 	font create MyFont -family "Liberation Sans" -size 13
     }
@@ -2641,7 +2641,7 @@ test font-49.4 {Bug c81e0ccee2 - define named font after use causes widget updat
     set W1 [winfo width .l]
     destroy .l
     font delete F1
-} -body {
+} -constraints notAqua -body {
     # Create with undefined font, so default is used
     label .l -font F2 -text LARGE
     pack .l

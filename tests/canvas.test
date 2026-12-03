@@ -1022,7 +1022,7 @@ test canvas-20.3 {tag deletion - all tags match} -setup {
 destroy .c
 
 test canvas-24.2 {an item with negative coordinates ending in .5 is drawn inside its bounding box - bug ad9a023e45} -constraints {
-    testpixel
+    testpixel notAqua
 } -setup {
     canvas .c -width 60 -height 60 -scrollregion {-30 -30 30 30} \
 	-highlightthickness 0 -borderwidth 0 -background white

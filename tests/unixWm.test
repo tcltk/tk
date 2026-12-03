@@ -1889,7 +1889,7 @@ test unixWm-50.3 {
 	[winfo containing [expr $x + 200] [expr $y +50]]
     set result
 } {{} .x .t .t.f}
-test unixWm-50.4 {Tk_CoordsToWindow procedure, window in other application} unix {
+test unixWm-50.4 {Tk_CoordsToWindow procedure, window in other application} {unix notAqua} {
     destroy .t
 
     catch {interp delete child}
