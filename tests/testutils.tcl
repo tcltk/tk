@@ -1575,6 +1575,20 @@ namespace eval ::tk::test::timing {
 	set dt(t0) [clock milliseconds]
     }
 
+    proc clock_granularity {} {
+	set i 0
+	set t0 [clock clicks]
+	dt.reset microseconds
+	while {$i < 100} {
+	    set t1 [clock clicks]
+	    if {$t1 > $t0} {
+		incr i
+	    }
+	    set t0 $t1
+	}
+	return [expr {[dt.get] / 100.0}]
+    }
+
     proc dt.get {} {
 	variable dt
 	set now [clock $dt(granularity)]
