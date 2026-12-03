@@ -2,7 +2,6 @@
  * tkWaylandNotify.c --
  *
  *      Tcl event source for integrating Wayland/GLFW event loop with Tk.
- *      Now uses file events for proper integration rather than just a timer.
  *
  * Copyright © 2001-2009 Apple Inc.
  * Copyright © 2005-2009 Daniel A. Steffen <das@users.sourceforge.net>
@@ -14,39 +13,6 @@
  */
 
 
-/*
- * This file contains the implementation of a Tcl Notifier for Wayland.
- *
- * The design is a single-threaded event loop integration grafting GLFW's
- * main-thread polling mechanics and native protocols (IBus/DBus) onto
- * the standard Tcl Notifier framework (Tcl_CreateEventSource).
- *
- * Architecture and Event Flow
- * ----------------------------
- *
- * Frame Presentation
- *   Synchronized with Tcl's idle cycle via TkWaylandDisplayAllWindows
- *   at the start of SetupProc. FBO data is blitted to GLFW buffer 0 and swapped.
- *
- * IPC Message Draining
- *   IBus/DBus messages are drained inline via sd_bus_process in
- *   the CheckProc to prevent input starvation during continuous redraw
- *   cycles.
- *
- * GLFW Event Polling
- *   SetupProc checks for data waiting on the wayland socket or in the
- *   default queue. If there is data available, it calls
- *   Tcl_SetMaxBlockTime({0,0}) to prevent Tcl_WaitForEvent from blocking.
- *   Otherwise Tcl blocks until the Wayland or IBus socket becomes readable,
- *   except that it wakes up after one display frame cycle (~16.7ms) while
- *   a window display was throttled or a key may be auto-repeating (GLFW's
- *   key repeat timer is not visible to Tcl).
- *
- * Popup Window events
- *   Since these are not processed by gflwPollEvents, the CheckProc processes
- *   them separately using wayland calls.
- *
- */
 
 /* Debugging.
 #define DEBUG_CHANNEL stdout
@@ -68,6 +34,72 @@ extern int tkWaylandLastRootY;
 #include <errno.h>
 #include "GLFW/glfw3native.h"
 #include <poll.h>
+/*
+ * This file contains the implementation of a Tcl Notifier for Wayland.
+ *
+ * The design is a single-threaded event loop integration grafting GLFW's
+ * main-thread polling mechanics and native protocols (IBus/DBus) onto
+ * the standard Tcl Notifier framework (Tcl_CreateEventSource).
+ *
+ * Architecture and Event Flow
+ * ----------------------------
+ *
+ * Frame Presentation
+ *   SetupProc applies pending resizes, drains idle events so display
+ *   procs paint the new layout into the FBO, then calls
+ *   TkWaylandDisplayAllWindows() to blit and swap.  Presentation is
+ *   skipped while TkWaylandFirstConfigurePending() is true, so a frame
+ *   drawn before the compositor's first configure is never presented at
+ *   raw framebuffer size.  The idle drain is bounded and guarded by
+ *   tkWaylandFlushingIdle against re-entrant ConfigureNotify display
+ *   procs.
+ *
+ * Coalesced Resizing
+ *   GLFW framebuffer-size callbacks only record the newest size;
+ *   TkWaylandApplyPendingResizes() does one layout + FBO + damage pass
+ *   per event-loop iteration.  The FBO grows with 1.5x headroom and is
+ *   reused untouched on shrink or growth within headroom; only newly
+ *   exposed strips are damaged.  The tree is re-laid-out only when the
+ *   logical size actually changed, and a first-apply size seeded from
+ *   raw framebuffer pixels is corrected via the content scale.
+ *   Windows not yet ready keep their size pending and set
+ *   resizeRetryNeeded so SetupProc wakes within one frame to retry.
+ *
+ * IPC Message Draining
+ *   IBus/DBus messages are drained inline via sd_bus_process in
+ *   CheckProc to prevent input starvation during redraw cycles;
+ *   sd_bus_flush() follows to avoid D-Bus reply deadlocks.
+ *
+ * Wakeup Strategy
+ *   File events on the Wayland and IBus sockets are the primary wakeup
+ *   path (TkWaylandWatchFd; TkWaylandFdProc is a no-op that only wakes
+ *   Tcl_WaitForEvent).  The ~16.7ms timer fallback fires only when a
+ *   display was throttled, a key may be auto-repeating, outgoing
+ *   requests need a retry flush, or a resize needs retrying.
+ *
+ * GLFW Event Polling
+ *   SetupProc flushes requests, prepares a non-blocking read, and
+ *   polls; socket activity or queued events force a zero block time.
+ *   CheckProc runs glfwPollEvents() and drains popup-window events via
+ *   wl_display_dispatch_pending(), since GLFW does not process them.
+ *
+ * IME / Key Gating
+ *   IBus receives all presses except function keys and Ctrl/Alt/Super
+ *   chords.  When IBus consumes a key, lastKeyWasImeHandled suppresses
+ *   the duplicate codepoint in TkWaylandCharCallback (IME commit text
+ *   arrives separately); otherwise the text would sit in pendingText
+ *   until an unrelated key drained the backlog.  A 12ms scancode+time
+ *   guard coalesces duplicate PRESS/REPEAT deliveries.
+ *
+ * Menu / Menubar Input Routing
+ *   Every input callback first consults the menu layers.  The menubar
+ *   strip is hit-tested explicitly even with no popup stack, because
+ *   the first click on e.g. "File" must post a cascade before any stack
+ *   exists.  While a popup stack is active, cursor motion, buttons, and
+ *   scroll route exclusively to the menu hit-test / dismiss logic (menu
+ *   subsurfaces have no GLFW window).  The key callback implements full
+ *   keyboard menu navigation (arrows, Return/Space, Escape, F10).
+ */
 
 /*
  * Forward declarations for IBus integration (implemented in tkWaylandKey.c).
@@ -342,21 +374,22 @@ static inline int TkWaylandHasPendingRedraw(void) {
  * Tk_WaylandSetupTkNotifier --
  *
  *      Called during Tk initialization to install the Wayland/GLFW
- *      event source. Creates an eventfd for wakeup and registers it
- *      with Tcl's event loop for proper integration.
+ *      event source.
  *
  * Results:
  *      None.
  *
  * Side effects:
- *      Installs TkWaylandSetupProc and TkWaylandCheckProc
- *      as Tcl event sources. Creates a wakeup file descriptor and
- *      registers it with Tcl. Creates a heartbeat timer as fallback.
- *      Registers an exit handler for cleanup.
+ *      Installs TkWaylandSetupProc and TkWaylandCheckProc as a Tcl
+ *      event source via Tcl_CreateEventSource, and registers
+ *      TkWaylandNotifyExitHandler as a Tk exit handler.  File handlers
+ *      for the Wayland and IBus sockets are registered later, on the
+ *      first SetupProc pass, once those descriptors are known
+ *      (TkWaylandWatchFd).  Marks the thread-specific state as
+ *      initialized.
  *
  *----------------------------------------------------------------------
  */
-
 void
 Tk_WaylandSetupTkNotifier(void)
 {
@@ -437,9 +470,7 @@ TkWaylandSetupProc(TCL_UNUSED(void *),
      * The Tcl event loop will have run all pending display procs
      * before calling this function.  Now we can swap the GL buffers
      * for any window on which some drawing has been done.
-     */
-
-    /*
+     *
      * Apply any coalesced framebuffer-size changes first.  That queues
      * ConfigureNotify (and strip exposes) as idle work.  Drain those
      * idle tasks here so the new layout is painted into the FBO before
@@ -527,7 +558,7 @@ TkWaylandSetupProc(TCL_UNUSED(void *),
 
     int r = poll(pfds, nfds, 0);
     if (r > 0 || queued) {
-        /* Socket activity detected - process without blocking */
+        /* Socket activity detected - process without blocking. */
         Tcl_SetMaxBlockTime(&noBlock);
     } else if (displayPending || keyRepeatPossible || !flushed
 	    || resizeRetryNeeded) {
@@ -583,7 +614,7 @@ TkWaylandCheckProc(TCL_UNUSED(void *), int flags)
     glfwPollEvents();
     TkWaylandApplyPendingResizes();
 
-    /* Process events for popup windows */
+    /* Process events for popup windows. */
     struct wl_display *display = glfwGetWaylandDisplay();
     if (display) {
         wl_display_dispatch_pending(display);
@@ -924,11 +955,8 @@ TkWaylandResizeStateFor(GLFWwindow *window, int create)
  *      changes.height are still the requested size, the FBO may have
  *      been sized from the raw framebuffer size, and any frame drawn
  *      now is drawn at framebuffer pixels as if they were logical
- *      pixels -- on a HiDPI / fractional-scale output that is the
- *      10x-too-large first frame in the screencast, and for a newly
- *      opened child toplevel (e.g. the widget-demo treeview) it
- *      sticks, because that bad frame is presented and nothing
- *      re-exposes the whole window afterwards.
+ *      pixels -- on a HiDPI / fractional-scale output that may be
+ *      too large.
  *
  *      Popups / menus have no resize-state entry, so they are never
  *      blocked by this: the earlier regression where menus stopped
@@ -956,11 +984,13 @@ TkWaylandFirstConfigurePending(void)
 	if (!st->window || st->appliedFbW >= 0) {
 	    continue;
 	}
-	/* No entry / already applied: nothing outstanding.  An entry
+	/*
+	 * No entry / already applied: nothing outstanding.  An entry
 	 * with applied < 0 is a live window waiting for its first
 	 * configure -- but only if the Tk window still exists.  A
 	 * stale entry for a destroyed window must not block presentation
-	 * forever. */
+	 * forever.
+	 */
 	winPtr = TkWaylandGetTkWindow(st->window);
 	if (!winPtr) {
 	    st->window = NULL;
@@ -1012,9 +1042,11 @@ TkWaylandFramebufferSizeCallback(
                   width, height);
         return;
     }
-    /* Never do layout / GL work inside the GLFW callback: it can fire
+    /*
+     * Never do layout / GL work inside the GLFW callback: it can fire
      * many times per drag tick, re-entrantly, mid-event-loop.  Just
-     * remember the newest size; intermediates are dropped. */
+     * remember the newest size; intermediates are dropped.
+     */
     st = TkWaylandResizeStateFor(window, 1);
     if (!st) {
         DEBUG_LOG("FramebufferSizeCallback: no resize state slot for %dx%d",
@@ -1062,10 +1094,12 @@ TkWaylandEnsureFboSize(
 		nvgImageSize(infoPtr->vg, oldFb->image, &allocW, &allocH);
 	    }
 	    if (!oldFb || fbW > allocW || fbH > allocH) {
-		/* Grow (with headroom) or first FBO: realloc once, copy
+		/*
+		 * Grow (with headroom) or first FBO: realloc once, copy
 		 * old pixels top-anchored (NanoVG is y-down), clear only
 		 * the fresh allocation so the new strip never shows raw
-		 * GPU memory. */
+		 * GPU memory.
+		 */
 		int growW = fbW, growH = fbH;
 		NVGLUframebuffer *newFb;
 
@@ -1147,9 +1181,11 @@ TkWaylandEnsureFboSize(
 			  "for %dx%d (shrink or within headroom) for %s",
 			  allocW, allocH, fbW, fbH, Tk_PathName(winPtr));
 	    }
-	    /* Else: shrink, or grow inside the headroom allocation:
+	    /*
+	     * Else: shrink, or grow inside the headroom allocation:
 	     * reuse the FBO untouched.  No copy, no clear, no realloc.
-	     * The delta expose below repaints the new strip. */
+	     * The delta expose below repaints the new strip.
+	     */
 }
 
 /*
@@ -1298,8 +1334,7 @@ TkWaylandApplyPendingResizes(void)
 	/*
 	 * First apply only: if Tk's stored size is (nearly) the raw
 	 * framebuffer size, it was seeded from the framebuffer before
-	 * the compositor configure arrived (the 10x case: framebuffer
-	 * pixels mistaken for logical pixels).  Recover the logical
+	 * the compositor configure arrived. Recover the logical
 	 * size from the content scale instead of trusting it, so the
 	 * layout that follows is built for logical pixels.  GLFW
 	 * returns the scale the compositor actually assigned; on a
@@ -1312,8 +1347,10 @@ TkWaylandApplyPendingResizes(void)
 	    if (xscale > 0.0f && yscale > 0.0f) {
 		int scaledW = (int)(fbW / xscale + 0.5f);
 		int scaledH = (int)(fbH / yscale + 0.5f);
-		/* Only correct when the stored size looks like raw
-		 * framebuffer pixels, not a real logical size. */
+		/*
+		 * Only correct when the stored size looks like raw
+		 * framebuffer pixels, not a real logical size.
+		 */
 		if (newWinW == fbW && newWinH == fbH
 			&& (scaledW != newWinW || scaledH != newWinH)) {
 		    DEBUG_LOG("TkWaylandApplyPendingResizes: first apply, "
@@ -1345,19 +1382,23 @@ TkWaylandApplyPendingResizes(void)
 
 	winPtr->changes.width = newWinW;
 	winPtr->changes.height = newWinH;
-	/* Only re-lay-out when the logical size actually changed
-	 * (a scale-only framebuffer change must not ping-pong). */
+	/*
+	 * Only re-lay-out when the logical size actually changed
+	 * (a scale-only framebuffer change must not ping-pong).
+	 */
 	if (newWinW != oldWinW || newWinH != oldWinH) {
 	    DEBUG_LOG("TkWaylandApplyPendingResizes: configuring %s",
 		      Tk_PathName(winPtr));
 	    TkWaylandMenubarResize(winPtr);
 	    GenerateConfigureNotify(winPtr, 1);
-	    /* Damage only the newly exposed strips.  Everything else
+	    /*
+	     * Damage only the newly exposed strips.  Everything else
 	     * is preserved pixels; ExposeSubtree() over the whole tree
 	     * forced every widget to re-render (NanoVG text included)
 	     * on every drag tick, which was most of the lag.  Children
 	     * whose allocation changed repaint via their own
-	     * ConfigureNotify/display procs. */
+	     * ConfigureNotify/display procs.
+	     */
 	    if (winPtr->privatePtr->fb) {
 		tkWaylandInvalidateClipRectsForTree(winPtr);
 		DEBUG_LOG("TkWaylandApplyPendingResizes: damaging strips for %s",
