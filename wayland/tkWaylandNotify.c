@@ -12,28 +12,6 @@
  *
  */
 
-
-
-/* Debugging.
-#define DEBUG_CHANNEL stdout
-#define DEBUG_LABEL "notify"
-*/
-
-#include "tkInt.h"
-#include "tkMenu.h"
-#include "tkWaylandInt.h"
-#include "tkWaylandWm.h"
-#include <xkbcommon/xkbcommon.h>
-#include <GLFW/glfw3.h>
-
-/* Pointer cache - defined in tkWaylandMouseEvent.c */
-extern int tkWaylandLastRootX;
-extern int tkWaylandLastRootY;
-
-#include <unistd.h>
-#include <errno.h>
-#include "GLFW/glfw3native.h"
-#include <poll.h>
 /*
  * This file contains the implementation of a Tcl Notifier for Wayland.
  *
@@ -100,6 +78,28 @@ extern int tkWaylandLastRootY;
  *   subsurfaces have no GLFW window).  The key callback implements full
  *   keyboard menu navigation (arrows, Return/Space, Escape, F10).
  */
+
+
+/* Debugging.
+#define DEBUG_CHANNEL stdout
+#define DEBUG_LABEL "notify"
+*/
+
+#include "tkInt.h"
+#include "tkMenu.h"
+#include "tkWaylandInt.h"
+#include "tkWaylandWm.h"
+#include <xkbcommon/xkbcommon.h>
+#include <GLFW/glfw3.h>
+
+/* Pointer cache - defined in tkWaylandMouseEvent.c */
+extern int tkWaylandLastRootX;
+extern int tkWaylandLastRootY;
+
+#include <unistd.h>
+#include <errno.h>
+#include "GLFW/glfw3native.h"
+#include <poll.h>
 
 /*
  * Forward declarations for IBus integration (implemented in tkWaylandKey.c).
