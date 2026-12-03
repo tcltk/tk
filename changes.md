@@ -20,6 +20,7 @@ to the userbase.
  - [Aqua: implement stippling for text](https://core.tcl-lang.org/tk/tktview/4cf7dc)
  - [Aqua: crash after passing zero-pixel image to tk systray create](https://core.tcl-lang.org/tk/tktview/49da37)
  - [Aqua: avoid crash in tk sysnotify](https://core.tcl-lang.org/tk/tktview/005656)
+ - [windowing system includes after Tcl includes](https://core.tcl-lang.org/tk/tktview/e24c4c)
 
 Release Tk 9.0.5 arises from the check-in with tag `core-9-0-5`.
 
