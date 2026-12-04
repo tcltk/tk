@@ -48,6 +48,7 @@ to the userbase.
  - [Aqua: tests send-13.1 and send-13.2 fail with "-singleproc 0"](https://core.tcl-lang.org/tk/tktview/e898fa)
  - [make "winfo isdark" answer on X11](https://core.tcl-lang.org/tk/tktview/fb4d58)
  - [windowing system includes after Tcl includes](https://core.tcl-lang.org/tk/tktview/e24c4c)
+ - [Embedded application exits with an X error when its container is destroyed](https://core.tcl-lang.org/tk/tktview/f1fe73)
 
 Release Tk 9.1.0 arises from the check-in with tag `core-9-1-0`.
 
