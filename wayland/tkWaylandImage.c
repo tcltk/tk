@@ -64,9 +64,9 @@ DestroyImage(
 {
     if (imagePtr) {
         if (imagePtr->data) {
-            ckfree(imagePtr->data);
+            Tcl_Free(imagePtr->data);
         }
-        ckfree((char *)imagePtr);
+        Tcl_Free((char *)imagePtr);
     }
     return 0;
 }
@@ -257,7 +257,7 @@ XCreateImage(
     if (bitmap_pad <= 0) {
         bitmap_pad = 32;
     }
-    imagePtr = (XImage*)ckalloc(sizeof(XImage));
+    imagePtr = (XImage*)Tcl_Alloc(sizeof(XImage));
     memset(imagePtr, 0, sizeof(XImage));
 
     imagePtr->width = width;
@@ -405,7 +405,7 @@ TkpPutRGBAImage(
         TkWaylandEndDraw(&dc);
         return TCL_ERROR;
     }
-    rgbaData = ckalloc(numPixels * 4);
+    rgbaData = Tcl_Alloc(numPixels * 4);
     if (!rgbaData) {
         TkWaylandEndDraw(&dc);
         return TCL_ERROR;
@@ -432,7 +432,7 @@ TkpPutRGBAImage(
 
     /* Create the texture atlas inside the active GLES NanoVG context. */
     imageId = nvgCreateImageRGBA(dc.vg, width, height, 0, rgbaData);
-    ckfree(rgbaData);
+    Tcl_Free(rgbaData);
 
     if (imageId <= 0) {
         TkWaylandEndDraw(&dc);
@@ -511,7 +511,7 @@ XGetImage(
 
             bpl = imagePtr->bytes_per_line;
             size = bpl * height;
-            imagePtr->data = (char *)ckalloc(size);
+            imagePtr->data = (char *)Tcl_Alloc(size);
             memset(imagePtr->data, 0, size);
 
             /* Copy the requested region from bitmapData. */
@@ -564,7 +564,7 @@ XGetImage(
 
     bpl = imagePtr->bytes_per_line;
     size = bpl * height;
-    imagePtr->data = (char *)ckalloc(size);
+    imagePtr->data = (char *)Tcl_Alloc(size);
     memset(imagePtr->data, 0, size);
     _XInitImageFuncPtrs(imagePtr);
 
@@ -611,7 +611,7 @@ XGetImage(
 
         if (x1 > x0 && y1 > y0) {
             int rw = x1 - x0, rh = y1 - y0;
-            unsigned char *glBuffer = ckalloc((size_t)rw * rh * 4);
+            unsigned char *glBuffer = Tcl_Alloc((size_t)rw * rh * 4);
 
             glfwMakeContextCurrent(glfwWindow);
             nvgluBindFramebuffer(fb);
@@ -637,7 +637,7 @@ XGetImage(
                             | ((unsigned long)p[1] << 8) | p[2]);
                 }
             }
-            ckfree(glBuffer);
+            Tcl_Free(glBuffer);
         }
     }
 
@@ -781,7 +781,7 @@ TkWaylandGetStippleImage(
     if (w <= 0 || h <= 0 || (size_t)w * (size_t)h > SIZE_MAX / 4) {
 	return 0;
     }
-    rgba = (unsigned char *)ckalloc((size_t)w * (size_t)h * 4);
+    rgba = (unsigned char *)Tcl_Alloc((size_t)w * (size_t)h * 4);
 
     for (y = 0; y < h; y++) {
 	const unsigned char *row = pixmapPtr->bitmapData
@@ -797,7 +797,7 @@ TkWaylandGetStippleImage(
 
     id = nvgCreateImageRGBA(vg, w, h,
 	    NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY | NVG_IMAGE_NEAREST, rgba);
-    ckfree(rgba);
+    Tcl_Free(rgba);
     if (id <= 0) {
 	return 0;
     }
@@ -946,7 +946,7 @@ XCopyPlane(
         TkWaylandEndDraw(&dc);
         return BadAlloc;
     }
-    expandedData = ckalloc(numPixels * 4);
+    expandedData = Tcl_Alloc(numPixels * 4);
     if (!expandedData) {
         TkWaylandEndDraw(&dc);
         return BadAlloc;
@@ -999,7 +999,7 @@ XCopyPlane(
 
     /* Create NanoVG image from expanded RGBA data. */
     imageId = nvgCreateImageRGBA(dc.vg, width, height, 0, expandedData);
-    ckfree(expandedData);
+    Tcl_Free(expandedData);
 
     if (imageId <= 0) {
         TkWaylandEndDraw(&dc);
@@ -1099,7 +1099,7 @@ PutBitmapImage(
     rgba.depth = 24;
     rgba.bits_per_pixel = 32;
     rgba.bytes_per_line = (int)(width * 4);
-    rgba.data = (char *)ckalloc((size_t)width * height * 4);
+    rgba.data = (char *)Tcl_Alloc((size_t)width * height * 4);
     if (rgba.data == NULL) {
 	return BadAlloc;
     }
@@ -1131,7 +1131,7 @@ PutBitmapImage(
 
     rc = TkpPutRGBAImage(display, drawable, gc, &rgba, 0, 0,
 	    dest_x, dest_y, width, height);
-    ckfree(rgba.data);
+    Tcl_Free(rgba.data);
     return (rc == 0) ? Success : BadAlloc;
 }
 
@@ -1183,7 +1183,7 @@ XPutImage(
 	size_t size = (size_t) image->bytes_per_line * image->height;
 	int bpp = image->bits_per_pixel / 8;
 
-	rgba.data = (char *) ckalloc(size);
+	rgba.data = (char *) Tcl_Alloc(size);
 	for (int j = 0; j < image->height; j++) {
 	    unsigned char *src = (unsigned char *) image->data
 		    + (size_t) j * image->bytes_per_line;
@@ -1201,7 +1201,7 @@ XPutImage(
 	}
 	rc = TkpPutRGBAImage(display, drawable, gc, &rgba,
 		src_x, src_y, dest_x, dest_y, width, height);
-	ckfree(rgba.data);
+	Tcl_Free(rgba.data);
     } else {
 	rc = TkpPutRGBAImage(display, drawable, gc, image,
 		src_x, src_y, dest_x, dest_y, width, height);

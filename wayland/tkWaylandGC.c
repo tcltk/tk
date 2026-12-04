@@ -1189,7 +1189,7 @@ Tk_GetPixmap(
         printf("No GLFW window info (not yet initialized)!\n");
         return None;
     }
-    pixmapPtr = ckalloc(sizeof(TkWaylandPixmap));
+    pixmapPtr = Tcl_Alloc(sizeof(TkWaylandPixmap));
     memset(pixmapPtr, 0, sizeof(TkWaylandPixmap));
     pixmapPtr->glfwWindow = glfwWindow;
     pixmapPtr->width = width;
@@ -1302,11 +1302,11 @@ Tk_FreePixmap(
     }
 
     if (pixmapPtr->bitmapData) {
-        ckfree(pixmapPtr->bitmapData);
+        Tcl_Free(pixmapPtr->bitmapData);
         pixmapPtr->bitmapData = NULL;
     }
 
-    ckfree(pixmapPtr);
+    Tcl_Free(pixmapPtr);
 }
 
 /*
@@ -1945,7 +1945,7 @@ TkWaylandSetBitmapData(
 
     /* Free any existing bitmap data. */
     if (pixmapPtr->bitmapData) {
-        ckfree(pixmapPtr->bitmapData);
+        Tcl_Free(pixmapPtr->bitmapData);
         pixmapPtr->bitmapData = NULL;
     }
 
@@ -1954,7 +1954,7 @@ TkWaylandSetBitmapData(
     size_t dataSize = (size_t)bytesPerLine * height;
 
     /* Allocate and copy the bitmap data. */
-    pixmapPtr->bitmapData = (unsigned char *)ckalloc(dataSize);
+    pixmapPtr->bitmapData = (unsigned char *)Tcl_Alloc(dataSize);
     if (!pixmapPtr->bitmapData) {
         return;
     }

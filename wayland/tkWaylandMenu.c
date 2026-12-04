@@ -649,7 +649,7 @@ SetHelpMenu(TkMenu *menuPtr)
             && (cascadeEntryPtr->menuPtr->mainMenuPtr->tkwin != NULL)
             && (menuPtr->mainMenuPtr->tkwin != NULL)) {
             TkMenu *mainMenuPtr = cascadeEntryPtr->menuPtr->mainMenuPtr;
-            char *helpMenuName = (char *)ckalloc(strlen(Tk_PathName(
+            char *helpMenuName = (char *)Tcl_Alloc(strlen(Tk_PathName(
                                                                     mainMenuPtr->tkwin)) + strlen(".help") + 1);
             strcpy(helpMenuName, Tk_PathName(mainMenuPtr->tkwin));
             strcat(helpMenuName, ".help");
@@ -659,7 +659,7 @@ SetHelpMenu(TkMenu *menuPtr)
             } else {
                 cascadeEntryPtr->entryFlags &= ~ENTRY_HELP_MENU;
             }
-            ckfree(helpMenuName);
+            Tcl_Free(helpMenuName);
         }
     }
 }
@@ -2513,7 +2513,7 @@ DrawMenuEntryLabel(
                         && block.width > 0 && block.height > 0) {
                     int bw = block.width, bh = block.height;
                     size_t nbytes = (size_t)bw * (size_t)bh * 4;
-                    unsigned char *rgba = (unsigned char *)ckalloc(nbytes);
+                    unsigned char *rgba = (unsigned char *)Tcl_Alloc(nbytes);
                     if (rgba) {
                         int row, col;
                         for (row = 0; row < bh; row++) {
@@ -2532,7 +2532,7 @@ DrawMenuEntryLabel(
                         }
 
                         int nvgImg = nvgCreateImageRGBA(vg, bw, bh, 0, rgba);
-                        ckfree(rgba);
+                        Tcl_Free(rgba);
                         if (nvgImg != 0) {
                             NVGpaint paint = nvgImagePattern(vg,
                                 (float)imageX, (float)imageY,
@@ -2564,7 +2564,7 @@ DrawMenuEntryLabel(
             if (bp != NULL && bp->isBitmap && bp->bitmapData != NULL
                     && imageWidth > 0 && imageHeight > 0) {
                 size_t numPixels = (size_t)imageWidth * (size_t)imageHeight;
-                unsigned char *rgba = (unsigned char *)ckalloc(numPixels * 4);
+                unsigned char *rgba = (unsigned char *)Tcl_Alloc(numPixels * 4);
                 if (rgba) {
                     unsigned char fg_r = (unsigned char)(textColor.r * 255.0f);
                     unsigned char fg_g = (unsigned char)(textColor.g * 255.0f);
@@ -2601,7 +2601,7 @@ DrawMenuEntryLabel(
 
                     int nvgImg = nvgCreateImageRGBA(vg,
                         imageWidth, imageHeight, 0, rgba);
-                    ckfree(rgba);
+                    Tcl_Free(rgba);
                     if (nvgImg != 0) {
                         NVGpaint paint = nvgImagePattern(vg,
                             (float)imageX, (float)imageY,
@@ -5776,7 +5776,7 @@ TkWaylandPostVirtualEvent(
      * macosx/tkMacOSXMenu.c.
      */
 
-    strippedName = (char *)ckalloc(nameLen - 3); /* Name + NUL */
+    strippedName = (char *)Tcl_Alloc(nameLen - 3); /* Name + NUL */
     if (!strippedName) {
         return;
     }
@@ -5803,7 +5803,7 @@ TkWaylandPostVirtualEvent(
     event.same_screen = True;
     event.name = Tk_GetUid(strippedName);
 
-    ckfree(strippedName);
+    Tcl_Free(strippedName);
 
     DEBUG_LOG("TkWaylandPostVirtualEvent: posting <<%s>> on %s",
              Tk_GetUid(event.name), Tk_PathName((Tk_Window)winPtr));

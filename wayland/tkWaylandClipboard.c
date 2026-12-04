@@ -221,7 +221,7 @@ SourceCancelled(void *data, struct wl_data_source *source)
 	c->source = NULL;
 	c->sourceConfirmed = 0;
 	c->claimIssued = 0;
-	ckfree(c->text);
+	Tcl_Free(c->text);
 	c->text = NULL;
 	c->textLen = 0;
     }
@@ -270,10 +270,10 @@ OfferOffer(void *data,
     WaylandClipboard *c = (WaylandClipboard *)data;
     DEBUG_LOG("OfferOffer: mime=%s (now %d mimes)",
 	      mimeType, c->numOfferMimes + 1);
-    c->offerMimes = (char **)ckrealloc((char *)c->offerMimes,
+    c->offerMimes = (char **)Tcl_Realloc((char *)c->offerMimes,
 				       sizeof(char *) * (size_t)(c->numOfferMimes + 1));
     {
-	char *dup = (char *)ckalloc(strlen(mimeType) + 1);
+	char *dup = (char *)Tcl_Alloc(strlen(mimeType) + 1);
 	strcpy(dup, mimeType);
 	c->offerMimes[c->numOfferMimes++] = dup;
     }
@@ -323,9 +323,9 @@ DeviceDataOffer(void *data,
 	wl_data_offer_destroy(c->incoming);
     }
     for (i = 0; i < c->numOfferMimes; i++) {
-	ckfree(c->offerMimes[i]);
+	Tcl_Free(c->offerMimes[i]);
     }
-    ckfree((char *)c->offerMimes);
+    Tcl_Free((char *)c->offerMimes);
     c->offerMimes = NULL;
     c->numOfferMimes = 0;
     c->incoming = offer;
@@ -387,7 +387,7 @@ DeviceSelection(void *data, struct wl_data_device *device,
 		      "source, dropping it");
 	    c->source = NULL;
 	    wl_data_source_destroy(old);
-	    ckfree(c->text);
+	    Tcl_Free(c->text);
 	    c->text = NULL;
 	    c->textLen = 0;
 	    foreign = 1;
@@ -404,9 +404,9 @@ DeviceSelection(void *data, struct wl_data_device *device,
     if (offer == NULL) {
 	int i;
 	for (i = 0; i < c->numOfferMimes; i++) {
-	    ckfree(c->offerMimes[i]);
+	    Tcl_Free(c->offerMimes[i]);
 	}
-	ckfree((char *)c->offerMimes);
+	Tcl_Free((char *)c->offerMimes);
 	c->offerMimes = NULL;
 	c->numOfferMimes = 0;
     }
@@ -1179,10 +1179,10 @@ TkWaylandClipboardCleanup(void)
     }
 
     for (i = 0; i < clip.numOfferMimes; i++) {
-	ckfree(clip.offerMimes[i]);
+	Tcl_Free(clip.offerMimes[i]);
     }
-    ckfree((char *)clip.offerMimes);
-    ckfree(clip.text);
+    Tcl_Free((char *)clip.offerMimes);
+    Tcl_Free(clip.text);
     memset(&clip, 0, sizeof(clip));
 }
 
@@ -1299,8 +1299,8 @@ WaylandPublish(const char *text, size_t len)
 	clip.claimIssued = 0;
 	wl_data_source_destroy(old);
     }
-    ckfree(clip.text);
-    clip.text = (char *)ckalloc(len + 1);
+    Tcl_Free(clip.text);
+    clip.text = (char *)Tcl_Alloc(len + 1);
     memcpy(clip.text, text, len);
     clip.text[len] = '\0';
     clip.textLen = len;
@@ -1359,7 +1359,7 @@ WaylandClear(void)
 	clip.claimIssued = 0;
 	wl_data_source_destroy(old);
     }
-    ckfree(clip.text);
+    Tcl_Free(clip.text);
     clip.text = NULL;
     clip.textLen = 0;
 
@@ -1560,7 +1560,7 @@ WaylandReadOffer(size_t *lenPtr)
 		    if (n > 0) {
 			if (len + (size_t)n + 1 > cap) {
 			    cap = (len + (size_t)n + 1) * 2 + 256;
-			    buf = (char *)ckrealloc(buf, cap);
+			    buf = (char *)Tcl_Realloc(buf, cap);
 			}
 			memcpy(buf + len, tmp, (size_t)n);
 			len += (size_t)n;
@@ -1669,7 +1669,7 @@ CollectClipboardText(TkWindow *winPtr,
 	    }
 	    if (len + (size_t)cbPtr->length + 1 > cap) {
 		cap = (len + (size_t)cbPtr->length + 1) * 2 + 256;
-		buf = (char *)ckrealloc(buf, cap);
+		buf = (char *)Tcl_Realloc(buf, cap);
 	    }
 	    memcpy(buf + len, cbPtr->buffer, (size_t)cbPtr->length);
 	    len += (size_t)cbPtr->length;
@@ -1768,7 +1768,7 @@ TkSelGetSelection(
 	Tcl_SetObjResult(interp, Tcl_NewStringObj(text, (Tcl_Size)len));
 	result = TCL_OK;
     }
-    ckfree(text);
+    Tcl_Free(text);
     return result;
 
  error:
@@ -1916,7 +1916,7 @@ TkSelUpdateClipboard(TkWindow *winPtr, clipboardOption option)
     }
     DEBUG_LOG("TkSelUpdateClipboard: publishing %zu bytes", len);
     WaylandPublish(text, len);
-    ckfree(text);
+    Tcl_Free(text);
 }
 
 /*

@@ -409,7 +409,7 @@ addClipRect(
     if (data->clipRectCount >= data->clipRectBufferSize - 1) {
 	DEBUG_LOG("    Reallocating clipRects for %s", Tk_PathName(winPtr));
         data->clipRectBufferSize *= 2;
-        data->clipRectBuffer = ckrealloc(data->clipRectBuffer,
+        data->clipRectBuffer = (clipRect *)Tcl_Realloc(data->clipRectBuffer,
 	    data->clipRectBufferSize * sizeof(clipRect));
     }
     /*

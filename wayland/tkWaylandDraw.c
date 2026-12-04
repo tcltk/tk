@@ -174,7 +174,7 @@ XDrawString(
     if (rc != TCL_OK)
         return BadDrawable;
 
-    buf = (char *)ckalloc(length + 1);
+    buf = (char *)Tcl_Alloc(length + 1);
     memcpy(buf, string, length);
     buf[length] = '\0';
 
@@ -189,7 +189,7 @@ XDrawString(
     }
     nvgText(dc.vg, (float)x, (float)y, buf, NULL);
 
-    ckfree(buf);
+    Tcl_Free(buf);
     TkWaylandEndDraw(&dc);
     return Success;
 }
@@ -234,7 +234,7 @@ XDrawImageString(
     if (rc != TCL_OK)
         return BadDrawable;
 
-    buf = (char *)ckalloc(length + 1);
+    buf = (char *)Tcl_Alloc(length + 1);
     memcpy(buf, string, length);
     buf[length] = '\0';
 
@@ -269,7 +269,7 @@ XDrawImageString(
     }
     nvgText(dc.vg, (float)x, (float)y, buf, NULL);
 
-    ckfree(buf);
+    Tcl_Free(buf);
     TkWaylandEndDraw(&dc);
     return Success;
 }
@@ -738,7 +738,7 @@ DashLines(
     int         npoints,
     int         mode)
 {
-    float *fp = (float *)ckalloc(sizeof(float) * 2 * (size_t)npoints);
+    float *fp = (float *)Tcl_Alloc(sizeof(float) * 2 * (size_t)npoints);
     int i, px = points[0].x, py = points[0].y, rc;
 
     fp[0] = (float)px;
@@ -755,7 +755,7 @@ DashLines(
 	fp[2 * i + 1] = (float)py;
     }
     rc = StrokeDashed(vg, gc, fp, npoints, 0);
-    ckfree(fp);
+    Tcl_Free(fp);
     return rc;
 }
 
@@ -843,7 +843,7 @@ DashArc(
     } else if (steps > 720) {
 	steps = 720;
     }
-    fp = (float *)ckalloc(sizeof(float) * 2 * (size_t)(steps + 1));
+    fp = (float *)Tcl_Alloc(sizeof(float) * 2 * (size_t)(steps + 1));
     for (i = 0; i <= steps; i++) {
 	float a = startAngle + da * (float)i / (float)steps;
 
@@ -851,7 +851,7 @@ DashArc(
 	fp[2 * i + 1] = cy + ry * sinf(a);
     }
     rc = StrokeDashed(vg, gc, fp, steps + 1, 0);
-    ckfree(fp);
+    Tcl_Free(fp);
     return rc;
 }
 

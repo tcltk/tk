@@ -844,7 +844,7 @@ TkWaylandInitialize(Tcl_Interp *interp)
      * this is the only point at which the root window's app_id can be set.
      */
     TkWaylandSetAppId("tk");
-    
+
 	/* Display first, global assigned, then clipboard, then any window. */
 	waylandDisplay = glfwGetWaylandDisplay();
 	if (!waylandDisplay) {
@@ -852,7 +852,7 @@ TkWaylandInitialize(Tcl_Interp *interp)
 		glfwTerminate();
 		return TCL_ERROR;
 	}
-	
+
 	if (!TkWaylandClipboardEarlyInit()) {
 		DEBUG_LOG("TkWaylandInitialize: clipboard early-init not ready");
 		/* non-fatal: lazy path retries on first clipboard op */
@@ -2113,9 +2113,9 @@ TkWaylandSetAppId(const char *appId)
         return;
     }
     if (waylandAppId) {
-        ckfree(waylandAppId);
+        Tcl_Free(waylandAppId);
     }
-    waylandAppId = (char *)ckalloc(strlen(appId) + 1);
+    waylandAppId = (char *)Tcl_Alloc(strlen(appId) + 1);
     strcpy(waylandAppId, appId);
 
     glfwWindowHintString(GLFW_WAYLAND_APP_ID, waylandAppId);

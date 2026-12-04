@@ -73,8 +73,8 @@ static int WaylandGetProtocolId(const char *name){
     if (strcmp(name,"WM_DELETE_WINDOW")==0) return WM_DELETE_WINDOW;
     if (strcmp(name,"WM_TAKE_FOCUS")==0) return WM_TAKE_FOCUS;
     if (strcmp(name,"WM_SAVE_YOURSELF")==0) return WM_SAVE_YOURSELF;
-    e=(ProtocolNameEntry*)ckalloc(sizeof(ProtocolNameEntry));
-    e->name=ckalloc(strlen(name)+1); strcpy(e->name,name); e->id=nextProtocolId++; e->nextPtr=protocolNameList; protocolNameList=e; return e->id;
+    e=(ProtocolNameEntry*)Tcl_Alloc(sizeof(ProtocolNameEntry));
+    e->name=Tcl_Alloc(strlen(name)+1); strcpy(e->name,name); e->id=nextProtocolId++; e->nextPtr=protocolNameList; protocolNameList=e; return e->id;
 }
 static const char* WaylandGetProtocolName(int id){
     ProtocolNameEntry *e;
@@ -373,7 +373,7 @@ TkWmNewWindow(
 {
     WmInfo *wmPtr;
 
-    wmPtr = (WmInfo *)ckalloc(sizeof(WmInfo));
+    wmPtr = (WmInfo *)Tcl_Alloc(sizeof(WmInfo));
     memset(wmPtr, 0, sizeof(WmInfo));
 
     wmPtr->winPtr      = winPtr;
@@ -589,7 +589,7 @@ static void DestroyGlfwWindow(TkWindow *winPtr) {
     winPtr->privatePtr->clipRectCount = 0;
     if (winPtr->privatePtr->clipRectBuffer) {
         DEBUG_LOG("Freeing clipRects for %s", Tk_PathName(winPtr));
-        ckfree(winPtr->privatePtr->clipRectBuffer);
+        Tcl_Free(winPtr->privatePtr->clipRectBuffer);
         winPtr->privatePtr->clipRectBuffer = NULL;
     }
 
@@ -906,14 +906,14 @@ SetOverrideInfo(
     if (popup == NULL) {
 	hPtr = Tcl_FindHashEntry(&overridePopupTable, (char *) winPtr);
 	if (hPtr) {
-	    ckfree(Tcl_GetHashValue(hPtr));
+	    Tcl_Free(Tcl_GetHashValue(hPtr));
 	    Tcl_DeleteHashEntry(hPtr);
 	}
 	return;
     }
     hPtr = Tcl_CreateHashEntry(&overridePopupTable, (char *) winPtr, &isNew);
     if (isNew) {
-	info = (OverrideInfo *) ckalloc(sizeof(OverrideInfo));
+	info = (OverrideInfo *) Tcl_Alloc(sizeof(OverrideInfo));
 	Tcl_SetHashValue(hPtr, info);
     } else {
 	info = (OverrideInfo *) Tcl_GetHashValue(hPtr);
@@ -1888,7 +1888,7 @@ TkWmDeadWindow(
         winPtr->privatePtr->clipRectCount = 0;
         if (winPtr->privatePtr->clipRectBuffer) {
             DEBUG_LOG("Freeing clipRects for %s", Tk_PathName(winPtr));
-            ckfree(winPtr->privatePtr->clipRectBuffer);
+            Tcl_Free(winPtr->privatePtr->clipRectBuffer);
             winPtr->privatePtr->clipRectBuffer = NULL;
         }
 
@@ -1925,7 +1925,7 @@ TkWmDeadWindow(
             glDeleteTextures(1, &winPtr->privatePtr->scrollScratchTex);
         }
         /* Free the privatePtr itself. */
-        ckfree(winPtr->privatePtr);
+        Tcl_Free(winPtr->privatePtr);
         winPtr->privatePtr = NULL;
     }
 
@@ -2005,19 +2005,19 @@ TkWmDeadWindow(
 
     /* Free string resources. */
     if (wmPtr->title) {
-        ckfree(wmPtr->title);
+        Tcl_Free(wmPtr->title);
         wmPtr->title = NULL;
     }
     if (wmPtr->iconName) {
-        ckfree(wmPtr->iconName);
+        Tcl_Free(wmPtr->iconName);
         wmPtr->iconName = NULL;
     }
     if (wmPtr->leaderName) {
-        ckfree(wmPtr->leaderName);
+        Tcl_Free(wmPtr->leaderName);
         wmPtr->leaderName = NULL;
     }
     if (wmPtr->clientMachine) {
-        ckfree(wmPtr->clientMachine);
+        Tcl_Free(wmPtr->clientMachine);
         wmPtr->clientMachine = NULL;
     }
 
@@ -2031,7 +2031,7 @@ TkWmDeadWindow(
         wmPtr->icon = NULL;
     }
     if (wmPtr->iconDataPtr) {
-        ckfree((char *)wmPtr->iconDataPtr);
+        Tcl_Free((char *)wmPtr->iconDataPtr);
         wmPtr->iconDataPtr = NULL;
     }
 
@@ -2048,7 +2048,7 @@ TkWmDeadWindow(
         for (j = 0; j < wmPtr->cmdArgc; j++) {
             Tcl_DecrRefCount(wmPtr->cmdArgv[j]);
         }
-        ckfree((char *)wmPtr->cmdArgv);
+        Tcl_Free((char *)wmPtr->cmdArgv);
         wmPtr->cmdArgv = NULL;
         wmPtr->cmdArgc = 0;
     }
@@ -2067,7 +2067,7 @@ TkWmDeadWindow(
 
     /* Clear the window's pointer to this WmInfo and free it. */
     winPtr->wmInfoPtr = NULL;
-    ckfree((char *)wmPtr);
+    Tcl_Free((char *)wmPtr);
 
         DEBUG_LOG("TkWmDeadWindow: Done cleaning up %s", Tk_PathName(winPtr));
 
@@ -2184,13 +2184,13 @@ TkWmCleanup(
     for (wmPtr = firstWmPtr; wmPtr != NULL; wmPtr = nextPtr) {
         nextPtr = wmPtr->nextPtr;
 
-        if (wmPtr->title)          ckfree(wmPtr->title);
-        if (wmPtr->iconName)       ckfree(wmPtr->iconName);
-        if (wmPtr->iconDataPtr)    ckfree((char *)wmPtr->iconDataPtr);
-        if (wmPtr->leaderName)     ckfree(wmPtr->leaderName);
+        if (wmPtr->title)          Tcl_Free(wmPtr->title);
+        if (wmPtr->iconName)       Tcl_Free(wmPtr->iconName);
+        if (wmPtr->iconDataPtr)    Tcl_Free((char *)wmPtr->iconDataPtr);
+        if (wmPtr->leaderName)     Tcl_Free(wmPtr->leaderName);
         if (wmPtr->menubar)        Tk_DestroyWindow(wmPtr->menubar);
         if (wmPtr->wrapperPtr)     Tk_DestroyWindow((Tk_Window)wmPtr->wrapperPtr);
-        if (wmPtr->clientMachine)  ckfree(wmPtr->clientMachine);
+        if (wmPtr->clientMachine)  Tcl_Free(wmPtr->clientMachine);
 
         while (wmPtr->protPtr != NULL) {
             ProtocolHandler *p = wmPtr->protPtr;
@@ -2202,9 +2202,9 @@ TkWmCleanup(
             for (j = 0; j < wmPtr->cmdArgc; j++) {
                 Tcl_DecrRefCount(wmPtr->cmdArgv[j]);
             }
-            ckfree((char *)wmPtr->cmdArgv);
+            Tcl_Free((char *)wmPtr->cmdArgv);
         }
-        ckfree((char *)wmPtr);
+        Tcl_Free((char *)wmPtr);
     }
     firstWmPtr = NULL;
 }
@@ -2230,11 +2230,11 @@ AllocPrivateData(
     TkWindow *winPtr)
 {
 #define CLIPRECTBUFSIZE 8
-    winPtr->privatePtr = (glfwData*) ckalloc(sizeof(glfwData));
+    winPtr->privatePtr = (glfwData*) Tcl_Alloc(sizeof(glfwData));
     memset(winPtr->privatePtr, 0, sizeof(glfwData));
     Tcl_DStringInit(&winPtr->privatePtr->pendingText);
     winPtr->privatePtr->clipRectBufferSize = CLIPRECTBUFSIZE;
-    winPtr->privatePtr->clipRectBuffer = ckalloc(
+    winPtr->privatePtr->clipRectBuffer = Tcl_Alloc(
 	CLIPRECTBUFSIZE * sizeof(clipRect));
     winPtr->privatePtr->clipDirty = 1;
 #undef CLIPRECTBUFSIZE
@@ -2288,12 +2288,12 @@ Tk_MakeWindow(
         if (!winPtr->mainPtr || !winPtr->mainPtr->interp) {
             /* Clipboard/selection internal toplevel - keep Drawable but no GLFW surface. */
             if (winPtr->privatePtr == NULL) {
-                winPtr->privatePtr = (glfwData*) ckalloc(sizeof(glfwData));
+                winPtr->privatePtr = (glfwData*) Tcl_Alloc(sizeof(glfwData));
                 memset(winPtr->privatePtr, 0, sizeof(glfwData));
                 Tcl_DStringInit(&winPtr->privatePtr->pendingText);
 #define CLIPRECTBUFSIZE 8
                 winPtr->privatePtr->clipRectBufferSize = CLIPRECTBUFSIZE;
-                winPtr->privatePtr->clipRectBuffer = ckalloc(CLIPRECTBUFSIZE * sizeof(clipRect));
+                winPtr->privatePtr->clipRectBuffer = Tcl_Alloc(CLIPRECTBUFSIZE * sizeof(clipRect));
 #undef CLIPRECTBUFSIZE
             }
             DEBUG_LOG("Tk_MakeWindow: clipboard owner %s - no GLFW surface", Tk_PathName(winPtr));
@@ -2312,7 +2312,7 @@ Tk_MakeWindow(
 
             /* Ensure private data exists. */
             if (winPtr->privatePtr == NULL) {
-                winPtr->privatePtr = (glfwData*) ckalloc(sizeof(glfwData));
+                winPtr->privatePtr = (glfwData*) Tcl_Alloc(sizeof(glfwData));
                 Tcl_DStringInit(&winPtr->privatePtr->pendingText);
                 winPtr->privatePtr->glfwWindow = NULL;
                 winPtr->privatePtr->fb = NULL;
@@ -3622,12 +3622,12 @@ WmClientCmd(
 	return TCL_OK;
     }
     if (wmPtr->clientMachine != NULL) {
-	ckfree(wmPtr->clientMachine);
+	Tcl_Free(wmPtr->clientMachine);
 	wmPtr->clientMachine = NULL;
     }
     name = Tcl_GetString(objv[0]);
     if (*name != '\0') {
-	wmPtr->clientMachine = (char *)ckalloc(strlen(name) + 1);
+	wmPtr->clientMachine = (char *)Tcl_Alloc(strlen(name) + 1);
 	strcpy(wmPtr->clientMachine, name);
     }
     return TCL_OK;
@@ -3752,12 +3752,12 @@ WmCommandCmd(
 	for (i = 0; i < wmPtr->cmdArgc; i++) {
 	    Tcl_DecrRefCount(wmPtr->cmdArgv[i]);
 	}
-	ckfree((char *)wmPtr->cmdArgv);
+	Tcl_Free((char *)wmPtr->cmdArgv);
 	wmPtr->cmdArgv = NULL;
 	wmPtr->cmdArgc = 0;
     }
     if (*Tcl_GetString(objv[0]) != '\0') {
-	wmPtr->cmdArgv = (Tcl_Obj **)ckalloc((argc + 1) * sizeof(Tcl_Obj *));
+	wmPtr->cmdArgv = (Tcl_Obj **)Tcl_Alloc((argc + 1) * sizeof(Tcl_Obj *));
 	for (i = 0; i < argc; i++) {
 	    wmPtr->cmdArgv[i] = argv[i];
 	    Tcl_IncrRefCount(argv[i]);
@@ -4226,11 +4226,11 @@ WmGroupCmd(
 	return TCL_ERROR;
     }
     if (wmPtr->leaderName != NULL) {
-	ckfree(wmPtr->leaderName);
+	Tcl_Free(wmPtr->leaderName);
 	wmPtr->leaderName = NULL;
     }
     if (*name != '\0') {
-	wmPtr->leaderName = (char *)ckalloc(strlen(name) + 1);
+	wmPtr->leaderName = (char *)Tcl_Alloc(strlen(name) + 1);
 	strcpy(wmPtr->leaderName, name);
     }
     return TCL_OK;
@@ -4490,10 +4490,10 @@ WmIconnameCmd(
 	return TCL_OK;
     }
     if (wmPtr->iconName != NULL) {
-	ckfree(wmPtr->iconName);
+	Tcl_Free(wmPtr->iconName);
     }
     name = Tcl_GetString(objv[0]);
-    wmPtr->iconName = (char *)ckalloc(strlen(name) + 1);
+    wmPtr->iconName = (char *)Tcl_Alloc(strlen(name) + 1);
     strcpy(wmPtr->iconName, name);
     return TCL_OK;
 }
@@ -5080,7 +5080,7 @@ WmProtocolCmd(
         for (protPtr=wmPtr->protPtr,prevPtr=NULL; protPtr; prevPtr=protPtr, protPtr=protPtr->nextPtr) {
             if (protPtr->protocol==protocol) {
                 if (prevPtr) prevPtr->nextPtr=protPtr->nextPtr; else wmPtr->protPtr=protPtr->nextPtr;
-                if (protPtr->protocolName) ckfree(protPtr->protocolName);
+                if (protPtr->protocolName) Tcl_Free(protPtr->protocolName);
                 Tcl_EventuallyFree((void *)protPtr,TCL_DYNAMIC);
                 break;
             }
@@ -5090,20 +5090,20 @@ WmProtocolCmd(
             if (protPtr->protocol==protocol) break;
         }
         if (protPtr==NULL) {
-            protPtr=(ProtocolHandler *)ckalloc(HANDLER_SIZE(cmdLength));
+            protPtr=(ProtocolHandler *)Tcl_Alloc(HANDLER_SIZE(cmdLength));
             protPtr->protocol=protocol;
-            protPtr->protocolName=ckalloc(strlen(protocolName)+1);
+            protPtr->protocolName=Tcl_Alloc(strlen(protocolName)+1);
             strcpy(protPtr->protocolName,protocolName);
             protPtr->nextPtr=wmPtr->protPtr; wmPtr->protPtr=protPtr; protPtr->interp=interp;
         } else {
             char *oldName = protPtr->protocolName;
-            protPtr=(ProtocolHandler *)ckrealloc((char *)protPtr, HANDLER_SIZE(cmdLength));
+            protPtr=(ProtocolHandler *)Tcl_Realloc((char *)protPtr, HANDLER_SIZE(cmdLength));
             protPtr->protocolName = oldName;
             if (prevPtr) prevPtr->nextPtr=protPtr; else wmPtr->protPtr=protPtr;
             protPtr->interp=interp;
             if (protPtr->protocolName==NULL || strcmp(protPtr->protocolName,protocolName)!=0) {
-                if (protPtr->protocolName) ckfree(protPtr->protocolName);
-                protPtr->protocolName=ckalloc(strlen(protocolName)+1);
+                if (protPtr->protocolName) Tcl_Free(protPtr->protocolName);
+                protPtr->protocolName=Tcl_Alloc(strlen(protocolName)+1);
                 strcpy(protPtr->protocolName,protocolName);
             }
         }
@@ -5266,7 +5266,7 @@ WmStackorderCmd(
 	    Tcl_ListObjAppendElement(NULL, resultObj,
 		    Tcl_NewStringObj((*windowPtr)->pathName, TCL_INDEX_NONE));
 	}
-	ckfree(windows);
+	Tcl_Free(windows);
 	Tcl_SetObjResult(interp, resultObj);
 	return TCL_OK;
     }
@@ -5306,7 +5306,7 @@ WmStackorderCmd(
 	    index2 = windowPtr - windows;
 	}
     }
-    ckfree(windows);
+    Tcl_Free(windows);
     if (Tcl_GetIndexFromObjStruct(interp, objv[0], optionStrings,
 	    sizeof(char *), "argument", 0, &index) != TCL_OK) {
 	return TCL_ERROR;
@@ -5479,8 +5479,8 @@ WmTitleCmd(
         return TCL_OK;
     }
     t = Tcl_GetStringFromObj(objv[0],&len);
-    if (wmPtr->title) ckfree(wmPtr->title);
-    wmPtr->title = ckalloc(len+1);
+    if (wmPtr->title) Tcl_Free(wmPtr->title);
+    wmPtr->title = Tcl_Alloc(len+1);
     strcpy(wmPtr->title, t);
     if (!(wmPtr->flags & WM_NEVER_MAPPED)) UpdateTitle(winPtr);
     return TCL_OK;
@@ -5910,7 +5910,7 @@ TkWmStackorderToplevel(
      * TkWmRestackToplevel), from the bottom to the top.
      */
     CollectMappedToplevels(parentPtr, NULL, &count);
-    windows = (TkWindow **)ckalloc((count + 1) * sizeof(TkWindow *));
+    windows = (TkWindow **)Tcl_Alloc((count + 1) * sizeof(TkWindow *));
     count = 0;
     CollectMappedToplevels(parentPtr, windows, &count);
     qsort(windows, count, sizeof(TkWindow *), CompareStackPos);

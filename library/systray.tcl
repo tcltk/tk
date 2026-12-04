@@ -210,12 +210,12 @@ namespace eval ::tk::sysnotify:: {
     # These defaults mimic the default behaviour of gnome and xfce notifications.
     # These are hardcoded defaults.
     variable defaults {
-	padX            3
-	padY            3
+	padX	    3
+	padY	    3
 	background      gray15
 	foreground      white
-	delay           10000
-	alpha           0.85
+	delay	   10000
+	alpha	   0.85
     }
     # These options are meant to be "public". The user could tinker with
     # these values to adjust the system notification appearance/behaviour.
@@ -367,22 +367,22 @@ namespace eval ::tk::sysnotify:: {
 # Subcommands:
 #
 #     create - create systray icon.
-#         Arguments:
-#             -image - Tk image to display.
-#             -text - string to display in tooltip over image.
-#             -button1 - Tcl proc to invoke on <Button-1> event.
-#             -button3 - Tcl proc to invoke on <Button-3> event.
+#	 Arguments:
+#	     -image - Tk image to display.
+#	     -text - string to display in tooltip over image.
+#	     -button1 - Tcl proc to invoke on <Button-1> event.
+#	     -button3 - Tcl proc to invoke on <Button-3> event.
 #
 #     configure - change one of the systray properties.
-#         Arguments (Any or all can be called):
-#             -image - Tk image to update.
-#             -text - string to update.
-#             -button1 - Tcl proc to change for <Button-1> event.
-#             -button3  - Tcl proc to change for <Button-3> event.
+#	 Arguments (Any or all can be called):
+#	     -image - Tk image to update.
+#	     -text - string to update.
+#	     -button1 - Tcl proc to change for <Button-1> event.
+#	     -button3  - Tcl proc to change for <Button-3> event.
 #
 #     destroy - destroy systray icon.
-#         Arguments:
-#             none.
+#	 Arguments:
+#	     none.
 proc ::tk::systray::create {args} {
     variable _created
     variable _options
@@ -412,8 +412,8 @@ proc ::tk::systray::create {args} {
 	    }
 		"wayland" {
 		_systray create [dict get $values -image] [dict get $values -text] \
-        [list ::tk::systray::_dispatch_button [dict get $values -button1]] \
-        [list ::tk::systray::_dispatch_button [dict get $values -button3]]
+	[list ::tk::systray::_dispatch_button [dict get $values -button1]] \
+	[list ::tk::systray::_dispatch_button [dict get $values -button3]]
 	    }
 	    "aqua" {
 		_systray create [dict get $values -image] [dict get $values -text] \
@@ -472,18 +472,18 @@ proc ::tk::systray::configure {args} {
 	    }
 		"wayland" {
 	   if {[dict exists $args -image]} {
-	        _systray configure -image [dict get $args -image]
+		_systray configure -image [dict get $args -image]
 	    }
 	    if {[dict exists $args -text]} {
-	        _systray configure -text [dict get $args -text]
+		_systray configure -text [dict get $args -text]
 	    }
 	    if {[dict exists $args -button1]} {
-	        _systray configure -button1 \
-	            [list ::tk::systray::_dispatch_button [dict get $args -button1]]
+		_systray configure -button1 \
+		    [list ::tk::systray::_dispatch_button [dict get $args -button1]]
 	    }
 	    if {[dict exists $args -button3]} {
-	        _systray configure -button3 \
-	            [list ::tk::systray::_dispatch_button [dict get $args -button3]]
+		_systray configure -button3 \
+		    [list ::tk::systray::_dispatch_button [dict get $args -button3]]
 	    }
 	    }
 	    "aqua" {
