@@ -11,7 +11,7 @@ eval tcltest::configure $argv
 tcltest::loadTestedCommands
 namespace import -force tcltest::test
 
-testConstraint failsOnXQuarz [expr {$tcl_platform(os) ne "Darwin" || [tk windowingsystem] ne "x11" }]
+testConstraint failsOnXQuartz [expr {$tcl_platform(os) ne "Darwin" || [tk windowingsystem] ne "x11" }]
 
 namespace eval ::_test_tmp {}
 
@@ -89,6 +89,10 @@ proc colorsFree {w {red 31} {green 245} {blue 192}} {
 
 testConstraint pressbutton [llength [info commands pressbutton]]
 
+#
+# TESTS
+#
+
 test unixEmbed-1.1 {TkpUseWindow procedure, bad window identifier} -constraints {
     unix
 } -setup {
@@ -143,7 +147,7 @@ test unixEmbed-1.5 {TkpUseWindow procedure, creating Container records} -constra
     dobg {
 	destroy {*}[winfo children .]
 	toplevel .t -use $w
-	list [testembed] [expr [lindex [lindex [testembed all] 0] 0] - $w]
+	list [testembed] [expr {[lindex [lindex [testembed all] 0] 0] - $w}]
     }
 } -cleanup {
     deleteWindows
@@ -161,9 +165,9 @@ test unixEmbed-1.5a {TkpUseWindow procedure, creating Container records} -constr
     pack .f1 .f2
     child alias w winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t -use [w]
-        list [testembed] [expr {[lindex [lindex [testembed all] 0] 0] - [w]}]
+	destroy {*}[winfo children .]
+	toplevel .t -use [w]
+	list [testembed] [expr {[lindex [lindex [testembed all] 0] 0] - [w]}]
     }
 } -cleanup {
     interp delete child
@@ -202,10 +206,10 @@ test unixEmbed-1.6a {TkpUseWindow procedure, creating Container records} -constr
     child alias w1 winfo id .f1
     child alias w2 winfo id .f2
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        toplevel .t2 -use [w2]
-        testembed
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	toplevel .t2 -use [w2]
+	testembed
     }
 } -cleanup {
     interp delete child
@@ -263,16 +267,17 @@ test unixEmbed-2.1a {EmbeddedEventProc procedure} -constraints {
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        testembed
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	testembed
     }
     destroy .f1
     update
     child eval {
-        testembed
+	testembed
     }
 } -cleanup {
+    interp delete child
     deleteWindows
 } -result {}
 test unixEmbed-2.2 {EmbeddedEventProc procedure} -constraints {
@@ -305,11 +310,11 @@ test unixEmbed-2.2a {EmbeddedEventProc procedure} -constraints {
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        testembed
-        destroy .t1
-        testembed
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	testembed
+	destroy .t1
+	testembed
     }
 } -cleanup {
     interp delete child
@@ -372,9 +377,9 @@ test unixEmbed-3.1a {ContainerEventProc procedure, detect creation} -constraints
     child alias w1 winfo id .f1
     set x [testembed]
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        wm withdraw .t1
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	wm withdraw .t1
     }
     list $x [testembed]
 } -cleanup {
@@ -411,7 +416,7 @@ test unixEmbed-3.3 {ContainerEventProc procedure, disallow position changes} -co
     }
     update
     dobg {
-        wm geometry .t1
+	wm geometry .t1
     }
 } -cleanup {
     deleteWindows
@@ -428,12 +433,12 @@ test unixEmbed-3.3a {ContainerEventProc procedure, disallow position changes} -c
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1] -bd 2 -relief raised
-        update
-        wm geometry .t1 +30+40
-        update
-        wm geometry .t1
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1] -bd 2 -relief raised
+	update
+	wm geometry .t1 +30+40
+	update
+	wm geometry .t1
     }
 } -cleanup {
     interp delete child
@@ -455,7 +460,7 @@ test unixEmbed-3.4 {ContainerEventProc procedure, disallow position changes} -co
     }
     update
     dobg {
-        wm geometry .t1
+	wm geometry .t1
     }
 } -cleanup {
     deleteWindows
@@ -472,12 +477,12 @@ test unixEmbed-3.4a {ContainerEventProc procedure, disallow position changes} -c
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        update
-        wm geometry .t1 300x100+30+40
-        update
-        wm geometry .t1
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	update
+	wm geometry .t1 300x100+30+40
+	update
+	wm geometry .t1
     }
 } -cleanup {
     interp delete child
@@ -516,10 +521,10 @@ test unixEmbed-3.5a {ContainerEventProc procedure, geometry requests} -constrain
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        .t1 configure -width 300 -height 80
-        update
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	.t1 configure -width 300 -height 80
+	update
     }
     list [winfo width .f1] [winfo height .f1] [child eval {wm geometry .t1}]
 } -cleanup {
@@ -561,14 +566,14 @@ test unixEmbed-3.6a {ContainerEventProc procedure, map requests} -constraints {
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        set x unmapped
-        bind .t1 <Map> {set x mapped}
-        update
-        after 100
-        update
-        set x
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	set x unmapped
+	bind .t1 <Map> {set x mapped}
+	update
+	after 100
+	update
+	set x
     }
 } -cleanup {
     interp delete child
@@ -611,10 +616,10 @@ test unixEmbed-3.7a {ContainerEventProc procedure, destroy events} -constraints 
     bind .f1 <Destroy> {set x dead}
     set x alive
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        update
-        destroy .t1
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	update
+	destroy .t1
     }
     update
     list $x [winfo exists .f1]
@@ -658,12 +663,12 @@ test unixEmbed-4.1a {EmbedStructureProc procedure, configure events} -constraint
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        update
-        .t1 configure -width 180 -height 100
-        update
-        winfo geometry .t1
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	update
+	.t1 configure -width 180 -height 100
+	update
+	winfo geometry .t1
     }
 } -cleanup {
     interp delete child
@@ -702,8 +707,8 @@ test unixEmbed-4.2a {EmbedStructureProc procedure, destroy events} -constraints 
     update
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
     }
     set x [testembed]
     destroy .f1
@@ -749,12 +754,12 @@ test unixEmbed-5.1a {EmbedFocusProc procedure, FocusIn events} -constraints {
     update
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        bind .t1 <FocusIn> {lappend x "focus in %W"}
-        bind .t1 <FocusOut> {lappend x "focus out %W"}
-        update
-        set x {}
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	bind .t1 <FocusIn> {lappend x "focus in %W"}
+	bind .t1 <FocusOut> {lappend x "focus out %W"}
+	update
+	set x {}
     }
     focus -force .f1
     update
@@ -799,10 +804,10 @@ test unixEmbed-5.2a {EmbedFocusProc procedure, focusing on dead window} -constra
     update
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        update
-        after 200 {destroy .t1}
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	update
+	after 200 {destroy .t1}
     }
     after 400
     focus -force .f1
@@ -849,12 +854,12 @@ test unixEmbed-5.3a {EmbedFocusProc procedure, FocusOut events} -constraints {
     update
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        set x {}
-        bind .t1 <FocusIn> {lappend x "focus in %W"}
-        bind .t1 <FocusOut> {lappend x "focus out %W"}
-        update
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	set x {}
+	bind .t1 <FocusIn> {lappend x "focus in %W"}
+	bind .t1 <FocusOut> {lappend x "focus out %W"}
+	update
     }
     focus -force .f1
     update
@@ -901,14 +906,14 @@ test unixEmbed-6.1a {EmbedGeometryRequest procedure, window changes size} -const
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        update
-        bind .t1 <Configure> {set x {configure .t1 %w %h}}
-        set x {}
-        .t1 configure -width 300 -height 120
-        update
-        list $x [winfo geom .t1]
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	update
+	bind .t1 <Configure> {set x {configure .t1 %w %h}}
+	set x {}
+	.t1 configure -width 300 -height 120
+	update
+	list $x [winfo geom .t1]
     }
 } -cleanup {
     interp delete child
@@ -948,14 +953,14 @@ test unixEmbed-6.2a {EmbedGeometryRequest procedure, window changes size} -const
     update
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
-        update
-        bind .t1 <Configure> {set x {configure .t1 %w %h}}
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
+	update
+	bind .t1 <Configure> {set x {configure .t1 %w %h}}
 	set x {}
-        .t1 configure -width 300 -height 120
-        update
-        list $x [winfo geom .t1]
+	.t1 configure -width 300 -height 120
+	update
+	list $x [winfo geom .t1]
     }
 } -cleanup {
     interp delete child
@@ -978,25 +983,25 @@ test unixEmbed-7.1 {TkpRedirectKeyEvent procedure, forward keystroke} -constrain
 	toplevel .t1 -use $w1
     }
     focus -force .
-    bind . <KeyPress> {lappend x {key %A %E}}
+    bind . <Key> {lappend x {key %A %E}}
     set x {}
     set y [dobg {
 	update
-	bind .t1 <KeyPress> {lappend y {key %A}}
+	bind .t1 <Key> {lappend y {key %A}}
 	set y {}
-	event generate .t1 <KeyPress> -keysym a
+	event generate .t1 <Key> -keysym a
 	set y
     }]
     update
     list $x $y
 } -cleanup {
     deleteWindows
-    bind . <KeyPress> {}
+    bind . <Key> {}
 } -result {{{key a 1}} {}}
 # TkpRedirectKeyEvent is not implemented in win or aqua.  If someone
 # implements it they should change the constraints for this test.
 test unixEmbed-7.1a {TkpRedirectKeyEvent procedure, forward keystroke} -constraints {
-    unix notAqua failsOnXQuarz
+    unix notAqua failsOnXQuartz
 } -setup {
     deleteWindows
     catch {interp delete child}
@@ -1008,25 +1013,25 @@ test unixEmbed-7.1a {TkpRedirectKeyEvent procedure, forward keystroke} -constrai
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
     }
     focus -force .
-    bind . <KeyPress> {lappend x {key %A %E}}
+    bind . <Key> {lappend x {key %A %E}}
     set x {}
     set y [child eval {
-        update
-        bind .t1 <KeyPress> {lappend y {key %A}}
-        set y {}
-        event generate .t1 <KeyPress> -keysym a
-        set y
+	update
+	bind .t1 <Key> {lappend y {key %A}}
+	set y {}
+	event generate .t1 <Key> -keysym a
+	set y
     }]
     update
     list $x $y
 } -cleanup {
     interp delete child
     deleteWindows
-    bind . <KeyPress> {}
+    bind . <Key> {}
 } -result {{{key a 1}} {}}
 test unixEmbed-7.2 {TkpRedirectKeyEvent procedure, don't forward keystroke width} -constraints {
     unix notAqua
@@ -1043,20 +1048,20 @@ test unixEmbed-7.2 {TkpRedirectKeyEvent procedure, don't forward keystroke width
     update
     focus -force .f1
     update
-    bind . <KeyPress> {lappend x {key %A}}
+    bind . <Key> {lappend x {key %A}}
     set x {}
     set y [dobg {
 	update
-	bind .t1 <KeyPress> {lappend y {key %A}}
+	bind .t1 <Key> {lappend y {key %A}}
 	set y {}
-	event generate .t1 <KeyPress> -keysym b
+	event generate .t1 <Key> -keysym b
 	set y
     }]
     update
     list $x $y
 } -cleanup {
     deleteWindows
-    bind . <KeyPress> {}
+    bind . <Key> {}
 } -result {{} {{key b}}}
 test unixEmbed-7.2a {TkpRedirectKeyEvent procedure, don't forward keystroke width} -constraints {
     unix
@@ -1070,27 +1075,27 @@ test unixEmbed-7.2a {TkpRedirectKeyEvent procedure, don't forward keystroke widt
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1]
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1]
     }
     update
     focus -force .f1
     update
-    bind . <KeyPress> {lappend x {key %A}}
+    bind . <Key> {lappend x {key %A}}
     set x {}
     set y [child eval {
-        update
-        bind .t1 <KeyPress> {lappend y {key %A}}
-        set y {}
-        event generate .t1 <KeyPress> -keysym b
-        set y
+	update
+	bind .t1 <Key> {lappend y {key %A}}
+	set y {}
+	event generate .t1 <Key> -keysym b
+	set y
     }]
     update
     list $x $y
 } -cleanup {
     interp delete child
     deleteWindows
-    bind . <KeyPress> {}
+    bind . <Key> {}
 } -result {{} {{key b}}}
 
 test unixEmbed-8.1 {TkpClaimFocus procedure} -constraints {
@@ -1134,17 +1139,17 @@ test unixEmbed-8.1a {TkpClaimFocus procedure} -constraints unix -setup {
     update
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1] -highlightthickness 2 -bd 2 -relief sunken
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1] -highlightthickness 2 -bd 2 -relief sunken
     }
     # This should clear focus from the application embedded in .f1
     focus -force .f2
     update
     list [child eval {
-        set x [list [focus]]
-        focus .t1
+	set x [list [focus]]
+	focus .t1
 	update
-        lappend x [focus]
+	lappend x [focus]
     }] [focus]
 } -cleanup {
     interp delete child
@@ -1176,6 +1181,10 @@ test unixEmbed-8.2 {TkpClaimFocus procedure} -constraints unix -setup {
 } -cleanup {
     deleteWindows
 } -result {{{} .} .f1}
+
+#
+# COMMON TEST CLEANUP
+#
 catch {interp delete child}
 
 test unixEmbed-9.1 {EmbedWindowDeleted procedure, check parentPtr} -constraints {
@@ -1230,17 +1239,185 @@ test unixEmbed-9.2a {EmbedWindowDeleted procedure, check embeddedPtr} -constrain
     pack .f1
     child alias w1 winfo id .f1
     child eval {
-        destroy {*}[winfo children .]
-        toplevel .t1 -use [w1] -highlightthickness 2 -bd 2 -relief sunken
-        set x {}
-        lappend x [testembed]
-        destroy .t1
-        lappend x [testembed]
+	destroy {*}[winfo children .]
+	toplevel .t1 -use [w1] -highlightthickness 2 -bd 2 -relief sunken
+	set x {}
+	lappend x [testembed]
+	destroy .t1
+	lappend x [testembed]
     }
 } -cleanup {
     interp delete child
     deleteWindows
 } -result {{{XXX {} {} .t1}} {}}
+test unixEmbed-9.3 {embedded window redrawn after the container was destroyed} -constraints {
+    unix notAqua
+} -setup {
+    deleteWindows
+} -body {
+    frame .f1 -container 1 -width 200 -height 50
+    pack .f1
+    update
+    dobg "set w1 [winfo id .f1]"
+    dobg {
+	destroy {*}[winfo children .]
+	toplevel .t1 -use $w1 -bg green -bd 2 -relief sunken
+	update
+    }
+    # Destroy the container while the child does not process events, so
+    # that it redraws the embedded window which does not exist any more.
+    after 200 {destroy .f1; update}
+    dobg {
+	after 1000
+	.t1 configure -bg blue
+	update idletasks
+	winfo pointerxy .
+	set x alive
+    }
+} -cleanup {
+    deleteWindows
+    # The child process could exit because of an X error.
+    childTkProcess exit
+    childTkProcess create
+} -result alive
+test unixEmbed-9.4 {embedded window with a double-buffered widget redrawn after the container was destroyed} -constraints {
+    x11 notAqua
+} -setup {
+    deleteWindows
+} -body {
+    frame .f1 -container 1 -width 200 -height 50
+    pack .f1
+    update
+    dobg "set w1 [winfo id .f1]"
+    dobg {
+	destroy {*}[winfo children .]
+	toplevel .t1 -use $w1
+	entry .t1.e
+	pack .t1.e
+	update
+    }
+    # Destroy the container while the child does not process events.
+    after 200 {destroy .f1; update}
+    dobg {
+	after 1000
+	# The entry draws into a pixmap created for its window, which
+	# does not exist any more.
+	.t1.e insert end text
+	update idletasks
+	winfo pointerxy .
+	set x alive
+    }
+} -cleanup {
+    deleteWindows
+    # The child process could exit because of an X error.
+    childTkProcess exit
+    childTkProcess create
+} -result alive
+test unixEmbed-9.5 {embedded window claims the focus after the container was destroyed} -constraints {
+    x11 notAqua
+} -setup {
+    deleteWindows
+} -body {
+    frame .f1 -container 1 -width 200 -height 50
+    pack .f1
+    update
+    dobg "set w1 [winfo id .f1]"
+    dobg {
+	destroy {*}[winfo children .]
+	toplevel .t1 -use $w1
+	entry .t1.e
+	pack .t1.e
+	update
+    }
+    # Destroy the container while the child does not process events.
+    after 200 {destroy .f1; update}
+    dobg {
+	after 1000
+	focus -force .t1.e
+	update idletasks
+	winfo pointerxy .
+	set x alive
+    }
+} -cleanup {
+    deleteWindows
+    # The child process could exit because of an X error.
+    childTkProcess exit
+    childTkProcess create
+} -result alive
+test unixEmbed-9.6 {embedded message widget redrawn after the container was destroyed} -constraints {
+    x11 notAqua
+} -setup {
+    deleteWindows
+} -body {
+    frame .f1 -container 1 -width 200 -height 50
+    pack .f1
+    update
+    dobg "set w1 [winfo id .f1]"
+    dobg {
+	destroy {*}[winfo children .]
+	toplevel .t1 -use $w1
+	message .t1.m -text abc -width 100
+	pack .t1.m
+	update
+    }
+    # Destroy the container while the child does not process events.
+    after 200 {destroy .f1; update}
+    dobg {
+	after 1000
+	# The message draws its text directly into its window, which
+	# does not exist any more.
+	.t1.m configure -text "other text"
+	update idletasks
+	winfo pointerxy .
+	set x alive
+    }
+} -cleanup {
+    deleteWindows
+    # The child process could exit because of an X error.
+    childTkProcess exit
+    childTkProcess create
+} -result alive
+test unixEmbed-9.7 {embedded widgets get new colors after the container was destroyed} -constraints {
+    x11 notAqua
+} -setup {
+    deleteWindows
+} -body {
+    frame .f1 -container 1 -width 200 -height 50
+    pack .f1
+    update
+    dobg "set w1 [winfo id .f1]"
+    dobg {
+	destroy {*}[winfo children .]
+	toplevel .t1 -use $w1
+	message .t1.m -text abc -width 100
+	button .t1.b -text abc
+	pack .t1.m .t1.b
+	update
+    }
+    # Destroy the container while the child does not process events.
+    after 200 {destroy .f1; update}
+    dobg {
+	after 1000
+	# New GCs are created for the new colors, and the windows do not
+	# exist any more.
+	.t1.m configure -fg #123456
+	.t1.b configure -bg #654321 -highlightbackground #abcdef
+	update idletasks
+	# The GCs are shared with the widgets in other windows.
+	toplevel .t2
+	message .t2.m -text abc -width 100 -fg #123456
+	button .t2.b -text abc -bg #654321 -highlightbackground #abcdef
+	pack .t2.m .t2.b
+	update
+	winfo pointerxy .
+	set x alive
+    }
+} -cleanup {
+    deleteWindows
+    # The child process could exit because of an X error.
+    childTkProcess exit
+    childTkProcess create
+} -result alive
 
 test unixEmbed-10.1 {geometry propagation in tkUnixWm.c/UpdateGeometryInfo} -constraints {
     unix
@@ -1360,9 +1537,10 @@ test unixEmbed-12.1 {deleted windows are recorded only in embedded toplevels} -c
     rename growth {}
 } -result 0
 
+#
+# TESTFILE CLEANUP
+#
 
-# cleanup
 deleteWindows
 cleanupbg
 cleanupTests
-return

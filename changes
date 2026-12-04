@@ -8662,4 +8662,6 @@ Tk Cocoa 2.0: More drawing internals refinements (culler,walzer)
 
 2026-12-03 (bug) [e24c4c] windowing system includes after Tcl includes (chavez)
 
+2026-12-04 (bug) [f1fe73] Embedded application exits with an X error when its container is destroyed (storchaka)
+
 - Released 8.6.19, Dec ??, 2026 - https://core.tcl-lang.org/tk/ for details
