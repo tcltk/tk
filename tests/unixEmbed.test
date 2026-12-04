@@ -1277,8 +1277,8 @@ test unixEmbed-9.3 {embedded window redrawn after the container was destroyed} -
 } -cleanup {
     deleteWindows
     # The child process could exit because of an X error.
-    childTkProcess exit
-    childTkProcess create
+    cleanupbg
+    setupbg
 } -result alive
 test unixEmbed-9.4 {embedded window with a double-buffered widget redrawn after the container was destroyed} -constraints {
     x11 notAqua
@@ -1310,8 +1310,8 @@ test unixEmbed-9.4 {embedded window with a double-buffered widget redrawn after 
 } -cleanup {
     deleteWindows
     # The child process could exit because of an X error.
-    childTkProcess exit
-    childTkProcess create
+    cleanupbg
+    setupbg
 } -result alive
 test unixEmbed-9.5 {embedded window claims the focus after the container was destroyed} -constraints {
     x11 notAqua
@@ -1341,8 +1341,8 @@ test unixEmbed-9.5 {embedded window claims the focus after the container was des
 } -cleanup {
     deleteWindows
     # The child process could exit because of an X error.
-    childTkProcess exit
-    childTkProcess create
+    cleanupbg
+    setupbg
 } -result alive
 test unixEmbed-9.6 {embedded message widget redrawn after the container was destroyed} -constraints {
     x11 notAqua
@@ -1374,8 +1374,8 @@ test unixEmbed-9.6 {embedded message widget redrawn after the container was dest
 } -cleanup {
     deleteWindows
     # The child process could exit because of an X error.
-    childTkProcess exit
-    childTkProcess create
+    cleanupbg
+    setupbg
 } -result alive
 test unixEmbed-9.7 {embedded widgets get new colors after the container was destroyed} -constraints {
     x11 notAqua
@@ -1415,8 +1415,8 @@ test unixEmbed-9.7 {embedded widgets get new colors after the container was dest
 } -cleanup {
     deleteWindows
     # The child process could exit because of an X error.
-    childTkProcess exit
-    childTkProcess create
+    cleanupbg
+    setupbg
 } -result alive
 
 test unixEmbed-10.1 {geometry propagation in tkUnixWm.c/UpdateGeometryInfo} -constraints {
