@@ -32,7 +32,7 @@ extern int mojibake_grapheme_next(const char *buf, size_t byteLen,
  *	Return the argest grapheme break <= candidate, in Tcl byte offsets.
  *      If the grapheme break computation fails, the (possibly mid-cluster)
  *      candidate offset is returned unchanged.
- * 
+ *
  * Results:
  *	Returns a byte offset in [0, rangeLength] that lies on a grapheme
  *	cluster boundary, or the adjusted candidate on failure.
