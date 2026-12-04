@@ -21,6 +21,7 @@ to the userbase.
  - [Aqua: crash after passing zero-pixel image to tk systray create](https://core.tcl-lang.org/tk/tktview/49da37)
  - [Aqua: avoid crash in tk sysnotify](https://core.tcl-lang.org/tk/tktview/005656)
  - [windowing system includes after Tcl includes](https://core.tcl-lang.org/tk/tktview/e24c4c)
+ - [Embedded application exits with an X error when its container is destroyed](https://core.tcl-lang.org/tk/tktview/f1fe73)
 
 Release Tk 9.0.5 arises from the check-in with tag `core-9-0-5`.
 

@@ -40,6 +40,10 @@
 #include "tkUnixInt.h"
 #endif
 
+#if defined(TK_USE_WAYLAND)
+#include "tkWaylandInt.h"
+#endif
+
 /*
  * TCL_STORAGE_CLASS is set unconditionally to DLLEXPORT because the
  * Tcltest_Init declaration is in the source file itself, which is only
@@ -176,6 +180,8 @@ static Tcl_ObjCmdProc TestprintfObjCmd;
 static Tcl_ObjCmdProc TestsetlocaleObjCmd;
 #if !(defined(_WIN32) || defined(MAC_OSX_TK) || defined(__CYGWIN__))
 static Tcl_ObjCmdProc TestwrapperObjCmd;
+#endif
+#if !(defined(_WIN32) || defined(MAC_OSX_TK) || defined(__CYGWIN__) || defined(TK_USE_WAYLAND))
 static Tcl_ObjCmdProc TestxfocusObjCmd;
 #endif
 static void		TrivialCmdDeletedProc(void *clientData);
@@ -258,14 +264,16 @@ Tktest_Init(
     Tcl_CreateObjCommand(interp, "testmetrics", TestmetricsObjCmd,
 	    Tk_MainWindow(interp), NULL);
 #elif !defined(__CYGWIN__) && !defined(MAC_OSX_TK)
+    Tcl_CreateObjCommand2(interp, "testwrapper", TestwrapperObjCmd,
+	    Tk_MainWindow(interp), NULL);
+#if !defined(TK_USE_WAYLAND)
     Tcl_CreateObjCommand(interp, "testmenubar", TestmenubarObjCmd,
 	    Tk_MainWindow(interp), NULL);
     Tcl_CreateObjCommand2(interp, "testsend", TkpTestsendCmd,
 	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand(interp, "testwrapper", TestwrapperObjCmd,
-	    Tk_MainWindow(interp), NULL);
     Tcl_CreateObjCommand(interp, "testxfocus", TestxfocusObjCmd,
 	    Tk_MainWindow(interp), NULL);
+#endif
 #endif /* _WIN32 */
 
     /*
