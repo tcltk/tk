@@ -264,7 +264,7 @@ Tktest_Init(
     Tcl_CreateObjCommand(interp, "testmetrics", TestmetricsObjCmd,
 	    Tk_MainWindow(interp), NULL);
 #elif !defined(__CYGWIN__) && !defined(MAC_OSX_TK)
-    Tcl_CreateObjCommand2(interp, "testwrapper", TestwrapperObjCmd,
+    Tcl_CreateObjCommand(interp, "testwrapper", TestwrapperObjCmd,
 	    Tk_MainWindow(interp), NULL);
 #if !defined(TK_USE_WAYLAND)
     Tcl_CreateObjCommand(interp, "testmenubar", TestmenubarObjCmd,
