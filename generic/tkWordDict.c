@@ -1,34 +1,33 @@
 /*
  * tkWordDict.c --
  *
- *      This file implements dictionaries to be used when segmenting text
- *      in languages which are written without spaces between words, such
- *      as Thai, Lao and Khmer.  While called "dictionaries" these data
- *      structures would be called "sets" in most programming languages.
+ *      This file implements dictionaries to be used when segmenting text in
+ *      languages which are written without spaces between words, such as Thai,
+ *      Lao and Khmer.  While called "dictionaries" in the Uncode community
+ *      these data structures would be called "sets" in most programming
+ *      languages.
  *      
- *      The implementation uses a Tcl hash table.  Since the table is
- *      being used as a set, the hash values are all 0.  The only
- *      public interface function, TkWordDictContains, simply answers
- *      the question of whether a given string is in the "dictionary".
+ *      The implementation uses a Tcl hash table.  Since the table is being
+ *      used as a set, the hash values are all 0.  The main public interface
+ *      function, TkWordDictContains, simply answers the question of whether a
+ *      given string is in the "dictionary".
  *
- *      While the keys are UTF-8 encoded strings, the dictionary is
- *      used in a context where it is necessary to decide whether a
- *      substring of a larger string is in the dictionary.  Since a
- *      substring is not not null-terminated, the key used by the
- *      WordDict hash table is actually a two-element struct
- *      containing a char pointer and a length.
+ *      While the keys are UTF-8 encoded strings, the dictionary is used in a
+ *      context where it is necessary to decide whether a substring of a larger
+ *      string is in the dictionary.  Since a substring is not null-terminated,
+ *      the key used by the WordDict hash table is actually a two-element
+ *      struct containing a char pointer and a length.
  *
- *      Each entry in the hash table holds an offset to a string in a
- *      string pool stored in a contiguous byte array.  The data
- *      used to populate the hash table are stored in a .dict file as
- *      '\n'-terminated strings.  So, for simplicity, the strings
- *      in the string pool are also '\n'-terminated.
+ *      Each entry in the hash table holds an offset to a string in a string
+ *      pool stored in a contiguous byte array.  The data used to populate the
+ *      hash table are stored in a .dict file as '\n'-terminated strings.  So,
+ *      for simplicity, the strings in the string pool are also
+ *      '\n'-terminated.
  *
- *      The hash entries are also allocated in a single contiguous
- *      block.  Having contiguous hash entries and contiguous data
- *      strings is meant to increase the likelihood that all relevant
- *      data will be in level 1 or level 2 cache when the hash table
- *      is in use.
+ *      The hash entries are also allocated in a single contiguous block.
+ *      Having contiguous hash entries and contiguous data strings is meant to
+ *      increase the likelihood that all relevant data will be in level 1 or
+ *      level 2 cache when the hash table is in use.
  *
  * Copyright (c) 2026 Marc Culler.
  *
