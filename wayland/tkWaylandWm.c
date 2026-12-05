@@ -104,7 +104,7 @@ static double stackTop = 0.0, stackBottom = 0.0;
 /* Wm attribute names. */
 const char *const WmAttributeNames[] = {
     "-alpha", "-fullscreen", "-topmost", "-type",
-    "-zoomed", NULL
+    "-zoomed", "-hidden", NULL
 };
 
 /*
@@ -325,6 +325,10 @@ static int		WmWithdrawCmd(Tk_Window tkwin, TkWindow *winPtr,
 			    Tcl_Obj *const objv[]);
 static void             WmWaitMapProc(void *clientData, XEvent *eventPtr);
 static void             SendUnmapNotify(TkWindow *winPtr);
+static void             ShowToplevel(TkWindow *winPtr, GLFWwindow *glfwWindow);
+static void             ExposeToplevel(TkWindow *winPtr);
+static void             SetHidden(TkWindow *winPtr, int hidden);
+static int              IsHiddenToplevel(GLFWwindow *gw);
 static void             RaiseTransients(TkWindow *winPtr);
 
 /* GLFW integration helpers. */
@@ -1619,6 +1623,213 @@ ResizeOverridePopup(
 /*
  *----------------------------------------------------------------------
  *
+ * ShowToplevel --
+ *
+ *	Gives a mapped toplevel its requested geometry and shows its GLFW
+ *	window.  Used when a toplevel is mapped, and when a hidden toplevel
+ *	("wm attributes -hidden") is revealed.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	The window is shown, and a geometry change which was postponed while
+ *	it was not shown is applied.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+ShowToplevel(
+    TkWindow *winPtr,
+    GLFWwindow *glfwWindow)
+{
+    WmInfo *wmPtr = (WmInfo *)winPtr->wmInfoPtr;
+
+    /*
+     * Give the window its requested size before it is shown for the
+     * first time.  The GLFW window may have been created with the
+     * default size before the content requested its size (a ttk
+     * widget creates the window of its toplevel at once), and a resize
+     * after it has been shown can be overridden by the first configure
+     * of the compositor.
+     */
+    if (!glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
+        ApplyPendingGeometry(winPtr);
+    }
+    UpdateGeometryInfo(winPtr);
+    DEBUG_LOG("TkWmMapWindow: Showing %s", Tk_PathName(winPtr));
+    glfwShowWindow(glfwWindow);
+
+    /*
+     * glfwShowWindow() waits for the compositor to configure the window,
+     * so a geometry change postponed while the window was hidden (e.g.
+     * made while it was withdrawn) can be applied now, synchronously as
+     * on X11.
+     */
+    if (wmPtr->flags & WM_UPDATE_PENDING) {
+        CancelGeometryUpdate(winPtr);
+        UpdateGeometryInfo(winPtr);
+    }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * ExposeToplevel --
+ *
+ *	Queues the first (or, after a hidden toplevel is revealed, a fresh)
+ *	round of Expose events for a toplevel which was just shown.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	Expose events are queued and the window is marked as needing display.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+ExposeToplevel(
+    TkWindow *winPtr)
+{
+    /*
+     * Tk_MapWindow never calls XMapWindow for a toplevel, so nothing
+     * else asks the toplevel itself to redraw after it is shown.  The
+     * Expose queued at creation time is consumed while the window is
+     * still unmapped (DisplayFrame drops it), so queue a fresh one now.
+     * This also makes an empty root produce a first frame to present.
+     *
+     * Child widgets may not yet be mapped when this first Expose
+     * runs (pack/grid runs as idle tasks after MapNotify).  Queue exposes
+     * for the whole subtree now, and schedule a second re-expose idle
+     * after the geometry managers have had a chance to map children.
+     */
+    QueueExposeTree(winPtr);
+    /* Second pass after idle handlers (pack/grid). */
+    Tcl_DoWhenIdle(ReExposeIdle, (void*)winPtr);
+    /* Ensure we will swap buffers even if BeginDraw early-exits. */
+    if (winPtr->privatePtr && winPtr->privatePtr->glfwWindow) {
+        glfwTkInfo *infoPtr = (glfwTkInfo*)glfwGetWindowUserPointer(winPtr->privatePtr->glfwWindow);
+        if (infoPtr) {
+            infoPtr->flags |= TKWL_NEEDS_DISPLAY | TKWL_SHOWN;
+            infoPtr->flags &= ~TKWL_EARLY_EXPOSE_QUEUED;
+        }
+    }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * IsHiddenToplevel --
+ *
+ *	True if the GLFW window belongs to a toplevel with the "-hidden"
+ *	attribute set, which must not be shown or raised.
+ *
+ * Results:
+ *	1 or 0.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static int
+IsHiddenToplevel(
+    GLFWwindow *gw)
+{
+    TkWindow *winPtr;
+    WmInfo *wmPtr;
+
+    if (gw == NULL) {
+	return 0;
+    }
+    winPtr = TkWaylandGetTkWindow(gw);
+    if (winPtr == NULL || !(winPtr->flags & TK_TOP_HIERARCHY)) {
+	return 0;
+    }
+    wmPtr = (WmInfo *)winPtr->wmInfoPtr;
+    return wmPtr != NULL && (wmPtr->flags & WM_HIDDEN) != 0;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * SetHidden --
+ *
+ *	Hides or reveals a toplevel, for "wm attributes -hidden".  As on
+ *	Windows, a hidden toplevel stays mapped as far as Tk is concerned:
+ *	it keeps TK_MAPPED, no UnmapNotify is sent, and "wm state" is
+ *	unchanged.  It is just not shown by the compositor.  On Wayland a
+ *	hidden GLFW window has no surface contents, so a hidden toplevel is
+ *	not drawn: it is shown and drawn when it is revealed.
+ *
+ *	The attribute has no effect on a toplevel shown as a popup
+ *	(override-redirect) subsurface.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	The GLFW window is hidden or shown.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+SetHidden(
+    TkWindow *winPtr,
+    int hidden)
+{
+    WmInfo *wmPtr = (WmInfo *)winPtr->wmInfoPtr;
+    GLFWwindow *glfwWindow;
+
+    if (hidden) {
+	wmPtr->flags |= WM_HIDDEN;
+    } else {
+	wmPtr->flags &= ~WM_HIDDEN;
+    }
+    if (GetOverridePopup(winPtr) != NULL || UsesOverridePopup(winPtr)) {
+	return;
+    }
+
+    glfwWindow = TkWaylandGetGLFWwindow(winPtr);
+    if (glfwWindow == NULL) {
+	/* Not created yet: TkWmMapWindow honours the flag. */
+	return;
+    }
+
+    if (hidden) {
+	if (glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
+	    glfwHideWindow(glfwWindow);
+	}
+	return;
+    }
+
+    /*
+     * Reveal.  Only a toplevel which Tk has mapped, and which is not
+     * withdrawn or iconic, is shown; a withdrawn one is shown by
+     * "wm deiconify".
+     */
+    if (wmPtr->withdrawn || !(winPtr->flags & TK_MAPPED)
+	    || (wmPtr->flags & WM_NEVER_MAPPED)
+	    || glfwGetWindowAttrib(glfwWindow, GLFW_ICONIFIED)
+	    || glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
+	return;
+    }
+    Tcl_Preserve(winPtr);
+    ShowToplevel(winPtr, glfwWindow);
+    if (winPtr->wmInfoPtr != NULL && !(winPtr->flags & TK_ALREADY_DEAD)) {
+	ExposeToplevel(winPtr);
+    }
+    Tcl_Release(winPtr);
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * TkWmMapWindow --
  *
  *	Called by Tk_MapWindow when mapping a toplevel.  Tk_MapWindow
@@ -1690,29 +1901,13 @@ TkWmMapWindow(TkWindow *winPtr)
 	wmPtr->stackPos = ++stackTop;
 
         /*
-         * Give the window its requested size before it is shown for the
-         * first time.  The GLFW window may have been created with the
-         * default size before the content requested its size (a ttk
-         * widget creates the window of its toplevel at once), and a resize
-         * after it has been shown can be overridden by the first configure
-         * of the compositor.
+         * A hidden toplevel ("wm attributes -hidden") is mapped as far as Tk
+         * is concerned (it gets its MapNotify, and "winfo ismapped" is true)
+         * but it is not shown to the compositor.  It is shown, and drawn,
+         * when it is revealed; see SetHidden.
          */
-        if (!glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
-            ApplyPendingGeometry(winPtr);
-        }
-        UpdateGeometryInfo(winPtr);
-        DEBUG_LOG("TkWmMapWindow: Showing %s", Tk_PathName(winPtr));
-        glfwShowWindow(glfwWindow);
-
-        /*
-         * glfwShowWindow() waits for the compositor to configure the window,
-         * so a geometry change postponed while the window was hidden (e.g.
-         * made while it was withdrawn) can be applied now, synchronously as
-         * on X11.
-         */
-        if (wmPtr->flags & WM_UPDATE_PENDING) {
-            CancelGeometryUpdate(winPtr);
-            UpdateGeometryInfo(winPtr);
+        if (!(wmPtr->flags & WM_HIDDEN)) {
+            ShowToplevel(winPtr, glfwWindow);
         }
 
         /*
@@ -1733,28 +1928,8 @@ TkWmMapWindow(TkWindow *winPtr)
         mapEvent.xmap.override_redirect = winPtr->atts.override_redirect;
         Tk_HandleEvent(&mapEvent);
 
-        /*
-         * Tk_MapWindow never calls XMapWindow for a toplevel, so nothing
-         * else asks the toplevel itself to redraw after it is shown.  The
-         * Expose queued at creation time is consumed while the window is
-         * still unmapped (DisplayFrame drops it), so queue a fresh one now.
-         * This also makes an empty root produce a first frame to present.
-         *
-         * Child widgets may not yet be mapped when this first Expose
-         * runs (pack/grid runs as idle tasks after MapNotify).  Queue exposes
-         * for the whole subtree now, and schedule a second re-expose idle
-         * after the geometry managers have had a chance to map children.
-         */
-        QueueExposeTree(winPtr);
-        /* Second pass after idle handlers (pack/grid). */
-        Tcl_DoWhenIdle(ReExposeIdle, (void*)winPtr);
-        /* Ensure we will swap buffers even if BeginDraw early-exits. */
-        if (winPtr->privatePtr && winPtr->privatePtr->glfwWindow) {
-            glfwTkInfo *infoPtr = (glfwTkInfo*)glfwGetWindowUserPointer(winPtr->privatePtr->glfwWindow);
-            if (infoPtr) {
-                infoPtr->flags |= TKWL_NEEDS_DISPLAY | TKWL_SHOWN;
-                infoPtr->flags &= ~TKWL_EARLY_EXPOSE_QUEUED;
-            }
+        if (!(wmPtr->flags & WM_HIDDEN)) {
+            ExposeToplevel(winPtr);
         }
     }
     /*
@@ -3428,7 +3603,7 @@ WmAspectCmd(
  *	Standard Tcl result.
  *
  * Side effects:
- *	Updates window attributes (alpha, topmost, zoomed, fullscreen).
+ *	Updates window attributes (alpha, topmost, zoomed, fullscreen, hidden).
  *
  *----------------------------------------------------------------------
  */
@@ -3454,6 +3629,10 @@ WmAttributesCmd(
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-fullscreen", -1));
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewIntObj(wmPtr->attributes.fullscreen));
 
+        Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-hidden", -1));
+        Tcl_ListObjAppendElement(NULL, result,
+                Tcl_NewIntObj((wmPtr->flags & WM_HIDDEN) != 0));
+
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-topmost", -1));
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewIntObj(wmPtr->attributes.topmost));
 
@@ -3473,6 +3652,12 @@ WmAttributesCmd(
         if (Tcl_GetIndexFromObjStruct(interp, objv[0], WmAttributeNames,
                                       sizeof(char *), "attribute", 0, &attribute) != TCL_OK) {
             return TCL_ERROR;
+        }
+
+        if (attribute == WMATT_HIDDEN) {
+            Tcl_SetObjResult(interp,
+                    Tcl_NewIntObj((wmPtr->flags & WM_HIDDEN) != 0));
+            return TCL_OK;
         }
 
         switch ((WmAttribute)attribute) {
@@ -3511,6 +3696,22 @@ WmAttributesCmd(
         if (Tcl_GetIndexFromObjStruct(interp, objv[i], WmAttributeNames,
                                       sizeof(char *), "attribute", 0, &attribute) != TCL_OK) {
             return TCL_ERROR;
+        }
+
+        if (attribute == WMATT_HIDDEN) {
+            int b;
+
+            if (Tcl_GetBooleanFromObj(interp, objv[i+1], &b) != TCL_OK) {
+                return TCL_ERROR;
+            }
+            if (b != ((wmPtr->flags & WM_HIDDEN) != 0)) {
+                SetHidden(winPtr, b);
+                if (winPtr->wmInfoPtr == NULL) {
+                    return TCL_OK;
+                }
+                glfwWindow = TkWaylandGetGLFWwindow(winPtr);
+            }
+            continue;
         }
 
         switch ((WmAttribute)attribute) {
@@ -5795,7 +5996,7 @@ TkpWmSetState(
             if (wmPtr->attributes.fullscreen) {
 		ApplyFullscreenState(winPtr);
 	    }
-            else {
+            else if (!(wmPtr->flags & WM_HIDDEN)) {
 		glfwRestoreWindow(glfwWindow);
 	    }
         }
@@ -6362,6 +6563,16 @@ UpdateGeometryInfo(
 	}
 	DEBUG_LOG("UpdateGeometryInfo: resizing hidden %s", Tk_PathName(winPtr));
 	ApplyPendingGeometry(winPtr);
+	return;
+    }
+    if (!glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)
+	    && (wmPtr->flags & WM_HIDDEN)) {
+	/*
+	 * A hidden toplevel ("wm attributes -hidden") which was never shown:
+	 * do not poll for it to become visible.  SetHidden calls this again
+	 * when it is revealed.
+	 */
+	wmPtr->flags |= WM_UPDATE_PENDING;
 	return;
     }
     if (!glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
@@ -7342,6 +7553,10 @@ XMapRaised(
 	RaiseOverridePopup(TkWaylandGetTkWindow(gw));
 	return Success;
     }
+    if (IsHiddenToplevel(gw)) {
+	/* "wm attributes -hidden": keep it hidden. */
+	return Success;
+    }
     if (gw != NULL) {
         glfwShowWindow(gw);
 	/* This does nothing in Wayland, except generate an error message. */
@@ -7720,7 +7935,7 @@ XRaiseWindow(
 	RaiseOverridePopup(TkWaylandGetTkWindow(gw));
 	return Success;
     }
-    if (gw != NULL) {
+    if (gw != NULL && !IsHiddenToplevel(gw)) {
         glfwFocusWindow(gw);
     }
 

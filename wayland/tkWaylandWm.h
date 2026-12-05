@@ -144,6 +144,9 @@ typedef struct TkWmInfo {
 #define WM_FULLSCREEN_PENDING       (1<<16)
 #define WM_MAP_DEFERRED             (1<<17) /* Tk tried to map the window
 					      * while it was withdrawn. */
+#define WM_HIDDEN                   (1<<18) /* "wm attributes -hidden" is set:
+					      * mapped as far as Tk is concerned,
+					      * but not shown. */
 
 /* Size-hint flags. */
 #define WM_USPosition   (1<<0)

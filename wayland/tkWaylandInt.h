@@ -297,6 +297,7 @@ typedef enum {
     WMATT_TOPMOST,
     WMATT_TYPE,
     WMATT_ZOOMED,
+    WMATT_HIDDEN,       /* Must match the order of WmAttributeNames. */
     _WMATT_LAST_ATTRIBUTE
 } WmAttribute;
 
