@@ -68,6 +68,7 @@ extern int tkWaylandLastRootY;
 #include <errno.h>
 #include "GLFW/glfw3native.h"
 #include <poll.h>
+#include <time.h>
 
 /*
  * Forward declarations for IBus integration (implemented in tkWaylandKey.c).
@@ -312,6 +313,41 @@ TkWaylandDisplayIdleCallback(TCL_UNUSED(void *))
 }
 
 /*
+ * Interactive-resize presentation.
+ *
+ * While the user drags a window edge, the compositor delivers a burst of
+ * configures.  The framebuffer-size callback (run from glfwPollEvents in
+ * CheckProc) updates Tk's size and queues ConfigureNotify/Expose events,
+ * but the layout (packer) and redisplay run as idle work, which Tcl only
+ * services after SetupProc has presented.  The frame shown is therefore the
+ * previous layout in the new size, and the interior trails the edge.
+ *
+ * To avoid that, SetupProc drains idle work before presenting, but only
+ * while a drag is in progress, recognised as several logical-size changes of
+ * one window in quick succession.  A single programmatic resize (wm geometry,
+ * first map, a scale change that leaves the logical size alone) never
+ * qualifies, so it follows the unchanged code path.
+ */
+
+#define TKWL_DRAG_MIN_CHANGES   4	/* size changes that make a drag */
+#define TKWL_DRAG_MAX_GAP       0.12	/* seconds between those changes */
+
+static int tkWaylandFlushingIdle = 0;	/* Guards the idle drain. */
+static int tkWaylandDragDrainWanted = 0;/* Set by the size callback. */
+static GLFWwindow *dragWindow = NULL;
+static int dragChanges = 0;
+static double dragLastChange = 0.0;
+
+static double
+TkWaylandMonotonicNow(void)
+{
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double) ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+/*
  * Dummy function for pending redraw check - can be extended later.
  */
 static inline int TkWaylandHasPendingRedraw(void) {
@@ -415,11 +451,33 @@ TkWaylandSetupProc(TCL_UNUSED(void *),
     Tcl_Time noBlock = {0, 0};        /* secs, microsecs */
     Tcl_Time oneRefresh = {0, 16667}; /* ~ 1/60 sec */
 
+    /* Called re-entrantly from the idle drain below: do nothing. */
+    if (tkWaylandFlushingIdle) {
+	return;
+    }
+
     /*
      * The Tcl event loop will have run all pending display procs
      * before calling this function.  Now we can swap the GL buffers
      * for any window on which some drawing has been done.
+     *
+     * During an interactive resize the layout and redisplay triggered by
+     * the new size are still queued as idle work, so run them first;
+     * otherwise the interior is presented one layout behind the edge.
      */
+
+    if (tkWaylandDragDrainWanted) {
+	int idleRuns;
+
+	tkWaylandDragDrainWanted = 0;
+	tkWaylandFlushingIdle = 1;
+	for (idleRuns = 0; idleRuns < 200; idleRuns++) {
+	    if (Tcl_DoOneEvent(TCL_IDLE_EVENTS | TCL_DONT_WAIT) == 0) {
+		break;
+	    }
+	}
+	tkWaylandFlushingIdle = 0;
+    }
 
     int displayPending = TkWaylandDisplayAllWindows();
 
@@ -513,6 +571,11 @@ TkWaylandSetupProc(TCL_UNUSED(void *),
 static void
 TkWaylandCheckProc(TCL_UNUSED(void *), int flags)
 {
+    /* Called re-entrantly from the idle drain in SetupProc: do nothing. */
+    if (tkWaylandFlushingIdle) {
+	return;
+    }
+
     /*
      * Drain IME/IBus messages unconditionally.
      * Flush outgoing buffers to ensure queued packets are written to the wire
@@ -840,8 +903,24 @@ TkWaylandFramebufferSizeCallback(
         return;
     }
 
+    int prevW = winPtr->changes.width, prevH = winPtr->changes.height;
+
     glfwGetWindowSize(window, &(winPtr->changes.width),
 		      &(winPtr->changes.height));
+    if (winPtr->changes.width != prevW || winPtr->changes.height != prevH) {
+	double now = TkWaylandMonotonicNow();
+
+	if (dragWindow == window && now - dragLastChange < TKWL_DRAG_MAX_GAP) {
+	    dragChanges++;
+	} else {
+	    dragWindow = window;
+	    dragChanges = 1;
+	}
+	dragLastChange = now;
+	if (dragChanges >= TKWL_DRAG_MIN_CHANGES) {
+	    tkWaylandDragDrainWanted = 1;
+	}
+    }
     DEBUG_LOG("TkWaylandFramebufferSizeCallback: "
 	"Setting Tk size of %s to %dx%d",
 	 Tk_PathName(winPtr), winPtr->changes.width, winPtr->changes.height);

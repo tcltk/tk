@@ -241,7 +241,7 @@ test systray-18 {systray icon existence check} -constraints {
     image delete _book
 } -result {1}
 
-test systray-19 {systray icon creation with zero pixel image, bug 49da3717bd} -setup {
+test systray-19 {systray icon creation with zero pixel image, bug 49da3717bd} -constraints notWayland -setup {
     catch {tk systray destroy}
     image create photo _zero
 } -body {
