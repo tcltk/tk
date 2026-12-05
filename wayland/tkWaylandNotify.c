@@ -315,18 +315,10 @@ TkWaylandDisplayIdleCallback(TCL_UNUSED(void *))
 /*
  * Interactive-resize presentation.
  *
- * While the user drags a window edge, the compositor delivers a burst of
- * configures.  The framebuffer-size callback (run from glfwPollEvents in
- * CheckProc) updates Tk's size and queues ConfigureNotify/Expose events,
- * but the layout (packer) and redisplay run as idle work, which Tcl only
- * services after SetupProc has presented.  The frame shown is therefore the
- * previous layout in the new size, and the interior trails the edge.
- *
- * To avoid that, SetupProc drains idle work before presenting, but only
+ * To avoid lag in a resize operation (where the window interior trails the edge), 
+ * SetupProc drains idle work before presenting, but only
  * while a drag is in progress, recognised as several logical-size changes of
- * one window in quick succession.  A single programmatic resize (wm geometry,
- * first map, a scale change that leaves the logical size alone) never
- * qualifies, so it follows the unchanged code path.
+ * one window in quick succession.  
  */
 
 #define TKWL_DRAG_MIN_CHANGES   4	/* size changes that make a drag */
