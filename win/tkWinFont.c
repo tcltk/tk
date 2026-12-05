@@ -3202,6 +3202,7 @@ FindFallbackSubFont(
 	"Nirmala UI",
 	"Mangal",
 	"Leelawadee UI",
+	"Myanmar Text",
 
 	/* Generic Unicode fallbacks. */
 	"Segoe UI",
