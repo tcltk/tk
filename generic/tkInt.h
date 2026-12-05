@@ -1297,6 +1297,25 @@ MODULE_SCOPE void	TkpCopyRegion(Region dst, Region src);
 MODULE_SCOPE  void       Icu_Init(Tcl_Interp* interp);
 
 /*
+ * Declatations needed to use a TkWordDict (implemented in tkWordDict.c
+ * and used in tkTextGrapheme.c.
+ */
+
+typedef enum {
+    TK_WORD_DICT_LANGUAGE_THAI,
+    TK_WORD_DICT_LANGUAGE_LAO,
+    TK_WORD_DICT_LANGUAGE_KHMER,
+    TK_WORD_DICT_LANGUAGE_MYANMAR,
+    TK_WORD_DICT_LANGUAGE_COUNT
+} TkWordDictLanguage;
+#define TK_WORD_DICT_LANGUAGE_UNKNOWN TK_WORD_DICT_LANGUAGE_COUNT
+
+/* Defined in tkWordDict.c */
+MODULE_SCOPE void TkWordDictInit(Tcl_Interp *interp);
+MODULE_SCOPE size_t TkWordDictMaxBytes(TkWordDictLanguage language);
+MODULE_SCOPE int TkWordDictContains(TkWordDictLanguage language,
+				    const char *utf8Key, size_t byteLen);
+/*
  * Unsupported commands.
  */
 #if 0

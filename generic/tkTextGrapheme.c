@@ -155,221 +155,25 @@ safeStartOffset(
 #define BREAK_PREV_FUNCTION mojibake_sentence_prev
 #include "tkTextGrapheme.inc"
 
-/*
- * ---------------------------------------------------------------
- * ComplexScript --
- *
- *   Enumeration of complex scripts that require dictionary-based
- *   word segmentation (scripts without spaces between words).
- * ---------------------------------------------------------------
- */
-
-typedef enum {
-    SCRIPT_OTHER = 0,
-    SCRIPT_THAI,
-    SCRIPT_LAO,
-    SCRIPT_KHMER,
-    SCRIPT_MYANMAR
-} ComplexScript;
-
-/*
- * ---------------------------------------------------------------
- * ScriptFromCodepoint --
- *
- *   Determine the complex script category of a Unicode codepoint.
- *
- * Results:
- *   Returns SCRIPT_THAI, SCRIPT_LAO, SCRIPT_KHMER, SCRIPT_MYANMAR,
- *   or SCRIPT_OTHER if the codepoint is not in a dictionary-supported
- *   script.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-static ComplexScript
-ScriptFromCodepoint(mjb_codepoint cp)
+static TkWordDictLanguage
+LanguageFromCodepoint(mjb_codepoint cp)
 {
-    if (cp >= 0x0E00 && cp <= 0x0E7F) return SCRIPT_THAI;
-    if (cp >= 0x0E80 && cp <= 0x0EFF) return SCRIPT_LAO;
-    if ((cp >= 0x1780 && cp <= 0x17FF) || (cp >= 0x19E0 && cp <= 0x19FF)) return SCRIPT_KHMER;
-    if ((cp >= 0x1000 && cp <= 0x109F) || (cp >= 0xAA60 && cp <= 0xAA7F) || (cp >= 0xA9E0 && cp <= 0xA9FF)) return SCRIPT_MYANMAR;
-    return SCRIPT_OTHER;
-}
-
-/*
- * ---------------------------------------------------------------
- * DictCache --
- *
- *   Cached sorted dictionary structure for fast binary search
- *   lookups during maximum-matching word segmentation.
- * ---------------------------------------------------------------
- */
-
-typedef struct {
-    const char* const* orig_words;
-    size_t count;
-    const char** sorted;	/* malloced array of pointers sorted */
-    size_t* lens;		/* byte lengths */
-    size_t max_len;		/* max byte length */
-    int initialized;
-} DictCache;
-
-static DictCache cache_thai = { NULL,0,NULL,NULL,0,0 };
-static DictCache cache_lao  = { NULL,0,NULL,NULL,0,0 };
-static DictCache cache_khmer= { NULL,0,NULL,NULL,0,0 };
-static DictCache cache_myanmar={NULL,0,NULL,NULL,0,0};
-
-/*
- * ---------------------------------------------------------------
- * cmp_strptr --
- *
- *   Comparison function for qsort on string pointers.
- *
- * Results:
- *   Returns strcmp result of the two strings.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-static int cmp_strptr(const void *a, const void *b)
-{
-    const char * const *sa = (const char* const*)a;
-    const char * const *sb = (const char* const*)b;
-    return strcmp(*sa,*sb);
-}
-
-/*
- * ---------------------------------------------------------------
- * InitDictCache --
- *
- *   Initialize a dictionary cache by sorting the word list and
- *   computing lengths. Does nothing if already initialized.
- *
- * Results:
- *   None.
- *
- * Side effects:
- *   Allocates memory for sorted pointers and length arrays.
- * ---------------------------------------------------------------
- */
-
-static void
-InitDictCache(DictCache *c, const char* const* words, size_t count)
-{
-    if (c->initialized) return;
-    c->orig_words = words;
-    c->count = count;
-    c->sorted = Tcl_Alloc(count * sizeof(char*));
-    c->lens = Tcl_Alloc(count * sizeof(size_t));
-    size_t max=0;
-    for (size_t i=0;i<count;i++) {
-	c->sorted[i]=words[i];
-	size_t l = strlen(words[i]);
-	c->lens[i]=l; /* Temporary, will recompute after sort. */
-	if (l>max) max=l;
+    if (cp >= 0x0E00 && cp <= 0x0E7F) {
+	return TK_WORD_DICT_LANGUAGE_THAI;
     }
-    qsort(c->sorted, count, sizeof(char*), cmp_strptr);
-    /* Recompute lens after sort and max. */
-    max=0;
-    for (size_t i=0;i<count;i++) {
-	size_t l = strlen(c->sorted[i]);
-	c->lens[i]=l;
-	if (l>max) max=l;
+    if (cp >= 0x0E80 && cp <= 0x0EFF) {
+	return TK_WORD_DICT_LANGUAGE_LAO;
     }
-    c->max_len = max;
-    c->initialized=1;
-}
-
-/*
- * ---------------------------------------------------------------
- * EnsureDictsInitialized --
- *
- *   Initialize all dictionary caches. Called once at first use.
- *
- * Results:
- *   None.
- *
- * Side effects:
- *   Initializes the Thai, Lao, Khmer, and Myanmar dictionary caches.
- * ---------------------------------------------------------------
- */
-
-static void
-EnsureDictsInitialized(void)
-{
-    static int once=0;
-    if (once) return;
-    once=1;
-    InitDictCache(&cache_thai, thai_words, thai_word_count);
-    InitDictCache(&cache_lao, lao_words, lao_word_count);
-    InitDictCache(&cache_khmer, khmer_words, khmer_word_count);
-}
-
-/*
- * ---------------------------------------------------------------
- * CacheForScript --
- *
- *   Get the dictionary cache for a given complex script type.
- *
- * Results:
- *   Returns a pointer to the DictCache for the script, or NULL
- *   if the script has no dictionary.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-static DictCache*
-CacheForScript(ComplexScript s)
-{
-    switch(s){
-    case SCRIPT_THAI: return &cache_thai;
-    case SCRIPT_LAO: return &cache_lao;
-    case SCRIPT_KHMER: return &cache_khmer;
-    case SCRIPT_MYANMAR: return &cache_myanmar;
-    default: return NULL;
+    if ((cp >= 0x1780 && cp <= 0x17FF) ||  /* Main Khmer block */
+	(cp >= 0x19E0 && cp <= 0x19FF)) {  /* Khmer symbols */
+	return TK_WORD_DICT_LANGUAGE_KHMER;
     }
-}
-
-/*
- * ---------------------------------------------------------------
- * DictContains --
- *
- *   Binary search for an exact match of a query string in a
- *   sorted dictionary.
- *
- * Results:
- *   Returns 1 if the query is found in the dictionary, 0 otherwise.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-static int
-DictContains(DictCache *c, const char *query, size_t qlen)
-{
-    if (!c || !c->initialized || qlen==0 || qlen>c->max_len) return 0;
-    size_t lo=0, hi=c->count;
-    while (lo < hi) {
-	size_t mid = lo + (hi-lo)/2;
-	size_t mlen = c->lens[mid];
-	size_t cmpLen = mlen < qlen ? mlen : qlen;
-	int cmp = strncmp(c->sorted[mid], query, cmpLen);
-	if (cmp==0) {
-	    if (mlen < qlen) cmp = -1;
-	    else if (mlen > qlen) cmp = 1;
-	    else return 1;
-	}
-	if (cmp < 0) lo = mid+1;
-	else hi = mid;
+    if ((cp >= 0x1000 && cp <= 0x109F) ||  /* Main Myanmar block */
+	(cp >= 0xAA60 && cp <= 0xAA7F) ||  /* Myanmar Extended A */
+	(cp >= 0xA9E0 && cp <= 0xA9FF)) {  /* Myanmar Extended B */
+	return TK_WORD_DICT_LANGUAGE_MYANMAR;
     }
-    return 0;
+    return TK_WORD_DICT_LANGUAGE_UNKNOWN;
 }
 
 /*
@@ -453,11 +257,12 @@ CannotStartLine(mjb_codepoint cp)
  */
 
 static size_t
-ForwardMaxMatchRun(const char *buf, size_t runStart, size_t runEnd,
-		   const unsigned char *gBreaks,
-		   unsigned char *wBreaks,
-		   unsigned char *lBreaks,
-		   DictCache *dc)
+ForwardMaxMatchRun(
+    const char *buf, size_t runStart, size_t runEnd,
+    const unsigned char *gBreaks,
+    unsigned char *wBreaks,
+    unsigned char *lBreaks,
+    TkWordDictLanguage language)
 {
     size_t pos = runStart;
     size_t words = 0;
@@ -478,7 +283,7 @@ ForwardMaxMatchRun(const char *buf, size_t runStart, size_t runEnd,
 	size_t bestEnd = 0;
 
 	/* Try longest dictionary match first. */
-	size_t maxTry = dc->max_len;
+	size_t maxTry = TkWordDictMaxBytes(language);
 	size_t remaining = runEnd - pos;
 	if (maxTry > remaining) maxTry = remaining;
 
@@ -489,7 +294,7 @@ ForwardMaxMatchRun(const char *buf, size_t runStart, size_t runEnd,
 
 	for (; tryEnd > pos; ) {
 	    size_t tryLen = tryEnd - pos;
-	    if (tryLen > 0 && DictContains(dc, buf + pos, tryLen)) {
+	    if (tryLen > 0 && TkWordDictContains(language, buf + pos, tryLen)) {
 		bestEnd = tryEnd;
 		break;
 	    }
@@ -563,14 +368,12 @@ ForwardMaxMatchRun(const char *buf, size_t runStart, size_t runEnd,
  */
 static int
 WordBreaksWithDictInternal(const char *buf,
-			       size_t byteLen,
-			       unsigned char *wBreaks,
-			       unsigned char *gBreaks_tmp,
-			       unsigned char *lBreaks)
+    size_t byteLen,
+    unsigned char *wBreaks,
+    unsigned char *gBreaks_tmp,
+    unsigned char *lBreaks)
 {
     if (!buf || !wBreaks) return 0;
-    EnsureDictsInitialized();
-
     unsigned char *gBreaks = gBreaks_tmp;
     unsigned char *localG = NULL;
     if (!gBreaks) {
@@ -595,17 +398,22 @@ WordBreaksWithDictInternal(const char *buf,
 	else if ((b>>3)==0x1E) { if (i+3<byteLen){ cp=((b&0x07)<<18)|((buf[i+1]&0x3F)<<12)|((buf[i+2]&0x3F)<<6)|(buf[i+3]&0x3F); clen=4; } else clen=1; }
 	else { cp=b; clen=1; }
 
-	ComplexScript sc = ScriptFromCodepoint(cp);
-	if (sc==SCRIPT_OTHER) { i+=clen; continue; }
+	TkWordDictLanguage language = LanguageFromCodepoint(cp);
+	if (language == TK_WORD_DICT_LANGUAGE_UNKNOWN) {
+	    {
+		i += clen;
+		continue;
+	    }
+	}
 
 	/*
 	 * Start of run: continue while same script and not space
 	 * and not word break from base? Actually we merge until script
-	 *changes or space/newline.
+	 * changes or space/newline.
 	 */
 	size_t runStart=i;
 	size_t runEnd=runStart;
-	ComplexScript curSc=sc;
+	TkWordDictLanguage curLang = language;
 	size_t j=i;
 	while (j < byteLen) {
 	    /* Step by grapheme cluster, not by byte/codepoint: a cluster
@@ -623,8 +431,9 @@ WordBreaksWithDictInternal(const char *buf,
 	    else if ((bj>>4)==0xE) { if (j+2<byteLen){ cpj=((bj&0x0F)<<12)|((buf[j+1]&0x3F)<<6)|(buf[j+2]&0x3F); } }
 	    else if ((bj>>3)==0x1E) { if (j+3<byteLen){ cpj=((bj&0x07)<<18)|((buf[j+1]&0x3F)<<12)|((buf[j+2]&0x3F)<<6)|(buf[j+3]&0x3F); } }
 	    else { cpj=bj; }
-	    ComplexScript scj = ScriptFromCodepoint(cpj);
-	    if (scj!=curSc) break;
+	    if (LanguageFromCodepoint(cpj) != curLang) {
+	    	break;
+	    }
 	    if (cpj==0x20 || cpj==0x09 || cpj==0x0A || cpj==0x0D) break;
 	    runEnd = nextG;
 	    j = nextG;
@@ -646,10 +455,7 @@ WordBreaksWithDictInternal(const char *buf,
 	     * dictionary misses) remain.
 	     */
 	    memset(wBreaks + runStart + 1, 0, runEnd - runStart - 1);
-	    DictCache *dc = CacheForScript(curSc);
-	    if (dc) {
-		ForwardMaxMatchRun(buf, runStart, runEnd, gBreaks, wBreaks, lBreaks, dc);
-	    }
+	    ForwardMaxMatchRun(buf, runStart, runEnd, gBreaks, wBreaks, lBreaks, language);
 	}
 	i = runEnd ? runEnd : i+clen;
     }
@@ -753,7 +559,7 @@ mojibake_line_breaks_with_dict(const char *buf,
 			       unsigned char *wBreaks_tmp)
 {
     if (!buf || !lBreaks) return 0;
-    EnsureDictsInitialized();
+    //EnsureDictsInitialized();
 
     unsigned char *gBreaks = gBreaks_tmp;
     unsigned char *localG = NULL;
@@ -795,7 +601,8 @@ mojibake_line_breaks_with_dict(const char *buf,
 		else if ((b>>5)==0x6 && prev+1<byteLen) cp=((b&0x1F)<<6)|(buf[prev+1]&0x3F);
 		else if ((b>>4)==0xE && prev+2<byteLen) cp=((b&0x0F)<<12)|((buf[prev+1]&0x3F)<<6)|(buf[prev+2]&0x3F);
 		else if ((b>>3)==0x1E && prev+3<byteLen) cp=((b&0x07)<<18)|((buf[prev+1]&0x3F)<<12)|((buf[prev+2]&0x3F)<<6)|(buf[prev+3]&0x3F);
-		if (ScriptFromCodepoint(cp)!=SCRIPT_OTHER) {
+		//if (ScriptFromCodepoint(cp)!=SCRIPT_OTHER) {
+		if (LanguageFromCodepoint(cp) != TK_WORD_DICT_LANGUAGE_UNKNOWN) {
 		    lBreaks[i]=1;
 		}
 	    }
@@ -1039,12 +846,16 @@ mojibake_grapheme_breaks_wrapper(const char *buf,
 
 void
 mojibake_dict_init(void) {
-    EnsureDictsInitialized();
+    //EnsureDictsInitialized();
 }
 
 /*
  * Local Variables:
+ * mode: objc
  * c-basic-offset: 4
- * fill-column: 78
+ * eval: (c-set-offset 'arglist-intro '+)
+ * eval: (c-set-offset 'arglist-cont-nonempty '+)
+ * fill-column: 79
+ * coding: utf-8
  * End:
  */
