@@ -1537,9 +1537,8 @@ TkWaylandMouseButtonCallback(
     /* Update button state. */
     if (action == GLFW_PRESS) {
         glfwButtonState |= buttonMask;
-	/* Clicking on a widget should give it focus. */
 	if (target) {
-	    TkSetFocusWin((TkWindow *)target, 0);
+	 /* Let Tk bindings manage focus. */
 	}
     } else {
         glfwButtonState &= ~buttonMask;
