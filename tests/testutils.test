@@ -792,6 +792,27 @@ testutils forget pointer
 #
 testutils import timing
 
+test after-1.0 {inspect timing granularity of "after"} -body {
+    set result [list ]
+    set duration 1
+    set i 0
+    dt.reset
+    while {[incr i] < 20} {
+	set x 0
+	after $duration {set x 1}
+	vwait x
+	lappend result $duration [dt.get]
+	set duration [expr {5+$duration}]
+    }
+    puts -nonewline "|"
+    foreach {expected actual} $result {
+	puts -nonewline "$expected $actual|"
+    }
+    puts ""
+} -cleanup {
+    unset -nocomplain i result x
+} -result {}
+
 test dt-1.1 {Exercise a timing run, default granularity (milliseconds)} -constraints testutils -body {
     dt.reset
     expr {[dt.get] <= 1}
@@ -813,6 +834,7 @@ test dt-1.4 {Invalid value for granularity} -constraints testutils -body {
 
 test progress-1.1 {Exercise a timing run for a loop, granularity microseconds} -constraints testutils -body {
     progress.init microseconds
+    set i 0
     while {[incr i] < 10} {
 	progress.update
     }
