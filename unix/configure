@@ -831,13 +831,13 @@ enable_corefoundation
 enable_load
 enable_symbols
 enable_aqua
+enable_accessibility
 enable_wayland
 with_x
 enable_bidi
 enable_xft
 enable_xrender
 enable_libcups
-enable_accessibility
 enable_xss
 enable_xrandr
 enable_framework
@@ -1504,6 +1504,8 @@ Optional Features:
                           on)
   --enable-symbols        build with debugging symbols (default: off)
   --enable-aqua=yes|no    use Aqua windowingsystem on Mac OS X (default: no)
+  --enable-accessibility  enable accessibility support using ATK/Atk-bridge
+                          and libspeechd (default: yes)
   --enable-wayland        use Wayland (with GLFW) instead of X11 (default:
                           off)
   --enable-bidi           enable bidirectional/RTL text support using
@@ -1517,8 +1519,6 @@ Optional Features:
   --enable-xrender        use Xrender to composite photo images with alpha
                           (default: yes)
   --enable-libcups        use libcups (default: on)
-  --enable-accessibility  enable accessibility support using ATK/Atk-bridge
-                          and libspeechd (default: yes)
   --enable-xss            use XScreenSaver for activity timer (default: on)
   --enable-xrandr         use XRandR to track screen size changes (default:
                           on)
@@ -8241,6 +8241,26 @@ esac
 fi
 
 #--------------------------------------------------------------------
+#       Parse --enable-accessibility early: the Wayland block below
+#       runs before the main accessibility check, so it must already
+#       know whether accessibility was disabled. Default: yes.
+#       The main check later reuses this value and does not re-parse.
+#       Do NOT pre-initialize enable_accessibility here: autoconf
+#       treats a set (even empty) variable as user-supplied, so the
+#       AC_ARG_ENABLE default ("yes") would never be applied and the
+#       accessibility check would be skipped entirely on X11.
+#--------------------------------------------------------------------
+# Check whether --enable-accessibility was given.
+if test ${enable_accessibility+y}
+then :
+  enableval=$enable_accessibility; enable_accessibility=$enableval
+else case e in #(
+  e) enable_accessibility="yes" ;;
+esac
+fi
+
+
+#--------------------------------------------------------------------
 #       Check for Wayland support (non-X11 backend)
 #--------------------------------------------------------------------
 
@@ -8631,30 +8651,48 @@ Please install the HarfBuzz development package:
 
 
         #--------------------------------------------------------------------
-        # ATK / Atk-bridge — REQUIRED for Wayland accessibility
+        # ATK / Atk-bridge — REQUIRED for Wayland accessibility, but
+        # ONLY when accessibility is enabled. With
+        # --disable-accessibility, skip this check entirely: do not
+        # require ATK, do not define HAVE_ATK, and do not add ATK to
+        # WAYLAND_CFLAGS/WAYLAND_LIBS below.
         # Pure GLib/GObject based; no X11 dependency.
         #--------------------------------------------------------------------
-        { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for ATK and Atk-bridge (Wayland accessibility)" >&5
+        if test "$enable_accessibility" = "yes"
+then :
+
+            { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for ATK and Atk-bridge (Wayland accessibility)" >&5
 printf %s "checking for ATK and Atk-bridge (Wayland accessibility)... " >&6; }
-        if pkg-config --exists atk && pkg-config --exists atk-bridge-2.0; then
-            { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+            if pkg-config --exists atk && pkg-config --exists atk-bridge-2.0; then
+                { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 printf '%s\n' "yes" >&6; }
-            ATK_CFLAGS="`pkg-config --cflags atk atk-bridge-2.0`"
-            ATK_LIBS="`pkg-config --libs atk atk-bridge-2.0`"
-            found_atk=yes
+                ATK_CFLAGS="`pkg-config --cflags atk atk-bridge-2.0`"
+                ATK_LIBS="`pkg-config --libs atk atk-bridge-2.0`"
+                found_atk=yes
 
 printf '%s\n' "#define HAVE_ATK 1" >>confdefs.h
 
-        else
-            { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+            else
+                { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
 printf '%s\n' "no" >&6; }
-            found_atk=no
-            as_fn_error $? "ATK and Atk-bridge are required when building the Wayland backend.
+                found_atk=no
+                as_fn_error $? "ATK and Atk-bridge are required when building the Wayland backend with accessibility enabled.
 Please install the ATK and at-spi2-atk development packages:
   - Debian/Ubuntu:   sudo apt install libatk1.0-dev libatk-bridge2.0-dev
   - Fedora/RHEL:     sudo dnf install atk-devel at-spi2-atk-devel
   - Arch:            sudo pacman -S atk at-spi2-atk" "$LINENO" 5
-        fi
+            fi
+
+else case e in #(
+  e)
+            { printf '%s\n' "$as_me:${as_lineno-$LINENO}: accessibility disabled (--disable-accessibility): skipping ATK/Atk-bridge check for Wayland" >&5
+printf '%s\n' "$as_me: accessibility disabled (--disable-accessibility): skipping ATK/Atk-bridge check for Wayland" >&6;}
+            found_atk=no
+            ATK_CFLAGS=""
+            ATK_LIBS=""
+         ;;
+esac
+fi
 
 
 
@@ -8664,7 +8702,20 @@ Please install the ATK and at-spi2-atk development packages:
         { printf '%s\n' "$as_me:${as_lineno-$LINENO}: NanoVG will be built from bundled sources in wayland/nanovg.c" >&5
 printf '%s\n' "$as_me: NanoVG will be built from bundled sources in wayland/nanovg.c" >&6;}
 
-        # Final check — everything must be present
+        # Final check — everything must be present. ATK counts only
+        # when accessibility is enabled; with --disable-accessibility
+        # found_atk=no must not fail the Wayland build.
+        if test "$enable_accessibility" != "yes" -o "$found_atk" = "yes"
+then :
+
+            wayland_atk_ok=yes
+
+else case e in #(
+  e)
+            wayland_atk_ok=no
+         ;;
+esac
+fi
         if test "$found_wayland" = yes \
            && test "$found_wayland_egl" = yes \
            && test "$found_xkbcommon" = yes \
@@ -8674,7 +8725,7 @@ printf '%s\n' "$as_me: NanoVG will be built from bundled sources in wayland/nano
            && test "$found_fontconfig" = yes \
            && test "$found_sdbus" = yes \
            && test "$found_harfbuzz" = yes \
-           && test "$found_atk" = yes; then
+           && test "$wayland_atk_ok" = yes; then
 
             TK_USE_WAYLAND=1
 
@@ -8687,8 +8738,15 @@ printf '%s\n' "#define TK_USE_WAYLAND 1" >>confdefs.h
 
             TK_WINDOWINGSYSTEM=WAYLAND
 
-            { printf '%s\n' "$as_me:${as_lineno-$LINENO}: Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + ATK + native clipboard" >&5
+            if test "$enable_accessibility" = "yes"
+then :
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + ATK + native clipboard" >&5
 printf '%s\n' "$as_me: Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + ATK + native clipboard" >&6;}
+else case e in #(
+  e) { printf '%s\n' "$as_me:${as_lineno-$LINENO}: Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + native clipboard (accessibility disabled)" >&5
+printf '%s\n' "$as_me: Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + native clipboard (accessibility disabled)" >&6;} ;;
+esac
+fi
         else
             as_fn_error $? "Wayland backend requested but one or more required components missing.
 
@@ -8703,7 +8761,7 @@ Required (all mandatory when --enable-wayland is used):
   - fontconfig >= 2.12
   - libsystemd (sd-bus)
   - HarfBuzz >= 2.8.2
-  - ATK + Atk-bridge (accessibility)
+  - ATK + Atk-bridge (accessibility; only when --enable-accessibility)
   - wayland-protocols
 
 On Debian/Ubuntu:
@@ -10431,8 +10489,6 @@ fi
 #	Passing --disable-accessibility skips all checks entirely.
 #--------------------------------------------------------------------
 
-ATK_CFLAGS=""
-ATK_LIBS=""
 SPEECHD_CFLAGS=""
 SPEECHD_LIBS=""
 
@@ -10441,19 +10497,16 @@ then :
 
   { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether to enable accessibility support" >&5
 printf %s "checking whether to enable accessibility support... " >&6; }
-  # Check whether --enable-accessibility was given.
-if test ${enable_accessibility+y}
-then :
-  enableval=$enable_accessibility; enable_accessibility=$enableval
-else case e in #(
-  e) enable_accessibility="yes" ;;
-esac
-fi
-
+  # Already parsed before the Wayland block (see above); do not re-parse
+  # here, and do not blank ATK_CFLAGS/ATK_LIBS: on a Wayland build they
+  # were already probed above and are already baked into
+  # WAYLAND_CFLAGS/WAYLAND_LIBS. On X11 they are still empty here.
   { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $enable_accessibility" >&5
 printf '%s\n' "$enable_accessibility" >&6; }
 
-  if test "$enable_accessibility" = "yes"
+  # On Wayland with accessibility enabled, ATK was already probed
+  # above; skip the duplicate probe. On X11, probe it here.
+  if test "$enable_accessibility" = "yes" -a "$TK_WINDOWINGSYSTEM" != "WAYLAND"
 then :
 
     #------------------------------------------------------------------

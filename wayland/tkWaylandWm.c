@@ -8231,6 +8231,20 @@ TkpWindowIsDark(
     return TCL_OK;
 }
 
+/* Function to return the toplevel window that contains a given Tk widget. */
+Tk_Window GetToplevelOfWidget(Tk_Window tkwin)
+{
+    if (!tkwin) return NULL;
+    Tk_Window current = tkwin;
+    if (Tk_IsTopLevel(current)) return current;
+    while (current != NULL) {
+	Tk_Window parent = Tk_Parent(current);
+	if (parent == NULL || Tk_IsTopLevel(current)) break;
+	current = parent;
+    }
+    return Tk_IsTopLevel(current) ? current : NULL;
+}
+
 
 /*
  * Local Variables:
