@@ -407,6 +407,7 @@ TK_OBJS = \
 	tkVisual.$(OBJEXT) \
 	tkStubInit.$(OBJEXT) \
 	tkWindow.$(OBJEXT) \
+	tkWordDict.$(OBJEXT) \
 	$(TTK_OBJS)
 
 TTK_OBJS = \

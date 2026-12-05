@@ -36,6 +36,9 @@
 
 
 #include "tkInt.h"
+#ifdef _MSC_VER
+#   include <intrin.h>
+#endif
 
 typedef struct {
     const char *str;
@@ -231,16 +234,16 @@ initializeWordDict(
     Tcl_IncrRefCount(pathObj);
     Tcl_DecrRefCount(fileObj);
     Tcl_DecrRefCount(libObj);
-    Tcl_StatBuf statBuf;
-    if (Tcl_FSStat(pathObj, &statBuf) != 0) {
-        Tcl_Panic("Failed to find word dictionary file.");
-    }
     Tcl_Channel chan = Tcl_FSOpenFileChannel(NULL, pathObj, "rb", 0);
     Tcl_DecrRefCount(pathObj);
     if (chan == NULL) {
         Tcl_Panic("Failed to open word dictionary file");
     }
-    size_t size = (size_t)statBuf.st_size;
+    Tcl_WideInt fileSize = Tcl_Seek(chan, 0, SEEK_END);
+    if (fileSize < 0 || Tcl_Seek(chan, 0, SEEK_SET) < 0) {
+        Tcl_Panic("Failed to determine word dictionary file size.");
+    }
+    size_t size = (size_t)fileSize;
     dict->stringPool = Tcl_Alloc(size);
     if (Tcl_Read(chan, dict->stringPool, size) != (Tcl_Size)size) {
         Tcl_Panic("Failed to read word dictionary file.");
@@ -337,8 +340,8 @@ checkWordDictInitialization(
      * WordDict is fully initialize by a thread on a different core.
      */
 #ifdef _MSC_VER
-    int initialized = dict->initialized;
-    MemoryBarrier();
+    int initialized = (int) _InterlockedCompareExchange(
+            (volatile long *) &dict->initialized, 0, 0);
 #else
     int initialized = __atomic_load_n(&dict->initialized, __ATOMIC_ACQUIRE);
 #endif
@@ -363,8 +366,7 @@ checkWordDictInitialization(
      * see the initialized flag set to 1.
      */
 #ifdef _MSC_VER
-        MemoryBarrier();
-        dict->initialized = 1;
+        _InterlockedExchange((volatile long *) &dict->initialized, 1);
 #else
         __atomic_store_n(&dict->initialized, 1, __ATOMIC_RELEASE);
 #endif
