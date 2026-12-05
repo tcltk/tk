@@ -2257,6 +2257,57 @@ XRootWindow(
  *----------------------------------------------------------------------
  */
 
+static int
+DrawHorizOrVertDottedLine(
+    Display *display,
+    Drawable drawable,
+    GC gc,
+    int x1,
+    int y1,
+    int x2,
+    int y2)
+{
+    TkWaylandDrawingContext dc;
+    TkWaylandGC *g = (TkWaylandGC *)gc;
+
+    if (TkWaylandBeginDraw(drawable, gc, &dc) != TCL_OK) {
+        return BadDrawable;
+    }
+
+    nvgBeginPath(dc.vg);
+
+    if (y2 == y1) {					/* horizontal line */
+	int x;
+	float y = y1 + 0.5f;
+
+	x1 += g->dash_offset;
+
+	for (x = x1; x < x2; x += 2) {
+	    /* Draw a point at the position (x, y) */
+	    nvgMoveTo(dc.vg, x, y);
+	    nvgLineTo(dc.vg, x + 1, y);
+	}
+
+        nvgStroke(dc.vg);
+    } else if (x2 == x1) {				/* vertical line */
+	int y;
+	float x = x1 + 0.5f;
+
+	y1 += g->dash_offset;
+
+	for (y = y1; y < y2; y += 2) {
+	    /* Draw a point at the position (x, y) */
+	    nvgMoveTo(dc.vg, x, y);
+	    nvgLineTo(dc.vg, x, y + 1);
+	}
+
+	nvgStroke(dc.vg);
+    }
+
+    TkWaylandEndDraw(&dc);
+    return Success;
+}
+
 int
 XDrawLine(
     Display *display,
@@ -2267,13 +2318,26 @@ XDrawLine(
     int x2,
     int y2)
 {
-    XPoint points[2];
+    TkWaylandGC *g = (TkWaylandGC *)gc;
 
-    points[0].x = x1;
-    points[0].y = y1;
-    points[1].x = x2;
-    points[1].y = y2;
-    return XDrawLines(display, drawable, gc, points, 2, CoordModeOrigin);
+    if (g->line_style == LineOnOffDash && g->line_width == 1
+	    && g->dash_list != NULL && g->dash_count == 2
+	    && g->dash_list[0] == 1 && g->dash_list[1] == 1
+	    && (y2 == y1 || x2 == x1)) {
+	/* Horizontal or vertical dotted line: Use a special drawing function */
+
+	return DrawHorizOrVertDottedLine(display, drawable, gc, x1, y1, x2, y2);
+    } else {
+	/* Generic case: Use the XDrawLines function */
+
+	XPoint points[2];
+
+	points[0].x = x1;
+	points[0].y = y1;
+	points[1].x = x2;
+	points[1].y = y2;
+	return XDrawLines(display, drawable, gc, points, 2, CoordModeOrigin);
+    }
 }
 
 /*
