@@ -57,6 +57,7 @@ proc deleteTimerEvents {} {
 }
 
 set timingDebug 1
+testutils import timing
 
 #
 # TESTS
@@ -211,7 +212,6 @@ test evalWhen-2.1 {script evaluated after condition was reached while waiting} -
     set x 0
     frame .f
     if {$timingDebug} {
-	testutils import timing
 	dt.reset
     }
     after 20 {pack .f}
@@ -225,7 +225,6 @@ test evalWhen-2.1 {script evaluated after condition was reached while waiting} -
 	# duration for the condition to be evaluated as true is: 31 ms (== 2^5 - 1)
 	#
 	puts "duration = [dt.get] (31 expected)"
-	testutils forget timing
     }
     list $x [after info]
 } -cleanup {
@@ -462,7 +461,6 @@ test waitForWindowEvent-1.1 {don't stop waiting if event received by child of in
 test waitForWindowEvent-1.2 {stop waiting if event received by intended toplevel} -setup {
     deleteTimerEvents
     if {$timingDebug} {
-	testutils import timing
 	dt.reset
     }
 } -body {
@@ -475,7 +473,6 @@ test waitForWindowEvent-1.2 {stop waiting if event received by intended toplevel
 	# duration for the condition to be evaluated as true is 50 ms.
 	#
 	puts "duration = [dt.get] (50 expected)"
-	testutils forget timing
     }
 } -result {}
 
@@ -493,6 +490,7 @@ test waitForWindowEvent-1.2 {stop waiting if event received by intended toplevel
 #   after durations of (2^i-1) ms, i.e.: 1, 3, 7, 15, 31, 63, 127 ms .... etc.
 #   Tests scheduling timer events need to take these step sizes into account.
 #
+
 test waitUntil-1.1 {invalid timeout value} -body {
     waitUntil {whatever} bogus
 } -result {invalid timeout value "bogus"} -returnCodes error
@@ -513,7 +511,6 @@ test waitUntil-2.2 {custom timeout argument} -body {
     set x 0
     set afterID [after 50 {set x 1}]
     if {$timingDebug} {
-	testutils import timing
 	dt.reset
     }
     lappend result [catch {waitUntil {$x == 1} 19} errMsg]; # expected time out after 19 ms
@@ -541,7 +538,6 @@ test waitUntil-3.0 {condition true before invocation, complain} -body {
 test waitUntil-3.1 {condition reached while waiting} -body {
     deleteTimerEvents
     if {$timingDebug} {
-	testutils import timing
 	dt.reset
     }
     after 20 {toplevel .t}
@@ -552,7 +548,6 @@ test waitUntil-3.1 {condition reached while waiting} -body {
 	# duration for the condition to be evaluated as true is: 31 ms (== 2^5 - 1)
 	#
 	puts "duration = [dt.get] (31 expected)"
-	testutils forget timing
     }
 } -cleanup {
     unset -nocomplain duration
