@@ -110,21 +110,6 @@ extern void TkWaylandActivateMenuEntry(TkMenu *menuPtr, int index);
 extern void TkWaylandMenuInvokeTearoff(TkMenu *menuPtr);
 static void GenerateConfigureNotify(TkWindow *winPtr, int includeWin);
 
-static void TkWaylandApplyPendingResizes(void);
-
-/*
- * Guard against re-entrant idle draining from inside SetupProc while
- * a ConfigureNotify display proc is itself running the event loop.
- */
-static int tkWaylandFlushingIdle = 0;
-
-/*
- * Set by TkWaylandApplyPendingResizes when a framebuffer size could not be
- * applied yet (window or NanoVG context not ready).  SetupProc then wakes
- * Tcl within one frame so the size is retried instead of being lost.
- */
-static int resizeRetryNeeded = 0;
-
 /*
  * Direct reference to the IBus bus so the notifier can drain it without
  * going through the file-handler path.  The bus is private to
@@ -436,31 +421,6 @@ TkWaylandSetupProc(TCL_UNUSED(void *),
      * for any window on which some drawing has been done.
      */
 
-    /*
-     * Apply any coalesced framebuffer-size changes first.  That queues
-     * ConfigureNotify (and strip exposes) as idle work.  Drain those
-     * idle tasks here so the new layout is painted into the FBO before
-     * we present; otherwise the content trails the outer edge by one
-     * frame on every drag tick.
-     */
-    TkWaylandApplyPendingResizes();
-    if (tkWaylandFlushingIdle) {
-        DEBUG_LOG("TkWaylandSetupProc: skipping idle drain (re-entrant)");
-    }
-    if (!tkWaylandFlushingIdle) {
-	int idleRuns;
-	tkWaylandFlushingIdle = 1;
-	for (idleRuns = 0; idleRuns < 200; idleRuns++) {
-	    if (Tcl_DoOneEvent(TCL_IDLE_EVENTS | TCL_DONT_WAIT) == 0) {
-		break;
-	    }
-	}
-	tkWaylandFlushingIdle = 0;
-    }
-
-    /* Present every pass.  No first-configure gate here: this file
-     * does resize coalescing only and must not second-guess the
-     * scale / first-mapping behaviour of the drawing code. */
     int displayPending = TkWaylandDisplayAllWindows();
 
     struct wl_display *display = glfwGetWaylandDisplay();
@@ -514,8 +474,7 @@ TkWaylandSetupProc(TCL_UNUSED(void *),
     if (r > 0 || queued) {
         /* Socket activity detected - process without blocking */
         Tcl_SetMaxBlockTime(&noBlock);
-    } else if (displayPending || keyRepeatPossible || !flushed
-	    || resizeRetryNeeded) {
+    } else if (displayPending || keyRepeatPossible || !flushed) {
         /*
          * Display the windows whose display was throttled, let GLFW's key
          * repeat fire, or retry sending requests.
@@ -566,7 +525,6 @@ TkWaylandCheckProc(TCL_UNUSED(void *), int flags)
 
     /* Process events for GLFW windows. */
     glfwPollEvents();
-    TkWaylandApplyPendingResizes();
 
     /* Process events for popup windows */
     struct wl_display *display = glfwGetWaylandDisplay();
@@ -835,91 +793,22 @@ TkWaylandWindowCloseCallback(GLFWwindow *window)
 }
 
 /*
- * Coalesced resize state: GLFW/Wayland can deliver many configures
- * per drag tick.  The callback below only records the newest size;
- * TkWaylandApplyPendingResizes() (called once per event-loop pass, in
- * CheckProc/SetupProc) does the one layout + FBO + damage pass for it.
- * This is the Gtk model: one frame of work per frame, never one per tick.
- */
-#define TKWL_MAX_RESIZE_WINDOWS 32
-typedef struct {
-    GLFWwindow *window;
-    int pendingFbW, pendingFbH; /* newest framebuffer size, -1 = none */
-    int appliedFbW, appliedFbH; /* size the FBO/layout were last built for */
-} TkWaylandResizeState;
-static TkWaylandResizeState resizeStates[TKWL_MAX_RESIZE_WINDOWS];
-
-/*
- *----------------------------------------------------------------------
- *
- * TkWaylandResizeStateFor --
- *
- *      Look up (or optionally create) the resize state entry for a
- *      given GLFW window.  Each entry tracks the newest pending
- *      framebuffer size reported by GLFW and the framebuffer size for
- *      which the FBO and layout were last built.  When create is
- *      non-zero and no entry exists for the window, a free slot is
- *      claimed and initialized with pending and applied sizes set to
- *      -1 (meaning "none").
- *
- * Results:
- *      Returns a pointer to the TkWaylandResizeState entry for the
- *      given window, or NULL if no entry exists and either create is
- *      zero or no free slot is available.
- *
- * Side effects:
- *      When create is non-zero and a free slot is found, the slot is
- *      claimed for the window and its fields are initialized.  A
- *      diagnostic message is logged when no free slot is available.
- *
- *----------------------------------------------------------------------
- */
-
-static TkWaylandResizeState *
-TkWaylandResizeStateFor(GLFWwindow *window, int create)
-{
-    int i, freeSlot = -1;
-    for (i = 0; i < TKWL_MAX_RESIZE_WINDOWS; i++) {
-        if (resizeStates[i].window == window) {
-	    return &resizeStates[i];
-	}
-        if (freeSlot < 0 && resizeStates[i].window == NULL) {
-	    freeSlot = i;
-	}
-    }
-    if (!create || freeSlot < 0) {
-        DEBUG_LOG("TkWaylandResizeStateFor: no free slot (create=%d)", create);
-	return NULL;
-    }
-    resizeStates[freeSlot].window = window;
-    resizeStates[freeSlot].pendingFbW = resizeStates[freeSlot].pendingFbH = -1;
-    resizeStates[freeSlot].appliedFbW = resizeStates[freeSlot].appliedFbH = -1;
-    return &resizeStates[freeSlot];
-}
-
-/*
  *----------------------------------------------------------------------
  *
  * TkWaylandFramebufferSizeCallback --
  *
- *      Called by GLFW when the framebuffer size of a window changes.
- *      Only records the newest size in the window's resize state
- *      entry; no layout, GL, or damage work is done here.  Layout,
- *      FBO, and damage work is coalesced into
- *      TkWaylandApplyPendingResizes(), which runs once per event-loop
- *      iteration.  The GLFW callback can fire many times per drag
- *      tick, re-entrantly, mid-event-loop, so doing work here would
- *      be both wasteful and unsafe.  Intermediate sizes are dropped
- *      in favor of the newest one.
+ *      Called when framebuffer size changes.  Note that this is always called
+ *      when a window changes size, whether by interactive resizing with the
+ *      mouse or programatic resizing with wm geometry. This generates a
+ *      ConfigureNotify event for the window.  The subsequent
+ *      TkWaylandWindowRefreshCallback generates ExposeNotify events for the window
+ *      and all of its children.
  *
  * Results:
  *      None.
  *
  * Side effects:
- *      Records the pending framebuffer size in the resize state for
- *      the window.  Invalid (non-positive) sizes are ignored.  A
- *      diagnostic message is logged when the size is invalid or when
- *      no resize state slot is available.
+ *      Rebuilds the backing store framebuffer.
  *
  *----------------------------------------------------------------------
  */
@@ -930,381 +819,163 @@ TkWaylandFramebufferSizeCallback(
     int width,
     int height)
 {
-    TkWaylandResizeState *st;
 
+    /* Validate parameters. */
     if (width <= 0 || height <= 0) {
         DEBUG_LOG("FramebufferSizeCallback: invalid size %dx%d",
-                  width, height);
+		  width, height);
         return;
     }
-    /* Never do layout / GL work inside the GLFW callback: it can fire
-     * many times per drag tick, re-entrantly, mid-event-loop.  Just
-     * remember the newest size; intermediates are dropped. */
-    st = TkWaylandResizeStateFor(window, 1);
-    if (!st) {
-        DEBUG_LOG("FramebufferSizeCallback: no resize state slot for %dx%d",
-                  width, height);
-	return;
+
+    TkWindow *winPtr = TkWaylandGetTkWindow(window);
+    if (!winPtr) {
+        DEBUG_LOG("FramebufferSizeCallback: No Tk window!");
+        return;
     }
-    DEBUG_LOG("FramebufferSizeCallback: recording pending size %dx%d",
-              width, height);
-    st->pendingFbW = width;
-    st->pendingFbH = height;
-}
 
-/*
- *----------------------------------------------------------------------
- *
- * TkWaylandEnsureFboSize --
- *
- *      Make sure the toplevel's backing-store FBO is at least fbW x fbH
- *      pixels.  Grows with 1.5x headroom, copies the old pixels top-anchored
- *      and clears only the fresh allocation.  Shrinks and growth inside the
- *      existing allocation reuse the FBO untouched.  The caller must have
- *      made window's GL context current.
- *
- * Results:
- *      None.
- *
- * Side effects:
- *      May replace winPtr->privatePtr->fb.
- *
- *----------------------------------------------------------------------
- */
+    if (!winPtr->privatePtr) {
+        DEBUG_LOG("TkWaylandFramebufferSizeCallback:"
+		  "privatePtr is NULL for %s -> %dx%d",
+		  Tk_PathName(winPtr), width, height);
+        return;
+    }
 
-static void
-TkWaylandEnsureFboSize(
-    TkWindow *winPtr,
-    glfwTkInfo *infoPtr,
-    GLFWwindow *window,
-    int fbW,
-    int fbH)
-{
-	    NVGLUframebuffer *oldFb = winPtr->privatePtr->fb;
-	    int allocW = 0, allocH = 0;
+    glfwGetWindowSize(window, &(winPtr->changes.width),
+		      &(winPtr->changes.height));
+    DEBUG_LOG("TkWaylandFramebufferSizeCallback: "
+	"Setting Tk size of %s to %dx%d",
+	 Tk_PathName(winPtr), winPtr->changes.width, winPtr->changes.height);
+    glfwTkInfo *infoPtr = glfwGetWindowUserPointer(window);
 
-	    if (oldFb) {
-		nvgImageSize(infoPtr->vg, oldFb->image, &allocW, &allocH);
+    if (!infoPtr) {
+        DEBUG_LOG("TkWaylandFramebufferSizeCallback: infoPtr is NULL");
+        return;
+    }
+
+    /*
+     * The FBO belongs to the GL context of this window, which need not be
+     * current: e.g. after another toplevel was destroyed.  Without it
+     * nvgluCreateFramebuffer() fails.  Even if the FBO cannot be created,
+     * Tk must still learn the new size below.
+     */
+    glfwMakeContextCurrent(window);
+
+    NVGcontext *vg = infoPtr->vg;
+    if (vg == NULL) {
+        DEBUG_LOG("TkWaylandFramebufferSizeCallback: No NVG context!");
+    } else {
+	NVGLUframebuffer *oldFb = winPtr->privatePtr->fb;
+	int oldW = 0, oldH = 0;
+
+	if (oldFb) {
+	    nvgImageSize(vg, oldFb->image, &oldW, &oldH);
+	}
+
+	/*
+	 * Reallocate only if the size really changed.  GLFW can report the
+	 * same framebuffer size more than once (scale and configure
+	 * changes), and each needless reallocation used to throw away the
+	 * window contents.
+	 */
+	if (!oldFb || oldW != width || oldH != height) {
+	    NVGLUframebuffer *newFb = nvgluCreateFramebuffer(vg, width, height, 0);
+
+	    if (newFb) {
+		nvgluBindFramebuffer(newFb);
+		if (glCheckFramebufferStatus(GL_FRAMEBUFFER)
+			!= GL_FRAMEBUFFER_COMPLETE) {
+		    DEBUG_LOG("FBO incomplete, keeping the old one");
+		    nvgluDeleteFramebuffer(newFb);
+		    newFb = NULL;
+		}
 	    }
-	    if (!oldFb || fbW > allocW || fbH > allocH) {
-		/* Grow (with headroom) or first FBO: realloc once, copy
-		 * old pixels top-anchored (NanoVG is y-down), clear only
-		 * the fresh allocation so the new strip never shows raw
-		 * GPU memory. */
-		int growW = fbW, growH = fbH;
-		NVGLUframebuffer *newFb;
+
+	    if (newFb) {
+		GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+
+		if (scissor) {
+		    glDisable(GL_SCISSOR_TEST);
+		}
+		glViewport(0, 0, width, height);
+
+		/*
+		 * A new color attachment holds raw GPU memory.  Fill it with
+		 * the background so a newly exposed strip is never garbage ...
+		 */
+		glClearColor(0.831f, 0.815f, 0.784f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+
+		/*
+		 * ... then copy the old contents back over it.  Both buffers
+		 * are drawn top-left origin (nvgBeginFrame uses y-down), which
+		 * in GL's bottom-left coordinates means the content is
+		 * anchored at the top: align the copy on the top edges.  The
+		 * copy is queued behind the clear in the same GL stream, so
+		 * no intermediate state can reach the screen.
+		 */
+		if (oldFb && oldW > 0 && oldH > 0) {
+		    int cw = oldW < width ? oldW : width;
+		    int ch = oldH < height ? oldH : height;
+
+		    glBindFramebuffer(GL_READ_FRAMEBUFFER, oldFb->fbo);
+		    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, newFb->fbo);
+		    glBlitFramebuffer(0, oldH - ch, cw, oldH,
+			    0, height - ch, cw, height,
+			    GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		    nvgluBindFramebuffer(newFb);
+		}
+		if (scissor) {
+		    glEnable(GL_SCISSOR_TEST);
+		}
 
 		if (oldFb) {
-		    if (growW < allocW * 3 / 2) {
-			growW = allocW * 3 / 2;
-		    }
-		    if (growH < allocH * 3 / 2) {
-			growH = allocH * 3 / 2;
-		    }
-		    if (growW < fbW) {
-			growW = fbW;
-		    }
-		    if (growH < fbH) {
-			growH = fbH;
-		    }
-		}
-		DEBUG_LOG("TkWaylandApplyPendingResizes: growing FBO %dx%d -> %dx%d "
-			  "(requested %dx%d) for %s",
-			  allocW, allocH, growW, growH, fbW, fbH,
-			  Tk_PathName(winPtr));
-		winPtr->privatePtr->fb = NULL;
-		newFb = nvgluCreateFramebuffer(infoPtr->vg, growW, growH, 0);
-		if (newFb) {
-		    nvgluBindFramebuffer(newFb);
-		    if (glCheckFramebufferStatus(GL_FRAMEBUFFER)
-			    == GL_FRAMEBUFFER_COMPLETE) {
-			GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
-
-			if (scissor) {
-			    glDisable(GL_SCISSOR_TEST);
-			}
-			glClearColor(0.831f, 0.815f, 0.784f, 1.0f);
-			glClear(GL_COLOR_BUFFER_BIT);
-			if (oldFb && oldFb->fbo != 0) {
-			    int oldW = 0, oldH = 0, copyW, copyH;
-
-			    nvgImageSize(infoPtr->vg, oldFb->image,
-				    &oldW, &oldH);
-			    copyW = oldW < fbW ? oldW : fbW;
-			    copyH = oldH < fbH ? oldH : fbH;
-			    if (copyW > 0 && copyH > 0) {
-				/*
-				 * Top-anchored blit: both buffers are drawn
-				 * top-left origin (nvgBeginFrame uses y-down).
-				 * In GL's bottom-left coordinates the content
-				 * is therefore anchored at the top edge.
-				 */
-				glBindFramebuffer(GL_READ_FRAMEBUFFER,
-					oldFb->fbo);
-				glBindFramebuffer(GL_DRAW_FRAMEBUFFER,
-					newFb->fbo);
-				glBlitFramebuffer(0, oldH - copyH, copyW, oldH,
-					0, growH - copyH, copyW, growH,
-					GL_COLOR_BUFFER_BIT, GL_NEAREST);
-			    }
-			    if (scissor) {
-				glEnable(GL_SCISSOR_TEST);
-			    }
-			}
-			nvgluBindFramebuffer(newFb);
-			winPtr->privatePtr->fb = newFb;
-		    } else {
-			DEBUG_LOG("FBO incomplete, keeping the old one");
-			nvgluDeleteFramebuffer(newFb);
-			winPtr->privatePtr->fb = oldFb;
-		    }
-		    nvgluBindFramebuffer(NULL);
-		} else {
-		    DEBUG_LOG("TkWaylandApplyPendingResizes: "
-			      "FBO resize failed; keeping old FBO");
-		    winPtr->privatePtr->fb = oldFb;
-		}
-		if (oldFb && winPtr->privatePtr->fb != oldFb) {
 		    nvgluDeleteFramebuffer(oldFb);
 		}
+		winPtr->privatePtr->fb = newFb;
+		DEBUG_LOG("TkWaylandFramebufferSizeCallback: "
+			"FBO resized %dx%d -> %dx%d", oldW, oldH, width, height);
 	    } else {
-		DEBUG_LOG("TkWaylandApplyPendingResizes: reusing FBO %dx%d "
-			  "for %dx%d (shrink or within headroom) for %s",
-			  allocW, allocH, fbW, fbH, Tk_PathName(winPtr));
-	    }
-	    /* Else: shrink, or grow inside the headroom allocation:
-	     * reuse the FBO untouched.  No copy, no clear, no realloc.
-	     * The delta expose below repaints the new strip. */
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * TkWaylandSyncFramebuffer --
- *
- *      Called by TkWaylandBeginDraw before a frame is started.  GLFW reports
- *      the new framebuffer size immediately, but the FBO is only
- *      resized later by TkWaylandApplyPendingResizes().  This brings
- *      only the FBO up to date, early; layout, ConfigureNotify and
- *      exposes stay deferred to TkWaylandApplyPendingResizes().
- *
- * Results:
- *      None.
- *
- * Side effects:
- *      May replace the toplevel's FBO.  Does nothing while a frame is
- *      in progress on this window.
- *
- *----------------------------------------------------------------------
- */
-
-MODULE_SCOPE void
-TkWaylandSyncFramebuffer(
-    TkWindow *toplevelPtr)
-{
-    GLFWwindow *window;
-    glfwTkInfo *infoPtr;
-    int fbW = 0, fbH = 0, allocW = 0, allocH = 0;
-
-    if (!toplevelPtr || !toplevelPtr->privatePtr) {
-	return;
-    }
-    window = toplevelPtr->privatePtr->glfwWindow;
-    if (!window) {
-	return;
-    }
-    infoPtr = glfwGetWindowUserPointer(window);
-    if (!infoPtr || !infoPtr->vg || (infoPtr->flags & TKWL_IS_DRAWING)) {
-	return;
-    }
-    glfwGetFramebufferSize(window, &fbW, &fbH);
-    if (fbW <= 0 || fbH <= 0) {
-	return;
-    }
-    glfwMakeContextCurrent(window);
-    if (toplevelPtr->privatePtr->fb) {
-	nvgImageSize(infoPtr->vg, toplevelPtr->privatePtr->fb->image,
-		&allocW, &allocH);
-	if (fbW <= allocW && fbH <= allocH) {
-	    return;
-	}
-    }
-    DEBUG_LOG("TkWaylandSyncFramebuffer: FBO %dx%d -> at least %dx%d for %s",
-	      allocW, allocH, fbW, fbH, Tk_PathName(toplevelPtr));
-    TkWaylandEnsureFboSize(toplevelPtr, infoPtr, window, fbW, fbH);
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * TkWaylandApplyPendingResizes --
- *
- *      One coalesced resize pass per event-loop iteration.  For each
- *      window with a pending framebuffer size, applies the newest size
- *      using a grow-only FBO with headroom (realloc only when the
- *      window outgrows the allocated FBO, and then by 1.5x, not by
- *      1px), preserving old pixels and damaging only the newly exposed
- *      strips.  On shrink, or on growth within the existing headroom,
- *      the FBO is reused untouched, since the old pixels are already
- *      correct.  Presenting happens later in DisplayAllWindows; the
- *      preserved buffer is presentable immediately.  Only re-lays-out
- *      the widget tree when the logical window size actually changed;
- *      a framebuffer change with an unchanged logical size only
- *      repaints, it does not re-lay-out.
- *
- * Results:
- *      None.
- *
- * Side effects:
- *      May reallocate, clear, and blit the window's NanoVG
- *      framebuffer; updates the applied framebuffer size in the
- *      resize state; updates the Tk window's changes width and height;
- *      and, when the logical size changed, invokes
- *      TkWaylandMenubarResize(), GenerateConfigureNotify(), and queues
- *      expose events for the newly exposed strips (or the whole window
- *      on shrink).  Diagnostic messages are logged at various points.
- *
- *----------------------------------------------------------------------
- */
-
-static void
-TkWaylandApplyPendingResizes(void)
-{
-    int i;
-
-    resizeRetryNeeded = 0;
-
-    for (i = 0; i < TKWL_MAX_RESIZE_WINDOWS; i++) {
-	TkWaylandResizeState *st = &resizeStates[i];
-	GLFWwindow *window;
-	TkWindow *winPtr;
-	glfwTkInfo *infoPtr;
-	int fbW, fbH, oldWinW, oldWinH, newWinW, newWinH;
-
-	if (!st->window || st->pendingFbW < 0) {
-	    continue;
-	}
-	window = st->window;
-	fbW = st->pendingFbW;
-	fbH = st->pendingFbH;
-	st->pendingFbW = st->pendingFbH = -1;
-	if (fbW == st->appliedFbW && fbH == st->appliedFbH) {
-	    continue;
-	}
-	winPtr = TkWaylandGetTkWindow(window);
-	if (!winPtr) {
-	    DEBUG_LOG("TkWaylandApplyPendingResizes: No Tk window!");
-	    continue;		/* Window is gone: drop the size. */
-	}
-	infoPtr = glfwGetWindowUserPointer(window);
-	if (!winPtr->privatePtr || !infoPtr || !infoPtr->vg) {
-	    /*
-	     * The window exists but is not fully set up yet (GLFW reports
-	     * the initial framebuffer size during creation).  Keep the size
-	     * pending and retry on the next pass; dropping it here left
-	     * appliedFb at -1 so the first layout/menubar pass only ran on
-	     * the first user resize.
-	     */
-	    DEBUG_LOG("TkWaylandApplyPendingResizes: %s not ready, retrying",
-		      Tk_PathName(winPtr));
-	    st->pendingFbW = fbW;
-	    st->pendingFbH = fbH;
-	    resizeRetryNeeded = 1;
-	    continue;
-	}
-	DEBUG_LOG("TkWaylandApplyPendingResizes: applying %dx%d to %s",
-		  fbW, fbH, Tk_PathName(winPtr));
-
-	oldWinW = winPtr->changes.width;
-	oldWinH = winPtr->changes.height;
-	glfwGetWindowSize(window, &newWinW, &newWinH);
-	if (newWinW <= 0 || newWinH <= 0) {
-	    DEBUG_LOG("TkWaylandApplyPendingResizes: invalid logical size %dx%d",
-		      newWinW, newWinH);
-	    st->pendingFbW = fbW;
-	    st->pendingFbH = fbH;
-	    resizeRetryNeeded = 1;
-	    continue;
-	}
-	DEBUG_LOG("TkWaylandApplyPendingResizes: logical size %dx%d "
-		  "(was %dx%d) for %s",
-		  newWinW, newWinH, oldWinW, oldWinH, Tk_PathName(winPtr));
-
-	glfwMakeContextCurrent(window);
-	TkWaylandEnsureFboSize(winPtr, infoPtr, window, fbW, fbH);
-	st->appliedFbW = fbW;
-	st->appliedFbH = fbH;
-
-	winPtr->changes.width = newWinW;
-	winPtr->changes.height = newWinH;
-	/* Only re-lay-out when the logical size actually changed. */
-	if (newWinW != oldWinW || newWinH != oldWinH) {
-	    DEBUG_LOG("TkWaylandApplyPendingResizes: configuring %s",
-		      Tk_PathName(winPtr));
-	    TkWaylandMenubarResize(winPtr);
-	    GenerateConfigureNotify(winPtr, 1);
-	    /* Damage only the newly exposed strips.  Everything else
-	     * is preserved pixels; ExposeSubtree() over the whole tree
-	     * forced every widget to re-render (NanoVG text included)
-	     * on every drag tick, which was most of the lag.  Children
-	     * whose allocation changed repaint via their own
-	     * ConfigureNotify/display procs. */
-	    if (winPtr->privatePtr->fb) {
-		tkWaylandInvalidateClipRectsForTree(winPtr);
-		DEBUG_LOG("TkWaylandApplyPendingResizes: damaging strips for %s",
-			  Tk_PathName(winPtr));
-		if (newWinW > oldWinW) {
-		    TkWaylandQueueExposeEvent(winPtr, oldWinW, 0,
-			    newWinW - oldWinW, newWinH);
-		}
-		if (newWinH > oldWinH) {
-		    TkWaylandQueueExposeEvent(winPtr, 0, oldWinH,
-			    newWinW, newWinH - oldWinH);
-		}
-		if (newWinW <= oldWinW && newWinH <= oldWinH) {
-		    TkWaylandQueueExposeEvent(winPtr, 0, 0, newWinW, newWinH);
-		}
+		DEBUG_LOG("TkWaylandFramebufferSizeCallback: "
+			"FBO resize failed; keeping old FBO");
 	    }
 	}
-	/*
-	 * Logical size unchanged but the framebuffer changed: the FBO
-	 * now holds pixels at a different size, so lay out the menubar
-	 * and repaint everything.  No scale math here -- the logical
-	 * size is whatever glfwGetWindowSize() reported above.
-	 */
-	if (newWinW == oldWinW && newWinH == oldWinH
-		&& winPtr->privatePtr->fb) {
-	    TkWaylandMenubarResize(winPtr);
-	    tkWaylandInvalidateClipRectsForTree(winPtr);
-	    ExposeSubtree(winPtr);
-	}
+    }
+
+    /*
+     * Notify the menubar subsurface to recreate itself at the new width.
+     * This must happen before TkDoConfigureNotify so that internalBorderTop
+     * is already accurate when Tk re-lays out children in response to the
+     * configure event.  MenubarResizeIdleProc defers the actual EGL
+     * surface recreate to the next idle pass to avoid corrupting the GL
+     * state mid-resize.
+     */
+
+    TkWaylandMenubarResize(winPtr);
+
+    /*
+     * Update Tk's geometry from the GLFW window size and generate the
+     * configure notification.  The actual repaint will happen through the
+     * normal Tk event/display cycle.
+     */
+    glfwGetWindowSize(window, &(winPtr->changes.width),
+		      &(winPtr->changes.height));
+
+    DEBUG_LOG("TkWaylandFramebufferSizeCallback: configuring %s",
+	      Tk_PathName(winPtr));
+    GenerateConfigureNotify(winPtr, 1);
+
+    /*
+     * The backing store was just replaced and cleared, so everything that
+     * had been drawn in it is gone.  Widgets whose size did not change do
+     * not redisplay on ConfigureNotify, so expose the whole mapped subtree.
+     */
+    if (winPtr->privatePtr->fb) {
+	tkWaylandInvalidateClipRectsForTree(winPtr);
+	ExposeSubtree(winPtr);
     }
 }
 
-/*
- *----------------------------------------------------------------------
- *
- * GenerateConfigureNotify --
- *
- *      Recursively deliver ConfigureNotify events for a window and its
- *      mapped, non-toplevel descendants.  The traversal visits
- *      children first (depth-first) and then, when includeWin is
- *      non-zero, issues a TkDoConfigureNotify() for the window itself.
- *      Mapped toplevel children are skipped, since their configuration
- *      is handled through their own paths.
- *
- * Results:
- *      None.
- *
- * Side effects:
- *      Calls TkDoConfigureNotify() for winPtr when includeWin is
- *      non-zero, and for each mapped non-toplevel descendant
- *      encountered during the recursive traversal.  A diagnostic
- *      message is logged for each window notified.
- *
- *----------------------------------------------------------------------
- */
-
+/* Helper function to process configure events. */
 static void
 GenerateConfigureNotify(
     TkWindow *winPtr,
