@@ -2313,6 +2313,8 @@ TkScrollWindow(
         offY += winPtr->changes.y;
         winPtr = winPtr->parentPtr;
     }
+    /* The toplevel is below its menubar in the GLFW window. */
+    offY += TkWaylandMenubarOffset(winPtr);
 
     if (!winPtr->privatePtr || !winPtr->privatePtr->fb) {
         return 0;               /* no backing store yet -- let caller redraw */

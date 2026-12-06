@@ -1874,7 +1874,7 @@ XGetGeometry(
         return BadDrawable;
     }
 
-    glfwGetWindowSize(glfwWindow, &width, &height);
+    TkWaylandGetContentSize(glfwWindow, &width, &height);
 
     if (root_return) *root_return = (Window)0;
     if (x_return) *x_return = 0;

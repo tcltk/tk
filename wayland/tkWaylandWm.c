@@ -1210,10 +1210,10 @@ SyncBackingStoreSize(
     if (gw == NULL) {
 	return;
     }
-    glfwGetWindowSize(gw, &cw, &ch);
+    TkWaylandGetContentSize(gw, &cw, &ch);
     if (cw != width || ch != height) {
 	TkWaylandFlushConfigures();
-	glfwSetWindowSize(gw, width, height);
+	TkWaylandSetContentSize(gw, width, height);
     }
     winPtr->changes.width = width;
     winPtr->changes.height = height;
@@ -2644,6 +2644,8 @@ Tk_GetRootCoords(
                 winPtr = (TkWindow *)container;
                 continue;
             }
+	    /* The toplevel is below its menubar in the GLFW window. */
+	    y += TkWaylandMenubarOffset(winPtr);
             break;
         }
 
@@ -2680,6 +2682,9 @@ Tk_CoordsToWindow(
     TkWindow *winPtr  = (TkWindow *)tkwin;
     TkWindow *nextPtr, *childPtr;
     int       x = rootX, y = rootY;
+
+    /* The toplevel is below its menubar in the GLFW window. */
+    y -= TkWaylandMenubarOffset(winPtr);
 
     while (winPtr != NULL) {
         nextPtr = NULL;
@@ -4083,7 +4088,7 @@ WmGeometryCmd(
 	    DEBUG_LOG("GeometryCmd setting window size %s -> %dx%d",
 		    Tk_PathName(winPtr), w, h);
 	    TkWaylandFlushConfigures();
-            glfwSetWindowSize(glfwWindow, w, h);
+            TkWaylandSetContentSize(glfwWindow, w, h);
         }
 
         /* Cancel any pending idle callback. */
@@ -5679,7 +5684,7 @@ ApplyFullscreenState(TkWindow *winPtr)
 
     if (desiredFullscreen && currentMonitor == NULL) {
         /* Transitioning from windowed to fullscreen: save current geometry. */
-        glfwGetWindowSize(glfwWindow, &wmPtr->width, &wmPtr->height);
+        TkWaylandGetContentSize(glfwWindow, &wmPtr->width, &wmPtr->height);
         if (wmPtr->gridWin != NULL) {
             wmPtr->width = wmPtr->reqGridWidth
                     + (wmPtr->width - winPtr->reqWidth) / wmPtr->widthInc;
@@ -5745,9 +5750,130 @@ TkpSetMainMenubar(
     wmPtr->menubar    = menubar;
     wmPtr->menuHeight = Tk_ReqHeight(menubar);
     if (wmPtr->menuHeight <= 0) wmPtr->menuHeight = 1;
+    TkWaylandUpdateMenubarOffset(winPtr);
 
     wmPtr->flags |= WM_UPDATE_SIZE_HINTS;
     WmUpdateGeom(winPtr);
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandMenubarOffset --
+ *
+ *	Get the height of the menubar above the contents of a toplevel in its
+ *	GLFW window (0 for other windows).  The GLFW window is that much
+ *	taller than the toplevel, and the toplevel is drawn below the
+ *	menubar.  Root coordinates are the coordinates in the GLFW window,
+ *	so the root y of the toplevel is this offset.
+ *
+ * Results:
+ *	The offset in logical pixels.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkWaylandMenubarOffset(
+    TkWindow *winPtr)
+{
+    WmInfo *wmPtr;
+
+    if (winPtr == NULL || !(winPtr->flags & TK_TOP_LEVEL)) {
+	return 0;
+    }
+    wmPtr = (WmInfo *) winPtr->wmInfoPtr;
+    return (wmPtr != NULL) ? wmPtr->menuOffset : 0;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandUpdateMenubarOffset --
+ *
+ *	Called when the menubar of a toplevel is set, removed or changes its
+ *	height: make the GLFW window taller or shorter by the change, so that
+ *	the size of the toplevel itself does not change, as on X11.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	May resize the GLFW window.
+ *
+ *----------------------------------------------------------------------
+ */
+
+void
+TkWaylandUpdateMenubarOffset(
+    TkWindow *winPtr)
+{
+    WmInfo *wmPtr = (WmInfo *) winPtr->wmInfoPtr;
+    GLFWwindow *glfwWindow;
+    int offset;
+
+    if (wmPtr == NULL) {
+	return;
+    }
+    offset = (wmPtr->menubar != NULL) ? wmPtr->menuHeight : 0;
+    if (offset == wmPtr->menuOffset) {
+	return;
+    }
+    wmPtr->menuOffset = offset;
+    glfwWindow = TkWaylandGetGLFWwindow(winPtr);
+    if (glfwWindow != NULL && !(wmPtr->flags & WM_NEVER_MAPPED)
+	    && Tk_Width(winPtr) > 0 && Tk_Height(winPtr) > 0) {
+	TkWaylandFlushConfigures();
+	glfwSetWindowSize(glfwWindow, Tk_Width(winPtr),
+		Tk_Height(winPtr) + offset);
+    }
+    tkWaylandInvalidateClipRectsForTree(winPtr);
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandGetContentSize, TkWaylandSetContentSize --
+ *
+ *	Get or set the size of the toplevel of a GLFW window: the size of the
+ *	GLFW window without the menubar above the toplevel.
+ *
+ * Results:
+ *	TkWaylandGetContentSize stores the size in *widthPtr and *heightPtr
+ *	(0 if the window has no size yet).
+ *
+ * Side effects:
+ *	TkWaylandSetContentSize resizes the GLFW window.
+ *
+ *----------------------------------------------------------------------
+ */
+
+void
+TkWaylandGetContentSize(
+    GLFWwindow *glfwWindow,
+    int *widthPtr,
+    int *heightPtr)
+{
+    glfwGetWindowSize(glfwWindow, widthPtr, heightPtr);
+    if (*heightPtr > 0) {
+	*heightPtr -= TkWaylandMenubarOffset(TkWaylandGetTkWindow(glfwWindow));
+	if (*heightPtr < 1) {
+	    *heightPtr = 1;
+	}
+    }
+}
+
+void
+TkWaylandSetContentSize(
+    GLFWwindow *glfwWindow,
+    int width,
+    int height)
+{
+    glfwSetWindowSize(glfwWindow, width,
+	    height + TkWaylandMenubarOffset(TkWaylandGetTkWindow(glfwWindow)));
 }
 
 /*
@@ -6216,15 +6342,16 @@ ApplyPendingGeometry(
 		tw = TK_WAYLAND_CSD_MIN_WIDTH;
 	    }
 	    TkWaylandFlushConfigures();
-	    glfwGetWindowSize(glfwWindow, &oldW, &oldH);
+	    TkWaylandGetContentSize(glfwWindow, &oldW, &oldH);
 	    DEBUG_LOG("ApplyPendingGeometry: glfwSetWindowSize %s -> %dx%d",
 		Tk_PathName(winPtr), tw, th);
-	    glfwSetWindowSize(glfwWindow, tw, th);
+	    TkWaylandSetContentSize(glfwWindow, tw, th);
 
 	    if (glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
 		TkWaylandPresentWindow(glfwWindow);
-		TkWaylandWaitForWindowSize(glfwWindow, tw, th);
-		glfwGetWindowSize(glfwWindow, &newW, &newH);
+		TkWaylandWaitForWindowSize(glfwWindow, tw,
+			th + TkWaylandMenubarOffset(winPtr));
+		TkWaylandGetContentSize(glfwWindow, &newW, &newH);
 		/*
 		 * glfwSetWindowSize is asynchronous.  If the compositor has not
 		 * configured the window yet, glfwGetWindowSize still returns the
@@ -6486,9 +6613,11 @@ UpdateSizeHints(TkWindow *winPtr)
 	}
     }
 
-    glfwSetWindowSizeLimits(glfwWindow, minW, minH,
+    /* The limits are for the toplevel, without the menubar above it. */
+    glfwSetWindowSizeLimits(glfwWindow, minW,
+	 minH + TkWaylandMenubarOffset(winPtr),
 	 (maxW > 0) ? maxW : GLFW_DONT_CARE,
-	 (maxH > 0) ? maxH : GLFW_DONT_CARE);
+	 (maxH > 0) ? maxH + TkWaylandMenubarOffset(winPtr) : GLFW_DONT_CARE);
 
     if (wmPtr->sizeHintsFlags & WM_PAspect) {
         glfwSetWindowAspectRatio(glfwWindow,
@@ -7654,7 +7783,7 @@ XConfigureWindow(
     }
 
     /* Collect the current GLFW state to fill in un-specified fields. */
-    glfwGetWindowSize(gw, &w, &h);
+    TkWaylandGetContentSize(gw, &w, &h);
 
     if (value_mask & CWWidth)  { w = values->width;  resizeNeeded = 1; }
     if (value_mask & CWHeight) { h = values->height; resizeNeeded = 1; }
@@ -7664,7 +7793,7 @@ XConfigureWindow(
 
     if (resizeNeeded) {
 	DEBUG_LOG("XConfigureWindow: calling glfwSetWindowSize -> %dx%d", w, h);
-        glfwSetWindowSize(gw, w, h);
+        TkWaylandSetContentSize(gw, w, h);
     }
 
     return Success;

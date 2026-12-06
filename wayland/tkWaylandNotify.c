@@ -897,7 +897,7 @@ TkWaylandFramebufferSizeCallback(
 
     int prevW = winPtr->changes.width, prevH = winPtr->changes.height;
 
-    glfwGetWindowSize(window, &(winPtr->changes.width),
+    TkWaylandGetContentSize(window, &(winPtr->changes.width),
 		      &(winPtr->changes.height));
     if (winPtr->changes.width != prevW || winPtr->changes.height != prevH) {
 	double now = TkWaylandMonotonicNow();
@@ -1014,7 +1014,7 @@ TkWaylandFramebufferSizeCallback(
 
     /*
      * Notify the menubar subsurface to recreate itself at the new width.
-     * This must happen before TkDoConfigureNotify so that internalBorderTop
+     * This must happen before TkDoConfigureNotify so that the menubar offset
      * is already accurate when Tk re-lays out children in response to the
      * configure event.  MenubarResizeIdleProc defers the actual EGL
      * surface recreate to the next idle pass to avoid corrupting the GL
@@ -1028,7 +1028,7 @@ TkWaylandFramebufferSizeCallback(
      * configure notification.  The actual repaint will happen through the
      * normal Tk event/display cycle.
      */
-    glfwGetWindowSize(window, &(winPtr->changes.width),
+    TkWaylandGetContentSize(window, &(winPtr->changes.width),
 		      &(winPtr->changes.height));
 
     DEBUG_LOG("TkWaylandFramebufferSizeCallback: configuring %s",
