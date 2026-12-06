@@ -816,6 +816,14 @@ TkpComputeMenubarGeometry(TkMenu *menuPtr)
                      mePtr->x, mePtr->y, mePtr->width, mePtr->height);
         }
     }
+
+    /*
+     * The menubar is drawn into its own surface and its window is never
+     * mapped, so TkEventuallyRedrawMenu() does not redraw it.  Redraw it
+     * after every change, even if its size did not change.
+     */
+    Tcl_CancelIdleCall((Tcl_IdleProc *)TkpDisplayMenu, menuPtr);
+    Tcl_DoWhenIdle((Tcl_IdleProc *)TkpDisplayMenu, menuPtr);
 }
 
 /*
