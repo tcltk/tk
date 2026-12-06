@@ -685,7 +685,7 @@ SetHelpMenu(TkMenu *menuPtr)
 void
 TkpComputeMenubarGeometry(TkMenu *menuPtr)
 {
-    Tk_Font tkfont;
+    Tk_Font menuFont, tkfont;
     Tk_FontMetrics menuMetrics;
     Tk_FontMetrics entryMetrics;
     Tk_FontMetrics *fmPtr;
@@ -705,8 +705,8 @@ TkpComputeMenubarGeometry(TkMenu *menuPtr)
         return;
     }
 
-    tkfont = Tk_GetFontFromObj(menuPtr->tkwin, menuPtr->fontPtr);
-    Tk_GetFontMetrics(tkfont, &menuMetrics);
+    menuFont = Tk_GetFontFromObj(menuPtr->tkwin, menuPtr->fontPtr);
+    Tk_GetFontMetrics(menuFont, &menuMetrics);
 
     Tk_GetPixelsFromObj(NULL, menuPtr->tkwin, menuPtr->borderWidthObj,
                         &borderWidth);
@@ -717,6 +717,7 @@ TkpComputeMenubarGeometry(TkMenu *menuPtr)
     for (i = 0; i < menuPtr->numEntries; i++) {
         mePtr = menuPtr->entries[i];
         if (mePtr->fontPtr == NULL) {
+            tkfont = menuFont;
             fmPtr = &menuMetrics;
         } else {
             tkfont = Tk_GetFontFromObj(menuPtr->tkwin, mePtr->fontPtr);
