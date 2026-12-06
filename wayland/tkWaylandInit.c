@@ -1424,6 +1424,14 @@ TkWaylandBeginDraw(
     TkWindow *winPtr = childPtr;
     float x = 0, y = 0;
     while (!Tk_IsTopLevel(winPtr)) {
+	/*
+	 * Nothing is drawn in a window which is not viewable (it or one of
+	 * its ancestors is unmapped), as on X11.  For example, a text widget
+	 * leaves its embedded windows mapped when it is unmapped itself.
+	 */
+	if (!Tk_IsMapped(winPtr)) {
+	    return TCL_ERROR;
+	}
         x += winPtr->changes.x;
 	y += winPtr->changes.y;
 	winPtr = winPtr->parentPtr;
