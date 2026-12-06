@@ -1702,9 +1702,7 @@ TkWmMapWindow(TkWindow *winPtr)
         }
         UpdateGeometryInfo(winPtr);
         DEBUG_LOG("TkWmMapWindow: Showing %s", Tk_PathName(winPtr));
-        if (!(wmPtr->flags & WM_HIDDEN)) {
-            glfwShowWindow(glfwWindow);
-        }
+        glfwShowWindow(glfwWindow);
 
         /*
          * glfwShowWindow() waits for the compositor to configure the window,
@@ -3422,87 +3420,6 @@ WmAspectCmd(
 /*
  *----------------------------------------------------------------------
  *
- * TkWaylandIsHidden --
- *
- *	True if the toplevel which owns the GLFW window has the "-hidden"
- *	attribute set.  The drawing code uses this to skip the blit of the
- *	backing store and glfwSwapBuffers while the attribute is set.
- *
- * Results:
- *	1 or 0.
- *
- * Side effects:
- *	None.
- *
- *----------------------------------------------------------------------
- */
-
-int
-TkWaylandIsHidden(
-    GLFWwindow *gw)
-{
-    TkWindow *winPtr = gw ? TkWaylandGetTkWindow(gw) : NULL;
-    WmInfo *wmPtr = winPtr ? (WmInfo *)winPtr->wmInfoPtr : NULL;
-
-    return wmPtr != NULL && (wmPtr->flags & WM_HIDDEN) != 0;
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * SetHidden --
- *
- *	Implements "wm attributes -hidden".  A hidden toplevel is mapped,
- *	receives events and is drawn into its backing store exactly as any
- *	other toplevel; only the blit to the back buffer and the buffer swap
- *	are suppressed, and the GLFW window is kept hidden, for as long as
- *	the attribute is set.
- *
- *	Clearing the attribute presents the completed backing store (blit
- *	and swap) and only then shows the GLFW window, so the compositor
- *	puts a fully drawn window on the screen.
- *
- * Results:
- *	None.
- *
- * Side effects:
- *	See above.
- *
- *----------------------------------------------------------------------
- */
-
-static void
-SetHidden(
-    TkWindow *winPtr,
-    int hidden)
-{
-    WmInfo *wmPtr = (WmInfo *)winPtr->wmInfoPtr;
-    GLFWwindow *glfwWindow = TkWaylandGetGLFWwindow(winPtr);
-
-    if (hidden) {
-        wmPtr->flags |= WM_HIDDEN;
-        if (glfwWindow && GetOverridePopup(winPtr) == NULL
-                && glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
-            glfwHideWindow(glfwWindow);
-        }
-        return;
-    }
-
-    wmPtr->flags &= ~WM_HIDDEN;
-    if (glfwWindow == NULL || GetOverridePopup(winPtr) != NULL
-            || wmPtr->withdrawn || !(winPtr->flags & TK_MAPPED)
-            || glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
-        /* Not mapped yet (TkWmMapWindow will show it), withdrawn, ... */
-        return;
-    }
-    MarkNeedsDisplay(winPtr);
-    TkWaylandDisplayAllWindows();		/* Blit and swap. */
-    glfwShowWindow(glfwWindow);
-}
-
-/*
- *----------------------------------------------------------------------
- *
  * WmAttributesCmd --
  *
  *	Implements the "wm attributes" subcommand.
@@ -3511,7 +3428,7 @@ SetHidden(
  *	Standard Tcl result.
  *
  * Side effects:
- *	Updates window attributes (alpha, topmost, zoomed, fullscreen).
+ *	Updates window attributes (alpha, topmost, zoomed, fullscreen, hidden).
  *
  *----------------------------------------------------------------------
  */
@@ -3537,10 +3454,6 @@ WmAttributesCmd(
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-fullscreen", -1));
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewIntObj(wmPtr->attributes.fullscreen));
 
-        Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-hidden", -1));
-        Tcl_ListObjAppendElement(NULL, result,
-                Tcl_NewIntObj((wmPtr->flags & WM_HIDDEN) != 0));
-
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-topmost", -1));
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewIntObj(wmPtr->attributes.topmost));
 
@@ -3549,6 +3462,9 @@ WmAttributesCmd(
 
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-zoomed", -1));
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewIntObj(wmPtr->attributes.zoomed));
+
+        Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-hidden", -1));
+        Tcl_ListObjAppendElement(NULL, result, Tcl_NewIntObj(wmPtr->attributes.hidden));
 
         Tcl_SetObjResult(interp, result);
         return TCL_OK;
@@ -3560,12 +3476,6 @@ WmAttributesCmd(
         if (Tcl_GetIndexFromObjStruct(interp, objv[0], WmAttributeNames,
                                       sizeof(char *), "attribute", 0, &attribute) != TCL_OK) {
             return TCL_ERROR;
-        }
-
-        if (attribute == WMATT_HIDDEN) {
-            Tcl_SetObjResult(interp,
-                    Tcl_NewIntObj((wmPtr->flags & WM_HIDDEN) != 0));
-            return TCL_OK;
         }
 
         switch ((WmAttribute)attribute) {
@@ -3583,6 +3493,9 @@ WmAttributesCmd(
                 break;
             case WMATT_TYPE:
                 Tcl_SetObjResult(interp, Tcl_NewStringObj("", -1));
+                break;
+            case WMATT_HIDDEN:
+                Tcl_SetObjResult(interp, Tcl_NewIntObj(wmPtr->attributes.hidden));
                 break;
             default:
                 return TCL_ERROR;
@@ -3604,18 +3517,6 @@ WmAttributesCmd(
         if (Tcl_GetIndexFromObjStruct(interp, objv[i], WmAttributeNames,
                                       sizeof(char *), "attribute", 0, &attribute) != TCL_OK) {
             return TCL_ERROR;
-        }
-
-        if (attribute == WMATT_HIDDEN) {
-            int b;
-
-            if (Tcl_GetBooleanFromObj(interp, objv[i+1], &b) != TCL_OK) {
-                return TCL_ERROR;
-            }
-            if (b != ((wmPtr->flags & WM_HIDDEN) != 0)) {
-                SetHidden(winPtr, b);
-            }
-            continue;
         }
 
         switch ((WmAttribute)attribute) {
@@ -3678,6 +3579,27 @@ WmAttributesCmd(
             case WMATT_TYPE:
                 /* Placeholder / ignored. */
                 break;
+
+            case WMATT_HIDDEN: {
+                /*
+                 * Tk knows nothing about this: it only maps, draws and
+                 * handles events as usual.  Just keep the GLFW window in
+                 * the Wayland hidden state while the attribute is set.
+                 */
+                int b;
+                if (Tcl_GetBooleanFromObj(interp, objv[i+1], &b) != TCL_OK) {
+                    return TCL_ERROR;
+                }
+                wmPtr->attributes.hidden = b;
+                if (glfwWindow) {
+                    if (b) {
+                        glfwHideWindow(glfwWindow);
+                    } else {
+                        glfwShowWindow(glfwWindow);
+                    }
+                }
+                break;
+            }
 
             default:
                 return TCL_ERROR;
@@ -7447,7 +7369,7 @@ XMapRaised(
 	RaiseOverridePopup(TkWaylandGetTkWindow(gw));
 	return Success;
     }
-    if (gw != NULL && !TkWaylandIsHidden(gw)) {
+    if (gw != NULL) {
         glfwShowWindow(gw);
 	/* This does nothing in Wayland, except generate an error message. */
         glfwFocusWindow(gw);

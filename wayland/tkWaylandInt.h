@@ -289,6 +289,7 @@ typedef struct {
     int    topmost;
     int    zoomed;
     int    fullscreen;
+    int    hidden;
 } WmAttributes;
 
 typedef enum {
@@ -297,7 +298,7 @@ typedef enum {
     WMATT_TOPMOST,
     WMATT_TYPE,
     WMATT_ZOOMED,
-    WMATT_HIDDEN,       /* Must match the order of WmAttributeNames. */
+    WMATT_HIDDEN,       /* Same order as WmAttributeNames. */
     _WMATT_LAST_ATTRIBUTE
 } WmAttribute;
 
@@ -662,7 +663,6 @@ MODULE_SCOPE TkWindow *	TkWaylandGetContainer(TkWindow *winPtr);
 MODULE_SCOPE void TkWaylandWakeupGLFW(void);
 MODULE_SCOPE void TkWaylandPresentWindow(GLFWwindow *glfwWindow);
 MODULE_SCOPE int TkWaylandDisplayAllWindows(void);
-MODULE_SCOPE int TkWaylandIsHidden(GLFWwindow *gw);
 MODULE_SCOPE KeySym TkWaylandGetKeysymFromScancode(int scancode);
 void TkWaylandIbusSetCursorLocation(Tk_Window tkwin, int x, int y, int w, int h);
 
