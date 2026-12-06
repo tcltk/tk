@@ -1073,7 +1073,8 @@ install-libraries: libraries
 		fi; \
 	    done;
 	@echo "Installing Tk library files to $(SCRIPT_INSTALL_DIR)/";
-	@for i in $(TOP_DIR)/library/*.tcl $(TOP_DIR)/library/tclIndex \
+	@for i in $(TOP_DIR)/library/*.tcl $(TOP_DIR)/library/*.dict \
+		$(TOP_DIR)/library/tclIndex \
 		$(UNIX_DIR)/tkAppInit.c; \
 	    do \
 	    $(INSTALL_DATA) $$i "$(SCRIPT_INSTALL_DIR)"; \
@@ -2104,6 +2105,7 @@ dist: $(UNIX_DIR)/configure $(UNIX_DIR)/tkConfig.h.in $(UNIX_DIR)/tk.pc.in \
 	$(DIST_INSTALL_DATA) $(TOP_DIR)/license.terms $(DISTDIR)/xlib/X11
 	$(INSTALL_DATA_DIR) $(DISTDIR)/library
 	$(DIST_INSTALL_DATA) $(TOP_DIR)/license.terms $(TOP_DIR)/library/*.tcl \
+		$(TOP_DIR)/library/*.dict \
 		$(TOP_DIR)/library/tclIndex \
 		$(DISTDIR)/library
 	$(INSTALL_DATA_DIR) $(DISTDIR)/library/ttk
