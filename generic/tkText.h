@@ -1151,7 +1151,6 @@ MODULE_SCOPE int	mojibake_line_breaks_with_dict(const char *buf,
 			    size_t byteLen, unsigned char *lBreaks,
 			    unsigned char *gBreaks_tmp,
 			    unsigned char *wBreaks_tmp);
-MODULE_SCOPE void	mojibake_dict_init(void);
 MODULE_SCOPE int	TkTextIndexCmp(const TkTextIndex *index1Ptr,
 			    const TkTextIndex *index2Ptr);
 MODULE_SCOPE Tcl_Size	TkTextIndexCountBytes(const TkText *textPtr,

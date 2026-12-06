@@ -156,7 +156,8 @@ safeStartOffset(
 #include "tkTextGrapheme.inc"
 
 static TkWordDictLanguage
-LanguageFromCodepoint(mjb_codepoint cp)
+LanguageFromCodepoint(
+    mjb_codepoint cp)
 {
     if (cp >= 0x0E00 && cp <= 0x0E7F) {
 	return TK_WORD_DICT_LANGUAGE_THAI;
@@ -559,7 +560,6 @@ mojibake_line_breaks_with_dict(const char *buf,
 			       unsigned char *wBreaks_tmp)
 {
     if (!buf || !lBreaks) return 0;
-    //EnsureDictsInitialized();
 
     unsigned char *gBreaks = gBreaks_tmp;
     unsigned char *localG = NULL;
@@ -601,7 +601,6 @@ mojibake_line_breaks_with_dict(const char *buf,
 		else if ((b>>5)==0x6 && prev+1<byteLen) cp=((b&0x1F)<<6)|(buf[prev+1]&0x3F);
 		else if ((b>>4)==0xE && prev+2<byteLen) cp=((b&0x0F)<<12)|((buf[prev+1]&0x3F)<<6)|(buf[prev+2]&0x3F);
 		else if ((b>>3)==0x1E && prev+3<byteLen) cp=((b&0x07)<<18)|((buf[prev+1]&0x3F)<<12)|((buf[prev+2]&0x3F)<<6)|(buf[prev+3]&0x3F);
-		//if (ScriptFromCodepoint(cp)!=SCRIPT_OTHER) {
 		if (LanguageFromCodepoint(cp) != TK_WORD_DICT_LANGUAGE_UNKNOWN) {
 		    lBreaks[i]=1;
 		}
@@ -827,26 +826,6 @@ mojibake_grapheme_breaks_wrapper(const char *buf,
 				 size_t len,
 				 unsigned char *br) {
     return mojibake_grapheme_breaks(buf,len,br);
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_dict_init --
- *
- *   Expose dictionary initialization for Tk initialization.
- *   Ensures all dictionary caches are initialized.
- *
- * Results:
- *   None.
- *
- * Side effects:
- *   Initializes all dictionary caches.
- * ---------------------------------------------------------------
- */
-
-void
-mojibake_dict_init(void) {
-    //EnsureDictsInitialized();
 }
 
 /*

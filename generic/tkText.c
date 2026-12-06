@@ -680,9 +680,6 @@ TextWidgetObjCmd(
     int result = TCL_OK;
     int idx;
 
-    /* Make sure the grapheme dictionary is initialized. */
-    mojibake_dict_init();
-
     static const char *const optionStrings[] = {
 	"bbox", "cget", "compare", "configure", "count", "debug", "delete",
 	"dlineinfo", "dump", "edit", "get", "image", "index", "insert",
