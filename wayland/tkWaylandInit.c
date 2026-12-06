@@ -1469,6 +1469,7 @@ TkWaylandBeginDraw(
     /* Set up the nanoVG drawing context for this nvgFrame. */
     dcPtr->vg = infoPtr->vg;
     dcPtr->drawable = drawable;
+    dcPtr->glfwWindow = glfwWindow;
 
     nvgResetTransform(dcPtr->vg);
 
