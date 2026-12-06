@@ -833,17 +833,19 @@ TkWaylandInitialize(Tcl_Interp *interp)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
 
     /*
-     * Force the root window's Wayland app_id to "tk" so it matches the
-     * installed tk.desktop basename.  This guarantees the compositor
-     * associates the window with the desktop entry (and therefore with
-     * Icon=) even when the binary is invoked as a versioned name such
-     * as "wish9.1".  A later explicit [tk appname newName] is still
-     * honored for subsequently created toplevels via TkWaylandSyncAppId.
+     * The Wayland app_id of the root window: the application name (like
+     * the res_name of WM_CLASS on X11), so the compositor associates the
+     * window with the desktop entry of the application (and therefore with
+     * its Icon=).  Plain wish, also when invoked by a versioned name such
+     * as "wish9.1", gets "tk", the basename of the installed tk.desktop.
+     * See TkWaylandSyncAppId.  A later explicit [tk appname newName] is
+     * still honored for subsequently created toplevels.
      *
      * Stock GLFW cannot change a toplevel's app_id after creation, so
      * this is the only point at which the root window's app_id can be set.
      */
     TkWaylandSetAppId("tk");
+    TkWaylandSyncAppId(interp);
 
 	/* Display first, global assigned, then clipboard, then any window. */
 	waylandDisplay = glfwGetWaylandDisplay();
@@ -2189,24 +2191,41 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
         name = Tcl_GetStringResult(interp);
         if (name != NULL && *name != '\0') {
 	    Tcl_DString defaultName;
-	    Tcl_Size length;
+
+	    const char *exe = Tcl_GetNameOfExecutable(), *p;
+	    Tcl_DString nameDs;
+
+	    /*
+	     * Drop a suffix such as " #2" which makes the name unique among
+	     * the applications on the display: it is not part of the name of
+	     * the application.
+	     */
+	    Tcl_DStringInit(&nameDs);
+	    p = strstr(name, " #");
+	    Tcl_DStringAppend(&nameDs, name,
+		    p ? (Tcl_Size)(p - name) : TCL_INDEX_NONE);
+	    name = Tcl_DStringValue(&nameDs);
 
 	    /*
 	     * Keep the app_id "tk" (see TkWaylandInitialize) while the
-	     * application has its default name, possibly with a suffix such
-	     * as " #2"; use the name only if it was set with "-name" or
-	     * "tk appname".
+	     * application has the default name of the interpreter itself,
+	     * which is the name of the executable (such as "wish9.1") when no
+	     * script is run.  The name of a script, or a name set with "-name"
+	     * or "tk appname", is used as it is.
 	     */
 	    Tcl_DStringInit(&defaultName);
 	    TkpGetAppName(interp, &defaultName);
-	    length = Tcl_DStringLength(&defaultName);
-	    if (strncmp(name, Tcl_DStringValue(&defaultName), length) == 0
-		    && (name[length] == '\0'
-		    || strncmp(name + length, " #", 2) == 0)) {
+	    if (exe != NULL) {
+		p = strrchr(exe, '/');
+		exe = p ? p + 1 : exe;
+	    }
+	    if (strcmp(name, Tcl_DStringValue(&defaultName)) == 0
+		    && (exe == NULL || strcmp(name, exe) == 0)) {
 		name = "tk";
 	    }
-            TkWaylandSetAppId(name);
+	    TkWaylandSetAppId(name);
 	    Tcl_DStringFree(&defaultName);
+	    Tcl_DStringFree(&nameDs);
         }
     }
     Tcl_RestoreInterpState(interp, state);
