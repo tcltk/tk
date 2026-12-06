@@ -155,26 +155,26 @@ safeStartOffset(
 #define BREAK_PREV_FUNCTION mojibake_sentence_prev
 #include "tkTextGrapheme.inc"
 
-static TkWordDictLanguage
-LanguageFromCodepoint(
+static TkWordDictScript
+ScriptFromCodepoint(
     mjb_codepoint cp)
 {
     if (cp >= 0x0E00 && cp <= 0x0E7F) {
-	return TK_WORD_DICT_LANGUAGE_THAI;
+	return TK_WORD_DICT_SCRIPT_THAI;
     }
     if (cp >= 0x0E80 && cp <= 0x0EFF) {
-	return TK_WORD_DICT_LANGUAGE_LAO;
+	return TK_WORD_DICT_SCRIPT_LAO;
     }
     if ((cp >= 0x1780 && cp <= 0x17FF) ||  /* Main Khmer block */
 	(cp >= 0x19E0 && cp <= 0x19FF)) {  /* Khmer symbols */
-	return TK_WORD_DICT_LANGUAGE_KHMER;
+	return TK_WORD_DICT_SCRIPT_KHMER;
     }
     if ((cp >= 0x1000 && cp <= 0x109F) ||  /* Main Myanmar block */
 	(cp >= 0xAA60 && cp <= 0xAA7F) ||  /* Myanmar Extended A */
 	(cp >= 0xA9E0 && cp <= 0xA9FF)) {  /* Myanmar Extended B */
-	return TK_WORD_DICT_LANGUAGE_MYANMAR;
+	return TK_WORD_DICT_SCRIPT_MYANMAR;
     }
-    return TK_WORD_DICT_LANGUAGE_UNKNOWN;
+    return TK_WORD_DICT_SCRIPT_UNKNOWN;
 }
 
 /*
@@ -263,7 +263,7 @@ ForwardMaxMatchRun(
     const unsigned char *gBreaks,
     unsigned char *wBreaks,
     unsigned char *lBreaks,
-    TkWordDictLanguage language)
+    TkWordDictScript script)
 {
     size_t pos = runStart;
     size_t words = 0;
@@ -284,7 +284,7 @@ ForwardMaxMatchRun(
 	size_t bestEnd = 0;
 
 	/* Try longest dictionary match first. */
-	size_t maxTry = TkWordDictMaxBytes(language);
+	size_t maxTry = TkWordDictMaxBytes(script);
 	size_t remaining = runEnd - pos;
 	if (maxTry > remaining) maxTry = remaining;
 
@@ -295,7 +295,7 @@ ForwardMaxMatchRun(
 
 	for (; tryEnd > pos; ) {
 	    size_t tryLen = tryEnd - pos;
-	    if (tryLen > 0 && TkWordDictContains(language, buf + pos, tryLen)) {
+	    if (tryLen > 0 && TkWordDictContains(script, buf + pos, tryLen)) {
 		bestEnd = tryEnd;
 		break;
 	    }
@@ -399,8 +399,8 @@ WordBreaksWithDictInternal(const char *buf,
 	else if ((b>>3)==0x1E) { if (i+3<byteLen){ cp=((b&0x07)<<18)|((buf[i+1]&0x3F)<<12)|((buf[i+2]&0x3F)<<6)|(buf[i+3]&0x3F); clen=4; } else clen=1; }
 	else { cp=b; clen=1; }
 
-	TkWordDictLanguage language = LanguageFromCodepoint(cp);
-	if (language == TK_WORD_DICT_LANGUAGE_UNKNOWN) {
+	TkWordDictScript script = ScriptFromCodepoint(cp);
+	if (script == TK_WORD_DICT_SCRIPT_UNKNOWN) {
 	    {
 		i += clen;
 		continue;
@@ -414,7 +414,7 @@ WordBreaksWithDictInternal(const char *buf,
 	 */
 	size_t runStart=i;
 	size_t runEnd=runStart;
-	TkWordDictLanguage curLang = language;
+	TkWordDictScript curScript = script;
 	size_t j=i;
 	while (j < byteLen) {
 	    /* Step by grapheme cluster, not by byte/codepoint: a cluster
@@ -432,7 +432,7 @@ WordBreaksWithDictInternal(const char *buf,
 	    else if ((bj>>4)==0xE) { if (j+2<byteLen){ cpj=((bj&0x0F)<<12)|((buf[j+1]&0x3F)<<6)|(buf[j+2]&0x3F); } }
 	    else if ((bj>>3)==0x1E) { if (j+3<byteLen){ cpj=((bj&0x07)<<18)|((buf[j+1]&0x3F)<<12)|((buf[j+2]&0x3F)<<6)|(buf[j+3]&0x3F); } }
 	    else { cpj=bj; }
-	    if (LanguageFromCodepoint(cpj) != curLang) {
+	    if (ScriptFromCodepoint(cpj) != curScript) {
 	    	break;
 	    }
 	    if (cpj==0x20 || cpj==0x09 || cpj==0x0A || cpj==0x0D) break;
@@ -456,7 +456,7 @@ WordBreaksWithDictInternal(const char *buf,
 	     * dictionary misses) remain.
 	     */
 	    memset(wBreaks + runStart + 1, 0, runEnd - runStart - 1);
-	    ForwardMaxMatchRun(buf, runStart, runEnd, gBreaks, wBreaks, lBreaks, language);
+	    ForwardMaxMatchRun(buf, runStart, runEnd, gBreaks, wBreaks, lBreaks, script);
 	}
 	i = runEnd ? runEnd : i+clen;
     }
@@ -601,7 +601,7 @@ mojibake_line_breaks_with_dict(const char *buf,
 		else if ((b>>5)==0x6 && prev+1<byteLen) cp=((b&0x1F)<<6)|(buf[prev+1]&0x3F);
 		else if ((b>>4)==0xE && prev+2<byteLen) cp=((b&0x0F)<<12)|((buf[prev+1]&0x3F)<<6)|(buf[prev+2]&0x3F);
 		else if ((b>>3)==0x1E && prev+3<byteLen) cp=((b&0x07)<<18)|((buf[prev+1]&0x3F)<<12)|((buf[prev+2]&0x3F)<<6)|(buf[prev+3]&0x3F);
-		if (LanguageFromCodepoint(cp) != TK_WORD_DICT_LANGUAGE_UNKNOWN) {
+		if (ScriptFromCodepoint(cp) != TK_WORD_DICT_SCRIPT_UNKNOWN) {
 		    lBreaks[i]=1;
 		}
 	    }

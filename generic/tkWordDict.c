@@ -59,11 +59,11 @@ typedef struct {
 
 /*
  * This array of filenames must match the order and length of the public
- * TkWordDictLanguage enum defined in tkInt.h, to allow using the enum value as
+ * TkWordDictScript enum defined in tkInt.h, to allow using the enum value as
  * an index into this list.
  */
 
-static const char *const dictFileNames[TK_WORD_DICT_LANGUAGE_COUNT] = {
+static const char *const dictFileNames[TK_WORD_DICT_SCRIPT_COUNT] = {
     "thai.dict",
     "lao.dict",
     "khmer.dict",
@@ -72,7 +72,7 @@ static const char *const dictFileNames[TK_WORD_DICT_LANGUAGE_COUNT] = {
 
 TCL_DECLARE_MUTEX(wordDictMutex);
 
-static WordDict wordDicts[TK_WORD_DICT_LANGUAGE_COUNT];
+static WordDict wordDicts[TK_WORD_DICT_SCRIPT_COUNT];
 static int exitHandlerRegistered = 0;
 static char *wordDictLibraryDir = NULL;
 
@@ -188,7 +188,7 @@ wordDictExitProc(
     (void)clientData;
 
     Tcl_MutexLock(&wordDictMutex);
-    for (int i = 0; i < TK_WORD_DICT_LANGUAGE_COUNT; i++) {
+    for (int i = 0; i < TK_WORD_DICT_SCRIPT_COUNT; i++) {
         WordDict *dict = &wordDicts[i];
         if (dict->initialized) {
             Tcl_DeleteHashTable(&dict->table);
@@ -215,20 +215,20 @@ wordDictExitProc(
  *
  *      Constructs the path of the dictionary file, reads it into memory,
  *      records the longest word length in bytes, and populates the hash table
- *      for language. The caller should hold wordDictMutex.
+ *      for the script. The caller should hold the wordDictMutex.
  *---------------------------------------------------------------------------
  */
 static void
 initializeWordDict(
-    TkWordDictLanguage language)
+    TkWordDictScript script)
 {
-    WordDict *dict = &wordDicts[language];
-    memset(&wordDicts[language], 0, sizeof(WordDict));
+    WordDict *dict = &wordDicts[script];
+    memset(&wordDicts[script], 0, sizeof(WordDict));
     Tcl_InitCustomHashTable(&dict->table, TCL_CUSTOM_TYPE_KEYS,
             &wordDictKeyType);
     Tcl_Obj *libObj = Tcl_NewStringObj(wordDictLibraryDir, -1);
     Tcl_IncrRefCount(libObj);
-    Tcl_Obj *fileObj = Tcl_NewStringObj(dictFileNames[language], -1);
+    Tcl_Obj *fileObj = Tcl_NewStringObj(dictFileNames[script], -1);
     Tcl_IncrRefCount(fileObj);
     Tcl_Obj *pathObj = Tcl_FSJoinToPath(libObj, 1, &fileObj);
     Tcl_IncrRefCount(pathObj);
@@ -333,7 +333,7 @@ TkWordDictInit(
 static void
 checkWordDictInitialization(
     WordDict *dict,
-    TkWordDictLanguage language)
+    TkWordDictScript script)
 {
     /*
      * Ensure that we are not seeing the initialization flag set to 1 before we
@@ -360,7 +360,7 @@ checkWordDictInitialization(
      * we were waiting for the mutex.
      */
     if (!dict->initialized) {
-        initializeWordDict(language);
+        initializeWordDict(script);
     /*
      * Ensure that threads on other cores see the changes we just made before they
      * see the initialized flag set to 1.
@@ -379,18 +379,18 @@ checkWordDictInitialization(
  * TkWordDictMaxBytes --
  *
  *    Returns the maximum UTF-8 byte length among words in the dictionary
- *    for the specified language.
+ *    for the specified script.
  *---------------------------------------------------------------------------
  */
 size_t
 TkWordDictMaxBytes(
-    TkWordDictLanguage language)
+    TkWordDictScript script)
 {
-    if (language < 0 || language >= TK_WORD_DICT_LANGUAGE_COUNT) {
+    if (script < 0 || script >= TK_WORD_DICT_SCRIPT_COUNT) {
         return 0;
     }
-    WordDict *dict = &wordDicts[language];
-    checkWordDictInitialization(dict, language);
+    WordDict *dict = &wordDicts[script];
+    checkWordDictInitialization(dict, script);
     return (size_t) dict->maxBytes;
 }
 
@@ -399,22 +399,22 @@ TkWordDictMaxBytes(
  * TkWordDictContains --
  *
  *      Returns 1 if utf8Key (of length byteLen) exists in the specified
- *      language dictionary, 0 otherwise, initializing and loading that
+ *      script dictionary, 0 otherwise, initializing and loading that
  *      dictionary on first access.
  *---------------------------------------------------------------------------
  */
 int
 TkWordDictContains(
-    TkWordDictLanguage language,
+    TkWordDictScript script,
     const char *utf8Key,
     size_t byteLen)
 {
-    if (language < 0 || language >= TK_WORD_DICT_LANGUAGE_COUNT) {
+    if (script < 0 || script >= TK_WORD_DICT_SCRIPT_COUNT) {
         return 0;
     }
 
-    WordDict *dict = &wordDicts[language];
-    checkWordDictInitialization(dict, language);
+    WordDict *dict = &wordDicts[script];
+    checkWordDictInitialization(dict, script);
     int found = 0;
     if (byteLen > 0 && byteLen <= dict->maxBytes) {
         WordDictKey key = { utf8Key, byteLen };
