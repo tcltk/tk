@@ -606,6 +606,12 @@ MODULE_SCOPE void        TkWaylandCursorPointerWindow(GLFWwindow *glfwWindow);
 MODULE_SCOPE void        TkWaylandCursorForgetWindow(GLFWwindow *glfwWindow);
 MODULE_SCOPE Drawable    TkWaylandGetDrawable(GLFWwindow *w);
 MODULE_SCOPE TkWindow*   TkWaylandGetTkWindow(GLFWwindow *glfwWindow);
+MODULE_SCOPE int	TkWaylandMenubarOffset(TkWindow *winPtr);
+MODULE_SCOPE void	TkWaylandUpdateMenubarOffset(TkWindow *winPtr);
+MODULE_SCOPE void	TkWaylandGetContentSize(GLFWwindow *glfwWindow,
+			    int *widthPtr, int *heightPtr);
+MODULE_SCOPE void	TkWaylandSetContentSize(GLFWwindow *glfwWindow,
+			    int width, int height);
 MODULE_SCOPE GLFWwindow* TkWaylandGetGLFWwindowFromDrawable(Drawable drawable);
 MODULE_SCOPE void        TkWaylandUpdateWindowSize(GLFWwindow *glfwWindow,
 						int width, int height);

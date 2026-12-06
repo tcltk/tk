@@ -1428,6 +1428,8 @@ TkWaylandBeginDraw(
 	y += winPtr->changes.y;
 	winPtr = winPtr->parentPtr;
     }
+    /* The toplevel is below its menubar in the GLFW window. */
+    y += TkWaylandMenubarOffset(winPtr);
     DEBUG_LOG("BeginDraw: %s in toplevel %s with offset (%d, %d)",
 	    Tk_PathName(childPtr), Tk_PathName(winPtr), (int)x, (int)y);
 
@@ -1512,7 +1514,8 @@ TkWaylandBeginDraw(
     }
     infoPtr->flags |= TKWL_IS_DRAWING;
 
-    nvgBeginFrame(dcPtr->vg, Tk_Width(winPtr), Tk_Height(winPtr), scale);
+    nvgBeginFrame(dcPtr->vg, Tk_Width(winPtr),
+	    Tk_Height(winPtr) + TkWaylandMenubarOffset(winPtr), scale);
 
     /*
      * Initialize the NVGcontext with data from our gc.  (This must be

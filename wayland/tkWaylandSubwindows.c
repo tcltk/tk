@@ -313,6 +313,8 @@ getBounds(
 	y += winPtr2->changes.y;
 	winPtr2 = winPtr2->parentPtr;
     }
+    /* The toplevel is below its menubar in the GLFW window. */
+    y += TkWaylandMenubarOffset(winPtr2);
     return (clipRect) {
         .x = scale * x,
 	.y = scale * y,
@@ -644,6 +646,8 @@ void updateClipRects(
             extraRect.y += winPtr2->changes.y;
             winPtr2 = winPtr2->parentPtr;
         }
+        /* The toplevel is below its menubar in the GLFW window. */
+        extraRect.y += TkWaylandMenubarOffset(winPtr2);
         extraRect.x *= scale;
         extraRect.y *= scale;
         extraRect.w *= scale;

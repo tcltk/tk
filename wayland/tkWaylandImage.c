@@ -589,6 +589,8 @@ XGetImage(
             top += winPtr->changes.y;
             winPtr = winPtr->parentPtr;
         }
+        /* The toplevel is below its menubar in the GLFW window. */
+        top += TkWaylandMenubarOffset(winPtr);
         if (winPtr && winPtr->privatePtr && Tk_Width(winPtr) > 0) {
             glfwWindow = winPtr->privatePtr->glfwWindow;
             fb = winPtr->privatePtr->fb;

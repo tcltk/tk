@@ -2072,6 +2072,8 @@ Tk_SetCaretPos(
             relY += w->changes.y;
             w = (TkWindow *) Tk_Parent(w);
         }
+        /* The toplevel is below its menubar in the GLFW window. */
+        relY += TkWaylandMenubarOffset(w);
     }
 
     IbusContext *ctx = FindContext((Tk_Window) topPtr);
