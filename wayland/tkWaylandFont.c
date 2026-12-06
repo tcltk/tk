@@ -1325,7 +1325,7 @@ GetHbFont(
      * This tells HarfBuzz what pixel size to use when computing
      * advances and offsets from the font's OpenType tables.
      */
-    int scale = fontPtr->pixelSize * 64;
+    int scale = (int)(fontPtr->pixelSize * 64 + 0.5);
     hb_font_set_scale(face->hbFont, scale, scale);
 
     face->isLoaded = 1;
@@ -4030,11 +4030,11 @@ EnsureNvgFont(
 static double
 ActualPointSize(
     Tk_Window tkwin,		/* For the pixel->point conversion, or NULL. */
-    int pixels,			/* Pixel size of the font. */
+    double pixels,		/* Pixel size of the font. */
     double dpi)			/* Resolution to use if tkwin is NULL. */
 {
     if (tkwin) {
-	return TkFontGetPoints(tkwin, -(double)pixels);
+	return TkFontGetPoints(tkwin, -pixels);
     }
     return pixels * 72.0 / dpi;
 }
@@ -4053,7 +4053,7 @@ InitFont(
     *fa = *faPtr;
     /* Pixel size calculation with proper DPI handling. */
     double ptSize = faPtr->size;
-    int basePixels;
+    double basePixels;
 
     /*
      * A named font's WaylandFont* is reused in place across "font
@@ -4103,8 +4103,8 @@ InitFont(
     DEBUG_LOG("InitFont: Using dpi = %f", dpi);
     if (ptSize < 0.0) {
         /* Negative size means pixels already. */
-        basePixels = (int)(-ptSize + 0.5);
-	DEBUG_LOG("InitFont: specified %f pixels -> %d pixels",
+        basePixels = -ptSize;
+	DEBUG_LOG("InitFont: specified %f pixels -> %g pixels",
 	    -ptSize, basePixels);
     } else if (ptSize > 0.0) {
         /*
@@ -4113,22 +4113,22 @@ InitFont(
          * TkFontGetPoints() converts the pixels back to the same points.
          */
         if (tkwin) {
-            basePixels = (int)(TkFontGetPixels(tkwin, ptSize) + 0.5);
+            basePixels = TkFontGetPixels(tkwin, ptSize);
         } else {
-            basePixels = (int)(ptSize * dpi / 72.0 + 0.5);
+            basePixels = ptSize * dpi / 72.0;
         }
         if (basePixels < 1) {
             basePixels = 1;
         }
-	DEBUG_LOG("InitFont: specified %f points -> %d pixels",
+	DEBUG_LOG("InitFont: specified %f points -> %g pixels",
 	    ptSize, basePixels);
     } else {
         /* Default size: 10 points at screen DPI. */
-        basePixels = (int)(dpi * 10.0 / 72.0 + 0.5);
+        basePixels = dpi * 10.0 / 72.0;
         if (basePixels < 1) {
             basePixels = 1;
         }
-	DEBUG_LOG("InitFont: using default size of %d pixels", basePixels);
+	DEBUG_LOG("InitFont: using default size of %g pixels", basePixels);
     }
     if (basePixels < 1) {
         basePixels = 1;
@@ -5305,7 +5305,7 @@ Tk_MeasureCharsInContext(
             while (p < endPtr) {
                 int ch;
                 const char *next = p + Tcl_UtfToUniChar(p, &ch);
-                int adv = fontPtr->pixelSize / 2;
+                int adv = (int)(fontPtr->pixelSize / 2);
                 if (maxLength >= 0 && width + adv > maxLength) {
                     if ((flags & TK_WHOLE_WORDS) && lastBreak > p) {
                         *lengthPtr = lastBreakWidth;
@@ -5322,7 +5322,7 @@ Tk_MeasureCharsInContext(
             }
             if ((flags & TK_AT_LEAST_ONE) && p == source + start) {
                 int ch; p += Tcl_UtfToUniChar(p, &ch);
-                width += fontPtr->pixelSize / 2;
+                width += (int)(fontPtr->pixelSize / 2);
             }
             *lengthPtr = width;
             return (int)(p - source - start);

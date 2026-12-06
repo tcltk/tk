@@ -222,7 +222,7 @@ typedef struct WaylandFont {
     int             nvgFontId;
 
     /* Metrics (from the primary face via stbtt). */
-    int             pixelSize;
+    double          pixelSize;      /* Fractional, as [tk scaling] gives. */
     int             underlinePos;
     int             barHeight;
 
