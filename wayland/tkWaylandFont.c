@@ -3833,6 +3833,16 @@ EnsureNvgFont(
     NvgFontContext *ctx = fontPtr->nvgContexts;
     while (ctx) {
         if (ctx->vg == vg) {
+            /*
+             * The ids of the faces are those of the context which loaded
+             * them last: make them this context's.
+             */
+            for (int i = 0; i < fontPtr->nfaces; i++) {
+                WaylandFtFace *face = &fontPtr->faces[i];
+                if (face->nvgFontId >= 0) {
+                    face->nvgFontId = nvgFindFont(vg, face->nvgName);
+                }
+            }
             fontPtr->nvgFontId = ctx->fontId;
             return ctx->fontId;
         }
