@@ -133,6 +133,7 @@ typedef struct WaylandFtFace {
 typedef struct NvgFontContext {
     NVGcontext *vg;
     int fontId;
+    int *faceIds;		/* Ids of the faces in this context. */
     struct NvgFontContext *next;
 } NvgFontContext;
 
@@ -231,6 +232,9 @@ typedef struct WaylandFont {
     /* Fonts are stored per context. */
     NvgFontContext *nvgContexts;
     int             nvgContextCount;
+
+    /* The context whose ids faces[].nvgFontId are, or NULL if mixed. */
+    NVGcontext     *faceIdsVg;
 
     /*
      * Bumped every time InitFont() (re)initializes this WaylandFont in

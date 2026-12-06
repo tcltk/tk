@@ -3675,6 +3675,17 @@ EnsureNvgFaceFont(
     if (faceIndex < 0 || faceIndex >= fontPtr->nfaces || !vg) return -1;
     WaylandFtFace *face = &fontPtr->faces[faceIndex];
 
+    if (fontPtr->faceIdsVg != vg) {
+	fontPtr->faceIdsVg = NULL;
+    }
+    int *ctxIds = NULL;
+    for (NvgFontContext *ctx = fontPtr->nvgContexts; ctx; ctx = ctx->next) {
+	if (ctx->vg == vg) {
+	    ctxIds = &ctx->faceIds[faceIndex];
+	    break;
+	}
+    }
+
     /*
      * Color bitmap faces (CBDT/sbix) are never handed to NanoVG: they
      * are drawn from their PNG strikes by DrawColorGlyph(), and loading
@@ -3683,6 +3694,7 @@ EnsureNvgFaceFont(
     if (face->source && IsColorFcPattern(face->source) &&
             IsColorBitmapFace(fontPtr, faceIndex)) {
         face->nvgFontId = -1;
+        if (ctxIds) *ctxIds = -1;
         return -1;
     }
 
@@ -3700,6 +3712,7 @@ EnsureNvgFaceFont(
     int id = nvgFindFont(vg, face->nvgName);
     if (id >= 0) {
         face->nvgFontId = id;
+        if (ctxIds) *ctxIds = id;
         return id;
     }
 
@@ -3713,6 +3726,7 @@ EnsureNvgFaceFont(
     }
 
     face->nvgFontId = id;
+    if (ctxIds) *ctxIds = id;
     return id;
 }
 
@@ -3783,10 +3797,14 @@ TkWaylandFontContextDestroyed(
         if (entry->vg == vg) {
             WaylandFont *fontPtr = entry->owner;
             NvgFontContext **fpp = &fontPtr->nvgContexts;
+            if (fontPtr->faceIdsVg == vg) {
+                fontPtr->faceIdsVg = NULL;
+            }
             while (*fpp) {
                 if ((*fpp)->vg == vg) {
                     NvgFontContext *dead = *fpp;
                     *fpp = dead->next;
+                    free(dead->faceIds);
                     free(dead);
                     if (fontPtr->nvgContextCount > 0) {
                         fontPtr->nvgContextCount--;
@@ -3837,11 +3855,11 @@ EnsureNvgFont(
              * The ids of the faces are those of the context which loaded
              * them last: make them this context's.
              */
-            for (int i = 0; i < fontPtr->nfaces; i++) {
-                WaylandFtFace *face = &fontPtr->faces[i];
-                if (face->nvgFontId >= 0) {
-                    face->nvgFontId = nvgFindFont(vg, face->nvgName);
+            if (fontPtr->faceIdsVg != vg) {
+                for (int i = 0; i < fontPtr->nfaces; i++) {
+                    fontPtr->faces[i].nvgFontId = ctx->faceIds[i];
                 }
+                fontPtr->faceIdsVg = vg;
             }
             fontPtr->nvgFontId = ctx->fontId;
             return ctx->fontId;
@@ -3932,6 +3950,17 @@ EnsureNvgFont(
     if (primaryId >= 0) {
         NvgFontContext *newCtx = (NvgFontContext*)calloc(1, sizeof(NvgFontContext));
         if (newCtx) {
+            newCtx->faceIds = (int *)malloc(
+                    (fontPtr->nfaces + 1) * sizeof(int));
+            if (!newCtx->faceIds) {
+                free(newCtx);
+                fontPtr->nvgFontId = primaryId;
+                fontPtr->faceIdsVg = vg;
+                return primaryId;
+            }
+            for (int i = 0; i < fontPtr->nfaces; i++) {
+                newCtx->faceIds[i] = fontPtr->faces[i].nvgFontId;
+            }
             newCtx->vg = vg;
             newCtx->fontId = primaryId;
             newCtx->next = fontPtr->nvgContexts;
@@ -3953,6 +3982,7 @@ EnsureNvgFont(
         }
         fontPtr->nvgFontId = primaryId;
     }
+    fontPtr->faceIdsVg = vg;
 
     return primaryId;
 }
@@ -4676,10 +4706,12 @@ DeleteFont(WaylandFont *fontPtr)
     while (ctx) {
         NvgFontContext *dead = ctx;
         ctx = ctx->next;
+        free(dead->faceIds);
         free(dead);
     }
     fontPtr->nvgContexts = NULL;
     fontPtr->nvgContextCount = 0;
+    fontPtr->faceIdsVg = NULL;
 
     for (int i = 0; i < fontPtr->nfaces; i++) {
         WaylandFtFace *face = &fontPtr->faces[i];
