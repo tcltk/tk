@@ -503,8 +503,10 @@ static const struct wl_registry_listener outputRegistryListener = {
  *	logical coordinates of the compositor.
  *
  *	If mmWidthPtr is not NULL, also compute the size of the screen in
- *	millimeters, as if all of it had the resolution of the largest output,
- *	so that [tk scaling] is right on that output.
+ *	millimeters for 96 logical pixels per inch, the resolution which
+ *	Wayland compositors and toolkits assume for logical coordinates.  The
+ *	physical size of the outputs is not used: the output scale chosen by
+ *	the user already makes the logical pixels larger or smaller.
  *
  * Results:
  *	1 and the geometry in *xPtr, *yPtr, *widthPtr, *heightPtr (and the size
@@ -523,7 +525,6 @@ TkWaylandGetScreenSize(
     int *widthPtr, int *heightPtr,
     int *mmWidthPtr, int *mmHeightPtr)
 {
-    TkWaylandOutput *largest = NULL;
     int i, x0 = 0, y0 = 0, x1 = 0, y1 = 0, found = 0;
 
     if (!outputInfo.initialized) {
@@ -554,10 +555,6 @@ TkWaylandGetScreenSize(
 	if (!found || outPtr->y + outPtr->height > y1) {
 	    y1 = outPtr->y + outPtr->height;
 	}
-	if (largest == NULL || (long)outPtr->width * outPtr->height
-		> (long)largest->width * largest->height) {
-	    largest = outPtr;
-	}
 	found = 1;
     }
     if (!found) {
@@ -569,26 +566,8 @@ TkWaylandGetScreenSize(
     *heightPtr = y1 - y0;
 
     if (mmWidthPtr != NULL) {
-	int mmW = 0, mmH = 0, count;
-	GLFWmonitor **monitors = glfwGetMonitors(&count);
-
-	/* GLFW knows the physical size of the outputs. */
-	for (i = 0; i < count; i++) {
-	    const char *name = glfwGetMonitorName(monitors[i]);
-
-	    if (largest->name != NULL && name != NULL
-		    && strcmp(largest->name, name) == 0) {
-		glfwGetMonitorPhysicalSize(monitors[i], &mmW, &mmH);
-		break;
-	    }
-	}
-	if (mmW <= 0 || mmH <= 0) {
-	    /* Assume 96 logical pixels per inch. */
-	    mmW = (int) (largest->width * 25.4 / 96.0 + 0.5);
-	    mmH = (int) (largest->height * 25.4 / 96.0 + 0.5);
-	}
-	*mmWidthPtr = (int) ((double) mmW * *widthPtr / largest->width + 0.5);
-	*mmHeightPtr = (int) ((double) mmH * *heightPtr / largest->height + 0.5);
+	*mmWidthPtr = (int) (*widthPtr * 25.4 / 96.0 + 0.5);
+	*mmHeightPtr = (int) (*heightPtr * 25.4 / 96.0 + 0.5);
     }
     return 1;
 }
@@ -672,20 +651,20 @@ TkpOpenDisplay(TCL_UNUSED(const char *)) /* displayName */
     }
 
     /* Fill screen dimensions. */
-    /* Plausible defaults for screen size in logical pixels and mm. */
+    /*
+     * Plausible defaults for screen size in logical pixels.  The size in mm
+     * is always for 96 logical pixels per inch, see TkWaylandGetScreenSize.
+     */
     int width_px = 1920, height_px = 1080;
-    int width_mm = 25.4 * width_px / 96.0;
-    int height_mm = 25.4 * height_px / 96.0;
     GLFWmonitor *monitor = glfwGetPrimaryMonitor();
     if (monitor) {
 	float scale;
 	glfwGetMonitorContentScale(monitor, &scale, NULL);
-	glfwGetMonitorPhysicalSize(monitor, &width_mm, &height_mm);
         const GLFWvidmode *mode = glfwGetVideoMode(monitor);
 	int x, y;
 
         if (TkWaylandGetScreenSize(&x, &y, &width_px, &height_px,
-		&width_mm, &height_mm)) {
+		NULL, NULL)) {
 	    /* The logical size of all outputs. */
 	} else if (mode) {
 	    /* The scale is rounded up, so this is only right at an integer
@@ -696,8 +675,8 @@ TkpOpenDisplay(TCL_UNUSED(const char *)) /* displayName */
     }
     screen->width  = width_px;
     screen->height = height_px;
-    screen->mwidth  = width_mm;
-    screen->mheight = height_mm;
+    screen->mwidth  = (int) (width_px * 25.4 / 96.0 + 0.5);
+    screen->mheight = (int) (height_px * 25.4 / 96.0 + 0.5);
 
     /* Display. */
     display->screens        = screen;
