@@ -1012,7 +1012,16 @@ TkWmSetClass(
 	(void)Tcl_UtfToExternalDString(NULL, winPtr->classUid, TCL_INDEX_NONE, &ds);
 	classPtr = XAllocClassHint();
 	classPtr->res_name = Tcl_DStringValue(&name);
-	classPtr->res_class = Tcl_DStringValue(&ds);
+	/*
+	 * Hard-code the X11 class to "tk" so the window matches
+	 * StartupWMClass=tk in Tk.desktop, regardless of how wish was
+	 * invoked (wish, wish foo.tcl, wish -name ...). This is the X11
+	 * equivalent of hard-coding the Wayland app-id to "tk".
+	 * winPtr->classUid is left untouched, so the Tk class used for
+	 * the option database is unchanged; only the WM_CLASS hint
+	 * seen by the window manager / dock is forced.
+	 */
+	classPtr->res_class = "tk";
 	XSetClassHint(winPtr->display, winPtr->wmInfoPtr->wrapperPtr->window,
 		classPtr);
 	XFree(classPtr);
