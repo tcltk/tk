@@ -1659,6 +1659,15 @@ TkWmMapWindow(TkWindow *winPtr)
 	wmPtr->flags |= WM_MAP_DEFERRED;
         return;
     }
+
+    /*
+     * An icon window is never shown as a toplevel: Wayland has no icon
+     * windows, and on X11 only the window manager shows it, as the icon.
+     */
+    if (wmPtr->iconFor != NULL) {
+	wmPtr->flags |= WM_MAP_DEFERRED;
+	return;
+    }
     wmPtr->flags &= ~WM_MAP_DEFERRED;
 
     wmPtr->initialState = NormalState;
