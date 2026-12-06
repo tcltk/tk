@@ -454,6 +454,11 @@ typedef struct {
  * state), not TkWindowPrivate (per-window state).
  */
 
+#define TKWP_INPUT_ONLY		1	/* Like an X11 InputOnly window: gets
+					 * pointer events, but is not drawn and
+					 * does not clip other windows (the
+					 * window of [tk busy]). */
+
 typedef struct TkWindowPrivate {
     GLFWwindow *glfwWindow;
     NVGLUframebuffer *fb;
