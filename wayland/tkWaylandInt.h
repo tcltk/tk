@@ -662,6 +662,7 @@ MODULE_SCOPE TkWindow *	TkWaylandGetContainer(TkWindow *winPtr);
 MODULE_SCOPE void TkWaylandWakeupGLFW(void);
 MODULE_SCOPE void TkWaylandPresentWindow(GLFWwindow *glfwWindow);
 MODULE_SCOPE int TkWaylandDisplayAllWindows(void);
+MODULE_SCOPE int TkWaylandIsHidden(GLFWwindow *gw);
 MODULE_SCOPE KeySym TkWaylandGetKeysymFromScancode(int scancode);
 void TkWaylandIbusSetCursorLocation(Tk_Window tkwin, int x, int y, int w, int h);
 
