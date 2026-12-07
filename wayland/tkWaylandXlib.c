@@ -2244,41 +2244,6 @@ XRootWindow(
 /*
  *----------------------------------------------------------------------
  *
- * XDrawLine --
- *
- *	Draw a line.
- *
- * Results:
- *	Success, or an error code.
- *
- * Side effects:
- *	Draws the line.
- *
- *----------------------------------------------------------------------
- */
-
-int
-XDrawLine(
-    Display *display,
-    Drawable drawable,
-    GC gc,
-    int x1,
-    int y1,
-    int x2,
-    int y2)
-{
-    XPoint points[2];
-
-    points[0].x = x1;
-    points[0].y = y1;
-    points[1].x = x2;
-    points[1].y = y2;
-    return XDrawLines(display, drawable, gc, points, 2, CoordModeOrigin);
-}
-
-/*
- *----------------------------------------------------------------------
- *
  * XTranslateCoordinates --
  *
  *	Translate coordinates between windows. No-op in Wayland port.

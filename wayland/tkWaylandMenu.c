@@ -453,7 +453,7 @@ TkpDestroyMenu(TkMenu *menuPtr)
         wmPtr->menubarMenuPtr = NULL;
         wmPtr->menubar = NULL;
         wmPtr->menuHeight = 0;
-        winPtr->internalBorderTop = 0;
+        TkWaylandUpdateMenubarOffset(winPtr);
 
         if (popup) {
             TkWaylandPopupDestroy(popup);
@@ -685,7 +685,7 @@ SetHelpMenu(TkMenu *menuPtr)
 void
 TkpComputeMenubarGeometry(TkMenu *menuPtr)
 {
-    Tk_Font tkfont;
+    Tk_Font menuFont, tkfont;
     Tk_FontMetrics menuMetrics;
     Tk_FontMetrics entryMetrics;
     Tk_FontMetrics *fmPtr;
@@ -705,8 +705,8 @@ TkpComputeMenubarGeometry(TkMenu *menuPtr)
         return;
     }
 
-    tkfont = Tk_GetFontFromObj(menuPtr->tkwin, menuPtr->fontPtr);
-    Tk_GetFontMetrics(tkfont, &menuMetrics);
+    menuFont = Tk_GetFontFromObj(menuPtr->tkwin, menuPtr->fontPtr);
+    Tk_GetFontMetrics(menuFont, &menuMetrics);
 
     Tk_GetPixelsFromObj(NULL, menuPtr->tkwin, menuPtr->borderWidthObj,
                         &borderWidth);
@@ -717,6 +717,7 @@ TkpComputeMenubarGeometry(TkMenu *menuPtr)
     for (i = 0; i < menuPtr->numEntries; i++) {
         mePtr = menuPtr->entries[i];
         if (mePtr->fontPtr == NULL) {
+            tkfont = menuFont;
             fmPtr = &menuMetrics;
         } else {
             tkfont = Tk_GetFontFromObj(menuPtr->tkwin, mePtr->fontPtr);
@@ -815,6 +816,14 @@ TkpComputeMenubarGeometry(TkMenu *menuPtr)
                      mePtr->x, mePtr->y, mePtr->width, mePtr->height);
         }
     }
+
+    /*
+     * The menubar is drawn into its own surface and its window is never
+     * mapped, so TkEventuallyRedrawMenu() does not redraw it.  Redraw it
+     * after every change, even if its size did not change.
+     */
+    Tcl_CancelIdleCall((Tcl_IdleProc *)TkpDisplayMenu, menuPtr);
+    Tcl_DoWhenIdle((Tcl_IdleProc *)TkpDisplayMenu, menuPtr);
 }
 
 /*
@@ -1275,10 +1284,7 @@ MenubarReqProc(
     TkRecomputeMenu(wmPtr->menubarMenuPtr);
     wmPtr->menuHeight = wmPtr->menubarMenuPtr->totalHeight;
     if (wmPtr->menuHeight < 18) wmPtr->menuHeight = 20;
-
-    Tk_SetInternalBorderEx((Tk_Window)winPtr, winPtr->internalBorderLeft,
-            winPtr->internalBorderRight, wmPtr->menuHeight,
-            winPtr->internalBorderBottom);
+    TkWaylandUpdateMenubarOffset(winPtr);
 
     if (!(wmPtr->flags & WM_NEVER_MAPPED)) {
         TkWaylandMenubarCreateOrResize(winPtr);
@@ -1360,8 +1366,7 @@ TkpSetWindowMenuBar(
         wmPtr->menubar        = NULL;
         wmPtr->menubarMenuPtr = NULL;
         wmPtr->menuHeight     = 0;
-	Tk_SetInternalBorderEx(tkwin, winPtr->internalBorderLeft,
-	    winPtr->internalBorderRight, 0, winPtr->internalBorderBottom);
+	TkWaylandUpdateMenubarOffset(winPtr);
         return;
     }
 
@@ -1371,9 +1376,7 @@ TkpSetWindowMenuBar(
         TkRecomputeMenu(menuPtr);
         wmPtr->menuHeight = menuPtr->totalHeight;
         if (wmPtr->menuHeight < 18) wmPtr->menuHeight = 20;
-        Tk_SetInternalBorderEx((Tk_Window)winPtr, winPtr->internalBorderLeft,
-                winPtr->internalBorderRight, wmPtr->menuHeight,
-                winPtr->internalBorderBottom);
+        TkWaylandUpdateMenubarOffset(winPtr);
 
         /* Just resize/redraw the existing popup. */
         if (!(wmPtr->flags & WM_NEVER_MAPPED)) {
@@ -1396,10 +1399,7 @@ TkpSetWindowMenuBar(
     TkRecomputeMenu(menuPtr);
     wmPtr->menuHeight = menuPtr->totalHeight;
     if (wmPtr->menuHeight < 18) wmPtr->menuHeight = 20;
-
-    Tk_SetInternalBorderEx((Tk_Window)winPtr, winPtr->internalBorderLeft,
-            winPtr->internalBorderRight, wmPtr->menuHeight,
-            winPtr->internalBorderBottom);
+    TkWaylandUpdateMenubarOffset(winPtr);
 
     if (wmPtr->flags & WM_NEVER_MAPPED) {
         DEBUG_LOG("TkpSetWindowMenuBar: deferring menubar setup "
@@ -1475,11 +1475,7 @@ TkWaylandMenubarCreateOrResize(
     if (mbH < 18) mbH = 20;
     wmPtr->menuHeight = mbH;
     mbW = width;
-
-    if (winPtr->internalBorderTop != mbH) {
-        Tk_SetInternalBorderEx((Tk_Window)winPtr, winPtr->internalBorderLeft,
-                winPtr->internalBorderRight, mbH, winPtr->internalBorderBottom);
-    }
+    TkWaylandUpdateMenubarOffset(winPtr);
 
     DEBUG_LOG("TkWaylandMenubarCreateOrResize: creating menubar popup %dx%d", mbW, mbH);
 
@@ -3033,6 +3029,8 @@ TkpMenuButtonPostMenu(
         y += w->changes.y;
         w = w->parentPtr;
     }
+    /* The toplevel is below its menubar in the GLFW window. */
+    y += TkWaylandMenubarOffset(toplevel);
 
     btnW = Tk_Width((Tk_Window)buttonWin);
     btnH = Tk_Height((Tk_Window)buttonWin);
@@ -3521,7 +3519,7 @@ TkWaylandMenubarDestroy(
     wmPtr->menubarMenuPtr = NULL;
     wmPtr->menuHeight = 0;
     if (winPtr) {
-        winPtr->internalBorderTop = 0;
+        TkWaylandUpdateMenubarOffset(winPtr);
     }
     /* Do NOT destroy the main window. */
 }

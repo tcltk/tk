@@ -313,6 +313,8 @@ getBounds(
 	y += winPtr2->changes.y;
 	winPtr2 = winPtr2->parentPtr;
     }
+    /* The toplevel is below its menubar in the GLFW window. */
+    y += TkWaylandMenubarOffset(winPtr2);
     return (clipRect) {
         .x = scale * x,
 	.y = scale * y,
@@ -622,6 +624,20 @@ WindowIsViewable(
     return 1;
 }
 
+
+/*
+ * Is the window input-only (TKWP_INPUT_ONLY): not drawn, so other windows
+ * are not clipped around it?
+ */
+
+static inline int
+IsInputOnly(
+    TkWindow *winPtr)
+{
+    return winPtr->privatePtr != NULL
+	    && (winPtr->privatePtr->flags & TKWP_INPUT_ONLY);
+}
+
 /*
  *----------------------------------------------------------------------
  *
@@ -664,6 +680,8 @@ void updateClipRects(
             extraRect.y += winPtr2->changes.y;
             winPtr2 = winPtr2->parentPtr;
         }
+        /* The toplevel is below its menubar in the GLFW window. */
+        extraRect.y += TkWaylandMenubarOffset(winPtr2);
         extraRect.x *= scale;
         extraRect.y *= scale;
         extraRect.w *= scale;
@@ -712,7 +730,7 @@ void updateClipRects(
     for (TkWindow *childPtr = winPtr->childList;
 	 childPtr != NULL;
 	 childPtr = childPtr->nextPtr) {
-	if (!Tk_IsMapped(childPtr)) {
+	if (!Tk_IsMapped(childPtr) || IsInputOnly(childPtr)) {
 	     DEBUG_LOG("    UpdateClipRects: Not clipping unmapped child %s",
 		 Tk_PathName(childPtr));
 	     continue;
@@ -781,7 +799,8 @@ void updateClipRects(
                     }
                     if (isAncestor) continue;
                 }
-                if (Tk_IsTopLevel(cur) || !WindowIsViewable(cur)) continue;
+                if (Tk_IsTopLevel(cur) || !WindowIsViewable(cur)
+                        || IsInputOnly(cur)) continue;
                 {
                     clipRect cb = getBounds(cur, scale);
                     if (cb.x >= bounds.x && cb.y >= bounds.y
@@ -801,7 +820,7 @@ void updateClipRects(
 	     sibPtr != NULL;
 	     sibPtr = sibPtr->nextPtr) {
 	    if (!Tk_IsTopLevel(sibPtr) &&
-		Tk_IsMapped(sibPtr) &&
+		Tk_IsMapped(sibPtr) && !IsInputOnly(sibPtr) &&
 		!disjoint(bounds, getBounds(sibPtr, scale))) {
 	        addClipRect(sibPtr, winPtr, scale);
 	    }
