@@ -980,6 +980,71 @@ TkWmDeadWindow(
 /*
  *--------------------------------------------------------------
  *
+ * IsWishMainWindow --
+ *
+ *	Tells whether the window is the main window of an application run
+ *	by wish whose name was NOT set with "-name". That is "wish",
+ *	"wish9.2", "wish9.2 foo.tcl" and so on; the application name is then
+ *	just the tail of argv0 (the script, or the executable if there is no
+ *	script), possibly with a suffix such as " #2". The name "tk" is
+ *	accepted too, since that is what tk.desktop passes with "-name tk".
+ *
+ *	Other toplevels (including ones with an explicit -class), tclsh or
+ *	any other executable that loads Tk, and "wish -name foo" are not
+ *	matched, so they keep their own WM_CLASS.
+ *
+ * Results:
+ *	True or false.
+ *
+ * Side effects:
+ *	None.
+ *
+ *--------------------------------------------------------------
+ */
+
+static bool
+IsWishMainWindow(
+    TkWindow *winPtr)		/* Top-level window. */
+{
+    const char *exe = Tcl_GetNameOfExecutable();
+    const char *name = winPtr->nameUid;
+    const char *argv0, *p;
+    size_t length;
+
+    if (winPtr->mainPtr == NULL || winPtr->mainPtr->winPtr != winPtr
+	    || exe == NULL || name == NULL) {
+	return false;
+    }
+    p = strrchr(exe, '/');
+    exe = p ? p + 1 : exe;
+    if (strncmp(exe, "wish", 4) != 0) {
+	return false;
+    }
+
+    p = strstr(name, " #");
+    length = p ? (size_t)(p - name) : strlen(name);
+    if (length == 2 && strncmp(name, "tk", 2) == 0) {
+	return true;
+    }
+
+    /*
+     * Without -name, the application name is the tail of argv0. This does
+     * not depend on whether the executable was started through a symlink.
+     */
+
+    argv0 = Tcl_GetVar2(winPtr->mainPtr->interp, "argv0", NULL,
+	    TCL_GLOBAL_ONLY);
+    if (argv0 == NULL) {
+	return false;
+    }
+    p = strrchr(argv0, '/');
+    argv0 = p ? p + 1 : argv0;
+    return length == strlen(argv0) && strncmp(name, argv0, length) == 0;
+}
+
+/*
+ *--------------------------------------------------------------
+ *
  * TkWmSetClass --
  *
  *	This function is invoked whenever a top-level window's class is
@@ -995,49 +1060,6 @@ TkWmDeadWindow(
  *
  *--------------------------------------------------------------
  */
-
-/*
- *--------------------------------------------------------------
- *
- * IsPlainWish --
- *
- *	Tells whether the window is the main window of plain wish: the
- *	executable is wish (such as "wish9.1") and the application name is
- *	the name of the executable (no script and no "-name" option) or
- *	"tk" (as set by tk.desktop), possibly with a suffix such as " #2".
- *
- * Results:
- *	True or false.
- *
- * Side effects:
- *	None.
- *
- *--------------------------------------------------------------
- */
-
-static bool
-IsPlainWish(
-    TkWindow *winPtr)		/* Top-level window. */
-{
-    const char *exe = Tcl_GetNameOfExecutable();
-    const char *name = winPtr->nameUid;
-    const char *p;
-    size_t length;
-
-    if (winPtr->mainPtr == NULL || winPtr->mainPtr->winPtr != winPtr
-	    || exe == NULL || name == NULL) {
-	return false;
-    }
-    p = strrchr(exe, '/');
-    exe = p ? p + 1 : exe;
-    if (strncmp(exe, "wish", 4) != 0) {
-	return false;
-    }
-    p = strstr(name, " #");
-    length = p ? (size_t)(p - name) : strlen(name);
-    return (length == strlen(exe) && strncmp(name, exe, length) == 0)
-	    || (length == 2 && strncmp(name, "tk", 2) == 0);
-}
 
 void
 TkWmSetClass(
@@ -1056,10 +1078,11 @@ TkWmSetClass(
 	classPtr = XAllocClassHint();
 	classPtr->res_name = Tcl_DStringValue(&name);
 	classPtr->res_class = Tcl_DStringValue(&ds);
-	if (IsPlainWish(winPtr)) {
+	if (IsWishMainWindow(winPtr)) {
 	    /*
-	     * Match StartupWMClass=tk in the installed tk.desktop, so plain
-	     * wish gets the Tk icon, as with the app_id "tk" on Wayland.
+	     * Match StartupWMClass=tk in the installed tk.desktop, so every
+	     * wish invocation except "-name" gets the Tk icon. Only the class is
+	     * replaced; res_name stays the application name.
 	     */
 	    classPtr->res_class = (char *)"tk";
 	}

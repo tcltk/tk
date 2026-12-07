@@ -836,8 +836,9 @@ TkWaylandInitialize(Tcl_Interp *interp)
      * The Wayland app_id of the root window: the application name (like
      * the res_name of WM_CLASS on X11), so the compositor associates the
      * window with the desktop entry of the application (and therefore with
-     * its Icon=).  Plain wish, also when invoked by a versioned name such
-     * as "wish9.1", gets "tk", the basename of the installed tk.desktop.
+     * its Icon=).  Every wish invocation without "-name" ("wish",
+     * "wish9.1", "wish foo.tcl") gets "tk", the basename of the installed
+     * tk.desktop.
      * See TkWaylandSyncAppId.  A later explicit [tk appname newName] is
      * still honored for subsequently created toplevels.
      *
@@ -2079,8 +2080,9 @@ TkpGetAppName(Tcl_Interp *interp, Tcl_DString *namePtr)
  *	(and secondarily StartupWMClass) and draws that icon itself.
  *
  *	The app_id is the application name, like res_name of WM_CLASS
- *	on X11, or "tk" (the installed tk.desktop basename) for plain
- *	wish, also when it is a versioned binary such as "wish9.1".
+ *	on X11, or "tk" (the installed tk.desktop basename) for wish
+ *	without "-name", also when it is a versioned binary such as
+ *	"wish9.1" or runs a script.
  *	See TkWaylandSyncAppId.  Toplevels created after [tk appname]
  *	changes the name get the new app_id.
  *
@@ -2211,11 +2213,14 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
 
 	    /*
 	     * Keep the app_id "tk" (see TkWaylandInitialize) while the
-	     * application has the default name of the interpreter itself,
-	     * which is the name of the executable (such as "wish9.1") when no
-	     * script is run.  The name of a script, or a name set with "-name"
-	     * or "tk appname", is used as it is.  So is the name of another
-	     * executable which loads Tk, such as tclsh: it is not plain wish.
+	     * application has the default name of the interpreter itself:
+	     * the tail of argv0, which is the executable (such as "wish9.1")
+	     * when no script is run and the script otherwise.  So every wish
+	     * invocation gets the Tk icon, except one with "-name" (or a
+	     * later "tk appname"): that name is used as it is.  So is the
+	     * name of another executable which loads Tk, such as tclsh: it
+	     * is not wish.  This is the rule of IsWishMainWindow() in
+	     * tkUnixWm.c.
 	     */
 	    Tcl_DStringInit(&defaultName);
 	    TkpGetAppName(interp, &defaultName);
@@ -2224,8 +2229,7 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
 		exe = p ? p + 1 : exe;
 	    }
 	    if (strcmp(name, Tcl_DStringValue(&defaultName)) == 0
-		    && exe != NULL && strncmp(exe, "wish", 4) == 0
-		    && strcmp(name, exe) == 0) {
+		    && exe != NULL && strncmp(exe, "wish", 4) == 0) {
 		name = "tk";
 	    }
 	    TkWaylandSetAppId(name);
