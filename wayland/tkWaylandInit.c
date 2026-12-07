@@ -2211,7 +2211,8 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
 	     * application has the default name of the interpreter itself,
 	     * which is the name of the executable (such as "wish9.1") when no
 	     * script is run.  The name of a script, or a name set with "-name"
-	     * or "tk appname", is used as it is.
+	     * or "tk appname", is used as it is.  So is the name of another
+	     * executable which loads Tk, such as tclsh: it is not plain wish.
 	     */
 	    Tcl_DStringInit(&defaultName);
 	    TkpGetAppName(interp, &defaultName);
@@ -2220,7 +2221,8 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
 		exe = p ? p + 1 : exe;
 	    }
 	    if (strcmp(name, Tcl_DStringValue(&defaultName)) == 0
-		    && (exe == NULL || strcmp(name, exe) == 0)) {
+		    && exe != NULL && strncmp(exe, "wish", 4) == 0
+		    && strcmp(name, exe) == 0) {
 		name = "tk";
 	    }
 	    TkWaylandSetAppId(name);
