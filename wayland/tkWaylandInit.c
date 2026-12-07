@@ -2074,12 +2074,11 @@ TkpGetAppName(Tcl_Interp *interp, Tcl_DString *namePtr)
  *	matches app_id against an installed .desktop file's basename
  *	(and secondarily StartupWMClass) and draws that icon itself.
  *
- *	We force the root window's app_id to "tk" (the installed
- *	tk.desktop basename) so the custom Icon= is used even when
- *	argv0 is a versioned binary such as "wish9.1".  Later toplevels
- *	still pick up the current [tk appname] value via
- *	TkWaylandSyncAppId so an explicit rename continues to work for
- *	windows created after the rename.
+ *	The app_id is the application name, like res_name of WM_CLASS
+ *	on X11, or "tk" (the installed tk.desktop basename) for plain
+ *	wish, also when it is a versioned binary such as "wish9.1".
+ *	See TkWaylandSyncAppId.  Toplevels created after [tk appname]
+ *	changes the name get the new app_id.
  *
  *----------------------------------------------------------------------
  */
