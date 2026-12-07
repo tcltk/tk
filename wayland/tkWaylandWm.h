@@ -130,6 +130,9 @@ typedef struct TkWmInfo {
     struct TkWmInfo *nextPtr;
 } WmInfo;
 
+MODULE_SCOPE void	TkWaylandWmSizeChanged(TkWindow *winPtr, int width,
+			    int height);
+
 /*
  * WmInfo flag bits.
  */

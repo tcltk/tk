@@ -912,6 +912,10 @@ TkWaylandFramebufferSizeCallback(
 	if (dragChanges >= TKWL_DRAG_MIN_CHANGES) {
 	    tkWaylandDragDrainWanted = 1;
 	}
+	if (Tk_IsTopLevel(winPtr)) {
+	    TkWaylandWmSizeChanged(winPtr, winPtr->changes.width,
+		    winPtr->changes.height);
+	}
     }
     DEBUG_LOG("TkWaylandFramebufferSizeCallback: "
 	"Setting Tk size of %s to %dx%d",
