@@ -1013,14 +1013,22 @@ TkWmSetClass(
 	classPtr = XAllocClassHint();
 	classPtr->res_name = Tcl_DStringValue(&name);
 	/*
-	 * Report "tk" as the WM_CLASS class only for the generic wish
-	 * shell, i.e. when the Tk class is still the default "Tk" or
-	 * "Wish" (bare wish, or wish -name tk from tk.desktop). An
-	 * application that identified itself keeps its own class, so
-	 * its own .desktop file / icon / StartupWMClass, its taskbar
-	 * grouping, and window-manager rules that match on class
-	 * (KWin rules, for_window [class=...] in i3, wmctrl -x,
-	 * xdotool search --class) all keep working:
+	 * Report "tk" as the WM_CLASS class only for plain wish:
+	 * the application name is the name of the executable, i.e.
+	 * no script and no -name was given. This is the same rule
+	 * as on Wayland (generic default -> "tk", otherwise the
+	 * application's own name), and it gives plain wish the Tk
+	 * icon on both platforms.
+	 *
+	 * A name of "tk" also qualifies: that is wish explicitly
+	 * asking for the Tk identity, as tk.desktop does with
+	 * "wish -name tk", not a custom application.
+	 *
+	 * Everything else keeps its own class, so its own .desktop
+	 * file / icon / StartupWMClass, its taskbar grouping, and
+	 * window-manager rules that match on class (KWin rules,
+	 * for_window [class=...] in i3, wmctrl -x,
+	 * xdotool search --class) keep working:
 	 *
 	 *   wish                    -> "wish", "tk"   (Tk icon)
 	 *   wish -name tk           -> "tk", "tk"     (Tk icon)
@@ -1032,16 +1040,49 @@ TkWmSetClass(
 	 * winPtr->classUid is left untouched, so the Tk class used
 	 * for the option database and reported by [winfo class] is
 	 * unchanged; only the WM_CLASS hint seen by the window
-	 * manager / desktop is mapped, and only for the generic
-	 * default. This is the X11 counterpart of the Wayland rule
-	 * in TkWaylandSyncAppId(): generic default -> "tk",
-	 * otherwise the application's own name.
+	 * manager / desktop is mapped, and only for plain wish.
+	 * Tcl_GetNameOfExecutable() gives the real executable
+	 * ("wish", "wish9.1", ...), not argv0, which Tcl repoints
+	 * at the script when one is given.
 	 */
-	if (strcmp(Tcl_DStringValue(&ds), "Tk") == 0
-		|| strcmp(Tcl_DStringValue(&ds), "Wish") == 0) {
-	    classPtr->res_class = "tk";
-	} else {
-	    classPtr->res_class = Tcl_DStringValue(&ds);
+	{
+	    const char *exeName = Tcl_GetNameOfExecutable();
+	    const char *appName = Tcl_DStringValue(&name);
+	    const char *base = exeName;
+	    const char *slash;
+	    size_t appLen, exeLen;
+	    bool plainWish = false;
+
+	    if (base != NULL && (slash = strrchr(base, '/')) != NULL) {
+		base = slash + 1;
+	    }
+	    if (base != NULL && appName != NULL
+		    && (strncmp(base, "wish", 4) == 0
+			|| strcmp(base, "tk") == 0)) {
+		/*
+		 * Only a wish/tk executable can be plain wish. A
+		 * custom Tk application whose executable and app
+		 * name happen to agree ("myapp" == "myapp") is not
+		 * plain wish and must keep its own class.
+		 */
+		appLen = strlen(appName);
+		exeLen = strlen(base);
+		if (strcmp(appName, "tk") == 0) {
+		    plainWish = true;
+		} else if (strcmp(appName, base) == 0) {
+		    plainWish = true;
+		} else if (appLen < exeLen
+			&& strncmp(appName, base, appLen) == 0
+			&& (base[appLen] == '.' || (base[appLen] >= '0'
+			    && base[appLen] <= '9'))) {
+		    /*
+		     * "wish" vs versioned executable "wish9.1".
+		     */
+		    plainWish = true;
+		}
+	    }
+	    classPtr->res_class = plainWish ? "tk"
+		    : Tcl_DStringValue(&ds);
 	}
 	XSetClassHint(winPtr->display, winPtr->wmInfoPtr->wrapperPtr->window,
 		classPtr);
