@@ -1039,7 +1039,7 @@ TkWmSetClass(
 	 */
 	if (strcmp(Tcl_DStringValue(&ds), "Tk") == 0
 		|| strcmp(Tcl_DStringValue(&ds), "Wish") == 0) {
-	    classPtr->res_class = "tk";
+	    classPtr->res_class = (char *) "tk";
 	} else {
 	    classPtr->res_class = Tcl_DStringValue(&ds);
 	}
