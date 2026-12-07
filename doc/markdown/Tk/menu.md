@@ -195,7 +195,7 @@ The following widget commands are possible for menu widgets:
 [pathName]{.ins} [activate]{.sub} [index]{.arg}
 : Change the state of the entry indicated by *index* to **active** and redisplay it using its active colors. Any previously-active entry is deactivated.  If *index* is specified as **{}**, or if the specified entry is disabled, then the menu ends up with no active entry. Returns an empty string.
 
-[pathName]{.ins} [add]{.sub} [type]{.arg} [id]{.optarg} [option value option value]{.optdot}
+[pathName]{.ins} [add]{.sub} [type]{.arg} [id]{.optarg} [option value]{.optdot}
 : Add a new entry to the bottom of the menu.  The new entry's type is given by *type* and must be one of **cascade**, **checkbutton**, **command**, **radiobutton**, or **separator**, or a unique abbreviation of one of the above. If the *id* argument is specified, it is used as the entry identifier; *id* must not already exist in the menu. Otherwise, a new unique identifier is generated. If additional arguments are present, they specify the options listed in the [Menu entry options] section below. The **add** widget command returns the id of the new entry.
 
 [pathName]{.ins} [cget]{.sub} [option]{.arg}
@@ -204,7 +204,10 @@ The following widget commands are possible for menu widgets:
 [pathName]{.ins} [clone]{.sub} [newPathname]{.arg} [cloneType]{.optarg}
 : Makes a clone of the current menu named *newPathName*. This clone is a menu in its own right, but any changes to the clone are propagated to the original menu and vice versa. *cloneType* can be **normal**, **menubar**, or **tearoff**. Should not normally be called outside of the Tk library. See the [Clones] section for more information.
 
-[pathName]{.ins} [configure]{.sub} [option]{.optarg} [value option value]{.optdot}
+[pathName]{.ins} [configure]{.sub} [option]{.optarg}
+: see below ...
+
+[pathName]{.ins} [configure]{.sub} [option]{.arg} [value]{.arg} [option value]{.optdot}
 : Query or modify the configuration options of the widget. If no *option* is specified, returns a list describing all of the available options for *pathName* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list).  If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified).  If one or more *option-value* pairs are specified, then the command modifies the given widget option(s) to have the given value(s);  in this case the command returns an empty string. *Option* may have any of the values accepted by the **menu** command.
 
 [pathName]{.ins} [delete]{.sub} [index1]{.arg} [index2]{.optarg}
@@ -213,7 +216,7 @@ The following widget commands are possible for menu widgets:
 [pathName]{.ins} [entrycget]{.sub} [index]{.arg} [option]{.arg}
 : Returns the current value of a configuration option for the entry given by *index*. *Option* may have any of the names described in the [Menu entry options] section below.
 
-[pathName]{.ins} [entryconfigure]{.sub} [index]{.arg} [options...]{.optarg}
+[pathName]{.ins} [entryconfigure]{.sub} [index]{.arg} [options]{.optdot}
 : This command is similar to the **configure** command, except that it applies to the options for an individual entry, whereas **configure** applies to the options for the menu as a whole. *Options* may have any of the values described in the [Menu entry options] section below.  If *options* are specified, options are modified as indicated in the command and the command returns an empty string. If no *options* are specified, returns a list describing the current options for entry *index* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list).
 
 [pathName]{.ins} [id]{.sub} [index]{.arg}
@@ -222,7 +225,7 @@ The following widget commands are possible for menu widgets:
 [pathName]{.ins} [index]{.sub} [index]{.arg}
 : Returns the numerical index corresponding to *index*, or **{}** if *index* was specified as **{}**.
 
-[pathName]{.ins} [insert]{.sub} [index]{.arg} [type]{.arg} [id]{.optarg} [option value option value]{.optdot}
+[pathName]{.ins} [insert]{.sub} [index]{.arg} [type]{.arg} [id]{.optarg} [option value]{.optdot}
 : Same as the **add** widget command except that it inserts the new entry just before the entry given by *index*, instead of appending to the end of the menu.  The *type*, *id*, *option*, and *value* arguments have the same interpretation as for the **add** widget command.  It is not possible to insert new menu entries before the tear-off entry, if the menu has one. The **insert** widget command returns the id of the new entry.
 
 [pathName]{.ins} [invoke]{.sub} [index]{.arg}

@@ -19,7 +19,7 @@ tk\_optionMenu - Create an option menubutton and its menu
 # Synopsis
 
 ::: {.synopsis} :::
-[tk\_optionMenu]{.cmd} [pathName]{.arg} [varName]{.arg} [value]{.arg} [value value]{.optdot}
+[tk\_optionMenu]{.cmd} [pathName]{.arg} [varName]{.arg} [value]{.arg} [value]{.optdot}
 :::
 
 # Description

@@ -34,7 +34,7 @@ pack - Geometry manager that packs around edges of cavity
 
 The **pack** command is used to communicate with the packer, a geometry manager that arranges the children of a parent by packing them in order around the edges of the parent. The **pack** command can have any of several forms, depending on the *option* argument:
 
-**pack** *window* ?*window ...*? ?*options*?
+[pack]{.cmd} [window]{.arg} [window]{.optdot} [options]{.optarg}
 : If the first argument to **pack** is a window name (any value starting with "."), then the command is processed in the same way as **pack configure**.
 
 [pack]{.cmd} [configure]{.sub} [window]{.arg} [window]{.optdot} [options]{.optarg}

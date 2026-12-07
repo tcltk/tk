@@ -21,6 +21,7 @@ a geometry manager that arranges the children of a parent by
 packing them in order around the edges of the parent.
 The \fBpack\fR command can have any of several forms, depending
 on the \fIoption\fR argument:
+.\" METHOD: window
 .TP
 \fBpack \fIwindow \fR?\fIwindow ...\fR? ?\fIoptions\fR?
 .

@@ -380,7 +380,7 @@ disabled, then the menu ends up with no active entry.
 Returns an empty string.
 .\" METHOD: add
 .TP
-\fIpathName \fBadd \fItype \fR?\fIid\fR? ?\fIoption value option value ...\fR?
+\fIpathName \fBadd \fItype \fR?\fIid\fR? ?\fIoption value ...\fR?
 .
 Add a new entry to the bottom of the menu.  The new entry's type
 is given by \fItype\fR and must be one of \fBcascade\fR,
@@ -412,7 +412,9 @@ called outside of the Tk library. See the \fBCLONES\fR section for
 more information.
 .\" METHOD: configure
 .TP
-\fIpathName \fBconfigure\fR ?\fIoption\fR? ?\fIvalue option value ...\fR?
+\fIpathName \fBconfigure\fR ?\fIoption\fR?
+.TP
+\fIpathName \fBconfigure\fR \fIoption value\fR ?\fIoption value ...\fR?
 .
 Query or modify the configuration options of the widget.
 If no \fIoption\fR is specified, returns a list describing all of
@@ -445,7 +447,7 @@ the entry given by \fIindex\fR.
 \fBMENU ENTRY OPTIONS\fR section below.
 .\" METHOD: entryconfigure
 .TP
-\fIpathName \fBentryconfigure \fIindex \fR?\fIoptions...\fR?
+\fIpathName \fBentryconfigure \fIindex \fR?\fIoptions ...\fR?
 .
 This command is similar to the \fBconfigure\fR command, except that
 it applies to the options for an individual entry, whereas \fBconfigure\fR
@@ -474,7 +476,7 @@ Returns the numerical index corresponding to \fIindex\fR, or
 \fB{}\fR if \fIindex\fR was specified as \fB{}\fR.
 .\" METHOD: insert
 .TP
-\fIpathName \fBinsert \fIindex type \fR?\fIid\fR? ?\fIoption value option value ...\fR?
+\fIpathName \fBinsert \fIindex type \fR?\fIid\fR? ?\fIoption value ...\fR?
 .
 Same as the \fBadd\fR widget command except that it inserts the new
 entry just before the entry given by \fIindex\fR, instead of appending
