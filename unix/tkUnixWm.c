@@ -1012,37 +1012,7 @@ TkWmSetClass(
 	(void)Tcl_UtfToExternalDString(NULL, winPtr->classUid, TCL_INDEX_NONE, &ds);
 	classPtr = XAllocClassHint();
 	classPtr->res_name = Tcl_DStringValue(&name);
-	/*
-	 * Report "tk" as the WM_CLASS class only for the generic wish
-	 * shell, i.e. when the Tk class is still the default "Tk" or
-	 * "Wish" (bare wish, or wish -name tk from tk.desktop). An
-	 * application that identified itself keeps its own class, so
-	 * its own .desktop file / icon / StartupWMClass, its taskbar
-	 * grouping, and window-manager rules that match on class
-	 * (KWin rules, for_window [class=...] in i3, wmctrl -x,
-	 * xdotool search --class) all keep working:
-	 *
-	 *   wish                    -> "wish", "tk"   (Tk icon)
-	 *   wish -name tk           -> "tk", "tk"     (Tk icon)
-	 *   wish myapp.tcl          -> "myapp.tcl", "Myapp.tcl"
-	 *   wish app.tcl -name kate -> "kate", "Kate"  (Kate icon)
-	 *   wish app.tcl -name appone -> "appone", "Appone"
-	 *   toplevel .f -class Foo -> "f", "Foo"
-	 *
-	 * winPtr->classUid is left untouched, so the Tk class used
-	 * for the option database and reported by [winfo class] is
-	 * unchanged; only the WM_CLASS hint seen by the window
-	 * manager / desktop is mapped, and only for the generic
-	 * default. This is the X11 counterpart of the Wayland rule
-	 * in TkWaylandSyncAppId(): generic default -> "tk",
-	 * otherwise the application's own name.
-	 */
-	if (strcmp(Tcl_DStringValue(&ds), "Tk") == 0
-		|| strcmp(Tcl_DStringValue(&ds), "Wish") == 0) {
-	    classPtr->res_class = "tk";
-	} else {
-	    classPtr->res_class = Tcl_DStringValue(&ds);
-	}
+	classPtr->res_class = Tcl_DStringValue(&ds);
 	XSetClassHint(winPtr->display, winPtr->wmInfoPtr->wrapperPtr->window,
 		classPtr);
 	XFree(classPtr);

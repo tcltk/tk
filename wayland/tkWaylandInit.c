@@ -833,70 +833,17 @@ TkWaylandInitialize(Tcl_Interp *interp)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
 
     /*
-     * Set the bootstrap window's Wayland app_id from argv0, with the
-     * same rule as TkWaylandSyncAppId() and the X11 TkWmSetClass():
-     * generic wish shell -> "tk", so it matches the installed
-     * tk.desktop basename (and therefore Icon=) even when the binary
-     * is invoked as a versioned name such as "wish9.1"; an application
-     * that identified itself -> its own name, so its own .desktop
-     * file / icon, taskbar grouping, and compositor rules keep
-     * working instead of every Tk window grouping as "tk".
-     *
-     * At this point the main window does not exist yet, so
-     * [tk appname] / -name / -class are not known; those are picked
-     * up for subsequently created toplevels via TkWaylandSyncAppId.
-     * argv0 already reflects a script name when one was given
-     * (wish myapp.tcl), which is enough to keep a scripted app
-     * from being branded "tk".
+     * Force the root window's Wayland app_id to "tk" so it matches the
+     * installed tk.desktop basename.  This guarantees the compositor
+     * associates the window with the desktop entry (and therefore with
+     * Icon=) even when the binary is invoked as a versioned name such
+     * as "wish9.1".  A later explicit [tk appname newName] is still
+     * honored for subsequently created toplevels via TkWaylandSyncAppId.
      *
      * Stock GLFW cannot change a toplevel's app_id after creation, so
      * this is the only point at which the root window's app_id can be set.
      */
-    {
-        Tcl_DString appName;
-        const char *argv0Name;
-        Tcl_DStringInit(&appName);
-        TkpGetAppName(interp, &appName);
-        argv0Name = Tcl_DStringValue(&appName);
-        if (argv0Name == NULL || *argv0Name == '\0'
-                || strncmp(argv0Name, "wish", 4) == 0
-                || strcmp(argv0Name, "tk") == 0) {
-            TkWaylandSetAppId("tk");
-        } else {
-            /*
-             * argv0 basename, e.g. "myapp.tcl" -> app_id "myapp":
-             * drop a trailing .tcl/.tk extension and lowercase,
-             * as app_ids are conventionally lowercase.
-             */
-            Tcl_DString derived;
-            const char *dot;
-            Tcl_Size len;
-            Tcl_DStringInit(&derived);
-            Tcl_DStringAppend(&derived, argv0Name, TCL_INDEX_NONE);
-            dot = strrchr(Tcl_DStringValue(&derived), '.');
-            if (dot != NULL
-                    && (strcmp(dot, ".tcl") == 0
-                        || strcmp(dot, ".tk") == 0)) {
-                Tcl_DStringSetLength(&derived,
-                        (Tcl_Size)(dot - Tcl_DStringValue(&derived)));
-            }
-            len = Tcl_DStringLength(&derived);
-            if (len > 0) {
-                char *buf = Tcl_DStringValue(&derived);
-                Tcl_Size i;
-                for (i = 0; i < len; i++) {
-                    if (buf[i] >= 'A' && buf[i] <= 'Z') {
-                        buf[i] = (char)(buf[i] - 'A' + 'a');
-                    }
-                }
-                TkWaylandSetAppId(buf);
-            } else {
-                TkWaylandSetAppId("tk");
-            }
-            Tcl_DStringFree(&derived);
-        }
-        Tcl_DStringFree(&appName);
-    }
+    TkWaylandSetAppId("tk");
 
 	/* Display first, global assigned, then clipboard, then any window. */
 	waylandDisplay = glfwGetWaylandDisplay();
@@ -2128,13 +2075,12 @@ TkpGetAppName(Tcl_Interp *interp, Tcl_DString *namePtr)
  *	matches app_id against an installed .desktop file's basename
  *	(and secondarily StartupWMClass) and draws that icon itself.
  *
- *	The root window's app_id is "tk" (the installed tk.desktop
- *	basename) only for the generic wish shell, so the custom Icon=
- *	is used even when argv0 is a versioned binary such as
- *	"wish9.1". An application that identified itself gets its
- *	own app_id instead. Later toplevels still pick up the current
- *	[tk appname] value via TkWaylandSyncAppId so an explicit
- *	rename continues to work for windows created after the rename.
+ *	We force the root window's app_id to "tk" (the installed
+ *	tk.desktop basename) so the custom Icon= is used even when
+ *	argv0 is a versioned binary such as "wish9.1".  Later toplevels
+ *	still pick up the current [tk appname] value via
+ *	TkWaylandSyncAppId so an explicit rename continues to work for
+ *	windows created after the rename.
  *
  *----------------------------------------------------------------------
  */
@@ -2252,11 +2198,7 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
 	     * Keep the app_id "tk" (see TkWaylandInitialize) while the
 	     * application has its default name, possibly with a suffix such
 	     * as " #2"; use the name only if it was set with "-name" or
-	     * "tk appname". This is the Wayland counterpart of the X11
-	     * rule in TkWmSetClass(): generic default -> "tk", otherwise
-	     * the application's own name, so a Kate / appone / Foo app
-	     * keeps its own .desktop file, icon, and grouping instead
-	     * of every Tk window grouping as "tk".
+	     * "tk appname".
 	     */
 	    Tcl_DStringInit(&defaultName);
 	    TkpGetAppName(interp, &defaultName);
