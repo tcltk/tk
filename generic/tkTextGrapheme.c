@@ -50,7 +50,8 @@ isSafeGraphemeBase(
     if (cp >= 0x20 && cp <= 0x7E) {
 	return 1;
     }
-    /* Anything which is not classified as MJB_GC_OTHER is considered unsafe. */
+    /* Anything which is not classified as MJB_GC_OTHER is considered
+       unsafe. */
     sc = mjb_codepoint_property_int(cp, MJB_PR_GRAPHEME_CLUSTER_BREAK, &bt);
     if (sc != MJB_STATUS_OK || bt != MJB_GC_OTHER) {
 	return 0;
@@ -179,46 +180,85 @@ ScriptFromCodepoint(
 
 /*
  * ---------------------------------------------------------------
- * DecodeUtf8At / CannotStartLine --
+ * DecodeTUTF8At --
  *
- *   Decode the codepoint starting at byte offset pos, and test
- *   whether a line may start with it. Repetition signs (Thai
- *   U+0E46, Lao U+0EC6, Khmer U+17D4, Thai U+0E2F) repeat the
- *   preceding word and can never start a line; neither can a
- *   ZWJ or a combining / spacing mark that belongs to the
- *   previous cluster. These are their own grapheme clusters,
- *   so the grapheme-subset filter does NOT clear a break before
- *   them -- this check is what stops WordBreakIndex from
- *   choosing a break there (textGrapheme-5.2, 5.3).
+ *   Decode the codepoint starting at byte offset pos in a TUTF8 encoded char
+ *   buffer, optionally recording the byte length of the encoding.
  * ---------------------------------------------------------------
  */
 
-static mjb_codepoint
-DecodeUtf8At(const char *buf,
-	     size_t byteLen,
-	     size_t pos)
+static inline mjb_codepoint
+DecodeTUTF8At(
+    const char *buf,
+    size_t byteLen,
+    size_t pos,
+    int *clen)  /* If non-null *clen is set to the length of the encoding. */ 
 {
-    unsigned char b;
-    if (pos >= byteLen) return 0;
-    b = (unsigned char) buf[pos];
-    if (b < 0x80) return b;
+    if (pos >= byteLen) {
+	return 0;
+    }
+    const unsigned char *u = (unsigned char*) buf;
+    const unsigned char b = u[pos];
+    if (b < 0x80) {
+	if (clen) {
+	    *clen = 1;
+	}
+	return b;
+    }
+    if (b == 0xC0 && pos + 1 < byteLen && u[pos + 1] == 0x80) {
+	if (clen) {
+	    *clen = 2;
+	}
+	return 0;
+    }
     if ((b >> 5) == 0x6 && pos + 1 < byteLen) {
-	return ((b & 0x1F) << 6) | (buf[pos + 1] & 0x3F);
+	if (clen) {
+	    *clen = 3;
+	}
+	return ((b & 0x1F) << 6) | (u[pos + 1] & 0x3F);
     }
     if ((b >> 4) == 0xE && pos + 2 < byteLen) {
-	return ((b & 0x0F) << 12) | ((buf[pos + 1] & 0x3F) << 6)
-	    | (buf[pos + 2] & 0x3F);
+	if (clen) {
+	    *clen = 4;
+	}
+	return ((b & 0x0F) << 12) | ((u[pos + 1] & 0x3F) << 6)
+	    | (u[pos + 2] & 0x3F);
     }
     if ((b >> 3) == 0x1E && pos + 3 < byteLen) {
-	return ((b & 0x07) << 18) | ((buf[pos + 1] & 0x3F) << 12)
-	    | ((buf[pos + 2] & 0x3F) << 6) | (buf[pos + 3] & 0x3F);
+	if (clen) {
+	    *clen = 4;
+	}
+	return ((b & 0x07) << 18) | ((u[pos + 1] & 0x3F) << 12)
+	    | ((u[pos + 2] & 0x3F) << 6) | (u[pos + 3] & 0x3F);
+    }
+    if (clen) {
+	*clen = 1;
     }
     return b;
 }
 
+/*
+ * ---------------------------------------------------------------
+ * CannotStartLine --
+ *
+ *   Decode the codepoint starting at byte offset pos in a TUTF-8 encoded char
+ *   buffer, and test whether a line may start with it. Repetition signs (Thai
+ *   U+0E46, Lao U+0EC6, Khmer U+17D4, Thai U+0E2F) repeat the preceding word
+ *   and can never start a line; neither can a ZWJ or a combining / spacing
+ *   mark that belongs to the previous cluster. These are their own grapheme
+ *   clusters, so the grapheme-subset filter does NOT clear a break before them
+ *   -- this check is what stops WordBreakIndex from choosing a break there
+ *   (textGrapheme-5.2, 5.3).
+ * ---------------------------------------------------------------
+ */
+
 static int
-CannotStartLine(mjb_codepoint cp)
+CannotStartLine(
+    const char *buf,
+    size_t byteLen,
+    size_t pos)
 {
+    mjb_codepoint cp = DecodeTUTF8At(buf, byteLen, pos, NULL);
     if (cp == 0x200D) return 1; /* ZWJ */
     if (cp == 0x0E46) return 1; /* THAI MAIYAMOK (repetition) */
     if (cp == 0x0E2F) return 1; /* THAI PAIYANNOI */
@@ -289,17 +329,18 @@ ForwardMaxMatchRun(
 	if (maxTry > remaining) maxTry = remaining;
 
 	size_t tryEnd = pos + maxTry;
-
 	/* Snap tryEnd to a grapheme boundary. */
-	while (tryEnd > pos && tryEnd < runEnd && !gBreaks[tryEnd]) tryEnd--;
-
-	for (; tryEnd > pos; ) {
+	if (tryEnd < runEnd) {
+	    while (tryEnd > pos && !gBreaks[tryEnd]) {
+		tryEnd--;
+	    }
+	}
+	while (tryEnd > pos) {
 	    size_t tryLen = tryEnd - pos;
 	    if (tryLen > 0 && TkWordDictContains(script, buf + pos, tryLen)) {
 		bestEnd = tryEnd;
 		break;
 	    }
-
 	    /* Move tryEnd to previous grapheme boundary. */
 	    size_t prev = tryEnd - 1;
 	    while (prev > pos && !gBreaks[prev]) prev--;
@@ -310,7 +351,9 @@ ForwardMaxMatchRun(
 	if (bestEnd) {
 	    /* Dictionary hit → real word boundary. */
 	    wBreaks[bestEnd] = 1;
-	    if (lBreaks) lBreaks[bestEnd] = 1;
+	    if (lBreaks) {
+		lBreaks[bestEnd] = 1;
+	    }
 	    pos = bestEnd;
 	} else {
 	    /*
@@ -327,8 +370,7 @@ ForwardMaxMatchRun(
 	     * breaks pass lBreaks == NULL and get no fallback break
 	     * at all.
 	     */
-	    if (lBreaks
-		    && !CannotStartLine(DecodeUtf8At(buf, runEnd, nextG))) {
+	    if (lBreaks && !CannotStartLine(buf, runEnd, nextG)) {
 		lBreaks[nextG] = 1;
 	    }
 	    pos = nextG;
@@ -390,15 +432,8 @@ WordBreaksWithDictInternal(const char *buf,
 	/* Skip if not at grapheme start. */
 	if (!gBreaks[i]) { i++; continue; }
 	/* decode codepoint at i */
-	mjb_codepoint cp=0;
 	int clen=0;
-	unsigned char b = (unsigned char)buf[i];
-	if (b < 0x80) { cp=b; clen=1; }
-	else if ((b>>5)==0x6) { if (i+1<byteLen){ cp=((b&0x1F)<<6)|(buf[i+1]&0x3F); clen=2; } else clen=1; }
-	else if ((b>>4)==0xE) { if (i+2<byteLen){ cp=((b&0x0F)<<12)|((buf[i+1]&0x3F)<<6)|(buf[i+2]&0x3F); clen=3; } else clen=1; }
-	else if ((b>>3)==0x1E) { if (i+3<byteLen){ cp=((b&0x07)<<18)|((buf[i+1]&0x3F)<<12)|((buf[i+2]&0x3F)<<6)|(buf[i+3]&0x3F); clen=4; } else clen=1; }
-	else { cp=b; clen=1; }
-
+	mjb_codepoint cp = DecodeTUTF8At(buf, byteLen, i, &clen);
 	TkWordDictScript script = ScriptFromCodepoint(cp);
 	if (script == TK_WORD_DICT_SCRIPT_UNKNOWN) {
 	    {
@@ -406,32 +441,25 @@ WordBreaksWithDictInternal(const char *buf,
 		continue;
 	    }
 	}
-
 	/*
-	 * Start of run: continue while same script and not space
-	 * and not word break from base? Actually we merge until script
-	 * changes or space/newline.
+	 * Start of run: continue while the script does not change and no space
+	 * or word break from base is encountered? Actually we merge until
+	 * script changes or space/newline.
 	 */
 	size_t runStart=i;
 	size_t runEnd=runStart;
 	TkWordDictScript curScript = script;
 	size_t j=i;
 	while (j < byteLen) {
-	    /* Step by grapheme cluster, not by byte/codepoint: a cluster
-	     * such as Thai U+0E01 U+0E33 has no grapheme break before
-	     * the spacing mark, so stepping byte-by-byte decodes a UTF-8
-	     * continuation byte as SCRIPT_OTHER and truncates the run
-	     * mid-word. The script of a cluster is its first codepoint. */
+	    /* Step by grapheme cluster, not by byte/codepoint: a cluster such
+	     * as Thai U+0E01 U+0E33 has no grapheme break before the spacing
+	     * mark, so stepping byte-by-byte decodes a UTF-8 continuation byte
+	     * as SCRIPT_OTHER and truncates the run mid-word. The script of a
+	     * cluster is determined by its first codepoint. */
 	    size_t nextG = j + 1;
 	    while (nextG < byteLen && !gBreaks[nextG]) nextG++;
 	    if (nextG > byteLen) nextG = byteLen;
-	    unsigned char bj = (unsigned char)buf[j];
-	    mjb_codepoint cpj=0;
-	    if (bj < 0x80) { cpj=bj; }
-	    else if ((bj>>5)==0x6) { if (j+1<byteLen){ cpj=((bj&0x1F)<<6)|(buf[j+1]&0x3F); } }
-	    else if ((bj>>4)==0xE) { if (j+2<byteLen){ cpj=((bj&0x0F)<<12)|((buf[j+1]&0x3F)<<6)|(buf[j+2]&0x3F); } }
-	    else if ((bj>>3)==0x1E) { if (j+3<byteLen){ cpj=((bj&0x07)<<18)|((buf[j+1]&0x3F)<<12)|((buf[j+2]&0x3F)<<6)|(buf[j+3]&0x3F); } }
-	    else { cpj=bj; }
+	    mjb_codepoint cpj = DecodeTUTF8At(buf, byteLen, j, NULL);
 	    if (ScriptFromCodepoint(cpj) != curScript) {
 	    	break;
 	    }
@@ -499,11 +527,11 @@ WordBreaksWithDictInternal(const char *buf,
      * in the line-break wrapper.
      */
     for (i = 1; i < byteLen; i++) {
-	if (wBreaks[i] && CannotStartLine(DecodeUtf8At(buf, byteLen, i))) {
+	if (wBreaks[i] && CannotStartLine(buf, byteLen, i)) {
 	    wBreaks[i] = 0;
 	}
 	if (lBreaks != NULL && lBreaks[i]
-		&& CannotStartLine(DecodeUtf8At(buf, byteLen, i))) {
+		&& CannotStartLine(buf, byteLen, i)) {
 	    lBreaks[i] = 0;
 	}
     }
@@ -595,12 +623,7 @@ mojibake_line_breaks_with_dict(const char *buf,
 		size_t prev = i-1;
 		while (prev>0 && !gBreaks[prev]) prev--;
 		/* Decode cp at prev. */
-		unsigned char b = (unsigned char)buf[prev];
-		mjb_codepoint cp=0;
-		if (b < 0x80) cp=b;
-		else if ((b>>5)==0x6 && prev+1<byteLen) cp=((b&0x1F)<<6)|(buf[prev+1]&0x3F);
-		else if ((b>>4)==0xE && prev+2<byteLen) cp=((b&0x0F)<<12)|((buf[prev+1]&0x3F)<<6)|(buf[prev+2]&0x3F);
-		else if ((b>>3)==0x1E && prev+3<byteLen) cp=((b&0x07)<<18)|((buf[prev+1]&0x3F)<<12)|((buf[prev+2]&0x3F)<<6)|(buf[prev+3]&0x3F);
+		mjb_codepoint cp = DecodeTUTF8At(buf, byteLen, prev, NULL);
 		if (ScriptFromCodepoint(cp) != TK_WORD_DICT_SCRIPT_UNKNOWN) {
 		    lBreaks[i]=1;
 		}
@@ -640,7 +663,7 @@ mojibake_line_breaks_with_dict(const char *buf,
      * break instead.
      */
     for (size_t i = 1; i < byteLen; i++) {
-	if (lBreaks[i] && CannotStartLine(DecodeUtf8At(buf, byteLen, i))) {
+	if (lBreaks[i] && CannotStartLine(buf, byteLen, i)) {
 	    lBreaks[i] = 0;
 	}
     }
@@ -744,7 +767,7 @@ mojibake_cannot_start_line_at(const char *buf,
     if (buf == NULL || pos >= byteLen) {
 	return 0;
     }
-    return CannotStartLine(DecodeUtf8At(buf, byteLen, pos));
+    return CannotStartLine(buf, byteLen, pos);
 }
 
 /*
@@ -798,8 +821,7 @@ mojibake_snap_wrap_break(const char *buf,
 
     pos = proposed;
     while (pos < byteLen
-	   && (!gBreaks[pos]
-	       || CannotStartLine(DecodeUtf8At(buf, byteLen, pos)))) {
+	   && (!gBreaks[pos] || CannotStartLine(buf, byteLen, pos))) {
 	pos++;
     }
     *adjusted = pos;
