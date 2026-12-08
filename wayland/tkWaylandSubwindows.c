@@ -605,6 +605,27 @@ appendVerticesForRect(
 }
 
 /*
+ * Is the window viewable: it and all its ancestors up to the toplevel are
+ * mapped?  A mapped window with an unmapped ancestor (such as an embedded
+ * window of an unmapped text widget) is not drawn, so other windows are
+ * not clipped around it.
+ */
+
+static int
+WindowIsViewable(
+    TkWindow *winPtr)
+{
+    for (; winPtr != NULL && !Tk_IsTopLevel(winPtr);
+	    winPtr = winPtr->parentPtr) {
+	if (!Tk_IsMapped(winPtr)) {
+	    return 0;
+	}
+    }
+    return 1;
+}
+
+
+/*
  * Is the window input-only (TKWP_INPUT_ONLY): not drawn, so other windows
  * are not clipped around it?
  */
@@ -778,7 +799,7 @@ void updateClipRects(
                     }
                     if (isAncestor) continue;
                 }
-                if (!Tk_IsMapped(cur) || Tk_IsTopLevel(cur)
+                if (Tk_IsTopLevel(cur) || !WindowIsViewable(cur)
                         || IsInputOnly(cur)) continue;
                 {
                     clipRect cb = getBounds(cur, scale);

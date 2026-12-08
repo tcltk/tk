@@ -7462,6 +7462,42 @@ XDestroySubwindows(
 /*
  *----------------------------------------------------------------------
  *
+ * ExposeMappedDescendants --
+ *
+ *	Queue Expose events for the mapped descendants of a window which is
+ *	being mapped, as an X server does: they become viewable again.  For
+ *	example, a text widget leaves its embedded windows mapped when it is
+ *	unmapped itself, and nothing was drawn in them meanwhile.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	Queues Expose events.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+ExposeMappedDescendants(
+    TkWindow *winPtr)
+{
+    TkWindow *childPtr;
+
+    for (childPtr = winPtr->childList; childPtr != NULL;
+	    childPtr = childPtr->nextPtr) {
+	if (!Tk_IsMapped(childPtr) || (childPtr->flags & TK_TOP_HIERARCHY)) {
+	    continue;
+	}
+	TkWaylandQueueExposeEvent(childPtr, 0, 0,
+		Tk_Width(childPtr), Tk_Height(childPtr));
+	ExposeMappedDescendants(childPtr);
+    }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * XMapWindow --
  *
  *	Called by Tk_MapWindow.  Just generates an Expose event, to try
@@ -7499,6 +7535,7 @@ XMapWindow(
 
     TkWaylandQueueExposeEvent(winPtr, 0, 0,
         Tk_Width(winPtr), Tk_Height(winPtr));
+    ExposeMappedDescendants(winPtr);
 
     topPtr = winPtr;
     while (topPtr != NULL && !(topPtr->flags & TK_TOP_LEVEL)) {
