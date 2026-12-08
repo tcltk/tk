@@ -6168,6 +6168,86 @@ TopLevelReqProc(
 /*
  *----------------------------------------------------------------------
  *
+ * TkWaylandWmSizeChanged --
+ *
+ *	Called when the compositor has changed the size of a toplevel.  If
+ *	Tk did not ask for this size, the user has resized the window
+ *	(for example by dragging its border).  As in ConfigureEvent() on
+ *	X11, the new size is then recorded as if it had been set with
+ *	"wm geometry"; otherwise the next geometry update would give the
+ *	window back the size requested by its widgets, and an interactive
+ *	resize would be undone after every step.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	May set wmPtr->width and wmPtr->height.
+ *
+ *----------------------------------------------------------------------
+ */
+
+void
+TkWaylandWmSizeChanged(
+    TkWindow *winPtr,
+    int width,			/* New width of the content. */
+    int height)			/* New height of the content. */
+{
+    WmInfo *wmPtr = (WmInfo *)winPtr->wmInfoPtr;
+    GLFWwindow *glfwWindow;
+
+    if (wmPtr == NULL || (winPtr->flags & TK_EMBEDDED)) {
+	return;
+    }
+    if (width == wmPtr->configWidth && height == wmPtr->configHeight) {
+	/* The size asked for by Tk. */
+	return;
+    }
+
+    /*
+     * The compositor decides the size of a maximized or fullscreen window;
+     * it is not the size of the window in the normal state.
+     */
+    glfwWindow = TkWaylandGetGLFWwindow(winPtr);
+    if (glfwWindow == NULL
+	    || glfwGetWindowAttrib(glfwWindow, GLFW_MAXIMIZED)
+	    || glfwGetWindowMonitor(glfwWindow) != NULL
+	    || wmPtr->attributes.zoomed || wmPtr->attributes.fullscreen) {
+	return;
+    }
+
+    if ((wmPtr->width == -1) && (width == winPtr->reqWidth)) {
+	/*
+	 * Don't set external width, since the user didn't change it from
+	 * what the widgets asked for.
+	 */
+    } else if (wmPtr->gridWin != NULL) {
+	wmPtr->width = wmPtr->reqGridWidth
+		+ (width - winPtr->reqWidth) / wmPtr->widthInc;
+	if (wmPtr->width < 0) {
+	    wmPtr->width = 0;
+	}
+    } else {
+	wmPtr->width = width;
+    }
+    if ((wmPtr->height == -1) && (height == winPtr->reqHeight)) {
+	/* See above. */
+    } else if (wmPtr->gridWin != NULL) {
+	wmPtr->height = wmPtr->reqGridHeight
+		+ (height - winPtr->reqHeight) / wmPtr->heightInc;
+	if (wmPtr->height < 0) {
+	    wmPtr->height = 0;
+	}
+    } else {
+	wmPtr->height = height;
+    }
+    wmPtr->configWidth = width;
+    wmPtr->configHeight = height;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * ApplyPendingGeometry --
  *
  *	Sets the size of the toplevel by calling glfwSetWindowSize.  This is
@@ -6345,6 +6425,13 @@ ApplyPendingGeometry(
 	    TkWaylandGetContentSize(glfwWindow, &oldW, &oldH);
 	    DEBUG_LOG("ApplyPendingGeometry: glfwSetWindowSize %s -> %dx%d",
 		Tk_PathName(winPtr), tw, th);
+
+	    /*
+	     * Remember the size asked for, so that TkWaylandWmSizeChanged()
+	     * can tell it from a size chosen by the user.
+	     */
+	    wmPtr->configWidth = tw;
+	    wmPtr->configHeight = th;
 	    TkWaylandSetContentSize(glfwWindow, tw, th);
 
 	    if (glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
