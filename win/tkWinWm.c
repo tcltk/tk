@@ -413,7 +413,6 @@ static void		GetMaxSize(WmInfo *wmPtr,
 static void		GetMinSize(WmInfo *wmPtr,
 			    int *minWidthPtr, int *minHeightPtr);
 static TkWindow *	GetTopLevel(HWND hwnd);
-static Tk_RestrictProc	HiddenRestrictProc;
 static void		InitWm(void);
 static bool		InstallColormaps(HWND hwnd, int message,
 			    bool isForemost);
@@ -3039,61 +3038,17 @@ WmAspectCmd(
 /*
  *----------------------------------------------------------------------
  *
- * HiddenRestrictProc --
- *
- *	This Tk_RestrictProc is used by SetHidden while a hidden toplevel
- *	gets drawn. Only the events which are needed to map, lay out and
- *	draw the windows of that toplevel are processed.
- *
- * Results:
- *	TK_PROCESS_EVENT or TK_DEFER_EVENT.
- *
- * Side effects:
- *	None.
- *
- *----------------------------------------------------------------------
- */
-
-static Tk_RestrictAction
-HiddenRestrictProc(
-    void *arg,			/* Toplevel which is being revealed. */
-    XEvent *eventPtr)		/* Event to examine. */
-{
-    TkWindow *winPtr;
-
-    switch (eventPtr->type) {
-    case MapNotify:
-    case UnmapNotify:
-    case ConfigureNotify:
-    case Expose:
-	break;
-    default:
-	return TK_DEFER_EVENT;
-    }
-    winPtr = (TkWindow *) Tk_IdToWindow(eventPtr->xany.display,
-	    eventPtr->xany.window);
-    while ((winPtr != NULL) && !(winPtr->flags & TK_TOP_HIERARCHY)) {
-	winPtr = winPtr->parentPtr;
-    }
-    return (winPtr == arg) ? TK_PROCESS_EVENT : TK_DEFER_EVENT;
-}
-
-/*
- *----------------------------------------------------------------------
- *
  * SetHidden --
  *
  *	Hides or reveals a toplevel, for "wm attributes -hidden". The wrapper
  *	of a hidden toplevel is cloaked: it can be mapped and drawn like any
- *	other window, but it is not shown. A toplevel gets drawn before it is
- *	revealed, so that it never appears partly drawn.
+ *	other window, but it is not shown.
  *
  * Results:
  *	None.
  *
  * Side effects:
- *	Revealing a toplevel runs its pending map, configure and expose
- *	handlers and all the idle tasks. No other event is processed.
+ *	The wrapper of the toplevel is cloaked or uncloaked.
  *
  *----------------------------------------------------------------------
  */
@@ -3108,39 +3063,6 @@ SetHidden(
     if (hidden) {
 	wmPtr->flags |= WM_HIDDEN;
     } else {
-	Tk_RestrictProc *prevProc;
-	void *prevArg;
-	bool more;
-
-	/*
-	 * Draw the toplevel while it is still cloaked: RedrawWindow sends the
-	 * pending WM_PAINT messages, which queue Expose events, and the idle
-	 * tasks do the drawing. This is repeated because mapping a window
-	 * creates the windows of its children. A handler may destroy the
-	 * toplevel, or forget it: its WmInfo is gone then.
-	 */
-
-	Tcl_Preserve(winPtr);
-	prevProc = Tk_RestrictEvents(HiddenRestrictProc, winPtr, &prevArg);
-	do {
-	    more = false;
-	    if (wmPtr->wrapper != NULL) {
-		RedrawWindow(wmPtr->wrapper, NULL, NULL,
-			RDW_UPDATENOW | RDW_ALLCHILDREN);
-	    }
-	    while (Tcl_ServiceEvent(TCL_WINDOW_EVENTS)) {
-		more = true;
-	    }
-	    while (Tcl_DoOneEvent(TCL_IDLE_EVENTS)) {
-		more = true;
-	    }
-	    wmPtr = winPtr->wmInfoPtr;
-	} while (more && (wmPtr != NULL));
-	Tk_RestrictEvents(prevProc, prevArg, &prevArg);
-	Tcl_Release(winPtr);
-	if (wmPtr == NULL) {
-	    return;
-	}
 	wmPtr->flags &= ~WM_HIDDEN;
     }
     if (wmPtr->wrapper != NULL) {

@@ -629,8 +629,7 @@ test wm-attributes-1.6.2 {-hidden} \
 } \
 -result {{<Leave> NotifyNonlinear .a} {<Enter> NotifyNonlinear .a}}
 
-# Test that on Windows a hidden window is completely drawn when it gets
-# revealed, without any call to update.
+# Test that on Windows a hidden window gets mapped and drawn by update.
 test wm-attributes-1.6.3 {-hidden} \
 -constraints {win testpixel} \
 -setup {set result [list]} \
@@ -641,6 +640,7 @@ test wm-attributes-1.6.3 {-hidden} \
     pack .a.f -padx 50 -pady 50 -fill both -expand 1
     wm attributes .a -hidden 1
     lappend result [wm attributes .a -hidden]
+    update
     wm attributes .a -hidden 0
     lappend result [wm attributes .a -hidden]
     after 300; # Allow humans to see the window.
