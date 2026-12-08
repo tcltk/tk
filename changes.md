@@ -49,6 +49,8 @@ to the userbase.
  - [make "winfo isdark" answer on X11](https://core.tcl-lang.org/tk/tktview/fb4d58)
  - [windowing system includes after Tcl includes](https://core.tcl-lang.org/tk/tktview/e24c4c)
  - [Embedded application exits with an X error when its container is destroyed](https://core.tcl-lang.org/tk/tktview/f1fe73)
+ - [Treeview test suite tk scaling improvements] (https://core.tcl-lang.org/tk/tktview/b174f151bb)
+ - [Treeview style's -padding becomes the padding of every item and cell, overriding Treeview.Cell -padding] (https://core.tcl-lang.org/tk/tktview/f5319b16a0)
 
 Release Tk 9.1.0 arises from the check-in with tag `core-9-1-0`.
 
