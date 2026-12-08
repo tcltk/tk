@@ -3843,13 +3843,23 @@ DeleteMenuCloneEntries(
     int last)			/* The zero-based last entry. */
 {
     TkMenu *menuListPtr;
+    TkMenuEntry **deletedEntries;
     Tcl_Size numDeleted, i, j;
 
     numDeleted = last + 1 - first;
+    deletedEntries = (TkMenuEntry **)ckalloc(numDeleted * sizeof(TkMenuEntry *));
     for (menuListPtr = menuPtr->mainMenuPtr; menuListPtr != NULL;
 	    menuListPtr = menuListPtr->nextInstancePtr) {
-	for (i = last; i >= first; i--) {
-	    Tcl_EventuallyFree(menuListPtr->entries[i], DestroyMenuEntry);
+	/*
+	 * Remove the entries from the menu before freeing them. Freeing a
+	 * cascade entry of a clone destroys the clone of its menu, which can
+	 * service events (on Windows DestroyWindow calls TkWinChildProc, which
+	 * calls Tcl_ServiceAll), e.g. a pending ReconfigureWindowsMenu of this
+	 * menu, which must not find freed entries in menuListPtr->entries.
+	 */
+
+	for (i = first; i <= last; i++) {
+	    deletedEntries[i - first] = menuListPtr->entries[i];
 	}
 	for (i = last + 1; i < menuListPtr->numEntries; i++) {
 	    j = i - numDeleted;
@@ -3868,7 +3878,11 @@ DeleteMenuCloneEntries(
 	    menuListPtr->active -= numDeleted;
 	}
 	TkEventuallyRecomputeMenu(menuListPtr);
+	for (i = numDeleted - 1; i >= 0; i--) {
+	    Tcl_EventuallyFree(deletedEntries[i], DestroyMenuEntry);
+	}
     }
+    ckfree(deletedEntries);
 }
 
 /*

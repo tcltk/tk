@@ -23,6 +23,7 @@ to the userbase.
  - [windowing system includes after Tcl includes](https://core.tcl-lang.org/tk/tktview/e24c4c)
  - [Embedded application exits with an X error when its container is destroyed](https://core.tcl-lang.org/tk/tktview/f1fe73)
  - [Aqua: closed canvas line leaves corner artifact](https://core.tcl-lang.org/tk/tktview/d31065)
+ - [Windows: heap-use-after-free in DeleteMenuCloneEntries](https://core.tcl-lang.org/tk/tktview/a68052)
 
 Release Tk 9.0.5 arises from the check-in with tag `core-9-0-5`.
 
