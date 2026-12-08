@@ -115,6 +115,11 @@ QueueClipboardLost(void)
     DEBUG_LOG("QueueClipboardLost: queueing SelectionClear");
     memset(&event, 0, sizeof(event));
     event.xselectionclear.type = SelectionClear;
+    /*
+     * TkSelClearSelection() ignores a SelectionClear older than the
+     * Tk_OwnSelection() call, as on X11.
+     */
+    event.xselectionclear.serial = NextRequest(Tk_Display(dispPtr->clipWindow));
     event.xselectionclear.display = Tk_Display(dispPtr->clipWindow);
     event.xselectionclear.window = Tk_WindowId(dispPtr->clipWindow);
     event.xselectionclear.selection = dispPtr->clipboardAtom;

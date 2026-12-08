@@ -386,6 +386,25 @@ test clipboard-7.21 {Tk_ClipboardCmd procedure, clear with a window not made yet
     clipboard clear
 } -result {text}
 
+testConstraint wlCopy [expr {[testConstraint wayland]
+	&& [auto_execok wl-copy] ne ""}]
+test clipboard-8.1 {another client takes the clipboard from Tk on Wayland - bug 210ce1d585} -constraints {
+    wlCopy
+} -setup {
+    clipboard clear
+} -body {
+    clipboard append "from Tk"
+    exec wl-copy "from another client"
+    for {set i 0} {$i < 20} {incr i} {
+	pause 50
+	if {[clipboard get] ne "from Tk"} break
+    }
+    clipboard get
+} -cleanup {
+    clipboard clear
+    unset -nocomplain i
+} -result {from another client}
+
 #
 # TESTFILE CLEANUP
 #
