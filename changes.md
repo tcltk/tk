@@ -52,6 +52,7 @@ to the userbase.
  - [Treeview test suite tk scaling improvements] (https://core.tcl-lang.org/tk/tktview/b174f151bb)
  - [Treeview style's -padding becomes the padding of every item and cell, overriding Treeview.Cell -padding] (https://core.tcl-lang.org/tk/tktview/f5319b16a0)
  - [Aqua: closed canvas line leaves corner artifact](https://core.tcl-lang.org/tk/tktview/d31065)
+ - [Windows: heap-use-after-free in DeleteMenuCloneEntries](https://core.tcl-lang.org/tk/tktview/a68052)
 
 Release Tk 9.1.0 arises from the check-in with tag `core-9-1-0`.
 
