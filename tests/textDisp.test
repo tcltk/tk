@@ -1124,8 +1124,8 @@ test textDisp-6.4 {scrolling in DisplayText, scrolls interfere} {
     list $tk_textRelayout $tk_textRedraw
 } {{2.0 2.20 2.40 2.60 4.0 4.20} {2.0 2.20 2.40 2.60 4.0 4.20 6.0}}
 test textDisp-6.5 {scrolling in DisplayText, scroll source obscured} \
-        -constraints {aquaKnownBug notWayland} \
-        -body {
+	-constraints {aquaKnownBug notWayland} \
+	-body {
     # constrained by aquaKnownBug until ticket [aad0231f07] is fixed
 
     .t configure -wrap char
@@ -1134,7 +1134,7 @@ test textDisp-6.5 {scrolling in DisplayText, scroll source obscured} \
     .t delete 1.0 end
     .t insert 1.0 "Line 1 is so long that it wraps around, a couple of times"
     foreach i {2 3 4 5 6 7 8 9 10 11 12 13 14 15} {
-        .t insert end "\nLine $i"
+	.t insert end "\nLine $i"
     }
 
     update

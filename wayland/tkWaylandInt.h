@@ -133,6 +133,7 @@ typedef struct WaylandFtFace {
 typedef struct NvgFontContext {
     NVGcontext *vg;
     int fontId;
+    int *faceIds;		/* Ids of the faces in this context. */
     struct NvgFontContext *next;
 } NvgFontContext;
 
@@ -221,7 +222,7 @@ typedef struct WaylandFont {
     int             nvgFontId;
 
     /* Metrics (from the primary face via stbtt). */
-    int             pixelSize;
+    double          pixelSize;      /* Fractional, as [tk scaling] gives. */
     int             underlinePos;
     int             barHeight;
 
@@ -231,6 +232,9 @@ typedef struct WaylandFont {
     /* Fonts are stored per context. */
     NvgFontContext *nvgContexts;
     int             nvgContextCount;
+
+    /* The context whose ids faces[].nvgFontId are, or NULL if mixed. */
+    NVGcontext     *faceIdsVg;
 
     /*
      * Bumped every time InitFont() (re)initializes this WaylandFont in
@@ -450,6 +454,11 @@ typedef struct {
  * state), not TkWindowPrivate (per-window state).
  */
 
+#define TKWP_INPUT_ONLY		1	/* Like an X11 InputOnly window: gets
+					 * pointer events, but is not drawn and
+					 * does not clip other windows (the
+					 * window of [tk busy]). */
+
 typedef struct TkWindowPrivate {
     GLFWwindow *glfwWindow;
     NVGLUframebuffer *fb;
@@ -558,7 +567,7 @@ Tk_Window GetToplevelOfWidget(Tk_Window tkwin);
  */
 
 MODULE_SCOPE int  TkWaylandInitialize(Tcl_Interp *interp);
-MODULE_SCOPE void TkWaylandShutdown(ClientData clientData);
+MODULE_SCOPE void TkWaylandShutdown(void *clientData);
 MODULE_SCOPE void TkWaylandClipboardCleanup(void);
 MODULE_SCOPE int TkWaylandClipboardEarlyInit(void);
 
@@ -606,6 +615,12 @@ MODULE_SCOPE void        TkWaylandCursorPointerWindow(GLFWwindow *glfwWindow);
 MODULE_SCOPE void        TkWaylandCursorForgetWindow(GLFWwindow *glfwWindow);
 MODULE_SCOPE Drawable    TkWaylandGetDrawable(GLFWwindow *w);
 MODULE_SCOPE TkWindow*   TkWaylandGetTkWindow(GLFWwindow *glfwWindow);
+MODULE_SCOPE int	TkWaylandMenubarOffset(TkWindow *winPtr);
+MODULE_SCOPE void	TkWaylandUpdateMenubarOffset(TkWindow *winPtr);
+MODULE_SCOPE void	TkWaylandGetContentSize(GLFWwindow *glfwWindow,
+			    int *widthPtr, int *heightPtr);
+MODULE_SCOPE void	TkWaylandSetContentSize(GLFWwindow *glfwWindow,
+			    int width, int height);
 MODULE_SCOPE GLFWwindow* TkWaylandGetGLFWwindowFromDrawable(Drawable drawable);
 MODULE_SCOPE void        TkWaylandUpdateWindowSize(GLFWwindow *glfwWindow,
 						int width, int height);

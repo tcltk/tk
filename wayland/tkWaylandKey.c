@@ -2072,6 +2072,8 @@ Tk_SetCaretPos(
             relY += w->changes.y;
             w = (TkWindow *) Tk_Parent(w);
         }
+        /* The toplevel is below its menubar in the GLFW window. */
+        relY += TkWaylandMenubarOffset(w);
     }
 
     IbusContext *ctx = FindContext((Tk_Window) topPtr);
@@ -2452,7 +2454,7 @@ TkWaylandIbusFdClose(void)
 
 static void
 IbusBusHandler(
-    ClientData clientData,  /* sd_bus * for the IBus connection. */
+    void *clientData,  /* sd_bus * for the IBus connection. */
     int mask)               /* TCL_READABLE when fd has data. */
 {
     sd_bus *bus = (sd_bus *)clientData;
@@ -2517,7 +2519,7 @@ IbusBusHandler(
 
 static void
 IbusEventSetup(
-    ClientData clientData,  /* Unused (may be NULL). */
+    TCL_UNUSED(void *),
     int flags)              /* TCL_WINDOW_EVENTS when setting up window events. */
 {
     if (!(flags & TCL_WINDOW_EVENTS) || !ibus_bus) return;
@@ -2569,7 +2571,7 @@ IbusEventSetup(
 
 static void
 IbusEventCheck(
-    ClientData clientData,  /* Unused (may be NULL). */
+    TCL_UNUSED(void *),
     int flags)              /* TCL_WINDOW_EVENTS when checking window events. */
 {
     if (!(flags & TCL_WINDOW_EVENTS) || !ibus_bus) return;

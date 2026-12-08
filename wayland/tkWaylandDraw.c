@@ -174,7 +174,7 @@ XDrawString(
     if (rc != TCL_OK)
         return BadDrawable;
 
-    buf = (char *)ckalloc(length + 1);
+    buf = (char *)Tcl_Alloc(length + 1);
     memcpy(buf, string, length);
     buf[length] = '\0';
 
@@ -189,7 +189,7 @@ XDrawString(
     }
     nvgText(dc.vg, (float)x, (float)y, buf, NULL);
 
-    ckfree(buf);
+    Tcl_Free(buf);
     TkWaylandEndDraw(&dc);
     return Success;
 }
@@ -234,7 +234,7 @@ XDrawImageString(
     if (rc != TCL_OK)
         return BadDrawable;
 
-    buf = (char *)ckalloc(length + 1);
+    buf = (char *)Tcl_Alloc(length + 1);
     memcpy(buf, string, length);
     buf[length] = '\0';
 
@@ -269,7 +269,7 @@ XDrawImageString(
     }
     nvgText(dc.vg, (float)x, (float)y, buf, NULL);
 
-    ckfree(buf);
+    Tcl_Free(buf);
     TkWaylandEndDraw(&dc);
     return Success;
 }
@@ -738,7 +738,7 @@ DashLines(
     int         npoints,
     int         mode)
 {
-    float *fp = (float *)ckalloc(sizeof(float) * 2 * (size_t)npoints);
+    float *fp = (float *)Tcl_Alloc(sizeof(float) * 2 * (size_t)npoints);
     int i, px = points[0].x, py = points[0].y, rc;
 
     fp[0] = (float)px;
@@ -755,7 +755,7 @@ DashLines(
 	fp[2 * i + 1] = (float)py;
     }
     rc = StrokeDashed(vg, gc, fp, npoints, 0);
-    ckfree(fp);
+    Tcl_Free(fp);
     return rc;
 }
 
@@ -843,7 +843,7 @@ DashArc(
     } else if (steps > 720) {
 	steps = 720;
     }
-    fp = (float *)ckalloc(sizeof(float) * 2 * (size_t)(steps + 1));
+    fp = (float *)Tcl_Alloc(sizeof(float) * 2 * (size_t)(steps + 1));
     for (i = 0; i <= steps; i++) {
 	float a = startAngle + da * (float)i / (float)steps;
 
@@ -851,7 +851,7 @@ DashArc(
 	fp[2 * i + 1] = cy + ry * sinf(a);
     }
     rc = StrokeDashed(vg, gc, fp, steps + 1, 0);
-    ckfree(fp);
+    Tcl_Free(fp);
     return rc;
 }
 
@@ -941,6 +941,127 @@ XDrawPoints(
 
     TkWaylandEndDraw(&dc);
     return Success;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * DrawHorizOrVertDottedLine --
+ *
+ *	Draw a dotted line between two points using the NanoVG backend.
+ *	Only horizontal and vertical lines are supported; diagonal
+ *	lines are silently ignored (nothing is drawn). The dot pattern
+ *	is a simple 1-pixel-on / 1-pixel-off alternation, offset by the
+ *	GC's current dash offset.
+ *
+ * Results:
+ *	Returns Success on success, or BadDrawable if the drawing
+ *	context could not be initialized for the given drawable/GC.
+ *
+ * Side effects:
+ *	Rendering occurs on the given drawable. The NanoVG drawing
+ *	context is begun and ended within this function.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static int
+DrawHorizOrVertDottedLine(
+    Display *display,
+    Drawable drawable,
+    GC gc,
+    int x1,
+    int y1,
+    int x2,
+    int y2)
+{
+    TkWaylandDrawingContext dc;
+    TkWaylandGC *g = (TkWaylandGC *)gc;
+
+    if (TkWaylandBeginDraw(drawable, gc, &dc) != TCL_OK) {
+        return BadDrawable;
+    }
+
+    nvgBeginPath(dc.vg);
+
+    if (y2 == y1) {					/* horizontal line */
+	int x;
+	float y = y1 + 0.5f;
+
+	x1 += g->dash_offset;
+
+	for (x = x1; x < x2; x += 2) {
+	    /* Draw a point at the position (x, y) */
+	    nvgMoveTo(dc.vg, x, y);
+	    nvgLineTo(dc.vg, x + 1, y);
+	}
+
+        nvgStroke(dc.vg);
+    } else if (x2 == x1) {				/* vertical line */
+	int y;
+	float x = x1 + 0.5f;
+
+	y1 += g->dash_offset;
+
+	for (y = y1; y < y2; y += 2) {
+	    /* Draw a point at the position (x, y) */
+	    nvgMoveTo(dc.vg, x, y);
+	    nvgLineTo(dc.vg, x, y + 1);
+	}
+
+	nvgStroke(dc.vg);
+    }
+
+    TkWaylandEndDraw(&dc);
+    return Success;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * XDrawLine --
+ *
+ *	Draw a line.
+ *
+ * Results:
+ *	Success, or an error code.
+ *
+ * Side effects:
+ *	Draws the line.
+ *
+ *----------------------------------------------------------------------
+ */
+ 
+int
+XDrawLine(
+    Display *display,
+    Drawable drawable,
+    GC gc,
+    int x1,
+    int y1,
+    int x2,
+    int y2)
+{
+    TkWaylandGC *g = (TkWaylandGC *)gc;
+
+    if (g->line_style == LineOnOffDash && g->line_width == 1
+	    && g->dash_list != NULL && g->dash_count == 2
+	    && g->dash_list[0] == 1 && g->dash_list[1] == 1
+	    && (y2 == y1 || x2 == x1)) {
+	/* Horizontal or vertical dotted line: Use a special drawing function */
+
+	return DrawHorizOrVertDottedLine(display, drawable, gc, x1, y1, x2, y2);
+    } else {
+	/* Generic case: Use the XDrawLines function */
+
+	XPoint points[2];
+
+	points[0].x = x1;
+	points[0].y = y1;
+	points[1].x = x2;
+	points[1].y = y2;
+	return XDrawLines(display, drawable, gc, points, 2, CoordModeOrigin);
+    }
 }
 
 /*
@@ -1647,7 +1768,6 @@ XSubtractRegion(
     return 1;
 }
 
-
 /*
  *----------------------------------------------------------------------
  *
@@ -2010,7 +2130,6 @@ TkpDrawFrameEx(
                        borderWidth, relief);
 }
 
-
 /*
  *----------------------------------------------------------------------
  *
@@ -2194,6 +2313,8 @@ TkScrollWindow(
         offY += winPtr->changes.y;
         winPtr = winPtr->parentPtr;
     }
+    /* The toplevel is below its menubar in the GLFW window. */
+    offY += TkWaylandMenubarOffset(winPtr);
 
     if (!winPtr->privatePtr || !winPtr->privatePtr->fb) {
         return 0;               /* no backing store yet -- let caller redraw */

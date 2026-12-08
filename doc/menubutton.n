@@ -195,6 +195,8 @@ actions occur:  the menubutton is completely non-responsive.
 .PP
 The behavior of menubuttons can be changed by defining new bindings for
 individual widgets or by redefining the class bindings.
+.PP
+On Wayland, the menu is bounded by the toplevel window.
 .SH "SEE ALSO"
 ttk::menubutton(n), menu(n)
 .SH KEYWORDS

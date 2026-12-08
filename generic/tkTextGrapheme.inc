@@ -2,7 +2,7 @@
  * This file contains macro-based templates for functions that use mojibake to
  * manage grapheme, word, line and sentence breaks.  To use the file,
  * define the following macros and then include the file.  The macros are
- * undefined at the end of this file.  .
+ * undefined at the end of this file.
  *
  *  TK_BREAK_TYPE
  *  BREAK_FUNCTION
@@ -33,7 +33,7 @@
 #else
 #  error "Unknown TK_BREAK_TYPE"
 #endif
-    
+
 /*
  * ---------------------------------------------------------------
  * BREAK_FUNCTION
@@ -68,10 +68,10 @@ BREAK_FUNCTION(
     }
     memset(breaks, 0, byteLen + 1);
     if (byteLen == 0) {
-	breaks[0]=1;
+	breaks[0] = 1;
 	return 1;
     }
-    breaks[0]=1;
+    breaks[0] = 1;
     mjb_text text = mjb_text_utf8(buf, byteLen);
     while ((bt = MJB_NEXT(&text, &state)) != MJB_BT_NOT_SET) {
 	if (bt == MJB_BT_NO_BREAK) {
@@ -87,7 +87,7 @@ BREAK_FUNCTION(
 	    }
 	}
     }
-    breaks[byteLen]=1;
+    breaks[byteLen] = 1;
     return 1;
 }
 
@@ -134,10 +134,10 @@ BREAK_NEXT_FUNCTION(
     size_t start = 0;
     if (byteOffset > 0) {
 	start = safeStartOffset(&text, byteOffset, TK_BREAK_TYPE);
-        byteLen -= start;
-        byteOffset -= start;
-        buf += start;
-        u += start;
+	byteLen -= start;
+	byteOffset -= start;
+	buf += start;
+	u += start;
 	text = mjb_text_utf8(buf, byteLen);
     }
     while ((bt = MJB_NEXT(&text, &state)) != MJB_BT_NOT_SET) {
@@ -166,7 +166,7 @@ BREAK_NEXT_FUNCTION(
  *   Find the offset of the last BREAK_TYPE boundary before a given byte offset
  *   in a TUTF-8 buffer.
  *
- *   Searches backward fron the offset to find an offset from which a mojibake
+ *   Searches backward from the offset to find an offset from which a mojibake
  *   iteration can be safely started with a zero state.  Then uses mojibake to
  *   iterate through the buffer, ignoring any break at the \x80 byte of an
  *   encoded nul codepoint, and remembering the last break offset.  As soon as
@@ -207,19 +207,19 @@ BREAK_PREV_FUNCTION(
 	/*
 	 * Handle the case where the offset is preceded by \n or \r\n.
 	 */
-        if (buf[byteOffset - 1] == '\n') {
-            if (byteOffset >= 2 && buf[byteOffset - 2] == '\r') {
-                *prevOffset = byteOffset - 2;
-            } else {
-                *prevOffset = byteOffset - 1;
-            }
-            return 1;
-        }
+	if (buf[byteOffset - 1] == '\n') {
+	    if (byteOffset >= 2 && buf[byteOffset - 2] == '\r') {
+		*prevOffset = byteOffset - 2;
+	    } else {
+		*prevOffset = byteOffset - 1;
+	    }
+	    return 1;
+	}
 	start = safeStartOffset(&text, byteOffset, TK_BREAK_TYPE);
-        byteLen -= start;
-        byteOffset -= start;
-        buf += start;
-        u += start;
+	byteLen -= start;
+	byteOffset -= start;
+	buf += start;
+	u += start;
 	text = mjb_text_utf8(buf, byteLen);
     }
     while ((bt = MJB_NEXT(&text, &state)) != MJB_BT_NOT_SET) {
