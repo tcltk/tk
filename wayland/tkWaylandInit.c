@@ -833,14 +833,15 @@ TkWaylandInitialize(Tcl_Interp *interp)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
 
     /*
-     * The Wayland app_id of the root window: the application name (like
-     * the res_name of WM_CLASS on X11), so the compositor associates the
-     * window with the desktop entry of the application (and therefore with
-     * its Icon=).  Every wish invocation without "-name" ("wish",
-     * "wish9.1", "wish foo.tcl") gets "tk", the basename of the installed
-     * tk.desktop.
-     * See TkWaylandSyncAppId.  A later explicit [tk appname newName] is
-     * still honored for subsequently created toplevels.
+     * The desktop identity (Wayland app_id) of the root window.
+     * By design, every wish invocation without "-name" ("wish",
+     * "wish9.1", "wish foo.tcl") gets "tk", the basename of the
+     * installed tk.desktop, so its taskbar grouping and .desktop
+     * file matching (and therefore its Icon=) follow tk.desktop.
+     * The application name itself (as returned by [tk appname])
+     * is unchanged. See TkWaylandSyncAppId.  A later explicit
+     * [tk appname newName] is still honored for subsequently
+     * created toplevels.
      *
      * Stock GLFW cannot change a toplevel's app_id after creation, so
      * this is the only point at which the root window's app_id can be set.
@@ -2074,17 +2075,18 @@ TkpGetAppName(Tcl_Interp *interp, Tcl_DString *namePtr)
  *
  * Wayland app_id support
  *
- *	The wl app_id is the portable, compositor-native way toplevel
- *	icons (and taskbar/dock grouping) work on Wayland: the compositor
- *	matches app_id against an installed .desktop file's basename
- *	(and secondarily StartupWMClass) and draws that icon itself.
+ *	The wl app_id is the desktop identity of a toplevel on
+ *	Wayland: the compositor uses it for taskbar/dock grouping
+ *	and matches it against an installed .desktop file's basename
+ *	(and secondarily StartupWMClass) to draw that file's icon.
  *
- *	The app_id is the application name, like res_name of WM_CLASS
- *	on X11, or "tk" (the installed tk.desktop basename) for wish
- *	without "-name", also when it is a versioned binary such as
- *	"wish9.1" or runs a script.
- *	See TkWaylandSyncAppId.  Toplevels created after [tk appname]
- *	changes the name get the new app_id.
+ *	By design, the app_id is "tk" (the installed tk.desktop
+ *	basename) for a wish invocation without "-name", also when
+ *	it is a versioned binary such as "wish9.1" or runs a script.
+ *	Otherwise the app_id is the application name, like res_name
+ *	of WM_CLASS on X11. The application name itself is unchanged
+ *	by the "tk" rule. See TkWaylandSyncAppId.  Toplevels created
+ *	after [tk appname] changes the name get the new app_id.
  *
  *----------------------------------------------------------------------
  */
@@ -2212,15 +2214,17 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
 	    name = Tcl_DStringValue(&nameDs);
 
 	    /*
-	     * Keep the app_id "tk" (see TkWaylandInitialize) while the
-	     * application has the default name of the interpreter itself:
-	     * the tail of argv0, which is the executable (such as "wish9.1")
-	     * when no script is run and the script otherwise.  So every wish
-	     * invocation gets the Tk icon, except one with "-name" (or a
-	     * later "tk appname"): that name is used as it is.  So is the
-	     * name of another executable which loads Tk, such as tclsh: it
-	     * is not wish.  This is the rule of IsWishMainWindow() in
-	     * tkUnixWm.c.
+	     * Keep the desktop identity (app_id) "tk" (see
+	     * TkWaylandInitialize) while the application has the
+	     * default name of the interpreter itself: the tail of
+	     * argv0, which is the executable (such as "wish9.1")
+	     * when no script is run and the script otherwise.  By
+	     * design, every such wish invocation is grouped and
+	     * matched as "tk", except one with "-name" (or a later
+	     * "tk appname"): that name is used as it is.  So is the
+	     * name of another executable which loads Tk, such as
+	     * tclsh: it is not wish.  This is the rule of
+	     * IsWishMainWindow() in tkUnixWm.c.
 	     */
 	    Tcl_DStringInit(&defaultName);
 	    TkpGetAppName(interp, &defaultName);

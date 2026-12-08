@@ -988,6 +988,9 @@ TkWmDeadWindow(
  *	just the tail of argv0 (the script, or the executable if there is no
  *	script), possibly with a suffix such as " #2". The name "tk" is
  *	accepted too, since that is what tk.desktop passes with "-name tk".
+ *	This identifies the window for desktop identity, not for the
+ *	application name itself: see TkWmSetClass. The application name
+ *	(as returned by [tk appname]) is unchanged.
  *
  *	Other toplevels (including ones with an explicit -class), tclsh or
  *	any other executable that loads Tk, and "wish -name foo" are not
@@ -1080,9 +1083,14 @@ TkWmSetClass(
 	classPtr->res_class = Tcl_DStringValue(&ds);
 	if (IsWishMainWindow(winPtr)) {
 	    /*
-	     * Match StartupWMClass=tk in the installed tk.desktop, so every
-	     * wish invocation except "-name" gets the Tk icon. Only the class is
-	     * replaced; res_name stays the application name.
+	     * By design, the desktop identity of a wish invocation
+	     * without "-name" is "tk": its taskbar grouping and
+	     * .desktop file matching follow the installed tk.desktop
+	     * (StartupWMClass=tk), and it gets the Tk icon. Only
+	     * res_class is replaced; res_name stays the application
+	     * name. An application that wants its own desktop
+	     * identity must use "-name" or [tk appname] and ship
+	     * its own .desktop file; see wish(1) and tk(n).
 	     */
 	    classPtr->res_class = (char *)"tk";
 	}
