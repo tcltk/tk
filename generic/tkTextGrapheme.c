@@ -1,15 +1,14 @@
 /*
  * tkTextGrapheme.c --
  *
- *      Implements line breaks (UAX #14) and word/sentence breaks (UAX #29)
- *      for Unicode extended grapheme clusters utilizing the mojibake Unicode
- *      library (version 0.8.0). Break boundaries come from the
- *      iterator's state.position field, which mojibake sets to the
- *      byte offset of the boundary the last returned break type
- *      refers to; no boundary is reconstructed from the current
- *      codepoint here.  Also, for scripts without spaces (Thai, Lao, Khmer),
- *      implements a forward maximum-matching word segmenter using
- *      ICU-derived dictionaries.
+ *      Implements line breaks (UAX #14) and word/sentence breaks (UAX #29) for
+ *      Unicode extended grapheme clusters utilizing the mojibake Unicode
+ *      library (version 0.8.0). Break boundaries come from the iterator's
+ *      state.position field, which mojibake sets to the byte offset of the
+ *      boundary the last returned break type refers to; no boundary is
+ *      reconstructed from the current codepoint here.  Also, for scripts
+ *      without spaces (Thai, Lao, Khmer), implements a forward
+ *      maximum-matching word segmenter using ICU-derived dictionaries.
  *
  * Copyright (c) 2026 Kevin Walzer.
  * Copyright (c) 2026 Marc Culler.
@@ -31,11 +30,11 @@
 
 /*
  * These static functions are used in tkTextGrapheme.inc to back up to the
- * start of a codepoint from which it is safe to iterate forward, starting
- * with a mojibake state in which all fields except the index are zero.  This
+ * start of a codepoint from which it is safe to iterate forward, starting with
+ * a mojibake state in which all fields except the index are zero.  This
  * requires that the codepoint be the base character of a grapheme cluster,
- * that it not be preceded by any combining marks, and that it is not joined
- * to any preceding codepoing.  Any safe character will be classified as
+ * that it not be preceded by any combining marks, and that it is not joined to
+ * any preceding codepoing.  Any safe character will be classified as
  * MJB_GC_OTHER, but some characters classified as MJB_GC_OTHER are not safe.
  */
 
@@ -156,8 +155,17 @@ safeStartOffset(
 #define BREAK_PREV_FUNCTION mojibake_sentence_prev
 #include "tkTextGrapheme.inc"
 
+/*
+ * ---------------------------------------------------------------
+ * scriptFromCodepoint --
+ *
+ *   Deduces from a codepoint whether it belongs to one of the
+ *   scripts for which we include word dictionaries.
+ * ---------------------------------------------------------------
+ */
+
 static TkWordDictScript
-ScriptFromCodepoint(
+scriptFromCodepoint(
     mjb_codepoint cp)
 {
     if (cp >= 0x0E00 && cp <= 0x0E7F) {
@@ -180,15 +188,15 @@ ScriptFromCodepoint(
 
 /*
  * ---------------------------------------------------------------
- * DecodeTUTF8At --
+ * decodeTUTF8At --
  *
  *   Decode the codepoint starting at byte offset pos in a TUTF8 encoded char
  *   buffer, optionally recording the byte length of the encoding.
- * ---------------------------------------------------------------
+ * ----------------------------------------------------------------
  */
 
 static inline mjb_codepoint
-DecodeTUTF8At(
+decodeTUTF8At(
     const char *buf,
     size_t byteLen,
     size_t pos,
@@ -239,7 +247,7 @@ DecodeTUTF8At(
 
 /*
  * ---------------------------------------------------------------
- * CannotStartLine --
+ * cannotStartLine --
  *
  *   Decode the codepoint starting at byte offset pos in a TUTF-8 encoded char
  *   buffer, and test whether a line may start with it. Repetition signs (Thai
@@ -253,12 +261,12 @@ DecodeTUTF8At(
  */
 
 static int
-CannotStartLine(
+cannotStartLine(
     const char *buf,
     size_t byteLen,
     size_t pos)
 {
-    mjb_codepoint cp = DecodeTUTF8At(buf, byteLen, pos, NULL);
+    mjb_codepoint cp = decodeTUTF8At(buf, byteLen, pos, NULL);
     if (cp == 0x200D) return 1; /* ZWJ */
     if (cp == 0x0E46) return 1; /* THAI MAIYAMOK (repetition) */
     if (cp == 0x0E2F) return 1; /* THAI PAIYANNOI */
@@ -282,15 +290,16 @@ CannotStartLine(
 
 /*
  * ---------------------------------------------------------------
- * ForwardMaxMatchRun --
+ * forwardMaxMatchRun --
  *
- *   Forward maximum matching word segmentation inside a single
- *   script run. Finds the longest dictionary word at each position,
- *   falling back to single grapheme clusters for unknown sequences.
+ *   Implements forward maximum matching word segmentation inside a run of
+ *   codepoints belonging to a single script. Finds the longest dictionary
+ *   word at each position, falling back to single grapheme clusters for
+ *   unknown sequences.
  *
  * Results:
  *   Returns the number of words found. Updates wBreaks and optionally
- *   lBreaks with word boundaries.
+ *   lBreaks with word and line break boundaries.
  *
  * Side effects:
  *   Modifies the break arrays.
@@ -298,7 +307,7 @@ CannotStartLine(
  */
 
 static size_t
-ForwardMaxMatchRun(
+forwardMaxMatchRun(
     const char *buf, size_t runStart, size_t runEnd,
     const unsigned char *gBreaks,
     unsigned char *wBreaks,
@@ -357,20 +366,18 @@ ForwardMaxMatchRun(
 	    pos = bestEnd;
 	} else {
 	    /*
-	     * Fallback: NO word break here. An unknown Thai/Lao/Khmer/
-	     * Myanmar run is ONE word for word-selection purposes.
-	     * The old code marked a word break at every grapheme
-	     * cluster, so double-click on an unknown Thai word
-	     * selected a single cluster -- a fragment, not a word
-	     * (textGraphemeNul-4.2). The fallback exists only for
-	     * LINE breaking, to keep an unknown run from becoming
-	     * one unbreakable line: mark a line break at the next
-	     * grapheme boundary, and only if the caller wants line
-	     * breaks (lBreaks != NULL). Callers that only want word
-	     * breaks pass lBreaks == NULL and get no fallback break
-	     * at all.
+	     * Fallback: NO word break here. An unknown Thai/Lao/Khmer/ Myanmar
+	     * run is ONE word for word-selection purposes.  The old code
+	     * marked a word break at every grapheme cluster, so double-click
+	     * on an unknown Thai word selected a single cluster -- a fragment,
+	     * not a word (textGraphemeNul-4.2). The fallback exists only for
+	     * LINE breaking, to keep an unknown run from becoming one
+	     * unbreakable line: mark a line break at the next grapheme
+	     * boundary, and only if the caller wants line breaks (lBreaks !=
+	     * NULL). Callers that only want word breaks pass lBreaks == NULL
+	     * and get no fallback break at all.
 	     */
-	    if (lBreaks && !CannotStartLine(buf, runEnd, nextG)) {
+	    if (lBreaks && !cannotStartLine(buf, runEnd, nextG)) {
 		lBreaks[nextG] = 1;
 	    }
 	    pos = nextG;
@@ -384,33 +391,19 @@ ForwardMaxMatchRun(
 
 /*
  * ---------------------------------------------------------------
- * mojibake_word_breaks_with_dict --
+ * wordBreaksWithDictInternal --
  *
- *   Compute word breaks with dictionary enhancement for complex
- *   scripts (Thai, Lao, Khmer, Myanmar). Uses forward maximum
- *   matching to insert word boundaries where UAX #29 would not.
- *
- * Results:
- *   Returns 1 on success. wBreaks is filled with break boundaries
- *   including dictionary-derived word boundaries.
- *
- * Side effects:
- *   May allocate temporary grapheme break array if gBreaks_tmp is NULL.
- * ---------------------------------------------------------------
+ * The body of mojibake_word_breaks_with_dict. This function also accepts an
+ * lBreaks out-parameter for use with mojibake_line_breaks_with_dict. When
+ * lBreaks is NULL forwardMaxMatchRun's fallback marks nothing; when it is
+ * non-NULL the fallback marks line breaks.  The public function
+ * mojibake_word_breaks_with_dict passes a NULL value of lBreaks while
+ * mojibake_line_breaks_with_dict passes its lBreaks, so unknown runs still get
+ * per-cluster line breaks.
  */
 
-/*
- * WordBreaksWithDictInternal -- the body of
- * mojibake_word_breaks_with_dict, plus an lBreaks out-parameter
- * for the line-breaking caller. When lBreaks is NULL (the word
- * path), ForwardMaxMatchRun's fallback marks nothing; when it is
- * non-NULL (the line path), the fallback marks line breaks.
- * Public callers use mojibake_word_breaks_with_dict (lBreaks
- * NULL); mojibake_line_breaks_with_dict passes its lBreaks so
- * unknown runs still get per-cluster line breaks.
- */
 static int
-WordBreaksWithDictInternal(const char *buf,
+wordBreaksWithDictInternal(const char *buf,
     size_t byteLen,
     unsigned char *wBreaks,
     unsigned char *gBreaks_tmp,
@@ -426,15 +419,15 @@ WordBreaksWithDictInternal(const char *buf,
     mojibake_grapheme_breaks(buf, byteLen, gBreaks);
     mojibake_word_breaks_base(buf, byteLen, wBreaks);
 
-    /* Now walk the buffer codepoint by codepoint to find runs of complex script. */
+    /* Iterate through codepoints to find runs of complex script. */
     size_t i=0;
     while (i < byteLen) {
 	/* Skip if not at grapheme start. */
 	if (!gBreaks[i]) { i++; continue; }
 	/* decode codepoint at i */
 	int clen=0;
-	mjb_codepoint cp = DecodeTUTF8At(buf, byteLen, i, &clen);
-	TkWordDictScript script = ScriptFromCodepoint(cp);
+	mjb_codepoint cp = decodeTUTF8At(buf, byteLen, i, &clen);
+	TkWordDictScript script = scriptFromCodepoint(cp);
 	if (script == TK_WORD_DICT_SCRIPT_UNKNOWN) {
 	    {
 		i += clen;
@@ -459,8 +452,8 @@ WordBreaksWithDictInternal(const char *buf,
 	    size_t nextG = j + 1;
 	    while (nextG < byteLen && !gBreaks[nextG]) nextG++;
 	    if (nextG > byteLen) nextG = byteLen;
-	    mjb_codepoint cpj = DecodeTUTF8At(buf, byteLen, j, NULL);
-	    if (ScriptFromCodepoint(cpj) != curScript) {
+	    mjb_codepoint cpj = decodeTUTF8At(buf, byteLen, j, NULL);
+	    if (scriptFromCodepoint(cpj) != curScript) {
 	    	break;
 	    }
 	    if (cpj==0x20 || cpj==0x09 || cpj==0x0A || cpj==0x0D) break;
@@ -469,36 +462,33 @@ WordBreaksWithDictInternal(const char *buf,
 	}
 	if (runEnd>runStart+1) {
 	    /*
-	     * The baseline mojibake_word_breaks() call above has no
-	     * knowledge of Thai/Lao/Khmer/Myanmar word boundaries, so
-	     * per UAX #29's documented fallback for scripts without
-	     * spaces, it marks a word break after every single grapheme
-	     * cluster in this run. Left in place, those per-character
-	     * breaks would sit alongside the real boundaries found by
-	     * the dictionary matcher below, and every downstream
-	     * consumer (line-break promotion, the line-wrap search)
+	     * The mojibake_word_breaks_base() function has no knowledge of
+	     * dictionary-based word boundaries, so per UAX #29's
+	     * documented fallback for scripts without spaces, it marks a word
+	     * break after every single grapheme cluster in the run. Left in
+	     * place, those per-character breaks would sit alongside the real
+	     * boundaries found by the dictionary matcher below, and every
+	     * downstream consumer (line-break promotion, the line-wrap search)
 	     * would see "break allowed" almost everywhere -- effectively
-	     * degrading word-wrap to character-wrap for this run. Clear
-	     * them so only genuine dictionary-derived boundaries (plus
-	     * ForwardMaxMatchRun's own fallback breaks for real
-	     * dictionary misses) remain.
+	     * degrading word-wrap to character-wrap for this run. Clear them
+	     * so only genuine dictionary-derived boundaries (plus
+	     * forwardMaxMatchRun's own fallback breaks for real dictionary
+	     * misses) remain.
 	     */
 	    memset(wBreaks + runStart + 1, 0, runEnd - runStart - 1);
-	    ForwardMaxMatchRun(buf, runStart, runEnd, gBreaks, wBreaks, lBreaks, script);
+	    forwardMaxMatchRun(buf, runStart, runEnd, gBreaks, wBreaks, lBreaks, script);
 	}
 	i = runEnd ? runEnd : i+clen;
     }
 
     /*
-     * Grapheme-subset filter: a word break must never split a
-     * grapheme cluster. UAX #29 guarantees this (word boundaries
-     * fall on grapheme boundaries), so a base word break that
-     * lands inside a cluster -- e.g. between "e" and its combining
-     * acute, which double-click must select as one cluster
-     * (textGraphemeNul-2.2) -- is a segmentation error, not a
-     * real break. Dictionary hits are already snapped to
-     * grapheme boundaries, so they survive. Breaks at 0 and
-     * byteLen are always kept.
+     * Grapheme cluster filter: a word break must never split a grapheme
+     * cluster. UAX #29 guarantees this (word boundaries fall on grapheme
+     * boundaries), so a base word break that lands inside a cluster --
+     * e.g. between "e" and its combining acute accent, which double-click must
+     * select as one cluster (textGraphemeNul-2.2) -- is a segmentation error,
+     * not a real break. Dictionary hits are already snapped to grapheme
+     * boundaries, so they survive. Breaks at 0 and byteLen are always kept.
      */
     for (i = 1; i < byteLen; i++) {
 	if (wBreaks[i] && !gBreaks[i]) {
@@ -507,31 +497,27 @@ WordBreaksWithDictInternal(const char *buf,
     }
 
     /*
-     * No-line-start / no-word-start filter: a word break must
-     * never sit before a character that may not start a line
-     * or a word. The grapheme-subset filter above does NOT
-     * catch these: Lao U+0EC6 (KO LA, repetition), Khmer
-     * U+17D4 (SIGN KHAN, repetition) and the other marks in
-     * CannotStartLine are each their own grapheme cluster, so
-     * a break before them survives the grapheme filter. The
-     * line-break wrapper filters them again for line breaks,
-     * but word wrap also consumes this word-break array, so a
-     * break before U+0EC6 / U+17D4 here is what put a wrapped
-     * line starting with U+0EC6 at widths 12 and 20. Clearing the
-     * break merges the repetition sign / mark into the preceding word,
-     * which is what it belongs to: it repeats or modifies that word, it
-     * does not start a new one. Breaks at 0 and byteLen are
-     * always kept. The same filter is applied to lBreaks when
-     * the caller supplied it, so the dictionary fallback's
-     * per-grapheme line breaks get the same treatment here as
-     * in the line-break wrapper.
+     * Line-start / Word-start filter: a word break must never sit before
+     * a character that may not start a line or a word. The grapheme cluster
+     * filter above does NOT catch these: Lao U+0EC6 (KO LA, repetition), Khmer
+     * U+17D4 (SIGN KHAN, repetition) and the other marks in cannotStartLine
+     * are each their own grapheme cluster, so a break before them survives the
+     * grapheme filter. The line-break wrapper filters them again for line
+     * breaks, but word wrap also consumes this word-break array, so a break
+     * before U+0EC6 / U+17D4 here is what put a wrapped line starting with
+     * U+0EC6 at widths 12 and 20. Clearing the break merges the repetition
+     * sign / mark into the preceding word, which is what it belongs to: it
+     * repeats or modifies that word, it does not start a new one. Breaks at 0
+     * and byteLen are always kept. The same filter is applied to lBreaks when
+     * the caller supplied it, so the dictionary fallback's per-grapheme line
+     * breaks get the same treatment here as in the line-break wrapper.
      */
     for (i = 1; i < byteLen; i++) {
-	if (wBreaks[i] && CannotStartLine(buf, byteLen, i)) {
+	if (wBreaks[i] && cannotStartLine(buf, byteLen, i)) {
 	    wBreaks[i] = 0;
 	}
 	if (lBreaks != NULL && lBreaks[i]
-		&& CannotStartLine(buf, byteLen, i)) {
+		&& cannotStartLine(buf, byteLen, i)) {
 	    lBreaks[i] = 0;
 	}
     }
@@ -546,19 +532,30 @@ WordBreaksWithDictInternal(const char *buf,
  * ---------------------------------------------------------------
  * mojibake_word_breaks_with_dict --
  *
- *   Public wrapper: WordBreaksWithDictInternal with lBreaks NULL,
- *   i.e. word breaks only, no line-break fallback. See the
- *   internal function for the full contract.
+ *   Compute word breaks with dictionary enhancement for complex scripts (Thai,
+ *   Lao, Khmer, Myanmar). Uses forward maximum matching to insert word
+ *   boundaries where UAX #29 would not.  This is the public wrapper for
+ *   wordBreaksWithDictInternal with lBreaks NULL, i.e. word breaks only with
+ *   line-break fallback. See the internal function for the full contract.
+ *
+ * Results:
+ 
+ *   Returns 1 on success. The wBreaks array is filled with break boundaries
+ *   including dictionary-derived word boundaries.
+ *
+ * Side effects:
+ *   May allocate temporary grapheme break array if gBreaks_tmp is NULL.
  * ---------------------------------------------------------------
  */
 
 int
-mojibake_word_breaks_with_dict(const char *buf,
-			       size_t byteLen,
-			       unsigned char *wBreaks,
-			       unsigned char *gBreaks_tmp)
+mojibake_word_breaks_with_dict(
+    const char *buf,
+    size_t byteLen,
+    unsigned char *wBreaks,
+    unsigned char *gBreaks_tmp)
 {
-    return WordBreaksWithDictInternal(buf, byteLen, wBreaks,
+    return wordBreaksWithDictInternal(buf, byteLen, wBreaks,
 					      gBreaks_tmp, NULL);
 }
 
@@ -566,9 +563,11 @@ mojibake_word_breaks_with_dict(const char *buf,
  * ---------------------------------------------------------------
  * mojibake_line_breaks_with_dict --
  *
- *   Compute line breaks with dictionary enhancement. UAX #14
- *   line breaks are computed first, then dictionary word boundaries
- *   from complex scripts are promoted to line break opportunities.
+ *   Compute line breaks with dictionary enhancement. UAX #14 line breaks are
+ *   computed first, then dictionary word boundaries from complex scripts are
+ *   promoted to line break opportunities.  This is the public wrapper for
+ *   wordBreaksWithDictInternal with lBreaks non-NULL. See the internal
+ *   function for the full contract.
  *
  * Results:
  *   Returns 1 on success. lBreaks is filled with break boundaries
@@ -581,11 +580,12 @@ mojibake_word_breaks_with_dict(const char *buf,
  */
 
 int
-mojibake_line_breaks_with_dict(const char *buf,
-			       size_t byteLen,
-			       unsigned char *lBreaks,
-			       unsigned char *gBreaks_tmp,
-			       unsigned char *wBreaks_tmp)
+mojibake_line_breaks_with_dict(
+    const char *buf,
+    size_t byteLen,
+    unsigned char *lBreaks,
+    unsigned char *gBreaks_tmp,
+    unsigned char *wBreaks_tmp)
 {
     if (!buf || !lBreaks) return 0;
 
@@ -608,8 +608,8 @@ mojibake_line_breaks_with_dict(const char *buf,
     mojibake_line_breaks_base(buf, byteLen, lBreaks);
     /* Enhanced word breaks. Pass lBreaks so the dictionary
      * fallback marks line breaks for unknown runs (it must NOT
-     * mark word breaks there -- see ForwardMaxMatchRun). */
-    WordBreaksWithDictInternal(buf, byteLen, wBreaks, gBreaks, lBreaks);
+     * mark word breaks there -- see forwardMaxMatchRun). */
+    wordBreaksWithDictInternal(buf, byteLen, wBreaks, gBreaks, lBreaks);
 
     /* For complex scripts, every dictionary word boundary is an allowed line break. */
     for (size_t i=0;i<=byteLen;i++) {
@@ -623,8 +623,8 @@ mojibake_line_breaks_with_dict(const char *buf,
 		size_t prev = i-1;
 		while (prev>0 && !gBreaks[prev]) prev--;
 		/* Decode cp at prev. */
-		mjb_codepoint cp = DecodeTUTF8At(buf, byteLen, prev, NULL);
-		if (ScriptFromCodepoint(cp) != TK_WORD_DICT_SCRIPT_UNKNOWN) {
+		mjb_codepoint cp = decodeTUTF8At(buf, byteLen, prev, NULL);
+		if (scriptFromCodepoint(cp) != TK_WORD_DICT_SCRIPT_UNKNOWN) {
 		    lBreaks[i]=1;
 		}
 	    }
@@ -655,7 +655,7 @@ mojibake_line_breaks_with_dict(const char *buf,
      * No-line-start filter: a line break is not allowed before a
      * repetition sign, ZWJ, or combining mark, even though it is
      * a grapheme break. This clears both the base UAX #14 breaks
-     * and the dictionary-fallback breaks (ForwardMaxMatchRun
+     * and the dictionary-fallback breaks (forwardMaxMatchRun
      * marks a line break at every grapheme of an unknown run)
      * at those positions, so the next line never starts with
      * e.g. Lao U+0EC6 or Khmer U+17D4.
@@ -663,7 +663,7 @@ mojibake_line_breaks_with_dict(const char *buf,
      * break instead.
      */
     for (size_t i = 1; i < byteLen; i++) {
-	if (lBreaks[i] && CannotStartLine(buf, byteLen, i)) {
+	if (lBreaks[i] && cannotStartLine(buf, byteLen, i)) {
 	    lBreaks[i] = 0;
 	}
     }
@@ -700,25 +700,24 @@ mojibake_line_breaks_with_dict(const char *buf,
  */
 
 int
-mojibake_word_breaks(const char *buf,
-		     size_t byteLen,
-		     unsigned char *breaks)
+mojibake_word_breaks(
+    const char *buf,
+    size_t byteLen,
+    unsigned char *breaks)
 {
-    return WordBreaksWithDictInternal(buf, byteLen, breaks, NULL, NULL);
+    return wordBreaksWithDictInternal(buf, byteLen, breaks, NULL, NULL);
 }
 
 /*
  * ---------------------------------------------------------------
  * mojibake_line_breaks --
  *
- *   Plain entry point used by the text widget (word wrap). It
- *   MUST NOT be bare mojibake: bare UAX #14 can return line
- *   breaks inside a grapheme cluster (Lao/Khmer vowel signs /
- *   combining marks strand at a line start.
- *   Delegates to the _with_dict implementation, which
- *   applies the dictionary segmenter for complex scripts and
- *   the grapheme-subset filter (a line break is kept only if it
- *   is also a grapheme break) for everything else.
+ *   Entry point used by the text widget for word wrap. It MUST NOT be bare
+ *   mojibake: bare UAX #14 can return line breaks inside a grapheme cluster
+ *   (Lao/Khmer vowel signs / combining marks strand at a line start.
+ *   Delegates to the _with_dict implementation, which applies the dictionary
+ *   segmenter for complex scripts and the grapheme-subset filter (a line break
+ *   is kept only if it is also a grapheme break) for everything else.
  *
  * Results:
  *   Returns 1 on success.
@@ -740,19 +739,17 @@ mojibake_line_breaks(const char *buf,
  * ---------------------------------------------------------------
  * mojibake_cannot_start_line_at --
  *
- *   Test whether the character starting at byte offset pos in
- *   buf may start a line. Used by tkTextDisp.c's WordBreakIndex,
- *   which has a break-after-whitespace path that bypasses the
- *   break arrays: a break after a space is only a valid wrap
- *   point if the next character may start a line. Without this
- *   check a space before Lao U+0EC6 or Khmer U+17D4 is taken
- *   as a wrap point and the next line starts with the
- *   repetition sign.
+ *   Test whether the character starting at byte offset pos in buf may start a
+ *   line. Used by tkTextDisp.c's WordBreakIndex, which has a
+ *   break-after-whitespace path that bypasses the break arrays: a break after
+ *   a space is only a valid wrap point if the next character may start a
+ *   line. Without this check a space before Lao U+0EC6 or Khmer U+17D4 is
+ *   taken as a wrap point and the next line starts with the repetition sign.
  *
  * Results:
- *   Returns 1 if the character at pos may not start a line,
- *   0 otherwise (including pos >= byteLen, where there is no
- *   next character to orphan).
+ *   Returns 1 if the character at pos may not start a line, 0 otherwise
+ *   (including the case pos >= byteLen, where there is no next character to
+ *   orphan).
  *
  * Side effects:
  *   None.
@@ -760,14 +757,15 @@ mojibake_line_breaks(const char *buf,
  */
 
 int
-mojibake_cannot_start_line_at(const char *buf,
-			      size_t byteLen,
-			      size_t pos)
+mojibake_cannot_start_line_at(
+    const char *buf,
+    size_t byteLen,
+    size_t pos)
 {
     if (buf == NULL || pos >= byteLen) {
 	return 0;
     }
-    return CannotStartLine(buf, byteLen, pos);
+    return cannotStartLine(buf, byteLen, pos);
 }
 
 /*
@@ -798,10 +796,11 @@ mojibake_cannot_start_line_at(const char *buf,
  */
 
 int
-mojibake_snap_wrap_break(const char *buf,
-			 size_t byteLen,
-			 size_t proposed,
-			 size_t *adjusted)
+mojibake_snap_wrap_break(
+    const char *buf,
+    size_t byteLen,
+    size_t proposed,
+    size_t *adjusted)
 {
     unsigned char *gBreaks;
     size_t pos;
@@ -821,33 +820,12 @@ mojibake_snap_wrap_break(const char *buf,
 
     pos = proposed;
     while (pos < byteLen
-	   && (!gBreaks[pos] || CannotStartLine(buf, byteLen, pos))) {
+	   && (!gBreaks[pos] || cannotStartLine(buf, byteLen, pos))) {
 	pos++;
     }
     *adjusted = pos;
     Tcl_Free(gBreaks);
     return 1;
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_grapheme_breaks_wrapper --
- *
- *   Convenience wrapper for mojibake_grapheme_breaks.
- *
- * Results:
- *   Returns 1 on success.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-int
-mojibake_grapheme_breaks_wrapper(const char *buf,
-				 size_t len,
-				 unsigned char *br) {
-    return mojibake_grapheme_breaks(buf,len,br);
 }
 
 /*

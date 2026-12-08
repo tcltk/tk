@@ -1310,6 +1310,16 @@ typedef enum {
 } TkWordDictScript;
 #define TK_WORD_DICT_SCRIPT_UNKNOWN TK_WORD_DICT_SCRIPT_COUNT
 
+typedef union {
+    unsigned char byte;
+    struct {
+	unsigned char grapheme : 1;
+        unsigned char word : 1;
+        unsigned char line : 1;
+        unsigned char sentence : 1;
+    };
+} TextBreak;
+
 /* Defined in tkWordDict.c */
 MODULE_SCOPE void TkWordDictInit(Tcl_Interp *interp);
 MODULE_SCOPE size_t TkWordDictMaxBytes(TkWordDictScript language);
