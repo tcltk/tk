@@ -1544,18 +1544,23 @@ namespace eval ::tk::test::timing {
 	set dt(t0) [clock milliseconds]
     }
 
-    proc clock_granularity {} {
-	set i 0
-	set t0 [clock clicks]
-	dt.reset microseconds
-	while {$i < 100} {
-	    set t1 [clock clicks]
-	    if {$t1 > $t0} {
-		incr i
-	    }
-	    set t0 $t1
+    proc after_granularity {} {
+	puts "Timing granularity using after/vwait (millisecond scale):"
+	set result [list ]
+	set duration 1
+	dt.reset
+	while {[incr i] < 20} {
+	    set ::x 0
+	    after $duration {set x 1}
+	    vwait x
+	    lappend result $duration [dt.get]
+	    set duration [expr {5+$duration}]
 	}
-	return [expr {[dt.get] / 100.0}]
+	puts -nonewline "|"
+	foreach {expected actual} $result {
+	    puts -nonewline "$expected $actual|"
+	}
+	puts \n
     }
 
     proc dt.get {} {
