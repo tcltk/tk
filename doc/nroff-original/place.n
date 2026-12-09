@@ -28,6 +28,7 @@ Lastly, the placer allows you to mix these styles of placement so
 that, for example, the content has a fixed width and height but is
 centered inside the container.
 .PP
+.\" METHOD: window
 .TP
 \fBplace \fIwindow option value \fR?\fIoption value ...\fR?
 .
@@ -38,7 +39,9 @@ more \fIoption\-value\fR pairs that specify the way in which
 values accepted by the \fBplace configure\fR command.
 .\" METHOD: configure
 .TP
-\fBplace configure \fIwindow \fR?\fIoption\fR? ?\fIvalue option value ...\fR?
+\fBplace configure \fIwindow \fR?\fIoption\fR?
+.TP
+\fBplace configure \fIwindow \fR\fIoption value\fR ?\fIoption value ...\fR?
 .
 Query or modify the geometry options of the content given by
 \fIwindow\fR.  If no \fIoption\fR is specified, this command returns a

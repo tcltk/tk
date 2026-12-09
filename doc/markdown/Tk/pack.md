@@ -67,27 +67,26 @@ The **pack** command is used to communicate with the packer, a geometry manager 
     **both**
     : Stretch the content both horizontally and vertically.
 
+    [-in]{.lit} [container]{.arg}
+    : Insert the window at the end of the packing order for the container window given by *container*.
 
-[-in]{.lit} [container]{.arg}
-: Insert the window at the end of the packing order for the container window given by *container*.
+    [-ipadx]{.lit} [amount]{.arg}
+    : *Amount* specifies how much horizontal internal padding to leave on each side of the content. *Amount* must be a valid screen distance, such as **2** or **.5c**. It defaults to 0.
 
-[-ipadx]{.lit} [amount]{.arg}
-: *Amount* specifies how much horizontal internal padding to leave on each side of the content. *Amount* must be a valid screen distance, such as **2** or **.5c**. It defaults to 0.
+    [-ipady]{.lit} [amount]{.arg}
+    : *Amount* specifies how much vertical internal padding to leave on each side of the content. *Amount*  defaults to 0.
 
-[-ipady]{.lit} [amount]{.arg}
-: *Amount* specifies how much vertical internal padding to leave on each side of the content. *Amount*  defaults to 0.
+    [-padx]{.lit} [amount]{.arg}
+    : *Amount* specifies how much horizontal external padding to leave on each side of the content.  *Amount* may be a list of two values to specify padding for left and right separately. *Amount* defaults to 0.
 
-[-padx]{.lit} [amount]{.arg}
-: *Amount* specifies how much horizontal external padding to leave on each side of the content.  *Amount* may be a list of two values to specify padding for left and right separately. *Amount* defaults to 0.
+    [-pady]{.lit} [amount]{.arg}
+    : *Amount* specifies how much vertical external padding to leave on each side of the content.  *Amount* may be a list of two values to specify padding for top and bottom separately. *Amount* defaults to 0.
 
-[-pady]{.lit} [amount]{.arg}
-: *Amount* specifies how much vertical external padding to leave on each side of the content.  *Amount* may be a list of two values to specify padding for top and bottom separately. *Amount* defaults to 0.
-
-[-side]{.lit} [side]{.arg}
-: Specifies which side of the container the content will be packed against. Must be **left**, **right**, **top**, or **bottom**. Defaults to **top**.
+    [-side]{.lit} [side]{.arg}
+    : Specifies which side of the container the content will be packed against. Must be **left**, **right**, **top**, or **bottom**. Defaults to **top**.
 
 
-If no **-in**, **-after** or **-before** option is specified then each of the content will be inserted at the end of the packing list for its parent unless it is already managed by the packer (in which case it will be left where it is). If one of these options is specified then all the content will be inserted at the specified point. If any of the content are already managed by the geometry manager then any unspecified options for them retain their previous values rather than receiving default values.
+    If no **-in**, **-after** or **-before** option is specified then each of the content will be inserted at the end of the packing list for its parent unless it is already managed by the packer (in which case it will be left where it is). If one of these options is specified then all the content will be inserted at the specified point. If any of the content are already managed by the geometry manager then any unspecified options for them retain their previous values rather than receiving default values.
 
 [pack]{.cmd} [content]{.sub} [window]{.arg}
 : Returns a list of all of the content windows in the packing order for *window*. The order of the content windows in the list is the same as their order in the packing order. If *window* has no content then an empty string is returned.

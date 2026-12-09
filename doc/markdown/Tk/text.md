@@ -759,35 +759,36 @@ pathName option ?arg ...?
 
     If bindings are created for the widget as a whole using the **bind** command, then those bindings will supplement the tag bindings. The tag bindings will be invoked first, followed by bindings for the window as a whole.
 
-[pathName]{.ins} [tag]{.sub} [cget]{.lit} [tagName]{.arg} [option]{.arg}
-: This command returns the current value of the option named *option* associated with the tag given by *tagName*. *Option* may have any of the values accepted by the *pathName* **tag configure** widget command.
+    [pathName]{.ins} [tag]{.sub} [cget]{.lit} [tagName]{.arg} [option]{.arg}
+    : This command returns the current value of the option named *option* associated with the tag given by *tagName*. *Option* may have any of the values accepted by the *pathName* **tag configure** widget command.
 
-[pathName]{.ins} [tag]{.sub} [configure]{.lit} [tagName]{.arg} [option]{.optarg} [value]{.optarg} [option value]{.optdot}
-: This command is similar to the *pathName* **configure** widget command except that it modifies options associated with the tag given by *tagName* instead of modifying options for the overall text widget. If no *option* is specified, the command returns a list describing all of the available options for *tagName* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list). If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified). If one or more *option-value* pairs are specified, then the command modifies the given option(s) to have the given value(s) in *tagName*; in this case the command returns an empty string. See [Tags] above for details on the options available for tags.
+    [pathName]{.ins} [tag]{.sub} [configure]{.lit} [tagName]{.arg} [option]{.optarg} [value]{.optarg} [option value]{.optdot}
+    : This command is similar to the *pathName* **configure** widget command except that it modifies options associated with the tag given by *tagName* instead of modifying options for the overall text widget. If no *option* is specified, the command returns a list describing all of the available options for *tagName* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list). If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified). If one or more *option-value* pairs are specified, then the command modifies the given option(s) to have the given value(s) in *tagName*; in this case the command returns an empty string. See [Tags] above for details on the options available for tags.
 
-[pathName]{.ins} [tag]{.sub} [delete]{.lit} [tagName]{.arg} [tagName]{.optdot}
-: Deletes all tag information for each of the *tagName* arguments. The command removes the tags from all characters in the file and also deletes any other information associated with the tags, such as bindings and display information. The command returns an empty string.
+    [pathName]{.ins} [tag]{.sub} [delete]{.lit} [tagName]{.arg} [tagName]{.optdot}
+    : Deletes all tag information for each of the *tagName* arguments. The command removes the tags from all characters in the file and also deletes any other information associated with the tags, such as bindings and display information. The command returns an empty string.
 
-[pathName]{.ins} [tag]{.sub} [lower]{.lit} [tagName]{.arg} [belowThis]{.optarg}
-: Changes the priority of tag *tagName* so that it is just lower in priority than the tag whose name is *belowThis*. If *belowThis* is omitted, then *tagName*'s priority is changed to make it lowest priority of all tags.
+    [pathName]{.ins} [tag]{.sub} [lower]{.lit} [tagName]{.arg} [belowThis]{.optarg}
+    : Changes the priority of tag *tagName* so that it is just lower in priority than the tag whose name is *belowThis*. If *belowThis* is omitted, then *tagName*'s priority is changed to make it lowest priority of all tags.
 
-[pathName]{.ins} [tag]{.sub} [names]{.lit} [index]{.optarg}
-: Returns a list whose elements are the names of all the tags that are active at the character position given by *index*. If *index* is omitted, then the return value will describe all of the tags that exist for the text (this includes all tags that have been named in a "*pathName* **tag**" widget command but have not been deleted by a "*pathName* **tag delete**" widget command, even if no characters are currently marked with the tag). The list will be sorted in order from lowest priority to highest priority.
+    [pathName]{.ins} [tag]{.sub} [names]{.lit} [index]{.optarg}
+    : Returns a list whose elements are the names of all the tags that are active at the character position given by *index*. If *index* is omitted, then the return value will describe all of the tags that exist for the text (this includes all tags that have been named in a "*pathName* **tag**" widget command but have not been deleted by a "*pathName* **tag delete**" widget command, even if no characters are currently marked with the tag). The list will be sorted in order from lowest priority to highest priority.
 
-[pathName]{.ins} [tag]{.sub} [nextrange]{.lit} [tagName]{.arg} [index1]{.arg} [index2]{.optarg}
-: This command searches the text for a range of characters tagged with *tagName* where the first character of the range is no earlier than the character at *index1* and no later than the character just before *index2* (a range starting at *index2* will not be considered). If several matching ranges exist, the first one is chosen. The command's return value is a list containing two elements, which are the index of the first character of the range and the index of the character just after the last one in the range. If no matching range is found then the return value is an empty string. If *index2* is not given then it defaults to the end of the text.
+    [pathName]{.ins} [tag]{.sub} [nextrange]{.lit} [tagName]{.arg} [index1]{.arg} [index2]{.optarg}
+    : This command searches the text for a range of characters tagged with *tagName* where the first character of the range is no earlier than the character at *index1* and no later than the character just before *index2* (a range starting at *index2* will not be considered). If several matching ranges exist, the first one is chosen. The command's return value is a list containing two elements, which are the index of the first character of the range and the index of the character just after the last one in the range. If no matching range is found then the return value is an empty string. If *index2* is not given then it defaults to the end of the text.
 
-[pathName]{.ins} [tag]{.sub} [prevrange]{.lit} [tagName]{.arg} [index1]{.arg} [index2]{.optarg}
-: This command searches the text for a range of characters tagged with *tagName* where the first character of the range is before the character at *index1* and no earlier than the character at *index2* (a range starting at *index2* will be considered). If several matching ranges exist, the one closest to *index1* is chosen. The command's return value is a list containing two elements, which are the index of the first character of the range and the index of the character just after the last one in the range. If no matching range is found then the return value is an empty string. If *index2* is not given then it defaults to the beginning of the text.
+    [pathName]{.ins} [tag]{.sub} [prevrange]{.lit} [tagName]{.arg} [index1]{.arg} [index2]{.optarg}
+    : This command searches the text for a range of characters tagged with *tagName* where the first character of the range is before the character at *index1* and no earlier than the character at *index2* (a range starting at *index2* will be considered). If several matching ranges exist, the one closest to *index1* is chosen. The command's return value is a list containing two elements, which are the index of the first character of the range and the index of the character just after the last one in the range. If no matching range is found then the return value is an empty string. If *index2* is not given then it defaults to the beginning of the text.
 
-[pathName]{.ins} [tag]{.sub} [raise]{.lit} [tagName]{.arg} [aboveThis]{.optarg}
-: Changes the priority of tag *tagName* so that it is just higher in priority than the tag whose name is *aboveThis*. If *aboveThis* is omitted, then *tagName*'s priority is changed to make it highest priority of all tags.
+    [pathName]{.ins} [tag]{.sub} [raise]{.lit} [tagName]{.arg} [aboveThis]{.optarg}
+    : Changes the priority of tag *tagName* so that it is just higher in priority than the tag whose name is *aboveThis*. If *aboveThis* is omitted, then *tagName*'s priority is changed to make it highest priority of all tags.
 
-[pathName]{.ins} [tag]{.sub} [ranges]{.lit} [tagName]{.arg}
-: Returns a list describing all of the ranges of text that have been tagged with *tagName*. The first two elements of the list describe the first tagged range in the text, the next two elements describe the second range, and so on. The first element of each pair contains the index of the first character of the range, and the second element of the pair contains the index of the character just after the last one in the range. If there are no characters tagged with *tag* then an empty string is returned.
+    [pathName]{.ins} [tag]{.sub} [ranges]{.lit} [tagName]{.arg}
+    : Returns a list describing all of the ranges of text that have been tagged with *tagName*. The first two elements of the list describe the first tagged range in the text, the next two elements describe the second range, and so on. The first element of each pair contains the index of the first character of the range, and the second element of the pair contains the index of the character just after the last one in the range. If there are no characters tagged with *tag* then an empty string is returned.
 
-[pathName]{.ins} [tag]{.sub} [remove]{.lit} [tagName]{.arg} [index1]{.arg} [index2 index1 index2]{.optdot}
-: Remove the tag *tagName* from all of the characters starting at *index1* and ending just before *index2* (the character at *index2* is not affected). A single command may contain any number of *index1*-*index2* pairs. If the last *index2* is omitted then the tag is removed from the single character at *index1*. If there are no characters in the specified range (e.g. *index1* is past the end of the file or *index2* is less than or equal to *index1*) then the command has no effect. This command returns an empty string.
+    [pathName]{.ins} [tag]{.sub} [remove]{.lit} [tagName]{.arg} [index1]{.arg} [index2 index1 index2]{.optdot}
+    : Remove the tag *tagName* from all of the characters starting at *index1* and ending just before *index2* (the character at *index2* is not affected). A single command may contain any number of *index1*-*index2* pairs. If the last *index2* is omitted then the tag is removed from the single character at *index1*. If there are no characters in the specified range (e.g. *index1* is past the end of the file or *index2* is less than or equal to *index1*) then the command has no effect. This command returns an empty string.
+
 
 [pathName]{.ins} [window]{.sub} [option]{.arg} [arg]{.optdot}
 : This command is used to manipulate embedded windows. The behavior of the command depends on the *option* argument that follows the **window** argument. The following forms of the command are currently supported:
@@ -848,8 +849,9 @@ pathName option ?arg ...?
 
     The **-pickplace** option has been obsoleted by the *pathName* **see** widget command (*pathName* **see** handles both x- and y-motion to make a location visible, whereas the **-pickplace** mode only handles motion in y).
 
-[pathName]{.ins} [yview]{.sub} [number]{.arg}
-: This command makes the first character on the line after the one given by *number* visible at the top of the window. *Number* must be an integer. This command used to be used for scrolling, but now it is obsolete.
+    [pathName]{.ins} [yview]{.sub} [number]{.arg}
+    : This command makes the first character on the line after the one given by *number* visible at the top of the window. *Number* must be an integer. This command used to be used for scrolling, but now it is obsolete.
+
 
 
 # Bindings

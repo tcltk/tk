@@ -21,7 +21,8 @@ photo \- Full-color images
 
 \fIimageName \fBblank\fR
 \fIimageName \fBcget \fIoption\fR
-\fIimageName \fBconfigure\fR ?\fIoption\fR? ?\fIvalue option value ...\fR?
+\fIimageName \fBconfigure\fR ?\fIoption\fR?
+\fIimageName \fBconfigure\fR \fIoption value\fR ?\fIoption value ...\fR?
 \fIimageName \fBcopy \fIsourceImage\fR ?\fIoption value(s) ...\fR?
 \fIimageName \fBdata\fR ?\fIoption value(s) ...\fR?
 \fIimageName \fBget \fIx y\fR ?\fIoption\fR?
@@ -183,7 +184,9 @@ by \fIoption\fR.
 \fBimage create\fR \fBphoto\fR command.
 .\" METHOD: configure
 .TP
-\fIimageName \fBconfigure\fR ?\fIoption\fR? ?\fIvalue option value ...\fR?
+\fIimageName \fBconfigure\fR ?\fIoption\fR?
+.TP
+\fIimageName \fBconfigure\fR \fIoption value\fR ?\fIoption value ...\fR?
 .
 Query or modify the configuration options for the image.
 If no \fIoption\fR is specified, returns a list describing all of

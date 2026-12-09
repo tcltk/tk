@@ -105,7 +105,10 @@ pathName option ?arg ...?
 [pathName]{.ins} [cget]{.sub} [option]{.arg}
 : Returns the current value of the configuration option given by *option*. *Option* may have any of the values accepted by the **scrollbar** command.
 
-[pathName]{.ins} [configure]{.sub} [option]{.optarg} [value option value]{.optdot}
+[pathName]{.ins} [configure]{.sub} [option]{.optarg}
+: see below ...
+
+[pathName]{.ins} [configure]{.sub} [option]{.arg} [value]{.arg} [option value]{.optdot}
 : Query or modify the configuration options of the widget. If no *option* is specified, returns a list describing all of the available options for *pathName* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list).  If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified).  If one or more *option-value* pairs are specified, then the command modifies the given widget option(s) to have the given value(s);  in this case the command returns an empty string. *Option* may have any of the values accepted by the **scrollbar** command.
 
 [pathName]{.ins} [delta]{.sub} [deltaX]{.arg} [deltaY]{.arg}
@@ -134,7 +137,7 @@ When the user interacts with the scrollbar, for example by dragging the slider, 
 [prefix]{.ins} [scroll]{.sub} [number]{.arg} [pages]{.lit}
 : The widget should adjust its view by *number* pages. It is up to the widget to define the meaning of a page;  typically it is slightly less than what fits in the window, so that there is a slight overlap between the old and new views. *Number* is either 1, which means the next page should become visible, or -1, which means that the previous page should become visible. Fractional numbers are rounded away from 0, so scrolling 0.001 pages has the same effect as scrolling 1 page.
 
-*prefix* **scroll** *number* **units**
+[prefix]{.ins} [scroll]{.sub} [number]{.arg} [units]{.lit}
 : The widget should adjust its view by *number* units. The units are defined in whatever way makes sense for the widget, such as characters or lines in a text widget. *Number* is either 1, which means one unit should scroll off the top or left of the window, or -1, which means that one unit should scroll off the bottom or right of the window. Fractional numbers are rounded away from 0, so scrolling 0.001 units has the same effect as scrolling 1 unit.
 
 

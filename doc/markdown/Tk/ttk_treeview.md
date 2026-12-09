@@ -311,24 +311,23 @@ In addition to the standard **cget**, **configure**, **instate**, **state**, **s
     cell
     : A data cell.
 
+    [pathname]{.ins} [identify]{.sub} [item]{.lit} [x]{.arg} [y]{.arg}
+    : Returns the identifier of the item at position *x,y*.
 
-[pathname]{.ins} [identify]{.sub} [item]{.lit} [x]{.arg} [y]{.arg}
-: Returns the identifier of the item at position *x,y*.
+    [pathname]{.ins} [identify]{.sub} [column]{.lit} [x]{.arg} [y]{.arg}
+    : Returns the display column identifier of the cell at position *x,y*. The tree column has ID **#0**.
 
-[pathname]{.ins} [identify]{.sub} [column]{.lit} [x]{.arg} [y]{.arg}
-: Returns the display column identifier of the cell at position *x,y*. The tree column has ID **#0**.
+    [pathname]{.ins} [identify]{.sub} [cell]{.lit} [x]{.arg} [y]{.arg}
+    : Returns the cell identifier of the cell at position *x,y*. A cell identifier is a list of item ID and column ID.
 
-[pathname]{.ins} [identify]{.sub} [cell]{.lit} [x]{.arg} [y]{.arg}
-: Returns the cell identifier of the cell at position *x,y*. A cell identifier is a list of item ID and column ID.
+    [pathname]{.ins} [identify]{.sub} [element]{.lit} [x]{.arg} [y]{.arg}
+    : The element at position *x,y*.
 
-[pathname]{.ins} [identify]{.sub} [element]{.lit} [x]{.arg} [y]{.arg}
-: The element at position *x,y*.
-
-[pathname]{.ins} [identify]{.sub} [row]{.lit} [x]{.arg} [y]{.arg}
-: Obsolescent synonym for *pathname* **identify item**.
+    [pathname]{.ins} [identify]{.sub} [row]{.lit} [x]{.arg} [y]{.arg}
+    : Obsolescent synonym for *pathname* **identify item**.
 
 
-See [Column identifiers] for a discussion of display columns and data columns.
+    See [Column identifiers] for a discussion of display columns and data columns.
 
 [pathname]{.ins} [index]{.sub} [item]{.arg} [?index?]{.arg}
 : Returns the numeric index of *item* within its parent's list of children or if *index* is specified, the index of the item at *index* in *item*'s list of children. See [Indices] for valid forms of *index*.
@@ -530,8 +529,8 @@ See [Column identifiers] for a discussion of display columns and data columns.
 
     The binding *script* undergoes **%**-substitutions before evaluation; see [bind](n) for details.
 
-[pathName]{.ins} [tag]{.sub} [cell]{.lit} [subcommand...]{.arg}
-: Manages tags on individual cells. A *cellList* argument may be a single cell or a list of cells.
+    [pathName]{.ins} [tag]{.sub} [cell]{.lit} [subcommand...]{.arg}
+    : Manages tags on individual cells. A *cellList* argument may be a single cell or a list of cells.
 
     [pathName]{.ins} [tag]{.sub} [cell]{.lit} [add]{.lit} [tagName]{.arg} [cellList]{.arg}
     : Adds tag *tagName* to each of the cells in *cellList*. If *tagName* is already present for a particular cell, then the tag list for that cell is not changed.
@@ -542,21 +541,21 @@ See [Column identifiers] for a discussion of display columns and data columns.
     [pathName]{.ins} [tag]{.sub} [cell]{.lit} [remove]{.lit} [tagName]{.arg} [cellList]{.optarg}
     : Removes tag *tagName* from each of the cells in *cellList*. If *cellList* is omitted, tag *tagName* is removed from all cells in the tree.
 
+    [pathName]{.ins} [tag]{.sub} [configure]{.lit} [tagName]{.arg} [option]{.optarg} [value option value...]{.optarg}
+    : Query or modify the options for tag *tagName*. If one or more *option* and *value* pairs are specified, each option is set to the following value. If a single *option* is specified, the value of that option is returned (or the empty string if the option has not been specified for *tagName*). With no arguments, a dictionary of the option settings for tag *tagName* is returned. See [Tag options] for the list of available options.
 
-[pathName]{.ins} [tag]{.sub} [configure]{.lit} [tagName]{.arg} [option]{.optarg} [value option value...]{.optarg}
-: Query or modify the options for tag *tagName*. If one or more *option* and *value* pairs are specified, each option is set to the following value. If a single *option* is specified, the value of that option is returned (or the empty string if the option has not been specified for *tagName*). With no arguments, a dictionary of the option settings for tag *tagName* is returned. See [Tag options] for the list of available options.
+    [pathName]{.ins} [tag]{.sub} [delete]{.lit} [tagName]{.arg}
+    : Deletes tag *tagName* and any associated information. The tag is deleted from all items and cells in the widget and also any other information associated with the tag is deleted, such as bindings and display information.
 
-[pathName]{.ins} [tag]{.sub} [delete]{.lit} [tagName]{.arg}
-: Deletes tag *tagName* and any associated information. The tag is deleted from all items and cells in the widget and also any other information associated with the tag is deleted, such as bindings and display information.
+    [pathName]{.ins} [tag]{.sub} [has]{.lit} [tagName]{.arg} [item]{.optarg}
+    : If *item* is specified, returns a boolean value with whether *item* has tag *tagName* or not. Without *item*, returns a list of all items which have tag *tagName*.
 
-[pathName]{.ins} [tag]{.sub} [has]{.lit} [tagName]{.arg} [item]{.optarg}
-: If *item* is specified, returns a boolean value with whether *item* has tag *tagName* or not. Without *item*, returns a list of all items which have tag *tagName*.
+    [pathName]{.ins} [tag]{.sub} [names]{.lit}
+    : Returns a list of all tags used by the widget.
 
-[pathName]{.ins} [tag]{.sub} [names]{.lit}
-: Returns a list of all tags used by the widget.
+    [pathName]{.ins} [tag]{.sub} [remove]{.lit} [tagName]{.arg} [itemList]{.optarg}
+    : Removes tag *tagName* from each of the items in *itemList*. If *itemList* is omitted, then tag *tagName* is removed from all items in the tree. If tag *tagName* is not present for an item, then the **-tags** for that item are not changed.
 
-[pathName]{.ins} [tag]{.sub} [remove]{.lit} [tagName]{.arg} [itemList]{.optarg}
-: Removes tag *tagName* from each of the items in *itemList*. If *itemList* is omitted, then tag *tagName* is removed from all items in the tree. If tag *tagName* is not present for an item, then the **-tags** for that item are not changed.
 
 [pathname]{.ins} [unhide]{.sub} [-recurse]{.optarg} [itemList]{.arg}
 : Unhide all of the items in *itemList*. Same as "*pathname* **item** *item* **-hidden 0**" for each item in *itemList*. With the *-recurse* option, will also unhide all of their descendants. Use **{}** for root item.

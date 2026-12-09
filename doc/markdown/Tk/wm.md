@@ -158,12 +158,11 @@ The legal forms for the **wm** command are:
     [**normal**]{version="8.6"}
     : [indicates a window that has no special interpretation.]{version="8.6"}
 
+    [-zoomed]{.lit}
+    : Requests that the window should be maximized. This is the same as **wm state zoomed** on Windows and macOS.
 
-[-zoomed]{.lit}
-: Requests that the window should be maximized. This is the same as **wm state zoomed** on Windows and macOS.
 
-
-On X11, changes to window attributes are performed asynchronously. Querying the value of an attribute returns the current state, which will not be the same as the value most recently set if the window manager has not yet processed the request or if it does not support the attribute.
+    On X11, changes to window attributes are performed asynchronously. Querying the value of an attribute returns the current state, which will not be the same as the value most recently set if the window manager has not yet processed the request or if it does not support the attribute.
 
 [wm]{.cmd} [client]{.sub} [window]{.arg} [name]{.optarg}
 : If *name* is specified, this command stores *name* (which should be the name of the host on which the application is executing) in *window*'s **WM\_CLIENT\_MACHINE** property for use by the window manager or session manager. The command returns an empty string in this case. If *name* is not specified, the command returns the last name set in a **wm client** command for *window*. If *name* is specified as an empty string, the command deletes the **WM\_CLIENT\_MACHINE** property from *window*.

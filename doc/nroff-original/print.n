@@ -9,7 +9,7 @@
 .so man.macros
 .BS
 .SH NAME
-print \- Print canvas and text widgets using native dialogs and APIs.
+tk print \- Print canvas and text widgets using native dialogs and APIs.
 .SH SYNOPSIS
 \fBtk print \fIwindow\fR
 .

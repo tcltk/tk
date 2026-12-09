@@ -122,7 +122,9 @@ Returns the current value of the configuration option given by
 \fBpanedwindow\fR command.
 .\" METHOD: configure
 .TP
-\fIpathName \fBconfigure \fR?\fIoption\fR? ?\fIvalue option value ...\fR?
+\fIpathName \fBconfigure \fR?\fIoption\fR?
+.TP
+\fIpathName \fBconfigure \fR\fIoption value\fR ?\fIoption value ...\fR?
 .
 Query or modify the configuration options of the widget.  If no
 \fIoption\fR is specified, returns a list describing all of the
@@ -159,7 +161,9 @@ Query a management option for \fIwindow\fR.  \fIOption\fR may be any
 value allowed by the \fBpaneconfigure\fR subcommand.
 .\" METHOD: paneconfigure
 .TP
-\fIpathName \fBpaneconfigure \fIwindow \fR?\fIoption\fR? ?\fIvalue option value ...\fR?
+\fIpathName \fBpaneconfigure \fIwindow \fR?\fIoption\fR?
+.TP
+\fIpathName \fBpaneconfigure \fIwindow \fR\fIoption value\fR ?\fIoption value ...\fR?
 .
 Query or modify the management options for \fIwindow\fR.  If no
 \fIoption\fR is specified, returns a list describing all of the

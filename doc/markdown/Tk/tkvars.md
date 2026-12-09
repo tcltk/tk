@@ -54,10 +54,9 @@ The following Tcl variables are either set or used by Tk at various times in its
 
     \[**list svg -scale** \[[expr] {$**tk::scalingPct** / 100.0}\]\]
 
+    Typical values are {**svg -scale** 1.0}, {**svg -scale** 1.25}, {**svg -scale** 2.0}, etc.  It is recommended to pass the value of this variable to the commands **image create photo**, *imageName* **configure**, *imageName* **put**, and *imageName* [read] as the value of their **-format** option when creating or manipulating SVG images, to make sure that their sizes will correspond to the display's DPI scaling level.
 
-Typical values are {**svg -scale** 1.0}, {**svg -scale** 1.25}, {**svg -scale** 2.0}, etc.  It is recommended to pass the value of this variable to the commands **image create photo**, *imageName* **configure**, *imageName* **put**, and *imageName* [read] as the value of their **-format** option when creating or manipulating SVG images, to make sure that their sizes will correspond to the display's DPI scaling level.
-
-Note that any access to this variable is supposed to be strictly read-only!  Note also that whenever the scaling factor used to convert between physical units and pixels is changed via **tk scaling**, the value of the variable **tk::svgFmt** is automatically updated.
+    Note that any access to this variable is supposed to be strictly read-only!  Note also that whenever the scaling factor used to convert between physical units and pixels is changed via **tk scaling**, the value of the variable **tk::svgFmt** is automatically updated.
 
 **tk\_version**
 : Tk sets this variable in the interpreter for each application. The variable holds the current version number of the Tk library in the form *major*.*minor*.  *Major* and *minor* are integers.  The major version number increases in any Tk release that includes changes that are not backward compatible (i.e. whenever existing Tk applications and scripts may have to change to work with the new release).  The minor version number increases with each new release of Tk, except that it resets to zero whenever the major version number changes.

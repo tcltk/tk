@@ -27,7 +27,8 @@ photo - Full-color images
 
 [imageName]{.ins} [blank]{.sub}
 [imageName]{.ins} [cget]{.sub} [option]{.arg}
-[imageName]{.ins} [configure]{.sub} [option]{.optarg} [value option value]{.optdot}
+[imageName]{.ins} [configure]{.sub} [option]{.optarg}
+[imageName]{.ins} [configure]{.sub} [option]{.arg} [value]{.arg} [option value]{.optdot}
 [imageName]{.ins} [copy]{.sub} [sourceImage]{.arg} [option value(s)]{.optdot}
 [imageName]{.ins} [data]{.sub} [option value(s)]{.optdot}
 [imageName]{.ins} [get]{.sub} [x]{.arg} [y]{.arg} [option]{.optarg}
@@ -91,7 +92,10 @@ The following commands are possible for photo images:
 [imageName]{.ins} [cget]{.sub} [option]{.arg}
 : Returns the current value of the configuration option given by *option*. *Option* may have any of the values accepted by the [image create][image] **photo** command.
 
-[imageName]{.ins} [configure]{.sub} [option]{.optarg} [value option value]{.optdot}
+[imageName]{.ins} [configure]{.sub} [option]{.optarg}
+: see below ...
+
+[imageName]{.ins} [configure]{.sub} [option]{.arg} [value]{.arg} [option value]{.optdot}
 : Query or modify the configuration options for the image. If no *option* is specified, returns a list describing all of the available options for *imageName* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list).  If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified).  If one or more *option-value* pairs are specified, then the command modifies the given option(s) to have the given value(s);  in this case the command returns an empty string. *Option* may have any of the values accepted by the [image create][image] **photo** command. [Note that setting the **-metadata** option without any other option will not invoke the image format driver to recreate the bitmap.]{version="9.0"}
 
 [imageName]{.ins} [copy]{.sub} [sourceImage]{.arg} [option value(s)]{.optdot}

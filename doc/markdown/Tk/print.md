@@ -21,7 +21,7 @@ Copyright:
 
 # Name
 
-print - Print canvas and text widgets using native dialogs and APIs.
+tk print - Print canvas and text widgets using native dialogs and APIs.
 
 # Synopsis
 

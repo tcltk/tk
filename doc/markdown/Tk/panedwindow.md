@@ -104,7 +104,10 @@ pathName option ?arg ...?
 [pathName]{.ins} [cget]{.sub} [option]{.arg}
 : Returns the current value of the configuration option given by *option*.  *Option* may have any of the values accepted by the **panedwindow** command.
 
-[pathName]{.ins} [configure]{.sub} [option]{.optarg} [value option value]{.optdot}
+[pathName]{.ins} [configure]{.sub} [option]{.optarg}
+: see below ...
+
+[pathName]{.ins} [configure]{.sub} [option]{.arg} [value]{.arg} [option value]{.optdot}
 : Query or modify the configuration options of the widget.  If no *option* is specified, returns a list describing all of the available options for *pathName* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list).  If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified).  If one or more *option-value* pairs are specified, then the command modifies the given widget option(s) to have the given value(s);  in this case the command returns an empty string. *Option* may have any of the values accepted by the **panedwindow** command.
 
 [pathName]{.ins} [forget]{.sub} [window]{.arg} [window]{.optdot}
@@ -116,7 +119,10 @@ pathName option ?arg ...?
 [pathName]{.ins} [panecget]{.sub} [window]{.arg} [option]{.arg}
 : Query a management option for *window*.  *Option* may be any value allowed by the **paneconfigure** subcommand.
 
-[pathName]{.ins} [paneconfigure]{.sub} [window]{.arg} [option]{.optarg} [value option value]{.optdot}
+[pathName]{.ins} [paneconfigure]{.sub} [window]{.arg} [option]{.optarg}
+: see below ...
+
+[pathName]{.ins} [paneconfigure]{.sub} [window]{.arg} [option]{.arg} [value]{.arg} [option value]{.optdot}
 : Query or modify the management options for *window*.  If no *option* is specified, returns a list describing all of the available options for *pathName* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list).  If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified).  If one or more *option-value* pairs are specified, then the command modifies the given widget option(s) to have the given value(s);  in this case the command returns an empty string.  The following options are supported:
 
     [-after]{.lit} [window]{.arg}
@@ -161,9 +167,9 @@ pathName option ?arg ...?
     **never**
     : This pane will never stretch.
 
+    [-width]{.lit} [size]{.arg}
+    : Specify a width for the window.  The width will be the outer dimension of the window including its border, if any.  If *size* is an empty string, or if **-width** is not specified, then the width requested internally by the window will be used initially; the width may later be adjusted by the movement of sashes in the panedwindow.  *Size* may be any value accepted by [Tk\_GetPixels][GetPixels].
 
-[-width]{.lit} [size]{.arg}
-: Specify a width for the window.  The width will be the outer dimension of the window including its border, if any.  If *size* is an empty string, or if **-width** is not specified, then the width requested internally by the window will be used initially; the width may later be adjusted by the movement of sashes in the panedwindow.  *Size* may be any value accepted by [Tk\_GetPixels][GetPixels].
 
 [pathName]{.ins} [panes]{.sub}
 : Returns an ordered list of the widgets managed by *pathName*.

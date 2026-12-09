@@ -324,48 +324,51 @@ pathName option ?arg ...?
 
     If this option has not been specified, or if there is no entry in *varName* for a given color, then Tk uses the red, green, and blue intensities from the X color.
 
-[-colormode]{.lit} [mode]{.arg}
-: Specifies how to output color information. *Mode* must be either **color** (for full color output), **gray** (convert all colors to their gray-scale equivalents) or **mono** (convert all colors to black or white).
+    [-colormode]{.lit} [mode]{.arg}
+    : Specifies how to output color information. *Mode* must be either **color** (for full color output), **gray** (convert all colors to their gray-scale equivalents) or **mono** (convert all colors to black or white).
 
-[-file]{.lit} [fileName]{.arg}
-: Specifies the name of the file in which to write the Postscript. If this option and the **-channel** option are not specified then the Postscript is returned as the result of the command.
+    [-file]{.lit} [fileName]{.arg}
+    : Specifies the name of the file in which to write the Postscript. If this option and the **-channel** option are not specified then the Postscript is returned as the result of the command.
 
-[-fontmap]{.lit} [varName]{.arg}
-: *VarName* must be the name of an array variable that specifies a font mapping to use in the Postscript. Each element of *varName* must consist of a Tcl list with two elements, which are the name and point size of a Postscript font. When outputting Postscript commands for a particular font, Tk checks to see if *varName* contains an element with the same name as the font. If there is such an element, then the font information contained in that element is used in the Postscript. Otherwise Tk attempts to guess what Postscript font to use. Tk's guesses generally only work for well-known fonts such as Times and Helvetica and Courier, and only if the X font name does not omit any dashes up through the point size.
+    [-fontmap]{.lit} [varName]{.arg}
+    : *VarName* must be the name of an array variable that specifies a font mapping to use in the Postscript. Each element of *varName* must consist of a Tcl list with two elements, which are the name and point size of a Postscript font. When outputting Postscript commands for a particular font, Tk checks to see if *varName* contains an element with the same name as the font. If there is such an element, then the font information contained in that element is used in the Postscript. Otherwise Tk attempts to guess what Postscript font to use. Tk's guesses generally only work for well-known fonts such as Times and Helvetica and Courier, and only if the X font name does not omit any dashes up through the point size.
+
 
     For example, **-\*-Courier-Bold-R-Normal--\*-120-\*** will work but **\*Courier-Bold-R-Normal\*120\*** will not; Tk needs the dashes to parse the font name).
 
-[-height]{.lit} [size]{.arg}
-: Specifies the height of the area of the canvas to print. Defaults to the height of the canvas window.
+    [-height]{.lit} [size]{.arg}
+    : Specifies the height of the area of the canvas to print. Defaults to the height of the canvas window.
 
-[-pageanchor]{.lit} [anchor]{.arg}
-: Specifies which point of the printed area of the canvas should appear over the positioning point on the page (which is given by the **-pagex** and **-pagey** options).
+    [-pageanchor]{.lit} [anchor]{.arg}
+    : Specifies which point of the printed area of the canvas should appear over the positioning point on the page (which is given by the **-pagex** and **-pagey** options).
+
 
     For example, **-pageanchor n** means that the top center of the area of the canvas being printed (as it appears in the canvas window) should be over the positioning point. Defaults to **center**.
 
-[-pageheight]{.lit} [size]{.arg}
-: Specifies that the Postscript should be scaled in both x and y so that the printed area is *size* high on the Postscript page. *Size* consists of a floating-point number followed by **c** for centimeters, **i** for inches, **m** for millimeters, or **p** or nothing for printer's points (1/72 inch). Defaults to the height of the printed area on the screen. If both **-pageheight** and **-pagewidth** are specified then the scale factor from **-pagewidth** is used (non-uniform scaling is not implemented).
+    [-pageheight]{.lit} [size]{.arg}
+    : Specifies that the Postscript should be scaled in both x and y so that the printed area is *size* high on the Postscript page. *Size* consists of a floating-point number followed by **c** for centimeters, **i** for inches, **m** for millimeters, or **p** or nothing for printer's points (1/72 inch). Defaults to the height of the printed area on the screen. If both **-pageheight** and **-pagewidth** are specified then the scale factor from **-pagewidth** is used (non-uniform scaling is not implemented).
 
-[-pagewidth]{.lit} [size]{.arg}
-: Specifies that the Postscript should be scaled in both x and y so that the printed area is *size* wide on the Postscript page. *Size* has the same form as for **-pageheight**. Defaults to the width of the printed area on the screen. If both **-pageheight** and **-pagewidth** are specified then the scale factor from **-pagewidth** is used (non-uniform scaling is not implemented).
+    [-pagewidth]{.lit} [size]{.arg}
+    : Specifies that the Postscript should be scaled in both x and y so that the printed area is *size* wide on the Postscript page. *Size* has the same form as for **-pageheight**. Defaults to the width of the printed area on the screen. If both **-pageheight** and **-pagewidth** are specified then the scale factor from **-pagewidth** is used (non-uniform scaling is not implemented).
 
-[-pagex]{.lit} [position]{.arg}
-: *Position* gives the x-coordinate of the positioning point on the Postscript page, using any of the forms allowed for **-pageheight**. Used in conjunction with the **-pagey** and **-pageanchor** options to determine where the printed area appears on the Postscript page. Defaults to the center of the page.
+    [-pagex]{.lit} [position]{.arg}
+    : *Position* gives the x-coordinate of the positioning point on the Postscript page, using any of the forms allowed for **-pageheight**. Used in conjunction with the **-pagey** and **-pageanchor** options to determine where the printed area appears on the Postscript page. Defaults to the center of the page.
 
-[-pagey]{.lit} [position]{.arg}
-: *Position* gives the y-coordinate of the positioning point on the Postscript page, using any of the forms allowed for **-pageheight**. Used in conjunction with the **-pagex** and **-pageanchor** options to determine where the printed area appears on the Postscript page. Defaults to the center of the page.
+    [-pagey]{.lit} [position]{.arg}
+    : *Position* gives the y-coordinate of the positioning point on the Postscript page, using any of the forms allowed for **-pageheight**. Used in conjunction with the **-pagex** and **-pageanchor** options to determine where the printed area appears on the Postscript page. Defaults to the center of the page.
 
-[-rotate]{.lit} [boolean]{.arg}
-: *Boolean* specifies whether the printed area is to be rotated 90 degrees. In non-rotated output the x-axis of the printed area runs along the short dimension of the page ("portrait" orientation); in rotated output the x-axis runs along the long dimension of the page ("landscape" orientation). Defaults to non-rotated.
+    [-rotate]{.lit} [boolean]{.arg}
+    : *Boolean* specifies whether the printed area is to be rotated 90 degrees. In non-rotated output the x-axis of the printed area runs along the short dimension of the page ("portrait" orientation); in rotated output the x-axis runs along the long dimension of the page ("landscape" orientation). Defaults to non-rotated.
 
-[-width]{.lit} [size]{.arg}
-: Specifies the width of the area of the canvas to print. Defaults to the width of the canvas window.
+    [-width]{.lit} [size]{.arg}
+    : Specifies the width of the area of the canvas to print. Defaults to the width of the canvas window.
 
-[-x]{.lit} [position]{.arg}
-: Specifies the x-coordinate of the left edge of the area of the canvas that is to be printed, in canvas coordinates, not window coordinates. Defaults to the coordinate of the left edge of the window.
+    [-x]{.lit} [position]{.arg}
+    : Specifies the x-coordinate of the left edge of the area of the canvas that is to be printed, in canvas coordinates, not window coordinates. Defaults to the coordinate of the left edge of the window.
 
-[-y]{.lit} [position]{.arg}
-: Specifies the y-coordinate of the top edge of the area of the canvas that is to be printed, in canvas coordinates, not window coordinates. Defaults to the coordinate of the top edge of the window.
+    [-y]{.lit} [position]{.arg}
+    : Specifies the y-coordinate of the top edge of the area of the canvas that is to be printed, in canvas coordinates, not window coordinates. Defaults to the coordinate of the top edge of the window.
+
 
 [pathName]{.ins} [raise]{.sub} [tagOrId]{.arg} [aboveThis]{.optarg}
 : Move all of the items given by *tagOrId* to a new position in the display list just after the item given by *aboveThis*. If *tagOrId* refers to more than one item then all are moved but the relative order of the moved items will not be changed. *AboveThis* is a tag or id; if it refers to more than one item then the last (topmost) of these items in the display list is used as the destination location for the moved items. This command returns an empty string.
@@ -572,14 +575,13 @@ The following extra options are supported for arcs:
 
     *distance* > 0 creates a clockwise arc .br *distance* < 0 creates an counter-clockwise arc .br *distance* = 0 creates an arc as if this option had not been specified
 
+    If you want the arc to have a specific radius, *r*, use the formula:
 
-If you want the arc to have a specific radius, *r*, use the formula:
+    *distance* = *r* ± sqrt(*r*\*\*2 - (chordLength / 2)\*\*2)
 
-*distance* = *r* ± sqrt(*r*\*\*2 - (chordLength / 2)\*\*2)
+    choosing the minus sign for the minor arc and the plus sign for the major arc.
 
-choosing the minus sign for the minor arc and the plus sign for the major arc.
-
-Note that **itemcget -height** always returns 0 so that introspection code can be kept simple.
+    Note that **itemcget -height** always returns 0 so that introspection code can be kept simple.
 
 [-style]{.lit} [type]{.arg}
 : Specifies how to draw the arc. If *type* is **pieslice** (the default) then the arc's region is defined by a section of the oval's perimeter plus two line segments, one between the center of the oval and each end of the perimeter section. If *type* is **chord** then the arc's region is defined by a section of the oval's perimeter plus a single line segment connecting the two end points of the perimeter section. If *type* is **arc** then the arc's region consists of a section of the perimeter alone. In this last case the **-fill** option is ignored.

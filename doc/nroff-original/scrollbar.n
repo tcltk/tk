@@ -127,7 +127,9 @@ by \fIoption\fR.
 command.
 .\" METHOD: configure
 .TP
-\fIpathName \fBconfigure\fR ?\fIoption\fR? ?\fIvalue option value ...\fR?
+\fIpathName \fBconfigure\fR ?\fIoption\fR?
+.TP
+\fIpathName \fBconfigure\fR \fIoption value\fR ?\fIoption value ...\fR?
 .
 Query or modify the configuration options of the widget.
 If no \fIoption\fR is specified, returns a list describing all of
@@ -218,7 +220,7 @@ If \fIfraction\fR is 0 it refers to the beginning of the
 document.  1.0 refers to the end of the document, 0.333
 refers to a point one-third of the way through the document,
 and so on.
-.\" METHOD: scroll
+.\" METHOD: scroll pages
 .TP
 \fIprefix \fBscroll \fInumber \fBpages\fR
 .
@@ -230,6 +232,7 @@ is a slight overlap between the old and new views.
 become visible, or \-1, which means that the previous page should
 become visible. Fractional numbers are rounded away from 0, so
 scrolling 0.001 pages has the same effect as scrolling 1 page.
+.\" METHOD: scroll units
 .TP
 \fIprefix \fBscroll \fInumber \fBunits\fR
 .
