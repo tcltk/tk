@@ -420,6 +420,20 @@ ScreenChanged(
     if (!XRRUpdateConfiguration(eventPtr)) {
 	return 0;
     }
+
+    /*
+     * Xwayland reports a screen of size 0x0 while the monitor is off.
+     * Ignore it, otherwise the size in millimeters would become 0 and
+     * stay 0 when the monitor is switched on again.
+     */
+
+    if ((WidthOfScreen(screenPtr) <= 0) || (HeightOfScreen(screenPtr) <= 0)) {
+	WidthOfScreen(screenPtr) = width;
+	HeightOfScreen(screenPtr) = height;
+	WidthMMOfScreen(screenPtr) = widthMM;
+	HeightMMOfScreen(screenPtr) = heightMM;
+	return 1;
+    }
     if ((width > 0) && (WidthOfScreen(screenPtr) != width)) {
 	WidthMMOfScreen(screenPtr) = (int)
 		((double) widthMM * WidthOfScreen(screenPtr) / width + 0.5);
