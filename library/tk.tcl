@@ -461,11 +461,16 @@ switch -exact -- [tk windowingsystem] {
     }
 
     "wayland" {
-	event add <<Cut>>		<Control-x> <Control-Lock-X>
-	event add <<Copy>>		<Control-c> <Control-Lock-C>
-	event add <<Paste>>		<Control-v> <Control-Lock-V>
-	event add <<Undo>>		<Control-z> <Control-Lock-Z>
-	event add <<Redo>>		<Control-Z> <Control-Lock-z>
+	event add <<Cut>>		<Control-x> <Shift-Delete> <F20> <Control-Lock-X>
+	event add <<Copy>>		<Control-c> <Control-Insert> <F16> <Control-Lock-C>
+	event add <<Paste>>		<Control-v> <Shift-Insert> <F18> <Control-Lock-V>
+	event add <<Undo>>		<Control-z> <Control-Lock-Z> <Undo>
+	event add <<Redo>>		<Control-Z> <Control-Lock-z> <Redo>
+	catch {
+	    event add <<Cut>> <XF86Cut>
+	    event add <<Copy>> <XF86Copy>
+	    event add <<Paste>> <XF86Paste>
+	}
 	event add <<SelectAll>>		<Control-a>
 	event add <<NextChar>>		<Right>
 	event add <<SelectNextChar>>	<Shift-Right>

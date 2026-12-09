@@ -108,7 +108,7 @@ CharIndexForByteOffset(
  *	commands but is currently ignored.
  *
  * Results:
- 
+
  *	Returns TCL_OK on success. On success the interpreter result is either
  *	set to the index of the requested cluster boundary, or is left unset
  *	when no result exists (see below).

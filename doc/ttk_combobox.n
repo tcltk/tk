@@ -16,7 +16,7 @@ ttk::combobox \- text field with popdown selection list
 .PP
 A \fBttk::combobox\fR combines a text field with a pop-down list of values;
 the user may select the value of the text field from among the
-values in the list.
+values in the list. On Wayland the pop-down box is bounded by the toplevel window 
 .SO ttk_widget
 \-class	\-cursor	\-takefocus
 \-style	\-placeholder	\-placeholderforeground

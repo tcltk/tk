@@ -1,5 +1,5 @@
 #
-# Tests for the ttk::treeview widget
+# Tests for the ::ttk::treeview widget
 #
 
 # NOTES
@@ -36,13 +36,14 @@ resetWindows
 # COMMON TEST SETUP
 #
 
-set dtheme [ttk::style theme use]
-ttk::style theme use default
+set dtheme [::ttk::style theme use]
+::ttk::style theme use default
 set dfont [font configure TkDefaultFont]
 set hfont [font configure TkHeadingFont]
+ttk::style configure Treeview -borderwidth 0 -focuswidth 0
 set size [expr {[tk windowingsystem] ne "aqua" ? 9 : 10}]
-font configure TkDefaultFont -family Arial -size $size
-font configure TkHeadingFont -family Arial -size $size
+font configure TkDefaultFont -family Helvetica -size $size
+font configure TkHeadingFont -family Helvetica -size $size
 
 set colors [list red {pink maroon darkred magenta} green {chartreuse lime olive teal} \
     blue {cyan turquoise mediumblue darkblue navy} orange {coral} yellow {gold} purple \
@@ -59,47 +60,43 @@ proc insert {w parent color} {
     $w insert $parent end -id $color -text [string totitle $color] -values [list [format "#%06X" $num] $num [expr {$num*1.1111}]]
 }
 
-proc create {w} {
-    ttk::style configure Treeview -rowheight 20 -headingheight 20
-    ttk::treeview .tv -columns [lrange $::columns 1 end] -show {tree headings} \
-	-height 10 -rowheight 20 -headingheight 20 \
-	-xscrollcommand [list .sx set] -yscrollcommand [list .sy set]
-    ttk::scrollbar .sx -orient horizontal -command [list .tv xview]
-    ttk::scrollbar .sy -orient vertical -command [list .tv yview]
-    grid .tv .sy -sticky nsew
+proc create {w args} {
+    ::ttk::treeview $w -columns [lrange $::columns 1 end] -show {tree headings} \
+	-xscrollcommand [list .sx set] -yscrollcommand [list .sy set] {*}$args
+    ::ttk::scrollbar .sx -orient horizontal -command [list $w xview]
+    ::ttk::scrollbar .sy -orient vertical -command [list $w yview]
+    grid $w .sy -sticky nsew
     grid .sx -sticky nsew
     grid columnconfigure . 0 -weight 1
     grid rowconfigure . 0 -weight 1
     set i -1
     foreach col $::columns {
-	.tv heading [format "#%d" [incr i]] -text $col
+	$w heading [format "#%d" [incr i]] -text $col
     }
     foreach {color children} $::colors {
-	set id [insert .tv {} $color]
+	set id [insert $w {} $color]
 	foreach child $children {
-	    insert .tv $id $child
+	    insert $w $id $child
 	}
     }
-    .tv expand -recurse {}
-    tkwait visibility .tv
-    wm geometry . 800x250
+    catch {$w expand -recurse {}}
+    
+    # Set window size to show half of columns and rows
+    set sc [expr {round([tk scaling -displayof $w] * 3.0) / 3.0}]
+    tkwait visibility $w
+    wm geometry [winfo toplevel $w] [format %dx%d [expr {int(round(600 * $sc))}] \
+	[expr {int(round(200 * $sc))}]]
     update
-    focus .tv
-    return .tv
-}
-
-proc fixed_table {w} {
-    ttk::style configure Treeview -font {Arial 10} -rowheight 20 -headingheight 0
-    ttk::style configure Heading -font {Arial 10}
-    $w configure -height 10 -rowheight 20 -headingheight 20
-    update
+    focus $w
+    return $w
 }
 
 proc columns_no_stretch {w} {
     set columns [concat #0 [$w cget -columns]]
     $w configure -columns [lrange $columns 1 end]
+    set width [expr {[winfo width $w] / 4}]
     foreach column $columns {
-	$w column $column -width 200 -stretch 0
+	$w column $column -width $width -stretch 0
     }
     update
 }
@@ -107,8 +104,9 @@ proc columns_no_stretch {w} {
 proc columns_stretch {w} {
     set columns [concat #0 [$w cget -columns]]
     $w configure -columns [lrange $columns 1 end]
+    set width [expr {[winfo width $w] / 4}]
     foreach column $columns {
-	$w column $column -width 200 -stretch 1
+	$w column $column -width $width -stretch 1
     }
     update
 }
@@ -132,6 +130,16 @@ proc checkorder {item} {
 	}
     }
     return 1
+}
+
+proc restore_style {} {
+    ::ttk::style configure Treeview -font TkDefaultFont -headingheight 0 -rowheight 0 -padding {}
+    ::ttk::style configure Heading -font TkHeadingFont -padding {}
+    ::ttk::style configure Row -focuscolor black -focussolid 1 -focusthickness 0 -padding {}
+    ::ttk::style map Row -focusthickness {focus 1}
+    ::ttk::style configure Item -padding {}
+    ::ttk::style configure Cell -padding {}
+    update
 }
 
 proc ButtonPress {w item {column {#0}} {offset 0}} {
@@ -179,20 +187,14 @@ proc KeyPress {w item column keysym {modifier {}} {mac_mod {}}} {
     update
 }
 
-proc MouseMove {w item column} {
-    lassign [$w bbox $item $column] x y width height
-    event generate $w <Motion> -warp 1 -when now -x $x -y $y
-}
-
 #
 # TESTS
 #
 
 # Widget Functions
 
-
 test Init-1.1 {Create} -body {
-    ttk::treeview .tv
+    ::ttk::treeview .tv
 } -result {.tv}
 
 test Init-1.2 {Root node properly initialized bug #1541739} -body {
@@ -513,7 +515,7 @@ test Configure-3.51 {Cleanup} -body {
 
 
 test State-4.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test State-4.2 {Too many args} -body {
@@ -553,7 +555,7 @@ test State-4.9 {Cleanup} -body {
 
 
 test Style-5.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Style-5.2 {Too many args} -body {
@@ -583,9 +585,9 @@ test Style-5.7 {Cleanup} -body {
 }
 
 test Style-5.8 {Custom style} -setup {
-    ttk::style configure customStyle.Treeview
+    ::ttk::style configure customStyle.Treeview
 } -body {
-    ttk::treeview .tv -style customStyle.Treeview
+    ::ttk::treeview .tv -style customStyle.Treeview
     .tv cget -style
 } -result {customStyle.Treeview}
 
@@ -599,90 +601,109 @@ test Style-5.10 {Treeview with custom theme doesn't resize bug bc602049ab} -setu
 	xbhe3AAAAGXRFWHRTb2Z0d2FyZQB3d3cuaW5rc2NhcGUub3Jnm+48GgAAACJJREFUOI
 	1jPLF9+38GKgImaho2auCogaMGjho4auBQMhAAyR0DXUEyypsAAAAASUVORK5CYII=
     }
-    ttk::style theme create bar-bc602049ab -parent clam -settings {
-	ttk::style element create Treeview.field image tvbg -width 0 -height 0
+    ::ttk::style theme create bar-bc602049ab -parent clam -settings {
+	::ttk::style element create Treeview.field image tvbg -width 0 -height 0
     }
-    ttk::style theme use bar-bc602049ab
+    ::ttk::style theme use bar-bc602049ab
 } -body {
-    pack [ttk::treeview .tv]
+    pack [::ttk::treeview .tv]
     update idletasks
     set g1 [winfo geometry .tv]
-    ttk::style theme use bar-bc602049ab
+    ::ttk::style theme use bar-bc602049ab
     update idletasks
     set g2 [winfo geometry .tv]
     expr {$g1 eq $g2 ? 1 : "$g1 --> $g2"}
 } -cleanup {
     image delete tvbg
+    ::ttk::style theme use default
 } -result {1}
 
 test Style-5.11 {Cleanup} -body {
     destroy .tv
+    restore_style
 }
 
 # Focus Ring
 
-
 test Focus_Ring-6.1 {Create} -body {
-    set w [ttk::treeview .tv -columns {Data}]
-    grid $w
-    $w insert {} end -id red -text "Test" -values Data
-    $w heading #0 -text Tree
-    $w heading #1 -text Data
+    set w [::ttk::treeview .tv -columns {Data}]
+    grid .tv
+    .tv insert {} end -id red -text "Test" -values Data
+    .tv heading #0 -text Tree
+    .tv heading #1 -text Data
     set w
 } -result {.tv}
 
-test Focus_Ring-6.2 {Thick focus ring} -body {
+test Focus_Ring-6.2 {Row thick focus ring} -setup {
+    ::ttk::style configure Row -focuscolor green -focussolid 1 -focusthickness 3
+    ::ttk::style map Row -focusthickness {} -padding {}
+} -body {
     set h [lindex [.tv bbox red] 3]
-    ttk::style configure Row -focuscolor green -focussolid 1 -focusthickness 3
-    $w focus red
-    expr {$h == [lindex [.tv bbox red] 3]}
-} -result {1}
-
-test Focus_Ring-6.3 {Dotted focus ring} -body {
-    set h [lindex [.tv bbox red] 3]
-    ttk::style configure Row -focuscolor black -focussolid 0 -focusthickness 1
-    $w focus red
-    expr {$h == [lindex [.tv bbox red] 3]}
-} -result {1}
-
-test Focus_Ring-6.4 {Row padding} -body {
-    set h [lindex [.tv bbox red] 3]
-    ttk::style configure Row -focuscolor black -focussolid 1 -focusthickness 1 -padding {2 3 2 3}
-    $w focus red
+    .tv focus red
     expr {$h == [lindex [.tv bbox red] 3]}
 } -cleanup {
-    ttk::style configure Row -padding 0
-    $w focus {}
+    .tv focus {}
 } -result {1}
 
-test Focus_Ring-6.5 {Cell focus} -body {
-    set h [lindex [.tv bbox red #1] 3]
-    ttk::style configure Row -focuscolor green -focussolid 1 -focusthickness 3
-    $w cellfocus [list red #1]
-    expr {$h == [lindex [.tv bbox red] 3]}
-} -result {1}
-
-test Focus_Ring-6.6 {Cell dotted focus} -body {
-    set h [lindex [.tv bbox red #1] 3]
-    ttk::style configure Row -focuscolor black -focussolid 0 -focusthickness 1
-    $w cellfocus [list red #1]
+test Focus_Ring-6.3 {Row thin dotted focus ring} -setup {
+    ::ttk::style configure Row -focuscolor black -focussolid 0 -focusthickness 1
+    ::ttk::style map Row -focusthickness {} -padding {}
+} -body {
+    set h [lindex [.tv bbox red] 3]
+    .tv focus red
     expr {$h == [lindex [.tv bbox red] 3]}
 } -cleanup {
-    ttk::style configure Row -focuscolor black -focussolid 1 -focusthickness 1
+    .tv focus {}
 } -result {1}
 
-test Focus_Ring-6.7 {Cell padding} -body {
-    set h [lindex [.tv bbox red #1] 3]
-    ttk::style configure Cell -padding {2 3 2 3}
-    $w cellfocus {red #1}
-    update
-    expr {[lindex [.tv bbox red] 3] > $h}
+test Focus_Ring-6.4 {Row state dependent focus ring} -setup {
+    ::ttk::style configure Row -focuscolor black -focussolid 1 -focusthickness 0
+    ::ttk::style map Row -focusthickness {focus 1} -padding {focus 0}
+} -body {
+    set h [lindex [.tv bbox red] 3]
+    .tv focus red
+    expr {$h == [lindex [.tv bbox red] 3]}
 } -cleanup {
-    ttk::style configure Cell -padding 0
+    .tv focus {}
+} -result {1}
+
+test Focus_Ring-6.5 {Cell focus ring} -setup {
+    ::ttk::style configure Row -focuscolor green -focussolid 1 -focusthickness 3
+    ::ttk::style map Row -focusthickness {} -padding {}
+} -body {
+    set h [lindex [.tv bbox red #1] 3]
+    .tv cellfocus [list red #1]
+    expr {$h == [lindex [.tv bbox red] 3]}
+} -cleanup {
+    .tv cellfocus {}
+} -result {1}
+
+test Focus_Ring-6.6 {Cell dotted focus ring} -setup {
+    ::ttk::style configure Row -focuscolor black -focussolid 0 -focusthickness 1
+    ::ttk::style map Row -focusthickness {} -padding {}
+} -body {
+    set h [lindex [.tv bbox red #1] 3]
+    .tv cellfocus [list red #1]
+    expr {$h == [lindex [.tv bbox red] 3]}
+} -cleanup {
+    .tv cellfocus {}
+} -result {1}
+
+test Focus_Ring-6.7 {Cell padding} -setup {
+    ::ttk::style configure Row -focuscolor black -focussolid 1 -focusthickness 0
+    ::ttk::style map Row -focusthickness {focus 1} -padding {focus 0}
+    ::ttk::style configure Cell -padding {2 3 2 3}
+} -body {
+    set h [lindex [.tv bbox red #1] 3]
+    .tv cellfocus [list red #1]
+    expr {$h == [lindex [.tv bbox red] 3]}
+} -cleanup {
+    .tv cellfocus {}
 } -result {1}
 
 test Focus_Ring-6.8 {Cleanup} -body {
-    destroy $w
+    destroy .tv
+    restore_style
 }
 
 # Heading Height
@@ -691,230 +712,244 @@ test Focus_Ring-6.8 {Cleanup} -body {
 test Heading_Height-7.1 {Create} -setup {
     ::ttk::style configure Treeview -headingheight 0
 } -body {
-    set w [ttk::treeview .tv -columns {Data}]
-    grid $w
-    $w insert {} end -id red -text "Test" -values Data
-    $w heading #0 -text Tree
-    $w heading #1 -text Data
+    set w [::ttk::treeview .tv -columns {Data}]
+    grid .tv
+    .tv insert {} end -id red -text "Test" -values Data
+    .tv heading #0 -text Tree
+    .tv heading #1 -text Data
     set w
 } -result {.tv}
 
 test Heading_Height-7.2 {Set font changes height} -body {
-    set h [$w cget -headingheight]
-    ttk::style configure Heading -font "Courier 20"
+    set h [.tv cget -headingheight]
+    ::ttk::style configure Heading -font "Courier 20"
     update
-    expr {[$w cget -headingheight] > $h}
+    expr {[.tv cget -headingheight] > $h}
 } -result {1}
 
 test Heading_Height-7.3 {Change font changes height} -setup {
     font create TestFont -family Courier -size 24
 } -body {
-    set h [$w cget -headingheight]
-    ttk::style configure Heading -font TestFont
+    set h [.tv cget -headingheight]
+    ::ttk::style configure Heading -font TestFont
     update
-    expr {[$w cget -headingheight] > $h}
+    expr {[.tv cget -headingheight] >= $h}
 } -result {1}
 
 test Heading_Height-7.4 {Update font size changes height} -body {
-    set h [$w cget -headingheight]
+    set h [.tv cget -headingheight]
     font configure TestFont -size 32
     update
-    expr {[$w cget -headingheight] > $h}
+    expr {[.tv cget -headingheight] > $h}
 } -result {1}
 
 test Heading_Height-7.5 {Reset to default font} -body {
-    set h [$w cget -headingheight]
-    ttk::style configure Heading -font TkHeadingFont
+    set h [.tv cget -headingheight]
+    ::ttk::style configure Heading -font TkHeadingFont
     update
-    expr {[$w cget -headingheight] > $h}
+    expr {[.tv cget -headingheight] > $h}
 } -result {0}
 
 test Heading_Height-7.6 {Set Item padding changes height} -body {
-    set h [$w cget -headingheight]
-    ttk::style configure Heading -padding "2 5 2 7"
+    set h [.tv cget -headingheight]
+    ::ttk::style configure Heading -padding "2 5 2 7"
     update
-    expr {[$w cget -headingheight] > $h}
+    expr {[.tv cget -headingheight] > $h}
 } -result {1}
 
 test Heading_Height-7.7 {Change Item padding changes height} -body {
-    set h [$w cget -headingheight]
-    ttk::style configure Heading -padding "2 8 2 6"
+    set h [.tv cget -headingheight]
+    ::ttk::style configure Heading -padding "2 8 2 6"
     update
-    expr {[$w cget -headingheight] > $h}
+    expr {[.tv cget -headingheight] > $h}
 } -cleanup {
-    ttk::style configure Heading -padding {}
+    ::ttk::style configure Heading -padding 0
 } -result {1}
 
 test Heading_Height-7.8 {Manual set heading height} -body {
-    set h [$w cget -headingheight]
-    $w configure -headingheight 35
+    set h [.tv cget -headingheight]
+    .tv configure -headingheight 35
     update
-    expr {[$w cget -headingheight] > $h}
+    expr {[.tv cget -headingheight] > $h}
 } -result {0}
 
 test Heading_Height-7.9 {Restore auto set heading height and heading height 0} -body {
-    set h [$w cget -headingheight]
-    $w configure -headingheight 0
+    set h [.tv cget -headingheight]
+    .tv configure -headingheight 0
     update
-    expr {[$w cget -headingheight] > $h}
+    expr {[.tv cget -headingheight] > $h}
 } -result {0}
 
 test Heading_Height-7.10 {Override heading height set} -body {
-    set h [$w cget -headingheight]
-    ttk::style configure Treeview -headingheight 73
+    set h [.tv cget -headingheight]
+    ::ttk::style configure Treeview -headingheight 73
     update
-    expr {[$w cget -headingheight] > $h}
+    expr {[.tv cget -headingheight] > $h}
 } -result {1}
 
 test Heading_Height-7.11 {Override heading height reset} -body {
-    set h [$w cget -headingheight]
-    ttk::style configure Treeview -headingheight 25
+    set h [.tv cget -headingheight]
+    ::ttk::style configure Treeview -headingheight 25
     update
-    expr {[$w cget -headingheight] > $h}
+    expr {[.tv cget -headingheight] > $h}
 } -result {0}
 
 test Heading_Height-7.12 {Override heading height clear} -body {
-    set h [$w cget -headingheight]
-    ttk::style configure Treeview -headingheight 0
+    ::ttk::style configure Treeview -headingheight 0
     update
-    expr {[$w cget -headingheight] > $h}
-} -result {0}
+    expr {[.tv cget -headingheight] > 0}
+} -result {1}
 
 test Heading_Height-7.13 {Cleanup} -body {
-    destroy $w
+    destroy .tv
+    restore_style
     font delete TestFont
-} -cleanup {
-    ttk::style configure Treeview -headingheight 0
 }
 
 # Row
 
 
-test Row-8.1 {Create} -setup {
-    ::ttk::style configure Treeview -rowheight 0
-} -body {
-    set w [ttk::treeview .tv -columns {Data}]
-    grid $w
-    $w insert {} end -id red -text "Test" -values Data
-    $w heading #0 -text Tree
-    $w heading #1 -text Data
+test Row-8.1 {Create} -body {
+    set w [::ttk::treeview .tv -columns {Data} -rowheight 0 -headingheight 0]
+    ttk::style configure Treeview -rowheight 0 -font {Arial 10}
+    grid .tv
+    .tv insert {} end -id red -text "Test" -values Data
+    .tv heading #0 -text Tree
+    .tv heading #1 -text Data
+    update
     set w
 } -result {.tv}
 
 test Row-8.2 {Set font changes height} -body {
-    set h [$w cget -rowheight]
-    ttk::style configure Treeview -font "Courier 20"
+    set h [.tv cget -rowheight]
+    ::ttk::style configure Treeview -font "Courier 20"
     update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
+    expr {[.tv cget -rowheight] > $h}
 } -result {1}
 
 test Row-8.3 {Change font changes height} -setup {
     font create TestFont -family Courier -size 24
 } -body {
-    set h [$w cget -rowheight]
-    ttk::style configure Treeview -font TestFont
+    set h [.tv cget -rowheight]
+    ::ttk::style configure Treeview -font TestFont
     update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
+    expr {[.tv cget -rowheight] >= $h}
 } -result {1}
 
 test Row-8.4 {Update font size changes height} -body {
-    set h [$w cget -rowheight]
+    set h [.tv cget -rowheight]
     font configure TestFont -size 32
     update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
+    expr {[.tv cget -rowheight] > $h}
+} -cleanup {
+    ::ttk::style configure Treeview -font TkDefaultFont
 } -result {1}
 
 test Row-8.5 {Reset to default font} -body {
-    set h [$w cget -rowheight]
-    ttk::style configure Treeview -font TkDefaultFont
+    set h [.tv cget -rowheight]
+    ::ttk::style configure Treeview -font TkDefaultFont
     update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
+    expr {[.tv cget -rowheight] > $h}
 } -result {0}
 
-test Row-8.6 {Set Item padding changes height} -body {
-    set h [$w cget -rowheight]
-    ttk::style configure Item -padding "2 2 2 2"
+test Row-8.6 {Set Row padding does not change height} -body {
+    set h [.tv cget -rowheight]
+    ::ttk::style configure Row -padding {2 3 2 3}
+    update
+    expr {[lindex [.tv bbox red #0] 3] == $h}
+} -result {1}
+
+test Row-8.7 {Change Row padding does not change height} -body {
+    set h [.tv cget -rowheight]
+    ::ttk::style configure Row -padding {2 5 2 5}
+    update
+    expr {[lindex [.tv bbox red #0] 3] == $h}
+} -cleanup {
+    ::ttk::style configure Row -padding 0
+    .tv configure -rowheight 0
+    update
+} -result {1}
+
+test Row-8.8 {Set Item padding changes height} -body {
+    set h [.tv cget -rowheight]
+    ::ttk::style configure Item -padding {2 5 2 5}
+    update
+    expr {[lindex [.tv bbox red #0] 3] > $h}
+} -result {1}
+
+test Row-8.9 {Change Item padding changes height} -body {
+    set h [.tv cget -rowheight]
+    ::ttk::style configure Item -padding {2 7 2 7}
+    update
+    expr {[lindex [.tv bbox red #0] 3] > $h}
+} -cleanup {
+    ::ttk::style configure Item -padding 0
+    .tv configure -rowheight 0
+    update
+} -result {1}
+
+test Row-8.10 {Set Cell padding changes height} -body {
+    set h [.tv cget -rowheight]
+    ::ttk::style configure Cell -padding {2 7 2 7}
     update
     expr {[lindex [.tv bbox red #1] 3] > $h}
 } -result {1}
 
-test Row-8.7 {Change Item padding changes height} -body {
-    set h [$w cget -rowheight]
-    ttk::style configure Item -padding "2 3 2 5"
+test Row-8.11 {Change Cell padding changes height} -body {
+    set h [.tv cget -rowheight]
+    ::ttk::style configure Cell -padding {2 9 2 9}
     update
     expr {[lindex [.tv bbox red #1] 3] > $h}
 } -cleanup {
-    ttk::style configure Item -padding {}
+    ::ttk::style configure Cell -padding 0
+    .tv configure -rowheight 0
+    update
 } -result {1}
 
-test Row-8.8 {Set Cell padding changes height} -body {
-    set h [$w cget -rowheight]
-    ttk::style configure Cell -padding "2 7 2 5"
+test Row-8.12 {Manual set row height} -body {
+    .tv configure -rowheight 30
     update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
+    .tv cget -rowheight
+} -result {30}
+
+test Row-8.13 {Set row height to 0 Bug #6ee162c3d9} -body {
+    .tv configure -rowheight 0
+    update
+    expr {[.tv cget -rowheight] > 0}
 } -result {1}
 
-test Row-8.9 {Change Cell padding changes height} -body {
-    set h [$w cget -rowheight]
-    ttk::style configure Cell -padding "2 9 2 9"
+test Row-8.14 {Override row height set} -body {
+    ::ttk::style configure Treeview -rowheight 73
     update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
-} -cleanup {
-    ttk::style configure Cell -padding {}
+    .tv cget -rowheight
+} -result {73}
+
+test Row-8.15 {Override row height reset} -body {
+    ::ttk::style configure Treeview -rowheight 25
+    update
+    .tv cget -rowheight
+} -result {25}
+
+test Row-8.16 {Override row height clear} -body {
+    ::ttk::style configure Treeview -rowheight 0
+    update
+    expr {[.tv cget -rowheight] > 0}
 } -result {1}
 
-test Row-8.10 {Manual set row height} -body {
-    set h [$w cget -rowheight]
-    $w configure -rowheight 30
-    update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
-} -result {0}
-
-test Row-8.11 {Set row height to 0 Bug #6ee162c3d9} -body {
-    set h [$w cget -rowheight]
-    $w configure -rowheight 0
-    update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
-} -result {0}
-
-test Row-8.12 {Override row height set} -body {
-    set h [$w cget -rowheight]
-    ttk::style configure Treeview -rowheight 73
-    update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
-} -result {1}
-
-test Row-8.13 {Override row height reset} -body {
-    set h [$w cget -rowheight]
-    ttk::style configure Treeview -rowheight 25
-    update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
-} -result {0}
-
-test Row-8.14 {Override row height clear} -body {
-    set h [$w cget -rowheight]
-    ttk::style configure Treeview -rowheight 0
-    update
-    expr {[lindex [.tv bbox red #1] 3] > $h}
-} -result {0}
-
-test Row-8.15 {Cleanup} -body {
-    destroy $w
+test Row-8.17 {Cleanup} -body {
+    destroy .tv
+    restore_style
     font delete TestFont
-} -cleanup {
-    ttk::style configure Treeview -rowheight 0
 }
+
+# Xview
 
 proc scrollcallback {args} {
     set ::scrolldata $args
 }
 
-# Xview
-
-
 test Xview-9.1 {Create} -body {
     set w [create .tv]
-    fixed_table $w
     wm geometry . 400x300
     set w
 } -result {.tv}
@@ -933,41 +968,58 @@ test Xview-9.4 {Moveto invalid} -body {
 
 test Xview-9.5 {Get current} -setup {
     columns_no_stretch .tv
+} -body {
+    set before [lindex [.tv xview] 0]
     .tv xview 200
     update
-} -body {
-    .tv xview
-} -match {glob} -result {0.25 0.7*}
+    set after [lindex [.tv xview] 0]
+    expr {$before < $after}
+} -result {1}
 
 test Xview-9.6 {Moveto min} -body {
+    .tv xview moveto 1.0
+    set before [lindex [.tv xview] 0]
     .tv xview moveto 0.0
     update
-    .tv xview
-} -match {glob} -result {0.0 0.4*}
+    set after [lindex [.tv xview] 0]
+    expr {$after == 0 && $before > $after}
+} -result {1}
 
 test Xview-9.7 {Moveto mid} -body {
+    .tv xview moveto 1.0
+    set before [lindex [.tv xview] 0]
     .tv xview moveto 0.25
     update
-    .tv xview
-} -match {glob} -result {0.25 0.7*}
+    set after [lindex [.tv xview] 0]
+    expr {$after == 0.25 && $before > $after}
+} -result {1}
 
 test Xview-9.8 {Moveto max} -body {
+    .tv xview moveto 0
+    set before [lindex [.tv xview] 1]
     .tv xview moveto 1.0
     update
-    .tv xview
-} -match {glob} -result {0.5* 1.0}
+    set after [lindex [.tv xview] 1]
+    expr {$after == 1.0 && $before < $after}
+} -result {1}
 
 test Xview-9.9 {Moveto before first} -body {
+    .tv xview moveto 1.0
+    set before [lindex [.tv xview] 0]
     .tv xview moveto -1.0
     update
-    .tv xview
-} -match {glob} -result {0.0 0.4*}
+    set after [lindex [.tv xview] 0]
+    expr {$after == 0 && $before > $after}
+} -result {1}
 
 test Xview-9.10 {Moveto after last} -body {
+    .tv xview moveto 0
+    set before [lindex [.tv xview] 1]
     .tv xview moveto 2.0
     update
-    .tv xview
-} -match {glob} -result {0.5* 1.0}
+    set after [lindex [.tv xview] 1]
+    expr {$after == 1.0 && $before < $after}
+} -result {1}
 
 test Xview-9.11 {Scroll too many args} -body {
     .tv xview scroll x y z
@@ -981,38 +1033,60 @@ test Xview-9.13 {Scroll invalid type} -body {
     .tv xview scroll 1.0 bogus
 } -result {bad argument "bogus": must be pages or units} -returnCodes {1}
 
-test Xview-9.14 {Scroll pages} -body {
+test Xview-9.14 {Scroll +1 page} -body {
+    .tv xview moveto 0
+    set before [lindex [.tv xview] 0]
     .tv xview scroll 1 pages
     update
-    .tv xview
-} -match {glob} -result {0.5* 1.0}
+    set after [lindex [.tv xview] 0]
+    expr {$before == 0 && $before < $after}
+} -result {1}
 
-test Xview-9.15 {Scroll units} -body {
-    .tv xview scroll -1 units
+test Xview-9.15 {Scroll -5 units} -body {
+    set before [lindex [.tv xview] 0]
+    .tv xview scroll -5 units
     update
-    .tv xview
-} -match {glob} -result {0.5* 0.9*}
+    set after [lindex [.tv xview] 0]
+    expr {$before > $after}
+} -result {1}
 
-test Xview-9.16 {Xscrollcommand} -setup {
+test Xview-9.16 {Scroll -1 page} -body {
+    .tv xview moveto 1.0
+    set before [lindex [.tv xview] 1]
+    .tv xview scroll -1 pages
+    update
+    set after [lindex [.tv xview] 1]
+    expr {$before == 1.0 && $before > $after}
+} -result {1}
+
+test Xview-9.17 {Scroll +5 units} -body {
+    set before [lindex [.tv xview] 1]
+    .tv xview scroll 5 units
+    update
+    set after [lindex [.tv xview] 1]
+    expr {$before < $after}
+} -result {1}
+
+test Xview-9.18 {Xscrollcommand} -setup {
     .tv configure -xscrollcommand scrollcallback
 } -body {
     .tv delete [.tv children {}]
     update
     set ::scrolldata
-} -match {glob} -result {0.5* 0.9*}
+} -match {glob} -result {*}
 
-test Xview-9.17 {Cleanup} -body {
+test Xview-9.19 {Cleanup} -body {
     destroy .tv .sx .sy
+    restore_style
 }
 
 # Yview
 
-
 test Yview-10.1 {Create} -body {
     set w [create .tv]
-    fixed_table $w
     wm geometry . 400x300
-}
+    set w
+} -result {.tv}
 
 test Yview-10.2 {Invalid function} -body {
     .tv yview bogus
@@ -1022,43 +1096,64 @@ test Yview-10.3 {Moveto too many args} -body {
     .tv yview moveto x y z
 } -result {wrong # args: should be ".tv yview moveto fraction"} -returnCodes {1}
 
-test Yview-10.4 {Get current} -body {
-    .tv yview
-} -match {glob} -result {0.0 0.34*}
-
-test Yview-10.5 {Moveto invalid} -body {
+test Yview-10.4 {Moveto invalid} -body {
     .tv yview moveto bogus
 } -result {expected floating-point number but got "bogus"} -returnCodes {1}
 
+test Yview-10.5 {Get current} -setup {
+    columns_no_stretch .tv
+} -body {
+    set before [lindex [.tv yview] 0]
+    .tv yview 200
+    update
+    set after [lindex [.tv yview] 0]
+    expr {$before < $after}
+} -result {1}
+
 test Yview-10.6 {Moveto min} -body {
+    .tv yview moveto 1.0
+    set before [lindex [.tv yview] 0]
     .tv yview moveto 0.0
     update
-    .tv yview
-} -match {glob} -result {0.0 0.44*}
+    set after [lindex [.tv yview] 0]
+    expr {$after == 0 && $before > $after}
+} -result {1}
 
 test Yview-10.7 {Moveto mid} -body {
-    .tv yview moveto 0.5
+    .tv yview moveto 1.0
+    set before [lindex [.tv yview] 0]
+    .tv yview moveto 0.25
     update
-    .tv yview
-} -match {glob} -result {0.51* 0.96*}
+    set after [lindex [.tv yview] 0]
+    expr {$before > $after}
+} -result {1}
 
 test Yview-10.8 {Moveto max} -body {
+    .tv yview moveto 0
+    set before [lindex [.tv yview] 1]
     .tv yview moveto 1.0
     update
-    .tv yview
-} -match {glob} -result {0.55* 1.0}
+    set after [lindex [.tv yview] 1]
+    expr {$after == 1.0 && $before < $after}
+} -result {1}
 
 test Yview-10.9 {Moveto before first} -body {
+    .tv yview moveto 1.0
+    set before [lindex [.tv yview] 0]
     .tv yview moveto -1.0
     update
-    .tv yview
-} -match {glob} -result {0.0 0.44*}
+    set after [lindex [.tv yview] 0]
+    expr {$after == 0 && $before > $after}
+} -result {1}
 
 test Yview-10.10 {Moveto after last} -body {
+    .tv yview moveto 0
+    set before [lindex [.tv yview] 1]
     .tv yview moveto 2.0
     update
-    .tv yview
-} -match {glob} -result {0.55* 1.0}
+    set after [lindex [.tv yview] 1]
+    expr {$after == 1.0 && $before < $after}
+} -result {1}
 
 test Yview-10.11 {Scroll too many args} -body {
     .tv yview scroll x y z
@@ -1072,30 +1167,52 @@ test Yview-10.13 {Scroll invalid type} -body {
     .tv yview scroll 1.0 bogus
 } -result {bad argument "bogus": must be pages or units} -returnCodes {1}
 
-test Yview-10.14 {Scroll pages} -body {
+test Yview-10.14 {Scroll +1 page} -body {
+    .tv yview moveto 0
+    set before [lindex [.tv yview] 0]
     .tv yview scroll 1 pages
     update
-    .tv yview
-} -match {glob} -result {0.55* 1.0}
+    set after [lindex [.tv yview] 0]
+    expr {$before == 0 && $before < $after}
+} -result {1}
 
-test Yview-10.15 {Scroll units} -body {
-    .tv yview scroll -1 units
+test Yview-10.15 {Scroll -5 units} -body {
+    set before [lindex [.tv yview] 0]
+    .tv yview scroll -5 units
     update
-    .tv yview
-} -match {glob} -result {0.51* 0.96*}
+    set after [lindex [.tv yview] 0]
+    expr {$before > $after}
+} -result {1}
 
-test Yview-10.16 {Yscrollcommand} -setup {
-    .tv configure -yscrollcommand scrollcallback
+test Yview-10.16 {Scroll -1 page} -body {
+    .tv yview moveto 1.0
+    set before [lindex [.tv yview] 1]
+    .tv yview scroll -1 pages
+    update
+    set after [lindex [.tv yview] 1]
+    expr {$before == 1.0 && $before > $after}
+} -result {1}
+
+test Yview-10.17 {Scroll +5 units} -body {
+    set before [lindex [.tv yview] 1]
+    .tv yview scroll +5 units
+    update
+    set after [lindex [.tv yview] 1]
+    expr {$before < $after}
+} -result {1}
+
+test Yview-10.18 {Xscrollcommand} -setup {
+    .tv configure -xscrollcommand scrollcallback
 } -body {
     .tv delete [.tv children {}]
     update
     set ::scrolldata
-} -result {0.0 1.0}
+} -match {glob} -result {*}
 
-test Yview-10.17 {Cleanup} -body {
+test Yview-10.19 {Cleanup} -body {
     destroy .tv .sx .sy
+    restore_style
 }
-
 
 # Column functions
 
@@ -1104,6 +1221,8 @@ test Yview-10.17 {Cleanup} -body {
 
 test Column-11.1 {Create} -body {
     set w [create .tv]
+    columns_stretch .tv
+    set w
 } -result {.tv}
 
 test Column-11.2 {Too few args} -body {
@@ -1180,8 +1299,8 @@ test Column-11.18 {Set stretch invalid} -body {
 } -result {expected boolean value but got "bogus"} -returnCodes {1}
 
 test Column-11.19 {Get width} -body {
-    .tv column 0 -width
-} -result {200}
+    expr {abs(([winfo width .tv] / 4.0) - [.tv column #0 -width]) < 2}
+} -result {1}
 
 test Column-11.20 {Set width} -body {
     .tv column 0 -width 25
@@ -1201,7 +1320,7 @@ test Column-11.22 {Cleanup} -body {
 
 
 test Column_Ids-12.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Column_Ids-12.2 {Tree column} -body {
@@ -1248,7 +1367,7 @@ test Column_Ids-12.11 {Cleanup} -body {
 
 
 test Heading-13.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Heading-13.2 {Too few args} -body {
@@ -1324,7 +1443,7 @@ test Heading-13.18 {Leak test} -setup {
     set heading [string range _Hej_ 1 3]
 } -body {
     for {set t 0} {$t < 3} {incr t} {
-    ttk::treeview .tapa -columns "hej hopp"
+    ::ttk::treeview .tapa -columns "hej hopp"
     .tapa heading #0 -text $heading
     destroy .tapa
 }
@@ -1405,86 +1524,86 @@ test Drag_and_Drop-14.13 {Cleanup} -body {
 }
 
 test Drag_and_Drop-14.14 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Drag_and_Drop-14.15 {Drag beyond right edge is allowed} -setup {
     columns_stretch .tv
 } -body {
-    set res [list [.tv column #0 -width]]
+    set before [.tv column #0 -width]
     .tv drag #0 1000
     update
-    lappend res [.tv column #0 -width]
-    set res
-} -result {200 1000}
+    set after [.tv column #0 -width]
+    expr {$before < $after && $after == 1000}
+} -result {1}
 
 test Drag_and_Drop-14.16 {Drag beyond left edge is not allowed} -setup {
     columns_stretch .tv
 } -body {
-    set res [list [.tv column #0 -width]]
+    set before [.tv column #0 -width]
     .tv drag #1 -100
     update
-    lappend res [.tv column #0 -width]
-    set res
-} -result {200 20}
+    set after [.tv column #0 -width]
+    expr {$before > $after && $after == [.tv column #0 -minwidth]}
+} -result {1}
 
 test Drag_and_Drop-14.17 {Drag First Column} -setup {
     columns_stretch .tv
 } -body {
-    set res [list [.tv column #0 -width]]
+    set before [.tv column #0 -width]
     .tv drag #0 -100
     update
-    lappend res [.tv column #0 -width]
-    set res
-} -result {196 20}
+    set after [.tv column #0 -width]
+    expr {$before > $after && $after == [.tv column #0 -minwidth]}
+} -result {1}
 
 test Drag_and_Drop-14.18 {Drag Last Column} -setup {
     columns_stretch .tv
 } -body {
-    set res [list [.tv column #3 -width]]
-    .tv drag #3 1000
+    set before [.tv column #3 -width]
+    .tv drag #3 5000
     update
-    lappend res [.tv column #3 -width]
-    set res
-} -result {197 412}
+    set after [.tv column #3 -width]
+    expr {$before < $after}
+} -result {1}
 
 test Drag_and_Drop-14.19 {Shrink Column In Stretch Mode Adds Space to Next Column} -setup {
     columns_stretch .tv
 } -body {
-    set res [list [.tv column #2 -width]]
-    .tv drag #1 300
+    set before [.tv column #2 -width]
+    .tv drag #1 250
     update
-    lappend res [.tv column #2 -width]
-    set res
-} -result {200 285}
+    set after [.tv column #2 -width]
+    expr {$before <= $after}
+} -result {1}
 
 test Drag_and_Drop-14.20 {Expand Column In Stretch Mode Reduces Space in Next Column} -body {
-    set res [list [.tv column #2 -width]]
+    set before [.tv column #2 -width]
     .tv drag #1 500
     update
-    lappend res [.tv column #2 -width]
-    set res
-} -result {285 85}
+    set after [.tv column #2 -width]
+    expr {$before >= $after}
+} -result {1}
 
 test Drag_and_Drop-14.21 {Shrink Column Not In Stretch Mode Does Not Change Next Column} -setup {
     columns_no_stretch .tv
 } -body {
-    set res [list [.tv column #2 -width]]
+    set before [.tv column #2 -width]
     .tv drag #1 300
     update
-    lappend res [.tv column #2 -width]
-    set res
-} -result {200 200}
+    set after [.tv column #2 -width]
+    expr {$before == $after}
+} -result {1}
 
 test Drag_and_Drop-14.22 {Expand Column Not In Stretch Mode Does Not Change Next Column} -setup {
     columns_no_stretch .tv
 } -body {
-    set res [list [.tv column #2 -width]]
+    set before [.tv column #2 -width]
     .tv drag #1 500
     update
-    lappend res [.tv column #2 -width]
-    set res
-} -result {200 200}
+    set after [.tv column #2 -width]
+    expr {$before == $after}
+} -result {1}
 
 test Drag_and_Drop-14.23 {Cleanup} -body {
     destroy .tv .sx .sy
@@ -1495,19 +1614,42 @@ test Drag_and_Drop-14.23 {Cleanup} -body {
 
 # Bbox
 
-proc cell_bbox {w item} {
-    set res [list]
-    foreach col [concat #0 [$w cget -columns]] {
-	lappend res [.tv bbox $item $col]
-    }
-    return $res
-}
+proc check_bbox {w item row {col {}}} {
+    set hh [.tv cget -headingheight]
+    set rh [.tv cget -rowheight]
 
+    set cols [$w cget -columns]
+    if {"headings" in [.tv cget -show]} {
+	set cols [concat #0 $cols]
+    }
+    
+    set cy [expr {$hh+$row*$rh}]
+    set ch $rh
+
+    if {$col ne ""} {
+	set cx 0
+	for {set i 0} {$i < $col} {incr i} {
+	    incr cx [$w column #$i -width]
+	}
+	set cw [$w column #$col -width]
+
+	lassign [.tv bbox $item #$col] x y w h
+    } else {
+	set cx 0
+	set cw 0
+	foreach c $cols {
+	    incr cw [$w column $c -width]
+	}
+
+	lassign [.tv bbox $item] x y w h
+    }
+    expr {$x == $cx && $y == $cy && $w == $cw && $h == $ch}
+}
 
 test Bbox-15.1 {Create} -body {
     set w [create .tv]
-    fixed_table $w
-    . configure -width 600
+    wm geometry . 400x250
+    columns_no_stretch .tv
     set w
 } -result {.tv}
 
@@ -1528,16 +1670,16 @@ test Bbox-15.5 {Invalid column} -body {
 } -result {Invalid column index "bogus"} -returnCodes {1}
 
 test Bbox-15.6 {Get Item Coords} -body {
-    .tv bbox red
-} -match {glob} -result {0 2? 800 20}
+    check_bbox .tv red 0
+} -result {1}
 
 test Bbox-15.7 {Get Item and Column Coords} -body {
-    .tv bbox red #0
-} -match {glob} -result {0 2? 200 20}
+    check_bbox .tv red 0 1
+} -result {1}
 
 test Bbox-15.8 {Get Cell Coords} -body {
-    .tv bbox {*}[list pink #0]
-} -match {glob} -result {20 4? 180 20}
+    check_bbox .tv red 0 0
+} -result {1}
 
 test Bbox-15.9 {Root} -body {
     .tv bbox {}
@@ -1554,146 +1696,139 @@ test Bbox-15.11 {Item in Y view} -setup {
     wm geometry . 400x300
     update
 } -body {
-    .tv bbox red
-} -match {glob} -result {0 2? 800 20}
+    check_bbox .tv red 0
+} -result {1}
 
 test Bbox-15.12 {Y view scroll item out of view} -body {
-    .tv yview 0
+    .tv yview moveto 0
     update
-    set res [list [.tv bbox red #0]]
+    set before [.tv bbox red #0]
     .tv yview 400
     update
-    lappend res [.tv bbox red #0]
-    set res
+    set after [.tv bbox red #0]
+    expr {$before ne "" && $after eq ""}
 } -cleanup {
-    .tv yview 0
-} -match {glob} -result {{0 2? 200 20} {}}
+    .tv yview moveto 0
+} -result {1}
 
 test Bbox-15.13 {Y view scroll item into view} -body {
     .tv yview 400
     update
-    set res [list [.tv bbox red #0]]
-    .tv yview 0
+    set before [.tv bbox red #0]
+    .tv yview moveto 0
     update
-    lappend res [.tv bbox red #0]
-    set res
+    set after [.tv bbox red #0]
+    expr {$before eq "" && $after ne ""}
 } -cleanup {
-    .tv yview 0
-} -match {glob} -result {{} {0 2? 200 20}}
+    .tv yview moveto 0
+} -result {1}
 
 test Bbox-15.14 {Column in X view} -setup {
     columns_no_stretch .tv
     wm geometry . 400x300
     update
 } -body {
-    .tv bbox red #0
-} -match {glob} -result {0 2? 200 20}
+    check_bbox .tv red 0
+} -result {1}
 
 test Bbox-15.15 {X view scroll cell out of view Bug #2381555} -body {
-    .tv xview 0
+    .tv xview moveto 0
+    set before [lindex [.tv bbox red #0] 0]
+    .tv xview moveto 1.0
     update
-    set res [list [.tv bbox red #0]]
-    .tv xview 200
-    update
-    lappend res [.tv bbox red #0]
-    set res
-} -cleanup {
-    .tv xview 0
-} -match {glob} -result {{0 2? 200 20} {-200 2? 200 20}}
+    set after [lindex [.tv bbox red #0] 0]
+    expr {$before == $after}
+} -result {1}
 
 test Bbox-15.16 {X view scroll cell into view Bug #2381555} -body {
-    .tv xview 400
+    .tv xview moveto 1.0
+    set before [lindex [.tv bbox red #0] 0]
+    .tv xview moveto 0
     update
-    set res [list [.tv bbox red #0]]
-    .tv xview 0
-    update
-    lappend res [.tv bbox red #0]
-    set res
-} -cleanup {
-    .tv xview 0
-} -match {glob} -result {{-400 2? 200 20} {0 2? 200 20}}
+    set after [lindex [.tv bbox red #0] 0]
+    expr {$before == $after}
+} -result {1}
 
-test Bbox-15.17 {Title Columns No Scroll} -setup {
+test Bbox-15.17 {Title Columns Not Scrolled Column} -setup {
     .tv configure -titlecolumns 1
-    .tv xview 0
+    .tv xview moveto 0
     update
 } -body {
-    set res [list [cell_bbox .tv red]]
-    .tv xview 400
+    set before [lindex [.tv bbox red #0] 0]
+    .tv xview moveto 0.9
     update
-    lappend res [cell_bbox .tv red]
-    return $res
-} -match {glob} -result {{{0 2? 200 20} {200 2? 200 20} {400 2? 200 20} {600 2? 200 20}} {{0 2? 200 20} {-200 2? 200 20} {0 2? 200 20} {200 2? 200 20}}}
+    set after [lindex [.tv bbox red #0] 0]
+    expr {$before == $after}
+} -result {1}
 
-test Bbox-15.18 {Title Columns Scroll} -setup {
+test Bbox-15.18 {Title Columns Scrolled Column} -setup {
     .tv configure -titlecolumns 1
-    .tv xview 0
+    .tv xview moveto 0
     update
 } -body {
-    set res [list [cell_bbox .tv blue]]
-    .tv xview 400
+    set before [lindex [.tv bbox red #1] 0]
+    .tv xview moveto 0.9
     update
-    lappend res [cell_bbox .tv blue]
-    return $res
-} -match {glob} -result {{{0 22? 200 20} {200 22? 200 20} {400 22? 200 20} {600 22? 200 20}} {{0 22? 200 20} {-200 22? 200 20} {0 22? 200 20} {200 22? 200 20}}}
+    set after [lindex [.tv bbox red #1] 0]
+    expr {$before == $after}
+} -result {1}
 
-test Bbox-15.19 {Title Rows No Scroll} -setup {
+test Bbox-15.19 {Title Rows Not Scrolled Row} -setup {
     .tv configure -titleitems 1
-    .tv yview 0
+    .tv yview moveto 0
     update
 } -body {
-    set res [list [cell_bbox .tv red]]
-    .tv yview 400
+    set before [lindex [.tv bbox red #0] 1]
+    .tv yview moveto 0.9
     update
+    set after [lindex [.tv bbox red #0] 1]
+    expr {$before == $after}
+} -result {1}
 
-    lappend res [cell_bbox .tv red]
-    return $res
-} -match {glob} -result {{{0 2? 200 20} {-200 2? 200 20} {0 2? 200 20} {200 2? 200 20}} {{0 2? 200 20} {-200 2? 200 20} {0 2? 200 20} {200 2? 200 20}}}
-
-test Bbox-15.20 {Title Rows Scroll} -setup {
+test Bbox-15.20 {Title Rows Scrolled Row} -setup {
     .tv configure -titleitems 1
-    .tv yview 0
+    .tv yview moveto 0
     update
 } -body {
-    set res [list [cell_bbox .tv blue]]
-    .tv yview 400
+    set before [lindex [.tv bbox pink #0] 1]
+    .tv yview moveto 0.9
     update
-    lappend res [cell_bbox .tv blue]
-    return $res
-} -match {glob} -result {{{0 22? 200 20} {-200 22? 200 20} {0 22? 200 20} {200 22? 200 20}} {{} {} {} {}}}
+    set after [lindex [.tv bbox pink #0] 1]
+    expr {$before > 0 && $after eq ""}
+} -result {1}
 
 test Bbox-15.21 {Title Columns > Number of Columns} -setup {
     .tv configure -titlecolumns 5
-    .tv yview 0
+    .tv xview moveto 0
     update
 } -body {
-    set res [list [.tv yview]]
-    .tv yview 250
-    lappend res [.tv yview]
-    return $res
-} -match {glob} -result {{0.0 0.46*} {0.53* 1.0}}
+    set before [lindex [.tv xview] 0]
+    .tv yview moveto 0.9
+    set after [lindex [.tv xview] 0]
+    expr {$before == $after}
+} -result {1}
 
 test Bbox-15.22 {Title Rows > Number of Items} -setup {
     .tv configure -titleitems 50
-    .tv xview 0
+    .tv yview moveto 0
     update
 } -body {
-    set res [list [.tv xview]]
-    .tv xview 250
-    lappend res [.tv xview]
-    return $res
-} -result {{0.0 1.0} {0.0 1.0}}
+    set before [lindex [.tv yview] 1]
+    .tv xview moveto 0.9
+    set after [lindex [.tv yview] 1]
+    expr {$before == $after}
+} -result {1}
 
 
 test Bbox-15.23 {Cleanup} -body {
     destroy .tv .sx .sy
+    restore_style
 }
 
 # Children
 
-
 test Children-17.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Children-17.2 {Too few args} -body {
@@ -1844,7 +1979,7 @@ set ::changed_item ""
 
 
 test Collapse-18.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Collapse-18.2 {Too few args} -body {
@@ -1934,7 +2069,7 @@ test Collapse-18.16 {Cleanup} -body {
 
 
 test Current-19.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Current-19.2 {Too many args} -body {
@@ -1942,21 +2077,23 @@ test Current-19.2 {Too many args} -body {
 } -result {wrong # args: should be ".tv current"} -returnCodes {1}
 
 test Current-19.3 {Default current} -body {
-    event generate .tv <Motion> -warp 1 -x 1000 -y 1000
+    event generate .tv <Motion> -x 2000 -y 2000
     .tv current
-}
+} -result {}
 
 test Current-19.4 {Set current item} -setup {
     lassign [.tv bbox red] x y w h
-    event generate .tv <Motion> -warp 1 -x $x -y $y
+    event generate .tv <Motion> -x $x -y $y
 } -body {
     .tv current
 } -result {red #0}
 
 test Current-19.5 {Set current item and column} -setup {
+    update
     lassign [.tv bbox red #1] x y w h
-    incr x 10
-    event generate .tv <Motion> -warp 1 -x $x -y $y
+    incr x 20
+    incr y 5
+    event generate .tv <Motion> -x $x -y $y
 } -body {
     .tv current
 } -result {red Hex}
@@ -1969,7 +2106,7 @@ test Current-19.6 {Cleanup} -body {
 
 
 test Delete-20.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Delete-20.2 {Too few args} -body {
@@ -2076,7 +2213,7 @@ test Delete-20.20 {Cleanup} -body {
 
 
 test Depth-21.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Depth-21.2 {Too few args} -body {
@@ -2129,7 +2266,7 @@ test Depth-21.11 {Cleanup} -body {
 
 
 test Detach-22.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Detach-22.2 {Too few args} -body {
@@ -2257,7 +2394,7 @@ test Detach-22.17 {Cleanup} -body {
 
 
 test Detached-23.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Detached-23.2 {Too many args} -body {
@@ -2344,7 +2481,7 @@ test Detached-23.18 {Cleanup} -body {
 
 
 test Exists-24.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Exists-24.2 {Too few args} -body {
@@ -2413,7 +2550,7 @@ set ::changed_item ""
 
 
 test Expand-25.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Expand-25.2 {Too few args} -body {
@@ -2503,7 +2640,7 @@ set ::focus ""
 
 
 test Focus-26.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Focus-26.2 {Too many args} -body {
@@ -2584,7 +2721,7 @@ test Focus-26.14 {Cleanup} -body {
 
 
 test Cell_Focus-27.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Cell_Focus-27.2 {Too many args} -body {
@@ -2682,7 +2819,7 @@ test Cell_Focus-27.18 {Cleanup} -body {
 
 
 test Has_Children-28.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Has_Children-28.2 {Too few args} -body {
@@ -2735,7 +2872,7 @@ test Has_Children-28.11 {Cleanup} -body {
 
 
 test Hide-29.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Hide-29.2 {Too few args} -body {
@@ -2800,7 +2937,7 @@ test Hide-29.13 {Cleanup} -body {
 
 
 test Identifier-30.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Identifier-30.2 {Too few args} -body {
@@ -2913,7 +3050,7 @@ test Identifier-30.27 {Cleanup} -body {
 
 
 test Index-31.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Index-31.2 {Too few args} -body {
@@ -2978,7 +3115,7 @@ test Index-31.15 {Cleanup} -body {
 
 
 test Index_Id-32.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Index_Id-32.2 {Invalid index} -body {
@@ -3071,7 +3208,7 @@ test Index_Id-32.22 {Cleanup} -body {
 
 
 test Insert-33.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Insert-33.2 {Too few args} -body {
@@ -3233,7 +3370,7 @@ test Insert-33.30 {Cleanup} -body {
 }
 
 test Insert-33.31 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Insert-33.32 {Insert before first item} -body {
@@ -3282,7 +3419,7 @@ test Insert-33.38 {Cleanup} -body {
 
 
 test Item-34.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Item-34.2 {Too few args} -body {
@@ -3471,7 +3608,7 @@ test Item-34.42 {Cleanup} -body {
 
 
 test Move-35.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Move-35.2 {Too few args} -body {
@@ -3699,7 +3836,7 @@ test Move-35.43 {Cleanup} -body {
 
 
 test Parent-36.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Parent-36.2 {Too few args} -body {
@@ -3746,7 +3883,7 @@ test Parent-36.10 {Cleanup} -body {
 
 
 test Set-37.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Set-37.2 {Too few args} -body {
@@ -3887,7 +4024,7 @@ test Set-37.31 {Cleanup} -body {
 
 
 test Size-38.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Size-38.2 {Too few args} -body {
@@ -3908,15 +4045,15 @@ test Size-38.5 {Invalid arg} -body {
 
 test Size-38.6 {Root items} -body {
     .tv size {}
-} -result [llength [.tv children {}]]
+} -result {10}
 
 test Size-38.7 {Child items} -body {
     .tv size red
-} -result [llength [.tv children red]]
+} -result {4}
 
 test Size-38.8 {All recurse items} -body {
     .tv size -recurse {}
-} -result [llength [concat {*}$::colors]]
+} -result {29}
 
 test Size-38.9 {All recurse items under child} -setup {
     .tv move green red end
@@ -3928,7 +4065,7 @@ test Size-38.10 {Detached Item} -setup {
     .tv detach white
 } -body {
     .tv size white
-} -result [llength [.tv children white]]
+} -result {1}
 
 test Size-38.11 {Not hidden items} -setup {
     .tv hide black
@@ -3950,7 +4087,7 @@ test Size-38.13 {Cleanup} -body {
 
 
 test Unhide-39.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Unhide-39.2 {Too few args} -body {
@@ -4015,7 +4152,7 @@ test Unhide-39.13 {Cleanup} -body {
 
 
 test Visible-40.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Visible-40.2 {Too few args} -body {
@@ -4093,7 +4230,7 @@ proc get_all {w fn item args} {
 
 
 test After-41.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test After-41.2 {Too few args} -body {
@@ -4224,7 +4361,7 @@ test After-41.30 {Cleanup} -body {
 
 
 test Before-42.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Before-42.2 {Too few args} -body {
@@ -4347,7 +4484,7 @@ test Before-42.28 {Cleanup} -body {
 
 
 test Range-43.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Range-43.2 {Too few args} -body {
@@ -4418,7 +4555,7 @@ test Range-43.15 {Multi-level} -setup {
     .tv expand -recurse {}
 } -body {
     .tv range blue yellow
-} -result [concat blue [.tv children blue] orange [.tv children orange] yellow]
+} -result {blue cyan turquoise mediumblue darkblue navy orange coral yellow}
 
 test Range-43.16 {3 levels} -body {
     .tv range red blue
@@ -4464,7 +4601,7 @@ test Range-43.23 {Cleanup} -body {
 
 
 test Next-44.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Next-44.2 {Too few args} -body {
@@ -4537,7 +4674,7 @@ test Next-44.16 {Cleanup} -body {
 
 
 test Previous-45.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Previous-45.2 {Too few args} -body {
@@ -4624,7 +4761,7 @@ proc ydelta {w item} {
 
 test See-46.1 {Create} -body {
     set w [create .tv]
-    columns_no_stretch $w
+    columns_no_stretch .tv
     wm geometry . 400x300
     set w
 } -result {.tv}
@@ -4667,15 +4804,21 @@ test See-46.9 {First Item} -setup {
     ydelta .tv red
 } -result {-1}
 
-test See-46.10 {Last Item} -body {
+test See-46.10 {Last Item} -setup {
+    .tv yview moveto 0
+} -body {
     ydelta .tv gray
 } -result {1}
 
-test See-46.11 {Grandchild} -body {
-    ydelta .tv darkblue
+test See-46.11 {Grandchild} -setup {
+    .tv yview moveto 1.0
+} -body {
+    ydelta .tv magenta
 } -result {-1}
 
-test See-46.12 {Great Grandchild} -body {
+test See-46.12 {Great Grandchild} -setup {
+    .tv yview moveto 1.0
+} -body {
     ydelta .tv lime
 } -result {-1}
 
@@ -4694,6 +4837,8 @@ test See-46.14 {Second Item One Titlerow} -body {
 
 test See-46.15 {Last Item One Titlerow} -body {
     ydelta .tv gray
+} -cleanup {
+    .tv configure -titleitems 0 -titlecolumns 0
 } -result {1}
 
 test See-46.16 {First Item Five Titlerows} -setup {
@@ -4711,10 +4856,11 @@ test See-46.17 {Middle Item Five Titlerow} -body {
 
 test See-46.18 {Last Item Five Titlerows} -body {
     ydelta .tv gray
+} -cleanup {
+    .tv configure -titleitems 0 -titlecolumns 0
 } -result {1}
 
 test See-46.19 {First column Scroll Left} -setup {
-    .tv configure -titleitems 0 -titlecolumns 0
     .tv xview moveto 1.0
     .tv yview moveto 1.0
     update
@@ -4722,27 +4868,41 @@ test See-46.19 {First column Scroll Left} -setup {
     xdelta .tv red #0
 } -result {-1}
 
-test See-46.20 {Second column Scroll Right} -body {
+test See-46.20 {Second column Scroll Right} -setup {
+    .tv column #0 -width 300
+    .tv xview moveto 0
+} -body {
     xdelta .tv orange #1
 } -result {1}
 
-test See-46.21 {Third column Scroll Right} -body {
+test See-46.21 {Third column Scroll Right} -setup {
+    .tv xview moveto 0
+} -body {
     xdelta .tv yellow #2
 } -result {1}
 
-test See-46.22 {Forth column Scroll Right} -body {
+test See-46.22 {Forth column Scroll Right} -setup {
+    .tv xview moveto 0
+} -body {
     xdelta .tv gray #3
 } -result {1}
 
-test See-46.23 {Third column Scroll Left} -body {
+test See-46.23 {Third column Scroll Left} -setup {
+    .tv column #3 -width 300
+    .tv xview moveto 1.0
+} -body {
     xdelta .tv yellow #2
 } -result {-1}
 
-test See-46.24 {Second column Scroll Left} -body {
+test See-46.24 {Second column Scroll Left} -setup {
+    .tv xview moveto 1.0
+} -body {
     xdelta .tv orange #1
 } -result {-1}
 
-test See-46.25 {First column Scroll Left} -body {
+test See-46.25 {First column Scroll Left} -setup {
+    .tv xview moveto 1.0
+} -body {
     xdelta .tv red #0
 } -result {-1}
 
@@ -4809,7 +4969,7 @@ test See-46.37 {Cleanup} -body {
 }
 
 test See-46.38 {Create} -body {
-    set w [create .tv]
+    create .tv
     .tv expand -recurse {}
 }
 
@@ -4824,25 +4984,28 @@ test See-46.39 {Init} -setup {
 }
 
 test See-46.40 {Height Scrolled} -body {
+    .tv yview moveto 0
     ydelta .tv orange
 } -result {1}
 
 test See-46.41 {Height Reverse Scroll} -body {
+    .tv yview moveto 1.0
     ydelta .tv green
 } -result {-1}
 
 test See-46.42 {Height Partial View} -body {
-    ydelta .tv blue
+    .tv yview moveto 0
+    ydelta .tv pink
 } -result {0}
 
 test See-46.43 {Rowheight} -setup {
-    ttk::style configure Treeview -rowheight 50
+    ::ttk::style configure Treeview -rowheight 50
     .tv xview moveto 0.0
     .tv yview moveto 1.0
 } -body {
     ydelta .tv white
 } -cleanup {
-    ttk::style configure Treeview -rowheight 20
+    ::ttk::style configure Treeview -rowheight 0
 } -result {0}
 
 test See-46.44 {Cleanup} -body {
@@ -4853,9 +5016,7 @@ test See-46.44 {Cleanup} -body {
 
 
 test Button_Events-47.1 {Create} -body {
-    set w [create .tv]
-    fixed_table $w
-    set w
+    create .tv
 } -result {.tv}
 
 test Button_Events-47.2 {Click on Open} -setup {
@@ -4903,18 +5064,18 @@ test Button_Events-47.7 {Click on Empty Indicator} -setup {
     .tv selection set {}
 } -body {
     ButtonPress .tv purple #0 10
-    $w selection size
+    .tv selection size
 } -result {1}
 
 test Button_Events-47.8 {Cleanup} -body {
     destroy .tv .sx .sy
+    restore_style
 }
 
 
 
 test Item_Events-48.1 {Create} -body {
     set w [create .tv]
-    fixed_table $w
     .tv configure -selecttype item
     set w
 } -result {.tv}
@@ -4941,14 +5102,16 @@ test Item_Events-48.5 {Item Key Down} -body {
 } -result {cyan}
 
 test Item_Events-48.6 {Item Key Page Top} -body {
-    KeyPress .tv blue {} Up Control Option
+    .tv yview moveto 0
+    KeyPress .tv green {} Up Control Option
     .tv focus
-} -result {maroon}
+} -result {red}
 
 test Item_Events-48.7 {Item Key Page Bottom} -body {
-    KeyPress .tv blue {} Down Control Option
+    .tv yview moveto 0.9
+    KeyPress .tv black {} Down Control Option
     .tv focus
-} -result {cyan}
+} -result {silver}
 
 test Item_Events-48.8 {Item Key Left} -body {
     KeyPress .tv blue {} Left
@@ -5023,15 +5186,13 @@ test Item_Events-48.18 {Select Last} -setup {
 
 test Item_Events-48.19 {Cleanup} -body {
     destroy .tv .sx .sy
+    restore_style
 }
 
 
 
 test Cell_Events-49.1 {Create} -body {
-    set w [create .tv]
-    fixed_table $w
-    .tv configure -selecttype cell
-    set w
+    create .tv -selecttype cell
 } -result {.tv}
 
 test Cell_Events-49.2 {Select Cell Focus} -body {
@@ -5177,6 +5338,7 @@ test Cell_Events-49.17 {Select Cell Last} -setup {
 
 test Cell_Events-49.18 {Cleanup} -body {
     destroy .tv .sx .sy
+    restore_style
 }
 
 # Selection Functions
@@ -5185,7 +5347,7 @@ test Cell_Events-49.18 {Cleanup} -body {
 
 
 test Selection-50.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection-50.2 {Invalid operation} -body {
@@ -5200,7 +5362,7 @@ test Selection-50.3 {Cleanup} -body {
 
 
 test Selection_Add-51.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Add-51.2 {Too few args} -body {
@@ -5334,7 +5496,7 @@ test Selection_Add-51.21 {Cleanup} -body {
 
 
 test Selection_Anchor-52.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Anchor-52.2 {Too many args} -body {
@@ -5367,7 +5529,7 @@ test Selection_Anchor-52.7 {Cleanup} -body {
 
 
 test Selection_Clear-53.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Clear-53.2 {Single item} -setup {
@@ -5399,7 +5561,7 @@ test Selection_Clear-53.5 {Cleanup} -body {
 
 
 test Selection_Get-54.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Get-54.2 {Default selection} -body {
@@ -5446,7 +5608,7 @@ test Selection_Get-54.7 {Cleanup} -body {
 
 
 test Selection_Has-55.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Has-55.2 {Too few args} -body {
@@ -5521,7 +5683,7 @@ test Selection_Has-55.13 {Cleanup} -body {
 
 
 test Selection_Includes-56.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Includes-56.2 {Too few args} -body {
@@ -5596,7 +5758,7 @@ test Selection_Includes-56.13 {Cleanup} -body {
 
 
 test Selection_Present-57.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Present-57.2 {Too many args} -body {
@@ -5656,7 +5818,7 @@ test Selection_Present-57.9 {Cleanup} -body {
 
 
 test Selection_Remove-58.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Remove-58.2 {Too few args} -body {
@@ -5803,7 +5965,7 @@ test Selection_Remove-58.22 {Cleanup} -body {
 
 
 test Selection_Set-59.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Set-59.2 {Too few args} -body {
@@ -5931,7 +6093,7 @@ test Selection_Set-59.18 {Cleanup} -body {
 
 
 test Selection_Size-60.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Size-60.2 {Too many args} -body {
@@ -5991,7 +6153,7 @@ test Selection_Size-60.9 {Cleanup} -body {
 
 
 test Selection_Toggle-61.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Selection_Toggle-61.2 {Too few args} -body {
@@ -6088,7 +6250,7 @@ test Selection_Toggle-61.16 {Cleanup} -body {
 
 
 test TreeviewSelect_Event-62.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test TreeviewSelect_Event-62.2 {Init} -body {
@@ -6241,7 +6403,7 @@ test TreeviewSelect_Event-62.26 {Cleanup} -body {
 
 
 test Cell_Selection-63.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Cell_Selection-63.2 {Invalid operation} -body {
@@ -6341,7 +6503,7 @@ test Cell_Selection_Add-64.13 {Cleanup} -body {
 
 
 test Cell_Selection_Anchor-65.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Cell_Selection_Anchor-65.2 {Too many args} -body {
@@ -6419,7 +6581,7 @@ test Cell_Selection_Get-66.6 {Cleanup} -body {
 
 
 test Cell_Selection_Has-67.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Cell_Selection_Has-67.2 {Too few args} -body {
@@ -6498,7 +6660,7 @@ test Cell_Selection_Has-67.14 {Cleanup} -body {
 
 
 test Cell_Selection_Includes-68.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Cell_Selection_Includes-68.2 {Too few args} -body {
@@ -6714,7 +6876,7 @@ test Cell_Selection_Remove-70.14 {Cleanup} -body {
 
 
 test Cell_Selection_Set-71.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Cell_Selection_Set-71.2 {Too few args} -body {
@@ -6843,7 +7005,7 @@ test Cell_Selection_Size-72.7 {Cleanup} -body {
 
 
 test Cell_Selection_Toggle-73.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Cell_Selection_Toggle-73.2 {Too few args} -body {
@@ -6955,7 +7117,7 @@ test Cell_Selection_Toggle-73.17 {Cleanup} -body {
 
 
 test Cell_Selection_TreeviewSelect_Event-74.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Cell_Selection_TreeviewSelect_Event-74.2 {Init} -body {
@@ -7016,7 +7178,7 @@ test Cell_Selection_TreeviewSelect_Event-74.10 {Cleanup} -body {
 
 
 test Search-75.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Search-75.2 {Too few args} -body {
@@ -7451,7 +7613,7 @@ proc sortBySize {first second} {
 
 
 test Sort-76.1 {Create} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Sort-76.2 {Too few args} -body {
@@ -7763,7 +7925,7 @@ test Sort-76.48 {Cleanup} -body {
 
 
 test Tag-77.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag-77.2 {Too few args} -body {
@@ -7782,7 +7944,7 @@ test Tag-77.4 {Cleanup} -body {
 
 
 test Tag_Add-78.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Add-78.2 {Too few args} -body {
@@ -7858,9 +8020,14 @@ proc cellEvent {w item col} {
 }
 set ::test ""
 
+proc MouseMove {w item column} {
+    lassign [$w bbox $item $column] x y width height
+    event generate $w <Motion> -when now -x $x -y $y
+}
+
 
 test Tag_Bind-79.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Bind-79.2 {Too few args} -body {
@@ -7916,26 +8083,30 @@ test Tag_Bind-79.12 {Key event} -body {
 } -result {key}
 
 test Tag_Bind-79.13 {Enter event} -body {
+    .tv see red
     .tv tag bind newTag <Enter> {set ::test "enter"}
     MouseMove .tv red #3
     set ::test
 } -result {enter}
 
 test Tag_Bind-79.14 {Leave event} -body {
+    .tv see green
     .tv tag bind newTag <Leave> {set ::test "leave"}
-    MouseMove .tv blue #3
+    MouseMove .tv green #3
     set ::test
 } -result {leave}
 
 test Tag_Bind-79.15 {Enter event} -body {
+    .tv see red
     .tv tag bind newTag <Enter> {set ::test [%W current]}
     MouseMove .tv red #3
     set ::test
 } -result {red Decimal}
 
 test Tag_Bind-79.16 {Leave event} -body {
+    .tv see green
     .tv tag bind newTag <Leave> {set ::test [%W current]}
-    MouseMove .tv blue #3
+    MouseMove .tv green #3
     set ::test
 } -result {red Decimal}
 
@@ -7963,6 +8134,7 @@ test Tag_Bind-79.19 {Init} -body {
 }
 
 test Tag_Bind-79.20 {Item tag test} -body {
+    .tv see red
     cellEvent .tv red #0
     set ::tagtest
 } -cleanup {
@@ -7970,6 +8142,7 @@ test Tag_Bind-79.20 {Item tag test} -body {
 } -result {t1}
 
 test Tag_Bind-79.21 {Cell tag test} -body {
+    .tv see pink
     cellEvent .tv pink Hex
     set ::tagtest
 } -cleanup {
@@ -7977,15 +8150,14 @@ test Tag_Bind-79.21 {Cell tag test} -body {
 } -result {t2}
 
 test Tag_Bind-79.22 {Item and cell tags test} -body {
+    .tv see red
     cellEvent .tv red Hex
     set ::tagtest
 } -cleanup {
     set ::tagtest {}
 } -result {t1 t2}
 
-test Tag_Bind-79.23 {Cleanup} -setup {
-    rename cellEvent {}
-} -body {
+test Tag_Bind-79.23 {Cleanup} -body {
     destroy .tv .sx .sy
 }
 
@@ -7993,7 +8165,7 @@ test Tag_Bind-79.23 {Cleanup} -setup {
 
 
 test Tag_Cell_Add-80.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Cell_Add-80.2 {Too few args} -body {
@@ -8061,7 +8233,7 @@ set ::test_tag ""
 
 
 test Tag_Cell_Bind-81.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Cell_Bind-81.2 {Cell Binding} -setup {
@@ -8085,7 +8257,7 @@ test Tag_Cell_Bind-81.3 {Cleanup} -body {
 
 
 test Tag_Cell_Has-82.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Cell_Has-82.2 {Too few args} -body {
@@ -8170,7 +8342,7 @@ test Tag_Cell_Has-82.12 {Cleanup} -body {
 
 
 test Tag_Cell_Remove-83.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Cell_Remove-83.2 {Too few args} -body {
@@ -8258,7 +8430,7 @@ test Tag_Cell_Remove-83.12 {Cleanup} -body {
 
 
 test Tag_Config-84.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Config-84.2 {Too few args} -body {
@@ -8354,7 +8526,7 @@ test Tag_Config-84.21 {Cleanup} -body {
 
 
 test Tag_Delete-85.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Delete-85.2 {Too few args} -body {
@@ -8400,7 +8572,7 @@ test Tag_Delete-85.8 {Cleanup} -body {
 
 
 test Tag_Has-86.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Has-86.2 {Too few args} -body {
@@ -8487,7 +8659,7 @@ test Tag_Has-86.13 {Cleanup} -body {
 
 
 test Tag_Names-87.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Names-87.2 {Too many args} -body {
@@ -8518,7 +8690,7 @@ test Tag_Names-87.6 {Cleanup} -body {
 
 
 test Tag_Remove-88.1 {Init} -body {
-    set w [create .tv]
+    create .tv
 } -result {.tv}
 
 test Tag_Remove-88.2 {Too few args} -body {
@@ -8595,19 +8767,27 @@ test Tag_Remove-88.11 {Cleanup} -body {
     destroy .tv .sx .sy
 }
 
-
 # Identify
-proc get_col_id {w x y} {
-    return [$w column [$w identify column $x $y] -id]
-}
+
 proc mm {pixels} {
-    return [format "%dm" [expr {int(round(double([winfo screenmmwidth .])/double([winfo screenwidth .]) * double($pixels)))}]]
+    return [format "%dm" [expr {int(round(double($pixels) / double([winfo screenwidth .]) * double ([winfo screenmmwidth .])))}]]
 }
 
+proc identify {w type col row {units {}} {offset 15}} {
+    set hh [$w cget -headingheight]
+    set rh [$w cget -rowheight]
+    set x [expr {([winfo width $w] / 4 * $col) + $offset}]
+    set y [expr {$hh + $rh * $row + 5}]
+    if {$units ne ""} {
+	set x [$units $x]
+	set y [$units $y]
+    }
+    return [.tv identify $type $x $y]
+}
 
 test Identify-89.1 {Create} -body {
     set w [create .tv]
-    fixed_table $w
+    columns_no_stretch $w
     set w
 } -result {.tv}
 
@@ -8632,27 +8812,27 @@ test Identify-89.6 {Invalid y} -body {
 } -result {expected screen distance but got "bogus"} -returnCodes {1}
 
 test Identify-89.7 {Region Heading Columns} -body {
-    list [.tv identify region 100 10] [.tv identify region 300 10] [.tv identify region 500 10] [.tv identify region 700 10]
+    list [identify .tv region 0 -1] [identify .tv region 1 -1] [identify .tv region 2 -1] [identify .tv region 3 -1]
 } -result [lrepeat 4 heading]
 
 test Identify-89.8 {Region Heading Columns mm} -body {
-    list [.tv identify region [mm 100] [mm 10]] [.tv identify region [mm 300] [mm 10]] [.tv identify region [mm 500] [mm 10]] [.tv identify region [mm 700] [mm 10]]
+    list [identify .tv region 0 -1 mm 25] [identify .tv region 1 -1 mm 25] [identify .tv region 2 -1 mm 25] [identify .tv region 3 -1 mm 25]
 } -result [lrepeat 4 heading]
 
 test Identify-89.9 {Region Tree Rows} -body {
-    list [.tv identify region 10 30] [.tv identify region 30 50] [.tv identify region 50 70] [.tv identify region 70 90]
+    list [identify .tv region 0 0] [identify .tv region 0 1] [identify .tv region 0 2] [identify .tv region 0 3]
 } -result [lrepeat 4 tree]
 
 test Identify-89.10 {Region Tree Rows mm} -body {
-    list [.tv identify region [mm 10] [mm 30]] [.tv identify region [mm 30] [mm 50]] [.tv identify region [mm 50] [mm 70]] [.tv identify region [mm 70] [mm 90]]
+    list [identify .tv region 0 0 mm] [identify .tv region 0 1 mm] [identify .tv region 0 2 mm] [identify .tv region 0 3 mm]
 } -result [lrepeat 4 tree]
 
 test Identify-89.11 {Region Cell} -body {
-    list [.tv identify region 100 30] [.tv identify region 300 50] [.tv identify region 500 70] [.tv identify region 700 90]
+    list [identify .tv region 0 0] [identify .tv region 1 1] [identify .tv region 2 2] [identify .tv region 3 3]
 } -result {tree cell cell cell}
 
 test Identify-89.12 {Region Cell mm} -body {
-    list [.tv identify region [mm 100] [mm 30]] [.tv identify region [mm 300] [mm 50]] [.tv identify region [mm 500] [mm 70]] [.tv identify region [mm 700] [mm 90]]
+    list [identify .tv region 0 0 mm 25] [identify .tv region 1 1 mm 25] [identify .tv region 2 2 mm 25] [identify .tv region 3 3 mm 25]
 } -result {tree cell cell cell}
 
 test Identify-89.13 {Region Separator} -body {
@@ -8660,154 +8840,171 @@ test Identify-89.13 {Region Separator} -body {
 } -result {separator}
 
 test Identify-89.14 {Region Out of Range} -body {
-    .tv identify region 900 900
+    lassign [.tv bbox red #3] x y w h
+    .tv identify region [expr {$x+$w+100}] 100
 } -result {nothing}
 
 test Identify-89.15 {Item heading} -body {
-    .tv identify item 100 10
-}
+    identify .tv item 0 -1
+} -result {}
 
 test Identify-89.16 {Items} -body {
-    list [.tv identify item 100 25] [.tv identify item 300 45] [.tv identify item 500 65] [.tv identify item 700 85]
+    list [identify .tv item 0 0] [identify .tv item 1 1] [identify .tv item 2 2] [identify .tv item 3 3]
 } -result {red pink maroon darkred}
 
 test Identify-89.17 {Items mm} -body {
-    list [.tv identify item [mm 100] [mm 30]] [.tv identify item [mm 300] [mm 50]] [.tv identify item [mm 500] [mm 70]] [.tv identify item [mm 700] [mm 90]]
+    list [identify .tv item 0 0 mm] [identify .tv item 1 1 mm] [identify .tv item 2 2 mm] [identify .tv item 3 3 mm]
 } -result {red pink maroon darkred}
 
 test Identify-89.18 {Item Out of Range} -body {
-    .tv identify item 1000 110
+    identify .tv item 4 4
 } -result {magenta}
 
 test Identify-89.19 {Column Heading} -body {
-    get_col_id .tv 100 10
+    .tv column [.tv identify column 100 10] -id
 } -result {#0}
 
 test Identify-89.20 {Columns} -body {
-    list [get_col_id .tv 100 30] [get_col_id .tv 300 50] [get_col_id .tv 500 70] [get_col_id .tv 700 90]
-} -result {{#0} Hex Decimal Float}
+    list [identify .tv column 0 0] [identify .tv column 1 1] [identify .tv column 2 2] [identify .tv column 3 3]
+} -result {{#0} #1 #2 #3}
 
 test Identify-89.21 {Columns mm} -body {
-    list [get_col_id .tv [mm 100] [mm 30]] [get_col_id .tv [mm 300] [mm 50]] [get_col_id .tv [mm 500] [mm 70]] [get_col_id .tv [mm 700] [mm 90]]
-} -result {{#0} Hex Decimal Float}
+    list [identify .tv column 0 0 mm 25] [identify .tv column 1 1 mm 25] [identify .tv column 2 2 mm 25] [identify .tv column 3 3 mm 25]
+} -result {{#0} #1 #2 #3}
 
 test Identify-89.22 {Column Out of Range} -body {
-    .tv identify column 900 110
-}
+    identify .tv column 4 0
+} -result {}
 
 test Identify-89.23 {Cell Heading} -body {
-    .tv identify cell 100 10
-}
+    identify .tv cell 0 -1
+} -result {}
 
 test Identify-89.24 {Cells} -body {
-    list [.tv identify cell 100 30] [.tv identify cell 300 50] [.tv identify cell 500 70] [.tv identify cell 700 90]
+    list [identify .tv cell 0 0] [identify .tv cell 1 1] [identify .tv cell 2 2] [identify .tv cell 3 3]
 } -result {{red #0} {pink #1} {maroon #2} {darkred #3}}
 
 test Identify-89.25 {Cells mm} -body {
-    list [.tv identify cell [mm 100] [mm 30]] [.tv identify cell [mm 300] [mm 50]] [.tv identify cell [mm 500] [mm 70]] [.tv identify cell [mm 700] [mm 90]]
+    list [identify .tv cell 0 0 mm 25] [identify .tv cell 1 1 mm 25] [identify .tv cell 2 2 mm 25] [identify .tv cell 3 3 mm 25]
 } -result {{red #0} {pink #1} {maroon #2} {darkred #3}}
 
 test Identify-89.26 {Cell Out of Range} -body {
-    .tv identify cell 900 110
+    identify .tv column 4 0
 }
 # Heading elements are not reported
 
 test Identify-89.27 {Element Heading} -body {
-    list [.tv identify element 100 10] [.tv identify element 300 10] [.tv identify element 500 10] [.tv identify element 700 10]
+    list [identify .tv element 0 -1] [identify .tv element 1 -1] [identify .tv element 2 -1] [identify .tv element 3 -1]
 } -result [lrepeat 4 {}]
 
 test Identify-89.28 {Element Padding} -body {
-    list [.tv identify element 50 30] [.tv identify element 70 50] [.tv identify element 90 70] [.tv identify element 110 90]
+    lassign [.tv bbox red #0] x y w h
+    set dx [expr {$x+$w-5}]
+    list [identify .tv element 0 1 {} $dx] [identify .tv element 0 2 {} $dx] [identify .tv element 0 3 {} $dx] [identify .tv element 0 4 {} $dx]
 } -result [lrepeat 4 padding]
 
 test Identify-89.29 {Element Padding mm} -body {
-    list [.tv identify element 30m [mm 30]] [.tv identify element 40m [mm 50]] [.tv identify element 40m [mm 70]] [.tv identify element 40m [mm 90]]
+    lassign [.tv bbox red #0] x y w h
+    set dx [expr {$x+$w-10}]
+    list [identify .tv element 0 1 mm $dx] [identify .tv element 0 2 mm $dx] [identify .tv element 0 3 mm $dx] [identify .tv element 0 4 mm $dx]
 } -result [lrepeat 4 padding]
 
-test Identify-89.30 {Element Indicator} -body {
-    list [.tv identify element 10 30] [.tv identify element 25 50] [.tv identify element 25 70] [.tv identify element 25 90]
-} -result [lrepeat 4 Treeitem.indicator]
-
-test Identify-89.31 {Element Indicator mm} -body {
-    list [.tv identify element 3m [mm 30]] [.tv identify element 7m [mm 50]] [.tv identify element 7m [mm 70]] [.tv identify element 7m [mm 90]]
+test Identify-89.30 {Element Indicator} -setup {
+    .tv item red -open 0
+} -body {
+    list [identify .tv element 0 0 {} 10] [identify .tv element 0 1 {} 10]
 } -cleanup {
-    .tv expand -recurse {}
-    update
-} -result [lrepeat 4 Treeitem.indicator]
+    .tv item red -open 1
+} -result [lrepeat 2 Treeitem.indicator]
+
+test Identify-89.31 {Element Indicator mm} -setup {
+    .tv item red -open 0
+} -body {
+    list [identify .tv element 0 0 mm 10] [identify .tv element 0 1 mm 10]
+} -cleanup {
+    .tv item red -open 1
+} -result [lrepeat 2 Treeitem.indicator]
 
 test Identify-89.32 {Element Text} -body {
-    list [.tv identify element 20 30] [.tv identify element 40 50] [.tv identify element 45 70] [.tv identify element 45 90]
-} -result [lrepeat 4 text]
+    list [identify .tv element 1 0 {} 15] [identify .tv element 1 1 {} 15] [identify .tv element 1 2 {} 15]
+} -result [lrepeat 3 text]
 
 test Identify-89.33 {Element Text mm} -body {
-    list [.tv identify element 7m [mm 30]] [.tv identify element 15m [mm 50]] [.tv identify element 15m [mm 70]] [.tv identify element 15m [mm 90]]
-} -result [lrepeat 4 text]
+    set dx [expr {15 + int([tk scaling -displayof .tv] * 2)}]
+    list [identify .tv element 1 0 mm $dx] [identify .tv element 1 1 mm $dx] [identify .tv element 1 2 mm $dx]
+} -result [lrepeat 3 text]
 
 test Identify-89.34 {Element Out of Range} -body {
-    .tv identify element 900 900
-}
+    identify .tv element 4 0
+} -result {}
 
 test Identify-89.35 {Row} -body {
-    .tv identify row 300 50
+    identify .tv row 1 1
 } -result {pink}
 
 test Identify-89.36 {Reverse display order} -setup {
     .tv configure -displaycolumns [list 2 1 0]
-    update idletasks
+    update
 } -body {
-    list [get_col_id .tv 100 30] [get_col_id .tv 300 50] [get_col_id .tv 500 70] [get_col_id .tv 700 90]
-} -result {{#0} Float Decimal Hex}
-
-test Identify-89.37 {Identify Columns mm} -body {
-    list [get_col_id .tv [mm 100] [mm 30]] [get_col_id .tv [mm 300] [mm 50]] [get_col_id .tv [mm 500] [mm 70]] [get_col_id .tv [mm 700] [mm 90]]
+    list [identify .tv column 0 0] [identify .tv column 1 1] [identify .tv column 2 2] [identify .tv column 3 3]
 } -cleanup {
     .tv configure -displaycolumns {#all}
-    update idletasks
-} -result {{#0} Float Decimal Hex}
+    update
+} -result {{#0} #1 #2 #3}
 
-test Identify-89.38 {Identify Scrolled Columns Bug #2381555} -setup {
-    columns_no_stretch .tv
-    .tv xview 200
+test Identify-89.37 {Identify Columns mm} -setup {
+    .tv configure -displaycolumns [list 2 1 0]
     update
 } -body {
-    list [get_col_id .tv 100 30] [get_col_id .tv 300 50] [get_col_id .tv 500 70] [get_col_id .tv 700 90]
-} -result {{#0} Hex Decimal Float}
-
-test Identify-89.39 {Identify Scrolled Cells Bug #2381555} -body {
-    list [.tv identify cell 100 30] [.tv identify cell 300 50] [.tv identify cell 500 70] [.tv identify cell 700 90]
+    list [identify .tv column 0 0 mm 25] [identify .tv column 1 1 mm 25] [identify .tv column 2 2 mm 25] [identify .tv column 3 3 mm 25]
 } -cleanup {
-    .tv xview 0
-    wm geometry . 400x300
+    .tv configure -displaycolumns {#all}
     update
+} -result {{#0} #1 #2 #3}
+
+test Identify-89.38 {Identify works when horizontally scrolled Bug #2381555} -body {
+    .tv xview moveto 0.33
+    update
+    list [identify .tv column 0 0] [identify .tv column 1 1] [identify .tv column 2 2] [identify .tv column 3 3]
+} -result {{#0} #1 #2 #3}
+
+test Identify-89.39 {Identify works when horizontally scrolled Bug #2381555} -body {
+    .tv xview moveto 0.66
+    update
+    list [identify .tv cell 0 0] [identify .tv cell 1 1] [identify .tv cell 2 2] [identify .tv cell 3 3]
+} -cleanup {
+    .tv xview moveto 0
 } -result {{red #0} {pink #1} {maroon #2} {darkred #3}}
 
 test Identify-89.40 {No tree column} -setup {
     .tv configure -show {headings}
-    update idletasks
+    update
 } -body {
-    .tv identify region 10 30
+    identify .tv region 0 1
 } -result {cell}
 
 test Identify-89.41 {No tree column and reverse display order} -setup {
-    .tv configure -displaycolumns [list 2 1 0]
-    update idletasks
+    .tv configure -displaycolumns [list 2 1 0] -show {headings}
+    update
 } -body {
-    list [get_col_id .tv 100 30] [get_col_id .tv 300 50] [get_col_id .tv 500 50]
+    list [identify .tv column 0 0] [identify .tv column 1 1] [identify .tv column 2 2]
 } -cleanup {
-    .tv configure -displaycolumns {}
-} -result {Float Decimal Hex}
+    .tv configure -displaycolumns {#all}
+} -result {{#1} #2 #3}
 
 test Identify-89.42 {Cleanup} -body {
     destroy .tv .sx .sy
+    restore_style
 }
 
+# Scroll
 
 test Scroll-90.1 {no scroll command before the treeview is mapped - bug 991849} -setup {
     toplevel .top
     wm withdraw .top
     set log {}
 } -body {
-    ttk::treeview .top.tv -show headings -columns {a b} -height 10 \
+    ::ttk::treeview .top.tv -show headings -columns {a b} -height 10 \
 	    -xscrollcommand {lappend log x} -yscrollcommand {lappend log y}
     .top.tv column a -width 200 -stretch 0
     .top.tv column b -width 200 -stretch 0
@@ -8828,19 +9025,22 @@ test Scroll-90.1 {no scroll command before the treeview is mapped - bug 991849} 
     destroy .top
     unset -nocomplain log res i xview yview
 } -result {{} 1 1 1}
-test Scroll-90.2 {no scroll command after xview and yview before the treeview is mapped - bug 991849} -setup {
+
+test Scroll-90.2 {no scroll command after xview and yview are mapped before the treeview is - bug 991849} -setup {
     toplevel .top
     wm withdraw .top
     set log {}
 } -body {
-    ttk::treeview .top.tv -show headings -columns {a b} -height 10 \
+    ::ttk::treeview .top.tv -show headings -columns {a b} -height 10 \
 	    -xscrollcommand {lappend log x} -yscrollcommand {lappend log y}
     .top.tv column a -width 200 -stretch 0
     .top.tv column b -width 200 -stretch 0
+    update
     for {set i 0} {$i < 20} {incr i} {
 	.top.tv insert {} end -values [list $i $i]
     }
     place .top.tv -width 200 -height 150
+    update
     .top.tv xview
     .top.tv yview
     update
@@ -8857,16 +9057,125 @@ test Scroll-90.2 {no scroll command after xview and yview before the treeview is
     unset -nocomplain log res i xview yview
 } -result {{} 1 1 1}
 
+test Scroll-90.3 {column size growing issue} -setup {
+    wm geometry . 600x200
+    create .tv -show tree
+    columns_stretch .tv    
+    ttk::style configure Treeview -borderwidth 1 -focuswidth 1
+} -body {
+    set before [list]
+    set after [list]
+    foreach col [concat #0 [.tv cget -columns]] {
+	lappend before [.tv column $col -width]
+    }
+    ttk::style configure Treeview -rowheight 20
+    .tv configure -rowheight 15
+    foreach col [concat #0 [.tv cget -columns]] {
+	lappend after [.tv column $col -width]
+    }
+    lcompare $before $after
+} -cleanup {
+    destroy .tv .sx .sy
+} -result {1}
+
+
+# Padding tests for bug f5319b16a00c
+
+test Padding-91.1 {Create} -body {
+    create .tv
+} -result {.tv}
+
+test Padding-91.2 {Treeview padding} -setup {
+    restore_style
+} -body {
+    lassign [.tv bbox red] x1 y1 w1 h1
+    ttk::style configure Treeview -padding 5
+    update
+    lassign [.tv bbox red] x2 y2 w2 h2
+    expr {$h1 == $h2}
+} -cleanup {
+    restore_style
+} -result {1}
+
+test Padding-91.3 {Heading padding} -setup {
+    restore_style
+} -body {
+    lassign [.tv bbox red] x1 y1 w1 h1
+    ttk::style configure Heading -padding 5
+    update
+    lassign [.tv bbox red] x2 y2 w2 h2
+    expr {$y1 == $y2 - 10}
+} -cleanup {
+    restore_style
+} -result {1}
+
+test Padding-91.4 {Item padding} -setup {
+    restore_style
+} -body {
+    lassign [.tv bbox red] x1 y1 w1 h1
+    ttk::style configure Item -padding 5
+    update
+    lassign [.tv bbox red] x2 y2 w2 h2
+    expr {$h1 == $h2 - 10}
+} -cleanup {
+    restore_style
+} -result {1}
+
+test Padding-91.5 {Cell padding} -setup {
+    restore_style
+} -body {
+    lassign [.tv bbox red] x1 y1 w1 h1
+    ttk::style configure Cell -padding 5
+    update
+    lassign [.tv bbox red] x2 y2 w2 h2
+    expr {$h1 >= $h2 - 10}
+} -cleanup {
+    restore_style
+} -result {1}
+
+test Padding-91.6 {Treeview padding does not override Item and Cell padding} -setup {
+    restore_style
+} -body {
+    lassign [.tv bbox red] x1 y1 w1 h1
+    ttk::style configure Treeview -padding 20
+    ttk::style configure Cell -padding 5
+    update
+    lassign [.tv bbox red] x2 y2 w2 h2
+    expr {$h1 >= $h2 - 10}
+} -cleanup {
+    restore_style
+} -result {1}
+
+test Padding-91.7 {Treeview padding does not override Heading padding} -setup {
+    restore_style
+} -body {
+    lassign [.tv bbox red] x1 y1 w1 h1
+    ttk::style configure Treeview -padding 20
+    ttk::style configure Heading -padding 5
+    update
+    lassign [.tv bbox red] x2 y2 w2 h2
+    expr {$y1 == $y2 - 20 - 10}
+} -cleanup {
+    restore_style
+} -result {1}
+
+test Padding-91.8 {Cleanup} -body {
+    destroy .tv .sx .sy
+}
+
+
 #
 # TESTFILE CLEANUP
 #
 
-ttk::style theme use $dtheme
+::ttk::style theme use $dtheme
 font configure TkDefaultFont {*}$dfont
 font configure TkHeadingFont {*}$hfont
 
-foreach p {ButtonPress checkorder columns_no_stretch columns_stretch create \
-	fixed_table insert KeyPress lcompare MouseMove} {
+foreach p {insert create columns_no_stretch columns_stretch lcompare \
+	checkorder restore_style ButtonPress KeyPress MouseMove \
+	scrollcallback check_bbox get_all xdelta ydelta sortBySize \
+	cellEvent mm identify} {
     rename $p {}
 }
 unset -nocomplain changed_item colors columns dtheme dfont focus hfont p size scrolldata

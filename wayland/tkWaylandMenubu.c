@@ -489,7 +489,7 @@ TkpMenuButtonMaybePost(
      */
     mbPtr->state = STATE_ACTIVE;
     mbPtr->flags |= REDRAW_PENDING;
-    Tcl_DoWhenIdle((Tcl_IdleProc *)TkpDisplayMenuButton, (ClientData)mbPtr);
+    Tcl_DoWhenIdle((Tcl_IdleProc *)TkpDisplayMenuButton, mbPtr);
 
     /*
      * Post the menu.  Serial was stored by the caller.
@@ -528,7 +528,7 @@ TkpMenuButtonFocus(
     }
 
     mbPtr->flags |= REDRAW_PENDING;
-    Tcl_DoWhenIdle((Tcl_IdleProc *)TkpDisplayMenuButton, (ClientData)mbPtr);
+    Tcl_DoWhenIdle((Tcl_IdleProc *)TkpDisplayMenuButton, mbPtr);
 }
 
 /*
@@ -557,7 +557,7 @@ TkpMenuButtonState(
     if (mbPtr->state != newState) {
         mbPtr->state = newState;
         mbPtr->flags |= REDRAW_PENDING;
-        Tcl_DoWhenIdle((Tcl_IdleProc *)TkpDisplayMenuButton, (ClientData)mbPtr);
+        Tcl_DoWhenIdle((Tcl_IdleProc *)TkpDisplayMenuButton, mbPtr);
     }
 }
 

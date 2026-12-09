@@ -68,6 +68,7 @@ extern int tkWaylandLastRootY;
 #include <errno.h>
 #include "GLFW/glfw3native.h"
 #include <poll.h>
+#include <time.h>
 
 /*
  * Forward declarations for IBus integration (implemented in tkWaylandKey.c).
@@ -312,6 +313,33 @@ TkWaylandDisplayIdleCallback(TCL_UNUSED(void *))
 }
 
 /*
+ * Interactive-resize presentation.
+ *
+ * To avoid lag in a resize operation (where the window interior trails the edge), 
+ * SetupProc drains idle work before presenting, but only
+ * while a drag is in progress, recognised as several logical-size changes of
+ * one window in quick succession.  
+ */
+
+#define TKWL_DRAG_MIN_CHANGES   4	/* size changes that make a drag */
+#define TKWL_DRAG_MAX_GAP       0.12	/* seconds between those changes */
+
+static int tkWaylandFlushingIdle = 0;	/* Guards the idle drain. */
+static int tkWaylandDragDrainWanted = 0;/* Set by the size callback. */
+static GLFWwindow *dragWindow = NULL;
+static int dragChanges = 0;
+static double dragLastChange = 0.0;
+
+static double
+TkWaylandMonotonicNow(void)
+{
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double) ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+/*
  * Dummy function for pending redraw check - can be extended later.
  */
 static inline int TkWaylandHasPendingRedraw(void) {
@@ -415,11 +443,33 @@ TkWaylandSetupProc(TCL_UNUSED(void *),
     Tcl_Time noBlock = {0, 0};        /* secs, microsecs */
     Tcl_Time oneRefresh = {0, 16667}; /* ~ 1/60 sec */
 
+    /* Called re-entrantly from the idle drain below: do nothing. */
+    if (tkWaylandFlushingIdle) {
+	return;
+    }
+
     /*
      * The Tcl event loop will have run all pending display procs
      * before calling this function.  Now we can swap the GL buffers
      * for any window on which some drawing has been done.
+     *
+     * During an interactive resize the layout and redisplay triggered by
+     * the new size are still queued as idle work, so run them first;
+     * otherwise the interior is presented one layout behind the edge.
      */
+
+    if (tkWaylandDragDrainWanted) {
+	int idleRuns;
+
+	tkWaylandDragDrainWanted = 0;
+	tkWaylandFlushingIdle = 1;
+	for (idleRuns = 0; idleRuns < 200; idleRuns++) {
+	    if (Tcl_DoOneEvent(TCL_IDLE_EVENTS | TCL_DONT_WAIT) == 0) {
+		break;
+	    }
+	}
+	tkWaylandFlushingIdle = 0;
+    }
 
     int displayPending = TkWaylandDisplayAllWindows();
 
@@ -513,6 +563,11 @@ TkWaylandSetupProc(TCL_UNUSED(void *),
 static void
 TkWaylandCheckProc(TCL_UNUSED(void *), int flags)
 {
+    /* Called re-entrantly from the idle drain in SetupProc: do nothing. */
+    if (tkWaylandFlushingIdle) {
+	return;
+    }
+
     /*
      * Drain IME/IBus messages unconditionally.
      * Flush outgoing buffers to ensure queued packets are written to the wire
@@ -840,8 +895,28 @@ TkWaylandFramebufferSizeCallback(
         return;
     }
 
-    glfwGetWindowSize(window, &(winPtr->changes.width),
+    int prevW = winPtr->changes.width, prevH = winPtr->changes.height;
+
+    TkWaylandGetContentSize(window, &(winPtr->changes.width),
 		      &(winPtr->changes.height));
+    if (winPtr->changes.width != prevW || winPtr->changes.height != prevH) {
+	double now = TkWaylandMonotonicNow();
+
+	if (dragWindow == window && now - dragLastChange < TKWL_DRAG_MAX_GAP) {
+	    dragChanges++;
+	} else {
+	    dragWindow = window;
+	    dragChanges = 1;
+	}
+	dragLastChange = now;
+	if (dragChanges >= TKWL_DRAG_MIN_CHANGES) {
+	    tkWaylandDragDrainWanted = 1;
+	}
+	if (Tk_IsTopLevel(winPtr)) {
+	    TkWaylandWmSizeChanged(winPtr, winPtr->changes.width,
+		    winPtr->changes.height);
+	}
+    }
     DEBUG_LOG("TkWaylandFramebufferSizeCallback: "
 	"Setting Tk size of %s to %dx%d",
 	 Tk_PathName(winPtr), winPtr->changes.width, winPtr->changes.height);
@@ -943,7 +1018,7 @@ TkWaylandFramebufferSizeCallback(
 
     /*
      * Notify the menubar subsurface to recreate itself at the new width.
-     * This must happen before TkDoConfigureNotify so that internalBorderTop
+     * This must happen before TkDoConfigureNotify so that the menubar offset
      * is already accurate when Tk re-lays out children in response to the
      * configure event.  MenubarResizeIdleProc defers the actual EGL
      * surface recreate to the next idle pass to avoid corrupting the GL
@@ -957,7 +1032,7 @@ TkWaylandFramebufferSizeCallback(
      * configure notification.  The actual repaint will happen through the
      * normal Tk event/display cycle.
      */
-    glfwGetWindowSize(window, &(winPtr->changes.width),
+    TkWaylandGetContentSize(window, &(winPtr->changes.width),
 		      &(winPtr->changes.height));
 
     DEBUG_LOG("TkWaylandFramebufferSizeCallback: configuring %s",
@@ -1466,9 +1541,8 @@ TkWaylandMouseButtonCallback(
     /* Update button state. */
     if (action == GLFW_PRESS) {
         glfwButtonState |= buttonMask;
-	/* Clicking on a widget should give it focus. */
 	if (target) {
-	    TkSetFocusWin((TkWindow *)target, 0);
+	 /* Let Tk bindings manage focus. */
 	}
     } else {
         glfwButtonState &= ~buttonMask;

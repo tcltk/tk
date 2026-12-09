@@ -2001,7 +2001,7 @@ static Ttk_Layout TreeviewGetLayout(
 	return 0;
     }
 
-    /* Compute heading height from Heading style. */
+    /* Compute heading height from Heading element font. */
     Ttk_RebindSublayout(tv->tree.headingLayout, &tv->tree.column0);
     Ttk_LayoutSize(tv->tree.headingLayout, 0, &width, &tv->tree.headingHeight);
     tv->tree.headingHeight += 2;

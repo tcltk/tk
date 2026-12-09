@@ -62,6 +62,12 @@ typedef struct TkWmInfo {
     TkWindow    *wrapperPtr;
     Tk_Window    menubar;
     int          menuHeight;
+    int          menuOffset;	/* Height of the menubar above the toplevel
+				 * in the GLFW window: the window is that much
+				 * taller than the toplevel, whose contents
+				 * are drawn below the menubar, as in the
+				 * wrapper window on X11.  See
+				 * TkWaylandUpdateMenubarOffset. */
 
 
     /* Subsurface popup for menu windows. */
@@ -123,6 +129,9 @@ typedef struct TkWmInfo {
 				 * first focus, or NULL. */
     struct TkWmInfo *nextPtr;
 } WmInfo;
+
+MODULE_SCOPE void	TkWaylandWmSizeChanged(TkWindow *winPtr, int width,
+			    int height);
 
 /*
  * WmInfo flag bits.

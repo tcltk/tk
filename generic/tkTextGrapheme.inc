@@ -33,7 +33,7 @@
 #else
 #  error "Unknown TK_BREAK_TYPE"
 #endif
-    
+
 /*
  * ---------------------------------------------------------------
  * BREAK_FUNCTION
@@ -134,10 +134,10 @@ BREAK_NEXT_FUNCTION(
     size_t start = 0;
     if (byteOffset > 0) {
 	start = safeStartOffset(&text, byteOffset, TK_BREAK_TYPE);
-        byteLen -= start;
-        byteOffset -= start;
-        buf += start;
-        u += start;
+	byteLen -= start;
+	byteOffset -= start;
+	buf += start;
+	u += start;
 	text = mjb_text_utf8(buf, byteLen);
     }
     while ((bt = MJB_NEXT(&text, &state)) != MJB_BT_NOT_SET) {
@@ -207,19 +207,19 @@ BREAK_PREV_FUNCTION(
 	/*
 	 * Handle the case where the offset is preceded by \n or \r\n.
 	 */
-        if (buf[byteOffset - 1] == '\n') {
-            if (byteOffset >= 2 && buf[byteOffset - 2] == '\r') {
-                *prevOffset = byteOffset - 2;
-            } else {
-                *prevOffset = byteOffset - 1;
-            }
-            return 1;
-        }
+	if (buf[byteOffset - 1] == '\n') {
+	    if (byteOffset >= 2 && buf[byteOffset - 2] == '\r') {
+		*prevOffset = byteOffset - 2;
+	    } else {
+		*prevOffset = byteOffset - 1;
+	    }
+	    return 1;
+	}
 	start = safeStartOffset(&text, byteOffset, TK_BREAK_TYPE);
-        byteLen -= start;
-        byteOffset -= start;
-        buf += start;
-        u += start;
+	byteLen -= start;
+	byteOffset -= start;
+	buf += start;
+	u += start;
 	text = mjb_text_utf8(buf, byteLen);
     }
     while ((bt = MJB_NEXT(&text, &state)) != MJB_BT_NOT_SET) {
