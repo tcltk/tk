@@ -3083,6 +3083,13 @@ MenuStackPop(
         if (poppedTkwin) {
             Tk_DeleteEventHandler(poppedTkwin, StructureNotifyMask,
             MenuStackWindowEventProc, poppedMenuPtr);
+	    ((TkWindow *)poppedTkwin)->flags &= ~TK_MAPPED;
+
+	    /* Release the grab of tk_popup, as an X server would. */
+	    if (((TkWindow *)poppedTkwin)->dispPtr->eventualGrabWinPtr
+		    == (TkWindow *)poppedTkwin) {
+		Tk_Ungrab(poppedTkwin);
+	    }
         }
     }
 }
@@ -3426,10 +3433,30 @@ MenuDrawScrollIndicators(
 MODULE_SCOPE void
 TkWaylandMenuDismissAll(void)
 {
+    Tcl_Interp *interp = NULL;
+
     DEBUG_LOG("TkWaylandMenuDismissAll called");
 
     if (menuStackDepth > 0) {
+	if (menuStack[0].menuPtr && !menuStack[0].passive) {
+	    interp = menuStack[0].menuPtr->interp;
+	}
         MenuStackPop(0);
+    }
+    if (interp) {
+	/* Not unposted by the Tcl bindings: clean up as they would. */
+	int result;
+
+	Tcl_Preserve(interp);
+	result = Tcl_EvalEx(interp,
+		"if {[info exists ::tk::Priv(popup)]"
+		" && ($::tk::Priv(popup) ne {} || $::tk::Priv(postedMb) ne {})}"
+		" {::tk::MenuUnpost {}}", TCL_INDEX_NONE, TCL_EVAL_GLOBAL);
+	if (result != TCL_OK) {
+	    Tcl_AddErrorInfo(interp, "\n    (unposting menus)");
+	    Tcl_BackgroundException(interp, result);
+	}
+	Tcl_Release(interp);
     }
 
     /*
@@ -3850,6 +3877,9 @@ TkWaylandPostMenuAtAnchor(
 
     Tk_CreateEventHandler(menuPtr->tkwin, StructureNotifyMask,
                        MenuStackWindowEventProc, menuPtr);
+
+    /* Mapped while posted, as on X11, so that [$menu unpost] works. */
+    ((TkWindow *)menuPtr->tkwin)->flags |= TK_MAPPED;
 
     MenuDrawIntoPopup(menuPtr, popup);
 
