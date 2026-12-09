@@ -32,11 +32,6 @@ extern void TkpDrawCheckIndicator(Tk_Window tkwin,
     XColor *selectColor, XColor *disColor, int indicatorSize,
     int on, int disabled, int mode);
 
-void ImageChanged(			/* to be passed to Tk_GetImage() */
-    void *clientData,
-    int x, int y, int width, int height,
-    int imageWidth, int imageHeight);
-
 static void TkpButtonWorldChanged(void *instanceData);
 
 /*
@@ -56,43 +51,6 @@ const Tk_ClassProcs tkpButtonProcs = {
 #define CHECK_MENU    1
 #define RADIO_BUTTON  2
 #define RADIO_MENU    3
-
-/*
- * Indicator sizes (base values — later scaled).
- */
-#define CHECK_BUTTON_DIM 16
-#define CHECK_MENU_DIM    8
-#define RADIO_BUTTON_DIM 16
-#define RADIO_MENU_DIM    8
-
-/*
- * -------------------------------------------------------------------------
- * ImageChanged --
- *
- *      Callback for Tk_GetImage changes.
- *
- * Results:
- *      None.
- *
- * Side effects:
- *      None.
- * ------------------------------------------------------------------------
- */
-
-void
-ImageChanged(TCL_UNUSED(void *),
-             TCL_UNUSED(int), /* x */
-             TCL_UNUSED(int), /* y */
-             TCL_UNUSED(int), /* width */
-             TCL_UNUSED(int), /* height */
-             TCL_UNUSED(int), /*imageWidth*/
-             TCL_UNUSED(int)) /*imageHeight */
-{
-
-  DEBUG_LOG("ImageChanged");
-  /* No-op. */
-
-}
 
 /*
  * -------------------------------------------------------------------------
@@ -116,7 +74,6 @@ TkpCreateButton(
     TkButton* ButtonPtr = Tcl_Alloc(sizeof(TkButton));
     return ButtonPtr;
 }
-
 
 /*
  * -------------------------------------------------------------------------
@@ -881,20 +838,20 @@ TkpDrawCheckIndicator(
     int disabled,
     int mode)                 /* Check or radio */
 {
+    int size = indicatorSize;
+
     TkWaylandDrawingContext dc = {0};
 
     if (TkWaylandBeginDraw(d, NULL, &dc) != TCL_OK) {
         return;
     }
 
-    int size = indicatorSize;
-
     /* Background square/circle. */
     nvgBeginPath(dc.vg);
     if (mode == RADIO_BUTTON || mode == RADIO_MENU) {
-        nvgCircle(dc.vg, x + size/2, y + size/2, size/2);
+        nvgCircle(dc.vg, x + size/2.0f, y + size/2.0f, size/2.0f);
     } else {
-        nvgRect(dc.vg, x, y, size, size);
+	nvgRoundedRect(dc.vg, x+0.5f, y+0.5f, size-1, size-1, 2.5f);
     }
 
     if (disabled && disColor) {
@@ -911,26 +868,29 @@ TkpDrawCheckIndicator(
     if (on == 1) {
         if (mode == CHECK_BUTTON || mode == CHECK_MENU) {
             nvgBeginPath(dc.vg);
-            nvgMoveTo(dc.vg, x + size/4, y + size/2);
-            nvgLineTo(dc.vg, x + size/2, y + 3*size/4);
-            nvgLineTo(dc.vg, x + 3*size/4, y + size/4);
+            nvgMoveTo(dc.vg, x + size*0.25f, y + size*0.5f);
+            nvgLineTo(dc.vg, x + size*0.5f,  y + size*0.75f);
+            nvgLineTo(dc.vg, x + size*0.75f, y + size*0.25f);
             nvgStrokeColor(dc.vg, TkWaylandXColorToNVG(selectColor));
             nvgStrokeWidth(dc.vg, 2.0f);
+	    nvgLineCap(dc.vg, NVG_ROUND);
+	    nvgLineJoin(dc.vg, NVG_ROUND);
             nvgStroke(dc.vg);
         } else {
             nvgBeginPath(dc.vg);
-            nvgCircle(dc.vg, x + size/2, y + size/2, size/4);
+            nvgCircle(dc.vg, x + size*0.5f, y + size*0.5f, size*0.25f);
             nvgFillColor(dc.vg, TkWaylandXColorToNVG(selectColor));
             nvgFill(dc.vg);
         }
     } else if (on == 2) {  /* tristate */
         nvgBeginPath(dc.vg);
-        nvgMoveTo(dc.vg, x + size/4, y + size/2);
-        nvgLineTo(dc.vg, x + 3*size/4, y + size/2);
+        nvgMoveTo(dc.vg, x + size*0.25f, y + size*0.5f);
+        nvgLineTo(dc.vg, x + size*0.75f, y + size*0.5f);
         nvgStrokeColor(dc.vg, TkWaylandXColorToNVG(selectColor));
         nvgStrokeWidth(dc.vg, 2.0f);
         nvgStroke(dc.vg);
     }
+
     TkWaylandEndDraw(&dc);
 }
 
@@ -957,7 +917,6 @@ TkpButtonSetDefaults()
 {
     /*No-op.*/
 }
-
 
 /*
  *----------------------------------------------------------------------
