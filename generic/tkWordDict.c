@@ -39,6 +39,7 @@
 #ifdef _MSC_VER
 #   include <intrin.h>
 #endif
+#include "mojibake.h"
 
 typedef struct {
     const char *str;
@@ -58,21 +59,46 @@ typedef struct {
     ((WordDict *)((char *)(tablePtr) - offsetof(WordDict, table)))
 
 /*
- * This array of filenames must match the order and length of the public
- * TkWordDictScript enum defined in tkInt.h, to allow using the enum value as
- * an index into this list.
+ * This static array maps a value of the mjb_script enum to the 
+ * name of a data file that we provide in the library directory.
+ * The associated WordDict is stored in the array entry.
  */
 
-static const char *const dictFileNames[TK_WORD_DICT_SCRIPT_COUNT] = {
-    "thai.dict",
-    "lao.dict",
-    "khmer.dict",
-    "myanmar.dict",
+typedef struct {
+    mjb_script script;
+    const char *dataFile;
+    WordDict dict;
+} DictInfo;
+
+static DictInfo wordDicts[] = {
+    { MJB_SC_THAI,   "thai.dict",    {0} },
+    { MJB_SC_MYMR,   "myanmar.dict", {0} },
+    { MJB_SC_KHMR,   "khmer.dict",   {0} },
+    { MJB_SC_LAOO,   "lao.dict",     {0} },
+    { MJB_SC_NOT_SET, NULL,          {0} }
 };
 
+static inline DictInfo* getDictInfo(
+    mjb_script script)
+{
+    DictInfo *di;
+    for (di = wordDicts; di->script != MJB_SC_NOT_SET; di++) {
+        if (di->script == script) {
+            break;
+        }
+    }
+    return di;
+}
+
+bool TkWordDictExists(
+    int script)
+{
+    return (getDictInfo(script)->script != MJB_SC_NOT_SET);
+}
+		       
 TCL_DECLARE_MUTEX(wordDictMutex);
 
-static WordDict wordDicts[TK_WORD_DICT_SCRIPT_COUNT];
+
 static int exitHandlerRegistered = 0;
 static char *wordDictLibraryDir = NULL;
 
@@ -188,15 +214,15 @@ wordDictExitProc(
     (void)clientData;
 
     Tcl_MutexLock(&wordDictMutex);
-    for (int i = 0; i < TK_WORD_DICT_SCRIPT_COUNT; i++) {
-        WordDict *dict = &wordDicts[i];
-        if (dict->initialized) {
-            Tcl_DeleteHashTable(&dict->table);
-            if (dict->entries != NULL) {
-                Tcl_Free(dict->entries);
+    DictInfo *di;
+    for (di = wordDicts; di->script != MJB_SC_NOT_SET; di++) {
+        if (di->dict.initialized) {
+            Tcl_DeleteHashTable(&di->dict.table);
+            if (di->dict.entries != NULL) {
+                Tcl_Free(di->dict.entries);
             }
-            if (dict->stringPool != NULL) {
-                Tcl_Free(dict->stringPool);
+            if (di->dict.stringPool != NULL) {
+                Tcl_Free(di->dict.stringPool);
             }
         }
     }
@@ -220,15 +246,16 @@ wordDictExitProc(
  */
 static void
 initializeWordDict(
-    TkWordDictScript script)
-{
-    WordDict *dict = &wordDicts[script];
-    memset(&wordDicts[script], 0, sizeof(WordDict));
-    Tcl_InitCustomHashTable(&dict->table, TCL_CUSTOM_TYPE_KEYS,
+    mjb_script script){
+    DictInfo *di = getDictInfo(script);
+    if (di == NULL) {
+	Tcl_Panic("Unknown script passed to initializeWordDict");
+    }
+    Tcl_InitCustomHashTable(&di->dict.table, TCL_CUSTOM_TYPE_KEYS,
             &wordDictKeyType);
     Tcl_Obj *libObj = Tcl_NewStringObj(wordDictLibraryDir, -1);
     Tcl_IncrRefCount(libObj);
-    Tcl_Obj *fileObj = Tcl_NewStringObj(dictFileNames[script], -1);
+    Tcl_Obj *fileObj = Tcl_NewStringObj(di->dataFile, -1);
     Tcl_IncrRefCount(fileObj);
     Tcl_Obj *pathObj = Tcl_FSJoinToPath(libObj, 1, &fileObj);
     Tcl_IncrRefCount(pathObj);
@@ -243,52 +270,51 @@ initializeWordDict(
     if (fileSize < 0 || Tcl_Seek(chan, 0, SEEK_SET) < 0) {
         Tcl_Panic("Failed to determine word dictionary file size.");
     }
+    /* Read the data file into the string pool. */
     size_t size = (size_t)fileSize;
-    dict->stringPool = Tcl_Alloc(size);
-    if (Tcl_Read(chan, dict->stringPool, size) != (Tcl_Size)size) {
+    di->dict.stringPool = Tcl_Alloc(size);
+    if (Tcl_Read(chan, di->dict.stringPool, size) != (Tcl_Size)size) {
         Tcl_Panic("Failed to read word dictionary file.");
     }
     Tcl_Close(NULL, chan);
-
-    /* Pass 1: Track maxBytes and count non-empty, non-comment lines */
-    char *p = dict->stringPool;
-    char *end = dict->stringPool + size;
+    char *p = di->dict.stringPool;
+    char *end = di->dict.stringPool + size;
     size_t entryCount = 0;
-
+    /* Count the words and find the longest one. */
     while (p < end) {
         char *nl = memchr(p, '\n', (size_t)(end - p));
         size_t len = (size_t)(nl - p);
         if (len > 0 && *p != '#') {
-            if (len > dict->maxBytes) {
-                dict->maxBytes = len;
+            if (len > di->dict.maxBytes) {
+                di->dict.maxBytes = len;
             }
             entryCount++;
         }
         p = nl + 1;
     }
-
+    /* Allocate hash table entries and populate them with offsets into the
+     * string pool.
+     */
     if (entryCount > 0) {
-        dict->entries = Tcl_Alloc(entryCount * sizeof(Tcl_HashEntry));
-
-        /* Pass 2: Populate hash table entries using (p, len) */
-        p = dict->stringPool;
+        di->dict.entries = Tcl_Alloc(entryCount * sizeof(Tcl_HashEntry));
+        p = di->dict.stringPool;
         int isNew;
-
         while (p < end) {
             char *nl = memchr(p, '\n', (size_t)(end - p));
             size_t len = (size_t)(nl - p);
             if (len > 0 && *p != '#') {
                 WordDictKey q = { p, len };
-                Tcl_CreateHashEntry(&dict->table, &q, &isNew);
+                Tcl_CreateHashEntry(&di->dict.table, &q, &isNew);
             }
             p = nl + 1;
         }
     }
+    /* Register an exit handler to deallocate the dict on exit. */
     if (!exitHandlerRegistered) {
         Tcl_CreateExitHandler(wordDictExitProc, NULL);
         exitHandlerRegistered = 1;
     }
-    dict->initialized = 1;
+    di->dict.initialized = 1;
 }
 
 /*
@@ -333,7 +359,7 @@ TkWordDictInit(
 static void
 checkWordDictInitialization(
     WordDict *dict,
-    TkWordDictScript script)
+    mjb_script script)
 {
     /*
      * Ensure that we are not seeing the initialization flag set to 1 before we
@@ -384,14 +410,14 @@ checkWordDictInitialization(
  */
 size_t
 TkWordDictMaxBytes(
-    TkWordDictScript script)
+    int script)
 {
-    if (script < 0 || script >= TK_WORD_DICT_SCRIPT_COUNT) {
-        return 0;
+    DictInfo *di = getDictInfo(script);
+    if (di == NULL) {
+	return 0;
     }
-    WordDict *dict = &wordDicts[script];
-    checkWordDictInitialization(dict, script);
-    return (size_t) dict->maxBytes;
+    checkWordDictInitialization(&di->dict, script);
+    return (size_t) di->dict.maxBytes;
 }
 
 /*
@@ -405,20 +431,19 @@ TkWordDictMaxBytes(
  */
 int
 TkWordDictContains(
-    TkWordDictScript script,
+    int script,
     const char *utf8Key,
     size_t byteLen)
 {
-    if (script < 0 || script >= TK_WORD_DICT_SCRIPT_COUNT) {
+    DictInfo *di = getDictInfo(script);
+    if (di == NULL) {
         return 0;
     }
-
-    WordDict *dict = &wordDicts[script];
-    checkWordDictInitialization(dict, script);
+    checkWordDictInitialization(&di->dict, script);
     int found = 0;
-    if (byteLen > 0 && byteLen <= dict->maxBytes) {
+    if (byteLen > 0 && byteLen <= di->dict.maxBytes) {
         WordDictKey key = { utf8Key, byteLen };
-        found = (Tcl_FindHashEntry(&dict->table, &key) != NULL);
+        found = (Tcl_FindHashEntry(&di->dict.table, &key) != NULL);
     }
     return found;
 }

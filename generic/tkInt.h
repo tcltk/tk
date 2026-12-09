@@ -1301,15 +1301,6 @@ MODULE_SCOPE  void       Icu_Init(Tcl_Interp* interp);
  * and used in tkTextGrapheme.c.
  */
 
-typedef enum {
-    TK_WORD_DICT_SCRIPT_THAI,
-    TK_WORD_DICT_SCRIPT_LAO,
-    TK_WORD_DICT_SCRIPT_KHMER,
-    TK_WORD_DICT_SCRIPT_MYANMAR,
-    TK_WORD_DICT_SCRIPT_COUNT
-} TkWordDictScript;
-#define TK_WORD_DICT_SCRIPT_UNKNOWN TK_WORD_DICT_SCRIPT_COUNT
-
 typedef union {
     unsigned char byte;
     struct {
@@ -1321,10 +1312,11 @@ typedef union {
 } TextBreak;
 
 /* Defined in tkWordDict.c */
+MODULE_SCOPE bool TkWordDictExists(int script);
 MODULE_SCOPE void TkWordDictInit(Tcl_Interp *interp);
-MODULE_SCOPE size_t TkWordDictMaxBytes(TkWordDictScript language);
-MODULE_SCOPE int TkWordDictContains(TkWordDictScript language,
-				    const char *utf8Key, size_t byteLen);
+MODULE_SCOPE size_t TkWordDictMaxBytes(int script);
+MODULE_SCOPE int TkWordDictContains(int script, const char *utf8Key,
+				    size_t byteLen);
 /*
  * Unsupported commands.
  */

@@ -157,37 +157,6 @@ safeStartOffset(
 
 /*
  * ---------------------------------------------------------------
- * scriptFromCodepoint --
- *
- *   Deduces from a codepoint whether it belongs to one of the
- *   scripts for which we include word dictionaries.
- * ---------------------------------------------------------------
- */
-
-static TkWordDictScript
-scriptFromCodepoint(
-    mjb_codepoint cp)
-{
-    if (cp >= 0x0E00 && cp <= 0x0E7F) {
-	return TK_WORD_DICT_SCRIPT_THAI;
-    }
-    if (cp >= 0x0E80 && cp <= 0x0EFF) {
-	return TK_WORD_DICT_SCRIPT_LAO;
-    }
-    if ((cp >= 0x1780 && cp <= 0x17FF) ||  /* Main Khmer block */
-	(cp >= 0x19E0 && cp <= 0x19FF)) {  /* Khmer symbols */
-	return TK_WORD_DICT_SCRIPT_KHMER;
-    }
-    if ((cp >= 0x1000 && cp <= 0x109F) ||  /* Main Myanmar block */
-	(cp >= 0xAA60 && cp <= 0xAA7F) ||  /* Myanmar Extended A */
-	(cp >= 0xA9E0 && cp <= 0xA9FF)) {  /* Myanmar Extended B */
-	return TK_WORD_DICT_SCRIPT_MYANMAR;
-    }
-    return TK_WORD_DICT_SCRIPT_UNKNOWN;
-}
-
-/*
- * ---------------------------------------------------------------
  * decodeTUTF8At --
  *
  *   Decode the codepoint starting at byte offset pos in a TUTF8 encoded char
@@ -312,7 +281,7 @@ forwardMaxMatchRun(
     const unsigned char *gBreaks,
     unsigned char *wBreaks,
     unsigned char *lBreaks,
-    TkWordDictScript script)
+    mjb_script script)
 {
     size_t pos = runStart;
     size_t words = 0;
@@ -427,8 +396,8 @@ wordBreaksWithDictInternal(const char *buf,
 	/* decode codepoint at i */
 	int clen=0;
 	mjb_codepoint cp = decodeTUTF8At(buf, byteLen, i, &clen);
-	TkWordDictScript script = scriptFromCodepoint(cp);
-	if (script == TK_WORD_DICT_SCRIPT_UNKNOWN) {
+	mjb_script script = mjb_codepoint_script(cp);
+	if (!TkWordDictExists(script)) {
 	    {
 		i += clen;
 		continue;
@@ -441,7 +410,7 @@ wordBreaksWithDictInternal(const char *buf,
 	 */
 	size_t runStart=i;
 	size_t runEnd=runStart;
-	TkWordDictScript curScript = script;
+	mjb_script curScript = script;
 	size_t j=i;
 	while (j < byteLen) {
 	    /* Step by grapheme cluster, not by byte/codepoint: a cluster such
@@ -453,7 +422,7 @@ wordBreaksWithDictInternal(const char *buf,
 	    while (nextG < byteLen && !gBreaks[nextG]) nextG++;
 	    if (nextG > byteLen) nextG = byteLen;
 	    mjb_codepoint cpj = decodeTUTF8At(buf, byteLen, j, NULL);
-	    if (scriptFromCodepoint(cpj) != curScript) {
+	    if (mjb_codepoint_script(cpj) != curScript) {
 	    	break;
 	    }
 	    if (cpj==0x20 || cpj==0x09 || cpj==0x0A || cpj==0x0D) break;
@@ -624,7 +593,7 @@ mojibake_line_breaks_with_dict(
 		while (prev>0 && !gBreaks[prev]) prev--;
 		/* Decode cp at prev. */
 		mjb_codepoint cp = decodeTUTF8At(buf, byteLen, prev, NULL);
-		if (scriptFromCodepoint(cp) != TK_WORD_DICT_SCRIPT_UNKNOWN) {
+		if (TkWordDictExists(mjb_codepoint_script(cp))) {
 		    lBreaks[i]=1;
 		}
 	    }
