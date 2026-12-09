@@ -22,6 +22,7 @@
 #include "tkInt.h"
 #include "tkPort.h"
 #include "tkWaylandWm.h"
+#include <time.h>
 #include "tkWaylandInt.h"
 #include "tkMenu.h"
 #include <GLFW/glfw3.h>
@@ -198,6 +199,8 @@ inline TkWaylandPixmap* TkWaylandPixmapFromDrawable(Drawable drawable) {
 static void TopLevelEventProc(void *clientData, XEvent *eventPtr);
 static void TopLevelReqProc(void *clientData, Tk_Window tkwin);
 static void ApplyPendingGeometry(TkWindow *winPtr);
+static void SizeRequestStart(WmInfo *wmPtr);
+static int SizeRequestOutstanding(WmInfo *wmPtr);
 static void UpdateGeometryInfo(void *clientData);
 static void CancelGeometryUpdate(TkWindow *winPtr);
 static void UpdateHints(TkWindow *winPtr);
@@ -393,6 +396,9 @@ TkWmNewWindow(
     wmPtr->attributes.alpha = 1.0;
     wmPtr->reqState    = wmPtr->attributes;
     wmPtr->flags       = WM_NEVER_MAPPED;
+    wmPtr->configWidth = wmPtr->configHeight = 0;
+    wmPtr->sizePending = 0;
+    wmPtr->sizeRequestTime = 0.0;
 
     wmPtr->nextPtr = firstWmPtr;
     firstWmPtr     = wmPtr;
@@ -4087,6 +4093,9 @@ WmGeometryCmd(
 	    ClampToScreen(winPtr, &w, &h);
 	    DEBUG_LOG("GeometryCmd setting window size %s -> %dx%d",
 		    Tk_PathName(winPtr), w, h);
+	    wmPtr->configWidth = w;
+	    wmPtr->configHeight = h;
+	    SizeRequestStart(wmPtr);
 	    TkWaylandFlushConfigures();
             TkWaylandSetContentSize(glfwWindow, w, h);
         }
@@ -6166,6 +6175,45 @@ TopLevelReqProc(
 }
 
 /*
+ * How long (seconds) a size request of Tk is assumed to be unanswered.  A
+ * configure with another size inside this time is taken for a late answer to
+ * an earlier request.  The time only matters if the compositor never answers
+ * with exactly the size asked for (it limited it); a size chosen by the user
+ * is recorded again after it.
+ */
+#define TKWL_SIZE_REQUEST_TIMEOUT 0.5
+
+static double
+SizeRequestNow(void)
+{
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double) ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+static void
+SizeRequestStart(
+    WmInfo *wmPtr)
+{
+    wmPtr->sizePending = 1;
+    wmPtr->sizeRequestTime = SizeRequestNow();
+}
+
+static int
+SizeRequestOutstanding(
+    WmInfo *wmPtr)
+{
+    if (wmPtr->sizePending
+	    && SizeRequestNow() - wmPtr->sizeRequestTime
+		    < TKWL_SIZE_REQUEST_TIMEOUT) {
+	return 1;
+    }
+    wmPtr->sizePending = 0;
+    return 0;
+}
+
+/*
  *----------------------------------------------------------------------
  *
  * TkWaylandWmSizeChanged --
@@ -6199,8 +6247,29 @@ TkWaylandWmSizeChanged(
     if (wmPtr == NULL || (winPtr->flags & TK_EMBEDDED)) {
 	return;
     }
+
+    /*
+     * Before the first ApplyPendingGeometry nothing has been asked for yet,
+     * so any size (e.g. the initial configure of the compositor) is not a
+     * size chosen by the user.
+     */
+    if ((wmPtr->flags & WM_NEVER_MAPPED) || wmPtr->configWidth <= 0
+	    || wmPtr->configHeight <= 0) {
+	return;
+    }
     if (width == wmPtr->configWidth && height == wmPtr->configHeight) {
-	/* The size asked for by Tk. */
+	/* The size asked for by Tk: the request has been answered. */
+	wmPtr->sizePending = 0;
+	return;
+    }
+
+    /*
+     * Tk has asked for a size and the compositor has not answered yet.  A
+     * different size is then a late configure for an earlier request (the
+     * answer is asynchronous, especially with libdecor), not a size chosen
+     * by the user.
+     */
+    if (SizeRequestOutstanding(wmPtr)) {
 	return;
     }
 
@@ -6221,7 +6290,7 @@ TkWaylandWmSizeChanged(
 	 * Don't set external width, since the user didn't change it from
 	 * what the widgets asked for.
 	 */
-    } else if (wmPtr->gridWin != NULL) {
+    } else if (wmPtr->gridWin != NULL && wmPtr->widthInc > 0) {
 	wmPtr->width = wmPtr->reqGridWidth
 		+ (width - winPtr->reqWidth) / wmPtr->widthInc;
 	if (wmPtr->width < 0) {
@@ -6232,7 +6301,7 @@ TkWaylandWmSizeChanged(
     }
     if ((wmPtr->height == -1) && (height == winPtr->reqHeight)) {
 	/* See above. */
-    } else if (wmPtr->gridWin != NULL) {
+    } else if (wmPtr->gridWin != NULL && wmPtr->heightInc > 0) {
 	wmPtr->height = wmPtr->reqGridHeight
 		+ (height - winPtr->reqHeight) / wmPtr->heightInc;
 	if (wmPtr->height < 0) {
@@ -6417,21 +6486,27 @@ ApplyPendingGeometry(
 
 	{
 	    int oldW = 0, oldH = 0, newW = 0, newH = 0;
+	    int knownW = winPtr->changes.width, knownH = winPtr->changes.height;
 
 	    if (!tkWaylandServerDecorations && tw < TK_WAYLAND_CSD_MIN_WIDTH) {
 		tw = TK_WAYLAND_CSD_MIN_WIDTH;
 	    }
+	    /*
+	     * Remember the size asked for, so that TkWaylandWmSizeChanged()
+	     * can tell it from a size chosen by the user.  This must be done
+	     * before the pending configures are flushed: flushing runs the
+	     * framebuffer-size callback, and a configure for an earlier request
+	     * must not be taken for a size chosen by the user.
+	     */
+	    wmPtr->configWidth = tw;
+	    wmPtr->configHeight = th;
+	    SizeRequestStart(wmPtr);
 	    TkWaylandFlushConfigures();
 	    TkWaylandGetContentSize(glfwWindow, &oldW, &oldH);
 	    DEBUG_LOG("ApplyPendingGeometry: glfwSetWindowSize %s -> %dx%d",
 		Tk_PathName(winPtr), tw, th);
 
-	    /*
-	     * Remember the size asked for, so that TkWaylandWmSizeChanged()
-	     * can tell it from a size chosen by the user.
-	     */
-	    wmPtr->configWidth = tw;
-	    wmPtr->configHeight = th;
+	    SizeRequestStart(wmPtr);
 	    TkWaylandSetContentSize(glfwWindow, tw, th);
 
 	    if (glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
@@ -6449,11 +6524,36 @@ ApplyPendingGeometry(
 		 * next UpdateGeometryInfo resize the window back
 		 * (unixWm-40.2, wm-geometry-2.1).
 		 */
-		if (newW > 0 && newH > 0 && (newW != oldW || newH != oldH)) {
+		/*
+		 * oldW/oldH may already be a size asked for earlier (the request of
+		 * "wm geometry" followed by the flush above), so a size that Tk
+		 * already knew from before this request is the old size reported
+		 * again by GLFW, not an answer of the compositor.
+		 */
+		DEBUG_LOG("ApplyPendingGeometry: %s asked %dx%d old %dx%d known %dx%d now %dx%d",
+			Tk_PathName(winPtr), tw, th, oldW, oldH, knownW, knownH,
+			newW, newH);
+		if (newW > 0 && newH > 0 && (newW != oldW || newH != oldH)
+			&& (newW != knownW || newH != knownH)) {
 		    tw = newW;
 		    th = newH;
 		}
+		if (newW == wmPtr->configWidth && newH == wmPtr->configHeight) {
+		    /*
+		     * The compositor has answered with the size asked for;
+		     * a configure with another size cannot follow it from
+		     * this request.  Otherwise the request stays outstanding
+		     * until the matching configure arrives or the time is out.
+		     */
+		    wmPtr->sizePending = 0;
+		}
+	    } else {
+		/*
+		 * A hidden window is not configured before it is shown.
+		 */
+		wmPtr->sizePending = 0;
 	    }
+
 	    winPtr->changes.width  = tw;
 	    winPtr->changes.height = th;
 	}

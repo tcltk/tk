@@ -95,6 +95,10 @@ typedef struct TkWmInfo {
     int          parentWidth, parentHeight;
     int          xInParent, yInParent;
     int          configWidth, configHeight;
+    int          sizePending;	/* Non-zero while Tk has asked the compositor
+				 * for a size and has not yet seen the answer;
+				 * see TkWaylandWmSizeChanged. */
+    double       sizeRequestTime;	/* Monotonic time of that request. */
 
     /* Virtual root (compatibility). */
     int          vRootX, vRootY;
