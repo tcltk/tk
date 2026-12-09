@@ -645,17 +645,30 @@ proc deleteWindows {} {
 	set duration 0
 	set cmd [list expr $condition]
 	set waitUntil($ID,waitVar) 0
-	set timeoutID [after $timeout [list set [namespace current]::waitUntil($ID,waitVar) -1]]
+	set waitUntil($ID,timeout) 0
+	set timeoutID [after $timeout [subst {
+	    #
+	    # Beware: vwait doesn't operate atomically.
+	    #
+	    # We use a dedicated variable waitUntil($ID,timeout) to indicate the
+	    # timeout state. Using waitUntil($ID,waitVar) for that purpose (with
+	    # a special value) leads to interference of the timer event for the
+	    # next iteration and the timer event for the timeout when they
+	    # trigger in close succession.
+	    #
+	    set [namespace current]::waitUntil($ID,waitVar) -1
+	    set [namespace current]::waitUntil($ID,timeout) 1
+	}]]
 	while {1} {
 	    if {[catch {uplevel 1 $cmd} result]} {
 		# evaluating the condition resulted in an error
 		after cancel $timeoutID
-		unset waitUntil($ID,waitVar)
+		array unset waitUntil $ID,*
 		return -code error $result
 	    } elseif {$result} {
 		# condition true
 		after cancel $timeoutID
-		unset waitUntil($ID,waitVar)
+		array unset waitUntil $ID,*
 		break
 	    }
 
@@ -666,9 +679,9 @@ proc deleteWindows {} {
 	    set duration [expr {$duration == 0?1:2 * $duration}]
 	    set afterID [after $duration [list incr [namespace current]::waitUntil($ID,waitVar)]]
 	    vwait [namespace current]::waitUntil($ID,waitVar)
-	    if {$waitUntil($ID,waitVar) == -1} {
+	    if {$waitUntil($ID,timeout) == 1} {
 		after cancel $afterID
-		unset waitUntil($ID,waitVar)
+		array unset waitUntil $ID,*
 		return -code error "wait for condition \"$condition\" timed out (> $timeout ms)"
 	    }
 	}
