@@ -56,9 +56,6 @@ proc deleteTimerEvents {} {
     update; # service any timer events that were already queued
 }
 
-set timingDebug 1
-testutils import timing
-
 #
 # TESTS
 #
@@ -211,21 +208,11 @@ test evalWhen-2.1 {script evaluated after condition was reached while waiting} -
 } -body {
     set x 0
     frame .f
-    if {$timingDebug} {
-	dt.reset
-    }
     after 20 {pack .f}
     evalWhen {[winfo ismapped .f]} {
 	set x 22
     }
     vwait x
-    if {$timingDebug} {
-	#
-	# On a system that allows the current test process ample time, the expected
-	# duration for the condition to be evaluated as true is: 31 ms (== 2^5 - 1)
-	#
-	puts "duration = [dt.get] (31 expected)"
-    }
     list $x [after info]
 } -cleanup {
     destroy .f
@@ -460,20 +447,9 @@ test waitForWindowEvent-1.1 {don't stop waiting if event received by child of in
 
 test waitForWindowEvent-1.2 {stop waiting if event received by intended toplevel} -setup {
     deleteTimerEvents
-    if {$timingDebug} {
-	dt.reset
-    }
 } -body {
     after 50 {event generate . <<WaitForEvent>>}
     waitForWindowEvent . <<WaitForEvent>> 100
-} -cleanup {
-    if {$timingDebug} {
-	#
-	# On a system that allows the current test process ample time, the expected
-	# duration for the condition to be evaluated as true is 50 ms.
-	#
-	puts "duration = [dt.get] (50 expected)"
-    }
 } -result {}
 
 #
@@ -510,14 +486,7 @@ test waitUntil-2.2 {custom timeout argument} -body {
     set result [list]
     set x 0
     set afterID [after 50 {set x 1}]
-    if {$timingDebug} {
-	dt.reset
-    }
     lappend result [catch {waitUntil {$x == 1} 19} errMsg]; # expected time out after 19 ms
-    if {$timingDebug} {
-	set duration [dt.get]
-	puts "duration = $duration (19 expected)"
-    }
     lappend result $errMsg
     lappend result [expr {$afterID in [after info]}]
     lappend result $x
@@ -537,20 +506,9 @@ test waitUntil-3.0 {condition true before invocation, complain} -body {
 
 test waitUntil-3.1 {condition reached while waiting} -body {
     deleteTimerEvents
-    if {$timingDebug} {
-	dt.reset
-    }
     after 20 {toplevel .t}
     waitUntil {[winfo exists .t] && [winfo ismapped .t]}
-    if {$timingDebug} {
-	#
-	# On a system that allows the current test process ample time, the expected
-	# duration for the condition to be evaluated as true is: 31 ms (== 2^5 - 1)
-	#
-	puts "duration = [dt.get] (31 expected)"
-    }
 } -cleanup {
-    unset -nocomplain duration
     destroy .t
 } -result {}
 
@@ -783,7 +741,7 @@ testutils forget timing
 #
 
 namespace delete ::tk::test::foo
-unset -nocomplain bar initVars pip timingDebug
+unset -nocomplain bar initVars pip
 cleanupTests
 
 # EOF
