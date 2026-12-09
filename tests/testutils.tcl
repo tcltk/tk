@@ -1324,48 +1324,6 @@ namespace eval ::tk::test::image {
     testutils export
 }
 
-namespace eval ::tk::test::pointer {
-    proc getPointerWin {{w .}} {
-	return [winfo containing [winfo pointerx $w] [winfo pointery $w]]
-    }
-
-    # waitForPointerWin --
-    #
-    #  Wait for the position of the mouse pointer to be inside a certain window,
-    #  without relying on window crossing events. This proc is meant to be used
-    #  instead of waiting for an <Enter> event in situations where the handling
-    #  of crossing events is inadequate.
-    #
-    # Arguments:
-    #    w       : the window
-    #    timeout : time after which waiting stops
-    #
-    # Result: none
-    #
-    proc waitForPointerWin {w {timeout 100}} {
-	if {(! [winfo exists $w]) && ($w ne "")} {
-	    return -code error "window $w doesn't exist"
-	}
-	if {[catch {
-	    waitUntil {[getPointerWin] eq $w} $timeout
-	} errMsg]} {
-	    switch -glob -- $errMsg {
-		"*timed out*" {
-		    return -code error "waiting for window \"$w\" to become the pointer window timed out (> $timeout ms)"
-		}
-		"*was true already before*" {
-		    return -code error "\"$w\" was the pointer window already before the invocation of waitForPointerWin"
-		}
-		default {
-		    return -code error $errMsg
-		}
-	    }
-	}
-    }
-
-    testutils export
-}
-
 namespace eval ::tk::test::scroll {
 
     # init --
