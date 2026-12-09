@@ -96,6 +96,22 @@ typedef struct TkWmInfo {
     int          xInParent, yInParent;
     int          configWidth, configHeight;
 
+    /*
+     * Sizes of the content asked for by Tk which the compositor has not
+     * answered yet, oldest first.  See TkWaylandWmSizeChanged().
+     */
+#define TKWL_MAX_SIZE_REQUESTS 4
+    int          numSizeRequests;
+    int          sizeRequestWidth[TKWL_MAX_SIZE_REQUESTS];
+    int          sizeRequestHeight[TKWL_MAX_SIZE_REQUESTS];
+
+    /*
+     * Nonzero while Tk sets the size of this window: GLFW reports the new
+     * size before glfwSetWindowSize() returns, and that is not an answer of
+     * the compositor.
+     */
+    int          settingSize;
+
     /* Virtual root (compatibility). */
     int          vRootX, vRootY;
     int          vRootWidth, vRootHeight;
