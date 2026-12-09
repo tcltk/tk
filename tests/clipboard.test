@@ -386,8 +386,35 @@ test clipboard-7.21 {Tk_ClipboardCmd procedure, clear with a window not made yet
     clipboard clear
 } -result {text}
 
-testConstraint wlCopy [expr {[testConstraint wayland]
-	&& [auto_execok wl-copy] ne ""}]
+# wl-copy needs a seat with a keyboard to take the clipboard. In a headless
+# session (e.g. WLR_BACKENDS=headless + WLR_LIBINPUT_NO_DEVICES=1, or
+# headless GNOME/Mutter) there is no keyboard, and wl-copy fails immediately
+# with "This seat has no keyboard". Environment variables are not a reliable
+# signal for this: they are not necessarily propagated to the test process,
+# and they differ between sway/kwin/Mutter runners.
+#
+# Probe the seat directly instead: run wl-copy under `timeout`. If the seat
+# works, wl-copy stays alive holding the clipboard until timeout kills it
+# (exit 124). If there is no keyboard, wl-copy exits immediately (exit 1).
+# --foreground is essential: without it wl-copy forks into the background
+# and the parent exits 0 at once, which would look like "no seat" and
+# skip the test everywhere, including on a real session.
+# The probe value is cleared again below; clipboard-8.1 clears it in -setup.
+set _wlCopyProbe 0
+if {[testConstraint wayland]
+        && [auto_execok wl-copy] ne ""
+        && [auto_execok timeout] ne ""} {
+    if {[catch {exec timeout 2 wl-copy --foreground __tk_clipboard_probe__} _msg _opts] == 1} {
+        if {[lindex [dict get $_opts -errorcode] 2] == 124} {
+            set _wlCopyProbe 1
+        }
+    }
+    catch {exec wl-copy --clear}
+    unset -nocomplain _msg _opts
+}
+testConstraint wlCopy $_wlCopyProbe
+unset -nocomplain _wlCopyProbe
+
 test clipboard-8.1 {another client takes the clipboard from Tk on Wayland - bug 210ce1d585} -constraints {
     wlCopy
 } -setup {
