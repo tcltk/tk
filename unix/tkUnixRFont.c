@@ -1042,7 +1042,14 @@ Tk_DrawChars(
 	unsigned int depth;
 	Status status;
 
-	{
+	/* Check Tk_IdToWindow first to avoid round trip. */
+	Tk_Window tkwin = Tk_IdToWindow(display, drawable);
+	if (tkwin) {
+	    drawableWidth = Tk_Width(tkwin);
+	    drawableHeight = Tk_Height(tkwin);
+	    depth = Tk_Depth(tkwin);
+	    status = 1;
+	} else {
 	    Window unusedRoot;
 	    int unusedX, unusedY;
 	    unsigned int unusedBW;
@@ -1284,7 +1291,14 @@ TkDrawAngledChars(
 	unsigned int depth;
 	Status status;
 
-	{
+	/* Check Tk_IdToWindow first to avoid round trip. */
+	Tk_Window tkwin = Tk_IdToWindow(display, drawable);
+	if (tkwin) {
+	    drawableWidth = Tk_Width(tkwin);
+	    drawableHeight = Tk_Height(tkwin);
+	    depth = Tk_Depth(tkwin);
+	    status = 1;
+	} else {
 	    Window unusedRoot;
 	    int unusedX, unusedY;
 	    unsigned int unusedBW;
