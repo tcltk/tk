@@ -5827,8 +5827,8 @@ TkWaylandUpdateMenubarOffset(
     if (glfwWindow != NULL && !(wmPtr->flags & WM_NEVER_MAPPED)
 	    && Tk_Width(winPtr) > 0 && Tk_Height(winPtr) > 0) {
 	TkWaylandFlushConfigures();
-	glfwSetWindowSize(glfwWindow, Tk_Width(winPtr),
-		Tk_Height(winPtr) + offset);
+	TkWaylandSetContentSize(glfwWindow, Tk_Width(winPtr),
+		Tk_Height(winPtr));
     }
     tkWaylandInvalidateClipRectsForTree(winPtr);
 }
@@ -5866,14 +5866,76 @@ TkWaylandGetContentSize(
     }
 }
 
+/*
+ * Appends a size to the sizes of the content asked for by Tk, unless it is
+ * already the last one, dropping the oldest one if there is no room.
+ */
+
+static void
+AddSizeRequest(
+    WmInfo *wmPtr,
+    int width,
+    int height)
+{
+    int n = wmPtr->numSizeRequests;
+
+    if (n > 0 && wmPtr->sizeRequestWidth[n - 1] == width
+	    && wmPtr->sizeRequestHeight[n - 1] == height) {
+	return;
+    }
+    if (n == TKWL_MAX_SIZE_REQUESTS) {
+	memmove(wmPtr->sizeRequestWidth, wmPtr->sizeRequestWidth + 1,
+		(n - 1) * sizeof(int));
+	memmove(wmPtr->sizeRequestHeight, wmPtr->sizeRequestHeight + 1,
+		(n - 1) * sizeof(int));
+	n--;
+    }
+    wmPtr->sizeRequestWidth[n] = width;
+    wmPtr->sizeRequestHeight[n] = height;
+    wmPtr->numSizeRequests = n + 1;
+}
+
 void
 TkWaylandSetContentSize(
     GLFWwindow *glfwWindow,
     int width,
     int height)
 {
+    TkWindow *winPtr = TkWaylandGetTkWindow(glfwWindow);
+    WmInfo *wmPtr = NULL;
+
+    if (winPtr != NULL && (winPtr->flags & TK_TOP_LEVEL)) {
+	wmPtr = (WmInfo *)winPtr->wmInfoPtr;
+    }
+    if (wmPtr != NULL) {
+	int curWidth = 0, curHeight = 0;
+
+	/*
+	 * Remember the size asked for, so that TkWaylandWmSizeChanged() can
+	 * tell the answer of the compositor from a size chosen by the user.
+	 * No answer comes if the window already has this size.  A configure
+	 * sent by the compositor before it sees the new size (for example,
+	 * when the window is activated) still has the current size, so
+	 * remember it too.
+	 */
+
+	TkWaylandGetContentSize(glfwWindow, &curWidth, &curHeight);
+	if (wmPtr->numSizeRequests > 0
+		|| width != curWidth || height != curHeight) {
+	    if (wmPtr->numSizeRequests == 0) {
+		AddSizeRequest(wmPtr, curWidth, curHeight);
+	    }
+	    AddSizeRequest(wmPtr, width, height);
+	}
+	wmPtr->configWidth = width;
+	wmPtr->configHeight = height;
+	wmPtr->settingSize++;
+    }
     glfwSetWindowSize(glfwWindow, width,
-	    height + TkWaylandMenubarOffset(TkWaylandGetTkWindow(glfwWindow)));
+	    height + TkWaylandMenubarOffset(winPtr));
+    if (wmPtr != NULL) {
+	wmPtr->settingSize--;
+    }
 }
 
 /*
@@ -6199,7 +6261,49 @@ TkWaylandWmSizeChanged(
     if (wmPtr == NULL || (winPtr->flags & TK_EMBEDDED)) {
 	return;
     }
-    if (width == wmPtr->configWidth && height == wmPtr->configHeight) {
+
+    if (wmPtr->settingSize) {
+	/* Tk is setting this size itself. */
+	return;
+    }
+
+    /*
+     * The compositor answers the size requests of Tk asynchronously, so an
+     * answer can come after Tk has asked for another size.  The answer to
+     * the last request confirms it.  The answer to an earlier request is
+     * outdated: ignore it, and ask for the last size again, because the
+     * window now has the outdated size.  Any other size has been chosen by
+     * the user (or the compositor), as in ConfigureEvent() on X11.
+     */
+
+    if (wmPtr->numSizeRequests > 0) {
+	int i = wmPtr->numSizeRequests - 1;
+
+	while (i >= 0 && (wmPtr->sizeRequestWidth[i] != width
+		|| wmPtr->sizeRequestHeight[i] != height)) {
+	    i--;
+	}
+	if (i == wmPtr->numSizeRequests - 1) {
+	    wmPtr->numSizeRequests = 0;
+	    return;
+	}
+	if (i >= 0) {
+	    int n = wmPtr->numSizeRequests - i - 1;
+
+	    memmove(wmPtr->sizeRequestWidth, wmPtr->sizeRequestWidth + i + 1,
+		    n * sizeof(int));
+	    memmove(wmPtr->sizeRequestHeight, wmPtr->sizeRequestHeight + i + 1,
+		    n * sizeof(int));
+	    wmPtr->numSizeRequests = n;
+	    DEBUG_LOG("TkWaylandWmSizeChanged: outdated size %dx%d of %s",
+		    width, height, Tk_PathName(winPtr));
+	    CancelGeometryUpdate(winPtr);
+	    Tcl_DoWhenIdle(UpdateGeometryInfo, (void *)winPtr);
+	    return;
+	}
+	wmPtr->numSizeRequests = 0;
+    } else if (width == wmPtr->configWidth
+	    && height == wmPtr->configHeight) {
 	/* The size asked for by Tk. */
 	return;
     }
@@ -6426,12 +6530,6 @@ ApplyPendingGeometry(
 	    DEBUG_LOG("ApplyPendingGeometry: glfwSetWindowSize %s -> %dx%d",
 		Tk_PathName(winPtr), tw, th);
 
-	    /*
-	     * Remember the size asked for, so that TkWaylandWmSizeChanged()
-	     * can tell it from a size chosen by the user.
-	     */
-	    wmPtr->configWidth = tw;
-	    wmPtr->configHeight = th;
 	    TkWaylandSetContentSize(glfwWindow, tw, th);
 
 	    if (glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {

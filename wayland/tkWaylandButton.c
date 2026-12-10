@@ -32,11 +32,6 @@ extern void TkpDrawCheckIndicator(Tk_Window tkwin,
     XColor *selectColor, XColor *disColor, int indicatorSize,
     int on, int disabled, int mode);
 
-void ImageChanged(			/* to be passed to Tk_GetImage() */
-    void *clientData,
-    int x, int y, int width, int height,
-    int imageWidth, int imageHeight);
-
 static void TkpButtonWorldChanged(void *instanceData);
 
 /*
@@ -56,43 +51,6 @@ const Tk_ClassProcs tkpButtonProcs = {
 #define CHECK_MENU    1
 #define RADIO_BUTTON  2
 #define RADIO_MENU    3
-
-/*
- * Indicator sizes (base values — later scaled).
- */
-#define CHECK_BUTTON_DIM 16
-#define CHECK_MENU_DIM    8
-#define RADIO_BUTTON_DIM 16
-#define RADIO_MENU_DIM    8
-
-/*
- * -------------------------------------------------------------------------
- * ImageChanged --
- *
- *      Callback for Tk_GetImage changes.
- *
- * Results:
- *      None.
- *
- * Side effects:
- *      None.
- * ------------------------------------------------------------------------
- */
-
-void
-ImageChanged(TCL_UNUSED(void *),
-             TCL_UNUSED(int), /* x */
-             TCL_UNUSED(int), /* y */
-             TCL_UNUSED(int), /* width */
-             TCL_UNUSED(int), /* height */
-             TCL_UNUSED(int), /*imageWidth*/
-             TCL_UNUSED(int)) /*imageHeight */
-{
-
-  DEBUG_LOG("ImageChanged");
-  /* No-op. */
-
-}
 
 /*
  * -------------------------------------------------------------------------
@@ -116,7 +74,6 @@ TkpCreateButton(
     TkButton* ButtonPtr = Tcl_Alloc(sizeof(TkButton));
     return ButtonPtr;
 }
-
 
 /*
  * -------------------------------------------------------------------------
@@ -187,11 +144,11 @@ DrawButtonBitmap(
     }
     /* Get the appropriate graphics context for the button state. */
     if (butPtr->state == STATE_DISABLED && butPtr->disabledFg) {
-        currentGC = butPtr->disabledGC;
+	currentGC = butPtr->disabledGC;
     } else if (butPtr->state == STATE_ACTIVE && !Tk_StrictMotif(butPtr->tkwin)) {
-        currentGC = butPtr->activeTextGC;
+	currentGC = butPtr->activeTextGC;
     } else {
-      currentGC = butPtr->normalTextGC;
+	currentGC = butPtr->normalTextGC;
     }
     if (currentGC) {
         XCopyPlane(butPtr->display, butPtr->bitmap, d, currentGC, 0, 0,
@@ -323,12 +280,10 @@ TkpDisplayButton(void *clientData)
 {
     TkButton *butPtr = clientData;
     Tk_Window tkwin = butPtr->tkwin;
-    butPtr->flags &= ~REDRAW_PENDING;
-    if (!tkwin || !Tk_IsMapped(tkwin)) {
-        return;
-    }
-    TkWaylandDrawingContext dc;
-    GC currentGC = butPtr->activeTextGC;
+    Drawable drawable = TkWaylandDrawableForTkWindow((TkWindow *)tkwin);
+    Tk_3DBorder border = butPtr->normalBorder;
+    int winWidth = Tk_Width(tkwin);
+    int winHeight = Tk_Height(tkwin);
     int x = 0, y = 0, relief;
     int width = 0, height = 0;
     int fullWidth = 0, fullHeight = 0;
@@ -336,10 +291,20 @@ TkpDisplayButton(void *clientData)
     int haveImage = 0, haveText = 0;
     int imageXOffset = 0, imageYOffset = 0;
     int padX, padY, bd, hl;
-    int winWidth, winHeight;
-    Drawable drawable = TkWaylandDrawableForTkWindow((TkWindow *)tkwin);
-    winWidth = Tk_Width(tkwin);
-    winHeight = Tk_Height(tkwin);
+
+    if (!tkwin || !Tk_IsMapped(tkwin)) {
+        return;
+    }
+
+    butPtr->flags &= ~REDRAW_PENDING;
+
+    /* Background fill. */
+    if (butPtr->state == STATE_ACTIVE && !Tk_StrictMotif(butPtr->tkwin)) {
+	border = butPtr->activeBorder;
+    }
+    Tk_Fill3DRectangle(tkwin, drawable, border, 0, 0,
+		       winWidth, winHeight, 0, TK_RELIEF_FLAT);
+
     relief = butPtr->relief;
     /* Check buttons without an indicator show their state by the relief. */
     if (butPtr->type >= TYPE_CHECK_BUTTON && !butPtr->indicatorOn) {
@@ -356,9 +321,6 @@ TkpDisplayButton(void *clientData)
     Tk_GetPixelsFromObj(NULL, tkwin, butPtr->borderWidthObj, &bd);
     Tk_GetPixelsFromObj(NULL, tkwin, butPtr->highlightWidthObj, &hl);
 
-    /* Background fill - using 3D border drawing. */
-    Tk_Fill3DRectangle(tkwin, drawable, butPtr->normalBorder, 0, 0,
-		       winWidth, winHeight, 0, TK_RELIEF_FLAT);
     /* Determine image/bitmap size. */
     if (butPtr->image) {
         Tk_SizeOfImage(butPtr->image, &width, &height);
@@ -788,6 +750,7 @@ TkpButtonWorldChanged(void *instanceData)
     /* Active text GC. */
     gcValues.foreground = butPtr->activeFg->pixel;
     gcValues.background = Tk_3DBorderColor(butPtr->activeBorder)->pixel;
+    mask = GCForeground | GCBackground | GCFont;
     newGC = Tk_GetGC(butPtr->tkwin, mask, &gcValues);
     if (butPtr->activeTextGC != NULL) {
         Tk_FreeGC(butPtr->display, butPtr->activeTextGC);
@@ -849,8 +812,7 @@ TkpButtonWorldChanged(void *instanceData)
  *
  *      Called by DisplayButton to draw the indicator for a check
  *      button or radio button.  In spite of the name, this is not
- *      a stub function and it is not called from generic code.  It
- *      is also used by the menu code.
+ *      a stub function and it is not called from generic code.
  *
  * Results:
  *      None.
@@ -876,20 +838,20 @@ TkpDrawCheckIndicator(
     int disabled,
     int mode)                 /* Check or radio */
 {
+    int size = indicatorSize;
+
     TkWaylandDrawingContext dc = {0};
 
     if (TkWaylandBeginDraw(d, NULL, &dc) != TCL_OK) {
         return;
     }
 
-    int size = indicatorSize;
-
     /* Background square/circle. */
     nvgBeginPath(dc.vg);
     if (mode == RADIO_BUTTON || mode == RADIO_MENU) {
-        nvgCircle(dc.vg, x + size/2, y + size/2, size/2);
+	nvgCircle(dc.vg, x + size*0.5f, y + size*0.5f, (size-1)*0.5f);
     } else {
-        nvgRect(dc.vg, x, y, size, size);
+	nvgRoundedRect(dc.vg, x + 0.5f, y + 0.5f, size-1, size-1, 2.5f);
     }
 
     if (disabled && disColor) {
@@ -906,26 +868,29 @@ TkpDrawCheckIndicator(
     if (on == 1) {
         if (mode == CHECK_BUTTON || mode == CHECK_MENU) {
             nvgBeginPath(dc.vg);
-            nvgMoveTo(dc.vg, x + size/4, y + size/2);
-            nvgLineTo(dc.vg, x + size/2, y + 3*size/4);
-            nvgLineTo(dc.vg, x + 3*size/4, y + size/4);
+            nvgMoveTo(dc.vg, x + size*0.25f, y + size*0.5f);
+            nvgLineTo(dc.vg, x + size*0.5f,  y + size*0.75f);
+            nvgLineTo(dc.vg, x + size*0.75f, y + size*0.25f);
             nvgStrokeColor(dc.vg, TkWaylandXColorToNVG(selectColor));
             nvgStrokeWidth(dc.vg, 2.0f);
+	    nvgLineCap(dc.vg, NVG_ROUND);
+	    nvgLineJoin(dc.vg, NVG_ROUND);
             nvgStroke(dc.vg);
         } else {
             nvgBeginPath(dc.vg);
-            nvgCircle(dc.vg, x + size/2, y + size/2, size/4);
+            nvgCircle(dc.vg, x + size*0.5f, y + size*0.5f, size*0.25f);
             nvgFillColor(dc.vg, TkWaylandXColorToNVG(selectColor));
             nvgFill(dc.vg);
         }
     } else if (on == 2) {  /* tristate */
         nvgBeginPath(dc.vg);
-        nvgMoveTo(dc.vg, x + size/4, y + size/2);
-        nvgLineTo(dc.vg, x + 3*size/4, y + size/2);
+        nvgMoveTo(dc.vg, x + size*0.25f, y + size*0.5f);
+        nvgLineTo(dc.vg, x + size*0.75f, y + size*0.5f);
         nvgStrokeColor(dc.vg, TkWaylandXColorToNVG(selectColor));
         nvgStrokeWidth(dc.vg, 2.0f);
         nvgStroke(dc.vg);
     }
+
     TkWaylandEndDraw(&dc);
 }
 
@@ -952,7 +917,6 @@ TkpButtonSetDefaults()
 {
     /*No-op.*/
 }
-
 
 /*
  *----------------------------------------------------------------------
