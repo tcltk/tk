@@ -666,10 +666,14 @@ typedef struct TkMainInfo {
     struct TkMainInfo *nextPtr;	/* Next in list of all main windows managed by
 				 * this process. */
     Tcl_HashTable busyTable;	/* Information used by [tk busy] command. */
-    void *notUsed;
+    void *tclUpdateObjProc;
+				/* Saved Tcl [update] command, used to restore
+				 * Tcl's version of [update] after Tk is shut
+				 * down. Only for Tcl 9.0 */
     Tcl_ObjCmdProc2 *tclUpdateObjProc2;
 				/* Saved Tcl [update] command, used to restore
-				 * Tcl's version of [update] after Tk is shut down. */
+				 * Tcl's version of [update] after Tk is shut
+				 * down. For Tcl 9.1+ */
     unsigned int nbTabPosition, nbTabPlacement;
 				/* Information used by ttk::notebook. */
     int troughInnerX, troughInnerY, troughInnerWidth, troughInnerHeight;
@@ -1284,7 +1288,7 @@ MODULE_SCOPE Status TkParseColor (Display * display,
 #   define TkUnionRectWithRegion XUnionRectWithRegion
 #endif
 
-#if defined(HAVE_XFT) || defined(HAVE_BIDI) || defined(TK_USE_WAYLAND)
+#if defined(HAVE_XFT) || defined(HAVE_BIDI)
 MODULE_SCOPE void	TkUnixSetXftClipRegion(Region clipRegion);
 #endif
 

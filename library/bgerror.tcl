@@ -168,9 +168,7 @@ proc ::tk::dialog::error::bgerror {err {flag 1}} {
     wm iconname $dlg ErrorDialog
     wm protocol $dlg WM_DELETE_WINDOW [namespace code DeleteByProtocol]
 
-    if {$windowingsystem eq "aqua"} {
-	after 100 {wm attributes $w -stylemask fullsizecontent}
-    } elseif {$windowingsystem eq "x11" || $windowingsystem eq "wayland"} {
+    if {$windowingsystem eq "x11"} {
 	wm attributes $dlg -type dialog
     }
 
@@ -258,7 +256,7 @@ proc ::tk::dialog::error::bgerror {err {flag 1}} {
     }
 
     if {$windowingsystem eq "aqua"} {
-		wm attributes $dlg -stylemask titled
+	wm attributes $dlg -stylemask titled
     }
 
     # 9. Wait for the user to respond, then restore the focus and

@@ -14,12 +14,12 @@
 #include "tkInt.h"
 
 /* Wrappers from tkTextGrapheme.c. */
+
+extern int mojibake_grapheme_breaks(const char *buf, size_t byteLen,
+	unsigned char *breaks);
 extern int mojibake_word_breaks_with_dict(const char *buf, size_t byteLen,
 	unsigned char *wBreaks, unsigned char *gBreaks_tmp);
-extern int mojibake_grapheme_prev(const char *buf, size_t byteLen,
-				   size_t byteOffset, size_t *prevOffset);
-extern int mojibake_grapheme_next(const char *buf, size_t byteLen,
-				   size_t byteOffset, size_t *nextOffset);
+
 
 /*
  * Index translation: the public commands take and return Tcl CHAR
@@ -50,7 +50,7 @@ extern int mojibake_grapheme_next(const char *buf, size_t byteLen,
  *----------------------------------------------------------------------
  */
 
-inline static Tcl_Size
+static Tcl_Size
 ByteOffsetForCharIndex(
     const char *tclBytes,	/* Tcl string bytes, NUL-terminated. */
     Tcl_Size charIndex)		/* Index in Tcl CHAR coordinates. */
@@ -80,7 +80,7 @@ ByteOffsetForCharIndex(
  *----------------------------------------------------------------------
  */
 
-inline static Tcl_Size
+static Tcl_Size
 CharIndexForByteOffset(
     const char *tclBytes,	/* Tcl string bytes, NUL-terminated. */
     Tcl_Size byteOffset)	/* Offset in Tcl BYTE coordinates. */
@@ -88,55 +88,49 @@ CharIndexForByteOffset(
     return Tcl_NumUtfChars(tclBytes, byteOffset);
 }
 
+
 /*
  *----------------------------------------------------------------------
  *
  * TkIcuStartEndOfClusterCmd --
  *
- *	Implementation of the ::tk::startOfCluster and ::tk::endOfCluster
- *	commands. Finds one of the boundaries of the grapheme cluster
- *	containing a given character index in a Unicode string.  Accepts
- *	special indexes such as -1, {}, and end.
+ *	Implementation of the ::tk::startOfCluster and
+ *	::tk::endOfCluster commands. Finds the boundary of the
+ *	grapheme cluster containing (or adjacent to) a given
+ *	character index in a Unicode string.
  *
- *	Set clientData to 0 for startOfCluster and 1 for endOfCluster.
+ *	clientData is 0 for startOfCluster and 1 for endOfCluster.
  *	The command syntax is:
  *
  *	    ::tk::startOfCluster str index ?locale?
  *	    ::tk::endOfCluster   str index ?locale?
  *
- *	The optional locale argument is accepted for symmetry with the word
- *	commands but is currently ignored.
+ *	The optional locale argument is accepted for symmetry with
+ *	the word commands but is currently ignored.
  *
  * Results:
- 
- *	Returns TCL_OK on success. On success the interpreter result is either
- *	set to the index of the requested cluster boundary, or is left unset
- *	when no result exists (see below).
+ *	TCL_OK on success. On success the interpreter result is set
+ *	to the CHAR index of the requested cluster boundary, or is
+ *	left unset when no result exists (see below). TCL_ERROR is
+ *	returned, with the interpreter result set to a diagnostic
+ *	message, if the argument count is wrong, if the index cannot
+ *	be parsed by TkGetIntForIndex, or if grapheme segmentation
+ *	fails.
  *
- *      Returns TCL_ERROR, with the interpreter result set to a diagnostic
- *	message, if the argument count is wrong, if the index cannot be parsed
- *	by TkGetIntForIndex, or if grapheme segmentation fails.
+ *	"no result" (TCL_OK with the result left untouched) occurs
+ *	for the following endpoint cases, matching the original
+ *	TkGetIntForIndex-based semantics:
+ *	  - startOfCluster with index < 0 (including -1 and "",
+ *	    which TkGetIntForIndex reports as TCL_INDEX_NONE):
+ *	    no result.
+ *	  - endOfCluster with index < 0: returns the first break, 0.
+ *	  - startOfCluster with index > length: returns the last
+ *	    break (the character length).
+ *	  - endOfCluster with index >= length: no result.
  *
- *	The function returns TCL_OK without setting an interpreter result in
- *	several special cases.  This matches the original TkGetIntForIndex-based
- *	semantics:
- *	  - startOfCluster with index < 0 (including the value "", which
- *	    TkGetIntForIndex reports as TCL_INDEX_NONE) returns TCL_OK but
- *	    does not set an interpreter result.
- *	  - startOfCluster with index > length: returns TCL_OK and sets the
- *          interpreter result to the last break in the Unicode string, namely
- *          the length of the string.
- *	  - endOfCluster with index < 0 returns TCL_OK and sets the result
- *          to the first grapheme break index in the Unicode string, namely 0.
- *        - endOfCluster with index >= length (including "end") returns TCL_OK
- *          but does not set an interpreter result.
- *
- *      This function uses mojibake to find the boundaries in the internal
- *      TUTF-8 encoded byte sequence, but must scan that byte sequence twice
- *      to convert unicode character indices to byte indices and back.
- *      conver
  * Side effects:
- *      None.
+ *	Allocates a temporary break array sized to the byte length
+ *	of the input string plus one, and frees it before returning.
  *
  *----------------------------------------------------------------------
  */
@@ -149,58 +143,109 @@ TkIcuStartEndOfClusterCmd(
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     int isEnd = PTR2INT(clientData);
-    Tcl_Size tclLen, index, utf8Result, byteIndex;
+    Tcl_Size tclLen, index, result;
     const char *tclBytes;
+    unsigned char *breaks = NULL;
 
     if (objc < 3 || objc > 4) {
 	Tcl_WrongNumArgs(interp, 1, objv, "str start ?locale?");
 	return TCL_ERROR;
     }
-    /*
-     * Work with the internal TUTF-8 representation until it is time to
-     * generate the interpreter result.
-     */
     tclBytes = Tcl_GetStringFromObj(objv[1], &tclLen);
-    /* The unicode character length will have been cached. */
-    Tcl_Size uniLen = Tcl_GetCharLength(objv[1]);
-    if (TkGetIntForIndex(objv[2], uniLen - 1, 0, &index) != TCL_OK) {
-	Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-		"bad index \"%s\": must be integer?[+-]integer?, "
-		"end?[+-]integer?, or \"\"",
-		Tcl_GetString(objv[2])));
-	Tcl_SetErrorCode(interp, "TK", "ICU", "INDEX", (char *)NULL);
+    {
+	Tcl_Size ulen = Tcl_GetCharLength(objv[1]);
+	if (TkGetIntForIndex(objv[2], ulen - 1, 0, &index) != TCL_OK) {
+	    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+		    "bad index \"%s\": must be integer?[+-]integer?, "
+		    "end?[+-]integer?, or \"\"",
+		    Tcl_GetString(objv[2])));
+	    Tcl_SetErrorCode(interp, "TK", "ICU", "INDEX", (char *)NULL);
+	    return TCL_ERROR;
+	}
+	/*
+	 * Do NOT clamp the index here: the endpoints are meaningful,
+	 * and clamping destroys them. This restores the original
+	 * semantics (which the previous draft broke by clamping
+	 * index < 0 to 0 and index > ulen to ulen before the search):
+	 *  - index < 0 (from -1, or from "" which TkGetIntForIndex
+	 *    reports as TCL_INDEX_NONE): startOfCluster returns NO
+	 *    result; endOfCluster returns the first break (0).
+	 *  - index > ulen: startOfCluster returns the last break
+	 *    (ulen); endOfCluster returns NO result.
+	 * "No result" means: return TCL_OK without setting a
+	 * result, exactly as the original did when idx stayed
+	 * TCL_INDEX_NONE. Keep index in CHAR coordinates until
+	 * after the endpoint tests; convert to bytes only for the
+	 * break search.
+	 */
+	if (index > ulen) {
+	    index = ulen;
+	}
+	/* index < 0 is left as-is (TCL_INDEX_NONE). */
+    }
+
+    /*
+     * The wrapper owns Tcl -> strict conversion and remaps breaks
+     * back to Tcl offsets. Pass the raw Tcl bytes; do NOT convert
+     * here, and do NOT call any mjb_* function here.
+     */
+    breaks = (unsigned char *)Tcl_AttemptAlloc((size_t) tclLen + 1);
+    if (breaks == NULL) {
+	Tcl_SetResult(interp, "out of memory", TCL_STATIC);
 	return TCL_ERROR;
     }
-    if (index > uniLen) {
-	index = uniLen;
+    if (!mojibake_grapheme_breaks(tclBytes, (size_t) tclLen, breaks)) {
+	Tcl_Free((char *) breaks);
+	Tcl_SetResult(interp, "mojibake grapheme segmentation failed",
+		TCL_STATIC);
+	return TCL_ERROR;
     }
-    if (!isEnd) { /* startOfCluster */
+
+    if (!isEnd) {
 	if (index < 0) {
-	    return TCL_OK;  /* No result for negative indices. */
-	} else {
-	    /* first scan */
-	    byteIndex = ByteOffsetForCharIndex(tclBytes, index);
-	    mojibake_grapheme_prev(tclBytes, tclLen, byteIndex + 1,
-				   (size_t*) &utf8Result);
+	    /* startOfCluster with -1 / "": no result. */
+	    Tcl_Free((char *) breaks);
+	    return TCL_OK;
 	}
-    } else {      /* endOfCluster */
-	if (index >= uniLen) {
-	    return TCL_OK;  /* No result for indices past the end. */
+	/* Greatest break <= index. breaks[0] is always set. */
+	{
+	    Tcl_Size byteIndex = ByteOffsetForCharIndex(tclBytes, index);
+	    result = 0;
+	    for (Tcl_Size i = 0; i <= tclLen; i++) {
+		if (breaks[i] && i <= byteIndex) {
+		    result = i;
+		} else if (i > byteIndex) {
+		    break;
+		}
+	    }
 	}
-	if (index < 0) {    /* The result is the first break. */
-	    utf8Result = 0;
+    } else {
+	Tcl_Size byteIndex;
+	if (index < 0) {
+	    /* endOfCluster with -1 / "": following(-1) == 0. */
+	    byteIndex = -1;
 	} else {
-	    /* first scan */
 	    byteIndex = ByteOffsetForCharIndex(tclBytes, index);
-	    mojibake_grapheme_next(tclBytes, tclLen, byteIndex,
-				   (size_t*) &utf8Result);
+	}
+	/* Smallest break > index; none => no result. In
+	 * particular, endOfCluster at or past the end of the
+	 * string returns no result: byteIndex == tclLen, and no
+	 * break is > tclLen. */
+	result = -1;
+	for (Tcl_Size i = byteIndex + 1; i <= tclLen; i++) {
+	    if (breaks[i]) {
+		result = i;
+		break;
+	    }
+	}
+	if (result < 0) {
+	    Tcl_Free((char *) breaks);
+	    return TCL_OK;
 	}
     }
-    /* Convert the TUTF-8 byte index to a Unicode character index for the
-     * interpreter result. This requires a second scan.
-     */
+    Tcl_Free((char *) breaks);
     Tcl_SetObjResult(interp,
-	Tcl_NewLongObj(CharIndexForByteOffset(tclBytes, utf8Result)));
+	    Tcl_NewLongObj(CharIndexForByteOffset(tclBytes, result)));
     return TCL_OK;
 }
 

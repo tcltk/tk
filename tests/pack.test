@@ -1705,7 +1705,6 @@ test pack-19.1 {test respect for internalborder} -setup {
 } -cleanup {
     destroy .pack.l .pack.lf
 } -result {196x188+2+10 177x186+5+7}
-# When using libdecor for CSD, Tk on Wayland requires hard coded minimum width.
 test pack-19.2 {test support for minreqsize} -setup {
     catch {pack forget {*}[pack content .pack]}
     destroy .pack.l .pack.lf

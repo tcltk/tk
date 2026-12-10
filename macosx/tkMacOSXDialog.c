@@ -664,8 +664,10 @@ parseFileFilters(
 	     */
 
 	    if (selectedFileTypeObj != NULL) {
+		const char *selectedFileType =
+			Tcl_GetString(selectedFileTypeObj);
 		NSString *selectedFileTypeStr =
-			[[TKNSString alloc] initWithTclObj:selectedFileTypeObj];
+			[[TKNSString alloc] initWithTclUtfBytes:selectedFileType length:TCL_INDEX_NONE];
 		NSUInteger index =
 			[filterInfo.fileTypeNames indexOfObject:selectedFileTypeStr];
 

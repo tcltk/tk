@@ -17,12 +17,7 @@
 # latter is sourced by tk.tcl.
 
 proc ::tk::ScalingPct {} {
-    if {[tk windowingsystem] eq "wayland"} {
-	# Scaling on high DPI monitors is handled by nanovg.
-	set pct 100
-    } else {
-	set pct [expr {[tk scaling] * 75}]
-    }
+    set pct [expr {[tk scaling] * 75}]
 
     variable doneScalingInitX11
     if {![info exists doneScalingInitX11]} {

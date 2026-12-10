@@ -82,7 +82,7 @@ test frame-1.3 {frame configuration options} -setup {
 } -cleanup {
     deleteWindows
 } -result {-colormap colormap Colormap {} new}
-test frame-1.4 {frame configuration options}  -setup {
+test frame-1.4 {frame configuration options} -setup {
     deleteWindows
 } -body {
     frame .f -colormap new
@@ -420,8 +420,7 @@ test frame-2.14 {toplevel configuration options} -setup {
 } -returnCodes error -cleanup {
     deleteWindows
 } -result {unknown or ambiguous visual name "who_knows?": class must be best, directcolor, grayscale, greyscale, pseudocolor, staticcolor, staticgray, staticgrey, truecolor, or default}
-# cget -screen not supported on Wayland.
-test frame-2.15 {toplevel configuration options} -constraints {haveDISPLAY notWayland} -setup {
+test frame-2.15 {toplevel configuration options} -constraints haveDISPLAY -setup {
     deleteWindows
 } -body {
     toplevel .t -width 200 -height 100 -screen $env(DISPLAY)
@@ -430,8 +429,7 @@ test frame-2.15 {toplevel configuration options} -constraints {haveDISPLAY notWa
 } -cleanup {
     deleteWindows
 } -result [expr {[tcltest::testConstraint haveDISPLAY]?[list -screen screen Screen {} $env(DISPLAY)]:""}]
-# cget -screen not supported on Wayland.
-test frame-2.16 {toplevel configuration options} -constraints {haveDISPLAY notWayland} -setup {
+test frame-2.16 {toplevel configuration options} -constraints haveDISPLAY -setup {
     deleteWindows
 } -body {
     toplevel .t -width 200 -height 100 -screen $env(DISPLAY)
@@ -447,8 +445,7 @@ test frame-2.17 {toplevel configuration options} -setup {
 } -cleanup {
     deleteWindows
 } -returnCodes error -result {couldn't connect to display "bogus"}
-# Embedding/container not supported on Wayland.
-test frame-2.18 {toplevel configuration options} -constraints notWayland -setup {
+test frame-2.18 {toplevel configuration options} -setup {
     deleteWindows
 } -body {
     toplevel .t -container 1 -width 300 -height 120
@@ -647,8 +644,9 @@ test frame-3.8 {TkCreateFrame procedure} -setup {
     deleteWindows
     option clear
 } -result {Silly #122334}
-# Embedding/container not supported on Wayland.
-test frame-3.9 {TkCreateFrame procedure, -use option} -constraints {notWayland unix} -setup {
+test frame-3.9 {TkCreateFrame procedure, -use option} -constraints {
+    unix
+} -setup {
     deleteWindows
 } -body {
     toplevel .t -container 1 -width 300 -height 120
@@ -661,8 +659,9 @@ test frame-3.9 {TkCreateFrame procedure, -use option} -constraints {notWayland u
 } -cleanup {
     deleteWindows
 } -result {0 0 140 300}
-# Embedding/container not supported on Wayland.
-test frame-3.10 {TkCreateFrame procedure, -use option} -constraints {notWayland unix} -setup {
+test frame-3.10 {TkCreateFrame procedure, -use option} -constraints {
+    unix
+} -setup {
     deleteWindows
 } -body {
     toplevel .t -container 1 -width 300 -height 120
@@ -703,8 +702,9 @@ test frame-3.11 {TkCreateFrame procedure} -constraints {
 } -cleanup {
     destroy .t
 } -result 0
-# Colormap is unsupported on Wayland.
-test frame-3.12 {TkCreateFrame procedure} -constraints {defaultPseudocolor8 nonPortable notWayland} -setup {
+test frame-3.12 {TkCreateFrame procedure} -constraints {
+    defaultPseudocolor8 nonPortable
+} -setup {
     destroy .t
 } -body {
     toplevel .t -width 300 -height 200 -bg #475601 -colormap new
@@ -714,7 +714,9 @@ test frame-3.12 {TkCreateFrame procedure} -constraints {defaultPseudocolor8 nonP
 } -cleanup {
     destroy .t
 } -result 1
-test frame-3.13 {TkCreateFrame procedure} -constraints {defaultPseudocolor8 nonPortable notWayland} -setup {
+test frame-3.13 {TkCreateFrame procedure} -constraints {
+    defaultPseudocolor8 nonPortable
+} -setup {
     destroy .t
 } -body {
     option add *t.class Toplevel2
@@ -727,7 +729,9 @@ test frame-3.13 {TkCreateFrame procedure} -constraints {defaultPseudocolor8 nonP
 } -cleanup {
     destroy .t
 } -result 1
-test frame-3.14 {TkCreateFrame procedure} -constraints {defaultPseudocolor8 nonPortable notWayland} -setup {
+test frame-3.14 {TkCreateFrame procedure} -constraints {
+    defaultPseudocolor8 nonPortable
+} -setup {
     destroy .t
 } -body {
     option add *t.class Toplevel3
@@ -740,7 +744,9 @@ test frame-3.14 {TkCreateFrame procedure} -constraints {defaultPseudocolor8 nonP
 } -cleanup {
     destroy .t
 } -result 1
-test frame-3.15 {TkCreateFrame procedure, -use and -colormap} -constraints {defaultPseudocolor8 unix nonPortable notWayland} -setup {
+test frame-3.15 {TkCreateFrame procedure, -use and -colormap} -constraints {
+    defaultPseudocolor8 unix nonPortable
+} -setup {
     destroy .t
 } -body {
     toplevel .t -container 1 -width 300 -height 120
@@ -763,7 +769,9 @@ test frame-3.16 {TkCreateFrame procedure} -constraints {
 } -cleanup {
     destroy .t
 } -result 0
-test frame-3.17 {TkCreateFrame procedure} -constraints {defaultPseudocolor8 nonPortable notWayland} -setup {
+test frame-3.17 {TkCreateFrame procedure} -constraints {
+    defaultPseudocolor8 nonPortable
+} -setup {
     destroy .t
 } -body {
     toplevel .t -width 300 -height 200 -bg #475601 -visual default \
@@ -1773,7 +1781,7 @@ test frame-15.13 {TIP 262: toplevel background images} -setup {
 test frame-15.14 {TIP 262: toplevel background images} -setup {
     deleteWindows
     set result {}
-} -constraints {testImageType}  -body {
+} -constraints testImageType -body {
     image create test gorp -variable result
     toplevel .t -width 200 -height 25 -bgimg gorp -tile 1
     wm overrideredirect .t 1;	# Reduce trouble from window managers

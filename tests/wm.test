@@ -669,8 +669,7 @@ test wm-colormapwindows-1.4 {usage} -returnCodes error -body {
     wm colormapwindows . foo
 } -result {bad window path name "foo"}
 
-# Colormap is unsupported on Wayland.
-test wm-colormapwindows-2.1 {reading values} -constraints notWayland -body {
+test wm-colormapwindows-2.1 {reading values} -body {
     toplevel .t2 -width 200 -height 200 -colormap new
     wm geom .t2 +0+0
     frame .t2.a -width 100 -height 30
@@ -751,7 +750,7 @@ test wm-deiconify-1.5 {usage} -constraints win -setup {
     destroy .t.f .embed
 } -result {can't deiconify .embed: the container does not support the request}
 # test embedded window for other platforms
-test wm-deiconify-1.6 {usage} -constraints {macOrUnix embedding} -setup {
+test wm-deiconify-1.6 {usage} -constraints unix -setup {
     destroy .embed
 } -body {
     frame .t.f -container 1
@@ -1046,7 +1045,7 @@ test wm-group-2.1 {setting and reading values} -setup {
 } -result [list {} . {}]
 
 
-### wm iconbadge - not well supported on Wayland ###
+### wm iconbadge ###
 test wm-iconbadge-1.1 {usage} -body {
     wm iconbadge
 } -returnCodes error -result {wrong # args: should be "wm option window ?arg ...?"}
@@ -1073,7 +1072,7 @@ test wm-iconbadge-1.4 {::tk::icons::base_icon($win) must be a Tk photo on X11} -
     set ::tk::icons::base_icon(.) book
     wm iconbadge . 27
 } -returnCodes error -result {can't use "book" as iconphoto: not a photo image}
-test wm-iconbadge-1.5 {illegal badge number} -constraints notWayland -body {
+test wm-iconbadge-1.5 {illegal badge number} -body {
     image create photo book -data {
 	R0lGODlhDwAPAKIAAP//////AP8AAMDAwICAgAAAAAAAAAAAAC
 	wAAAAADwAPAAADSQhA2u5ksPeKABKSCaya29d4WKgERFF0l1IM
@@ -1085,7 +1084,7 @@ test wm-iconbadge-1.5 {illegal badge number} -constraints notWayland -body {
 } -cleanup {
     image delete book
 } -returnCodes error -result {can't use "illegal" as icon badge}
-test wm-iconbadge-1.6 {non-integer badge number} -constraints notWayland -body {
+test wm-iconbadge-1.6 {non-integer badge number} -body {
     image create photo book -data {
 	R0lGODlhDwAPAKIAAP//////AP8AAMDAwICAgAAAAAAAAAAAAC
 	wAAAAADwAPAAADSQhA2u5ksPeKABKSCaya29d4WKgERFF0l1IM
@@ -1097,7 +1096,7 @@ test wm-iconbadge-1.6 {non-integer badge number} -constraints notWayland -body {
 } -cleanup {
     image delete book
 } -returnCodes error -result {can't use "3.2" as icon badge}
-test wm-iconbadge-1.7 {negative or zero badge number} -constraints notWayland -body {
+test wm-iconbadge-1.7 {negative or zero badge number} -body {
     image create photo book -data {
 	R0lGODlhDwAPAKIAAP//////AP8AAMDAwICAgAAAAAAAAAAAAC
 	wAAAAADwAPAAADSQhA2u5ksPeKABKSCaya29d4WKgERFF0l1IM
@@ -1194,7 +1193,7 @@ test wm-iconify-2.4.1 {Misc errors} -constraints win -setup {
     destroy .t2 .r.f
 } -result {can't iconify ".t2": the container does not support the request}
 # test embedded window for other platforms
-test wm-iconify-2.4.2 {Misc errors} -constraints {macOrUnix embedding} -setup {
+test wm-iconify-2.4.2 {Misc errors} -constraints unix -setup {
     destroy .t2
 } -body {
     frame .t.f -container 1
@@ -1495,7 +1494,7 @@ test wm-maxsize-2.6 {use the default max size if the window size is not\
     unset -nocomplain maxWidth maxHeight
 } -result {1 1}
 test wm-maxsize-2.7 {the default max size fits in the work area - bug 3598564fff} -constraints {
-    withWindowManager notWayland
+    withWindowManager
 } -body {
     toplevel .t
     update
@@ -2055,7 +2054,7 @@ test wm-stackorder-5.3 {An overrideredirect window\
 } -result 1
 
 test wm-stackorder-6.1 {An embedded toplevel does not appear in the \
-	 stacking order} -constraints embedding -body {
+	 stacking order} -body {
     toplevel .real -container 1 ; update idletasks
     toplevel .embd -bg blue -use [winfo id .real] ; update idletasks
     wm stackorder .
@@ -2224,7 +2223,7 @@ test wm-transient-3.3 {withdraw/deiconify on the toplevel
 } -result {withdrawn 0 normal 1}
 
 test wm-transient-4.1 {transient toplevel is withdrawn
-	when mapped if toplevel is iconic} -constraints {withWindowManager notWayland} -body {
+	when mapped if toplevel is iconic} -constraints withWindowManager -body {
     toplevel .top
     wm iconify .top
     update
@@ -2897,7 +2896,7 @@ test wm-forget-1.5 {check wm forget for unmapped parent (ref. #3205464,#2967911,
     #
     # Moved here from winWm.test, test winWm-9.2 (cf. ticket #83eed90f93).
     #
-} -constraints screenCoords -setup {
+} -setup {
     destroy .t
     toplevel .t
     wm geometry .t +100+100

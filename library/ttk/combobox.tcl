@@ -16,17 +16,16 @@
 #	window managers (even though the older ICCCM spec says
 #	it's meaningless).
 #
-#       On OSX and Wayland: The native combobox uses a popup menu to
-#       display the combobox choices.  So this implementation does that
-#       as well, rather than construct a Tk listbox.  Since the window
-#       manager (or, on Wayland, the compositor) takes care of scrolling
-#       and making sure that the menu can be displayed even when the
-#       button is close to the bottom of the screen, this actually
-#       simplifies the implementation.  The Post and PlacePopdownMenu
-#       procs have separate implementations for the menu-based platforms
-#       (Aqua, Wayland) and other systems.  The configuration of the menu
-#       is handled by a different proc than the one which configures the
-#       listbox on other platforms -- ConfigureMenu instead of
+#       On OSX: The native combobox uses a popup menu to display the
+#       combobox choices.  So this implementation does that as well,
+#       rather than construc a Tk listbox.  Since the window manager
+#       takes care of scrolling and making sure that the menu can be
+#       displayed even when the button is close to the bottom of the
+#       screen, this actually simplifies the implementation.  The Post
+#       and PopupWindow procs have separate implementations for Aqua
+#       and other systems.  The configuration of the menu is handled
+#       by a different proc than the one which configures the listbox
+#       on other platforms -- ConfigureAquaMenu instead of
 #       ConfigureListbox.
 #
 
@@ -86,9 +85,8 @@ switch -- [tk windowingsystem] {
 	# NB: *only* do this on Windows (see #1814778)
 	bind ComboboxListbox <FocusOut>		{ ttk::combobox::LBCancel %W }
     }
-    aqua -
-    wayland {
-	bind TCombobox <Destroy>		{ ttk::combobox::MenuCleanup %W }
+    aqua {
+	bind TCombobox <Destroy>		{ ttk::combobox::AquaCleanup %W }
     }
 }
 
@@ -276,7 +274,7 @@ proc ttk::combobox::UnmapPopdown {w} {
 #	creating it if necessary.
 #
 
-if {[tk windowingsystem] ni {aqua wayland}} {
+if {[tk windowingsystem] ne "aqua"} {
     proc ttk::combobox::PopdownWindow {cb} {
 	if {![winfo exists $cb.popdown]} {
 	    set poplevel [PopdownToplevel $cb.popdown]
@@ -309,53 +307,22 @@ if {[tk windowingsystem] ni {aqua wayland}} {
 } else {
     proc ttk::combobox::PopdownWindow {cb} {
 	if {![winfo exists $cb.popdown]} {
-	    # On Aqua the native menu is posted in an invisible toplevel,
-	    # placed at the requested position.  On Wayland the popdown
-	    # *is* the menu: an intervening toplevel (even one created
-	    # with -alpha 0) is an extra surface, and the compositor will
-	    # happily draw that surface on top of the real menu popup.
-	    #
+	    set poplevel [PopdownToplevel $cb.popdown]
 	    # The menu should be (at least) the same length as the button.
 	    # Since there is no direct way to control the width of a menu
 	    # in Tk, we fake it by using an invisible image in a disabled
 	    # menu item, adjusting the image size to make the menu be the
 	    # correct width.
-	    switch -- [tk windowingsystem] {
-		aqua {
-		    image create nsimage $cb.spacer -source NSStatusNone \
-			-as name -alpha 0
-		}
-		wayland {
-		    # There's no native "invisible named image" source on
-		    # Wayland; a blank photo image resized to the required
-		    # width serves the same purpose.
-		    image create photo $cb.spacer -width 1 -height 1
-		}
-	    }
-	    if {[tk windowingsystem] eq "aqua"} {
-		PopdownToplevel $cb.popdown
-	    }
-	    menu [PopdownMenu $cb] -tearoff 0
+	    image create nsimage $cb.spacer -source NSStatusNone -as name \
+		-alpha 0
+	    set menu [menu $cb.popdown.menu -tearoff 0]
 	}
 	return $cb.popdown
     }
 }
 
-## PopdownMenu --
-#	Returns the menu widget of the popdown on Aqua and Wayland.
-#
-proc ttk::combobox::PopdownMenu {cb} {
-    if {[tk windowingsystem] eq "aqua"} {
-	return $cb.popdown.menu
-    }
-    return $cb.popdown
-}
-
 ## PopdownToplevel -- Create toplevel window for the combobox popdown
 #
-#	Used for the listbox-based popdown (x11, win32) and for the
-#	toplevel in which the menu is posted on Aqua; on Wayland the
-#	popdown is a menu widget, not a toplevel.
 #	See also <<NOTE-WM-TRANSIENT>>
 #
 proc ttk::combobox::PopdownToplevel {w} {
@@ -411,20 +378,14 @@ proc ttk::combobox::ConfigureListbox {cb} {
     $popdown.l configure -height $height
 }
 
-## ConfigureMenu --
-#	Populate the popdown menu (used on Aqua and Wayland instead of
-#	a listbox) and size its entries so the menu is at least as wide
-#	as the combobox entry widget.
-#
-proc ttk::combobox::ConfigureMenu {cb width} {
-    PopdownWindow $cb
-    set menu [PopdownMenu $cb]
+proc ttk::combobox::ConfigureAquaMenu {cb width} {
+    set popdown [PopdownWindow $cb]
     set values [$cb cget -values]
     set current [$cb current]
     if {$current < 0} {
 	set current 0		;# no current entry, highlight first one
     }
-    $menu delete 0 end
+    $cb.popdown.menu delete 0 end
     $cb.spacer configure -width [expr {$width - 40}] -height 1
     set i 0
     foreach item $values {
@@ -435,10 +396,10 @@ proc ttk::combobox::ConfigureMenu {cb width} {
 	    while {[font measure $menufont $stretch] < [expr {$width - 32}]} {
 		set stretch "$stretch "
 	    }
-	    $menu add command -label "$stretch" \
+	    $cb.popdown.menu add command -label "$stretch" \
 		-command "ttk::combobox::SelectEntry $cb $i"
 	} else {
-	    $menu add command -label "$item" \
+	    $cb.popdown.menu add command -label "$item" \
 		-command "ttk::combobox::SelectEntry $cb $i"
 	}
 	incr i
@@ -446,7 +407,7 @@ proc ttk::combobox::ConfigureMenu {cb width} {
     if { $i == 0 } {
 	# There are no items.  To make an empty menu appear add a dummy item
 	# containing a transparent image of the right width.
-	$menu add command -label {} -image $cb.spacer -state disabled
+	$cb.popdown.menu add command -label {} -image $cb.spacer -state disabled
     }
 }
 
@@ -512,13 +473,7 @@ proc ttk::combobox::FitPopdown {popdown room} {
     return [expr {$extra + [winfo reqheight $lb]}]
 }
 
-## PlacePopdownMenu --
-#	Compute the screen position at which to post the popdown menu
-#	(used on Aqua and Wayland).  On Aqua the toplevel in which the menu
-#	is posted is placed there; on Wayland the popdown is a menu widget,
-#	not a toplevel.
-#
-proc ttk::combobox::PlacePopdownMenu {cb popdown} {
+proc ttk::combobox::AquaPlacePopdown {cb popdown} {
     set x [winfo rootx $cb]
     set y [winfo rooty $cb]
     set w [winfo width $cb]
@@ -528,16 +483,14 @@ proc ttk::combobox::PlacePopdownMenu {cb popdown} {
     foreach var {x y w h} delta $postoffset {
 	incr $var $delta
     }
-    if {[tk windowingsystem] eq "aqua"} {
-	wm geometry $popdown ${w}x${h}+${x}+${y}
-    }
+    wm geometry $popdown ${w}x${h}+${x}+${y}
     return [list $x $y $w $h]
 }
 
 ## Post $cb --
 #	Pop down the associated listbox or menu.
 #
-if {[tk windowingsystem] ni {aqua wayland}} {
+if {[tk windowingsystem] ne "aqua"} {
     proc ttk::combobox::Post {cb} {
 	# Don't do anything if disabled:
 	#
@@ -580,18 +533,14 @@ if {[tk windowingsystem] ni {aqua wayland}} {
 
 	# Configure the menu
 
-	foreach {x y width height} [PlacePopdownMenu $cb $popdown] { break }
-	ConfigureMenu $cb [winfo width $cb]
+	foreach {x y width height} [AquaPlacePopdown $cb $popdown] { break }
+	ConfigureAquaMenu $cb [winfo width $cb]
 
 	# Post the menu.  It will have a disclosure indicator if it is too
 	# close to the bottom of the screen, and it may be posted above the
 	# button if necessary to be visible.
 
-	if {[tk windowingsystem] eq "aqua"} {
-	    $popdown.menu post [expr {$x + 2}] [expr {$y + $height + 2}]
-	} else {
-	    $popdown post $x [expr {$y + $height}]
-	}
+	$popdown.menu post [expr {$x + 2}] [expr {$y + $height + 2}]
     }
 }
 
@@ -600,11 +549,7 @@ if {[tk windowingsystem] ni {aqua wayland}} {
 #
 proc ttk::combobox::Unpost {cb} {
     if {[winfo exists $cb.popdown]} {
-	if {[tk windowingsystem] ne "wayland"} {
-	    wm withdraw $cb.popdown
-	} else {
-	    $cb.popdown unpost
-	}
+	wm withdraw $cb.popdown
     }
     grab release $cb.popdown ;# in case of stuck or unexpected grab [#1239190]
 }
@@ -640,12 +585,7 @@ proc ttk::combobox::LBCleanup {lb} {
     unset Values([LBMain $lb])
 }
 
-## MenuCleanup --
-#	<Destroy> binding for the combobox itself when using the
-#	menu-based popdown (Aqua, Wayland).  Removes the width-spacer
-#	image created in PopdownWindow.
-#
-proc ttk::combobox::MenuCleanup {cb} {
+proc ttk::combobox::AquaCleanup {cb} {
     catch {image delete $cb.spacer}
 }
 
