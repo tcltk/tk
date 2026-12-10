@@ -68,6 +68,7 @@ int shutdownInProgress = 0;
 static char *waylandAppId = NULL;
 MODULE_SCOPE void TkWaylandSetAppId(const char *appId);
 static void TkWaylandSyncAppId(Tcl_Interp *interp);
+MODULE_SCOPE void TkWaylandFlushLazyFrame(void);
 
 
 /*
@@ -435,6 +436,7 @@ static int renderFBO(
     if (glfwGetWindowAttrib(glfwWindow, GLFW_ICONIFIED)) return 1;
     glfwTkInfo *infoPtr = glfwGetWindowUserPointer(glfwWindow);
     if (!infoPtr || !infoPtr->winPtr || !infoPtr->winPtr->privatePtr) return 1;
+    TkWaylandFlushLazyFrame();
     NVGLUframebuffer *fb = infoPtr->winPtr->privatePtr->fb;
     if (!fb || fb->fbo==0) return 1;
     if (IsUnmappedEmptyRoot(infoPtr->winPtr)) return 1;
@@ -642,6 +644,7 @@ PresentOverridePopup(
     if (fbW <= 0 || fbH <= 0) {
 	return;
     }
+    TkWaylandFlushLazyFrame();
     pixels = (unsigned char *) malloc((size_t) fbW * fbH * 4);
     if (pixels == NULL) {
 	return;
@@ -1355,6 +1358,103 @@ TkWaylandDestroyWindow(GLFWwindow *glfwWindow)
      */
 }
 
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * Lazy NanoVG frame (ticket e079915ae3) --
+ *
+ *      Before this change every BeginDraw/EndDraw pair did a full
+ *      frame: nvgBeginFrame, then in EndDraw make-context-current +
+ *      bind backing FBO + draw clip mask into depth buffer +
+ *      nvgEndFrame + unbind.  A tab switch drew ~482 such frames;
+ *      most time was GPU synchronisation, not drawing.
+ *
+ *      Now a frame stays open across consecutive Begin/End pairs
+ *      with the SAME drawable, SAME GC values, and SAME widget
+ *      offset into the SAME toplevel.  Safe key: same drawable =>
+ *      same clip mask (drawn once per flush); same GC values =>
+ *      ApplyGC would be a no-op; same offset => Translate no-op.
+ *      Anything else flushes first.
+ *
+ *      EndDraw of a coalesced pair only marks dirty.  The expensive
+ *      tail runs once per flush in TkWaylandFlushLazyFrame(), at a
+ *      real boundary: drawable/GC/offset change, different toplevel,
+ *      pixmap frame, readback/present, backing-store resize, or the
+ *      outermost EndDraw.
+ *
+ *      Pixmap frames are NOT coalesced: XGetImage/XCopyArea paths
+ *      expect a pixmap frame flushed by its EndDraw.
+ *      dcPtr->offsetX is reused as the lazy-frame generation token
+ *      for window frames (window BeginDraw never used offsetX/Y;
+ *      only pixmap BeginDraw sets them).  An EndDraw whose
+ *      generation no longer matches is stale -- its frame was
+ *      already flushed by a later BeginDraw -- and is a no-op.
+ *      TK_WAYLAND_PER_PRIMITIVE_FRAME=1 restores old behaviour
+ *      for bisection; read once.
+ *
+ *----------------------------------------------------------------------
+ */
+static int lazyPerPrimitive = -1;
+static int lazyActive = 0;
+static int lazyGeneration = 0;
+static int lazyDirty = 0;
+static GLFWwindow *lazyGlfwWindow = NULL;
+static Drawable lazyDrawable = (Drawable) 0;
+static GC lazyGC = (GC) 0;
+static TkWindow *lazyChildPtr = NULL;
+static TkWindow *lazyToplevelPtr = NULL;
+static float lazyX = 0, lazyY = 0;
+static XGCValues lazyGCValues;
+static int LazyPerPrimitive(void) {
+    const char *env;
+    if (lazyPerPrimitive >= 0) return lazyPerPrimitive;
+    env = getenv("TK_WAYLAND_PER_PRIMITIVE_FRAME");
+    lazyPerPrimitive = (env != NULL && env[0] != '\0' && env[0] != '0');
+    return lazyPerPrimitive;
+}
+MODULE_SCOPE void TkWaylandFlushLazyFrame(void) {
+    TkWindow *winPtr, *toplevelPtr;
+    GLFWwindow *glfwWindow;
+    glfwTkInfo *infoPtr;
+    if (!lazyActive) return;
+    winPtr = lazyChildPtr; toplevelPtr = lazyToplevelPtr; glfwWindow = lazyGlfwWindow;
+    lazyActive = 0;
+    if (!winPtr || !toplevelPtr || !glfwWindow) return;
+    if (!toplevelPtr->privatePtr || !toplevelPtr->privatePtr->glfwWindow) return;
+    if (toplevelPtr->flags & TK_ALREADY_DEAD) return;
+    if (!isGlfwWindowValid(glfwWindow)) return;
+    infoPtr = getGlfwTkInfo(glfwWindow);
+    if (!infoPtr) return;
+    if (!(infoPtr->flags & TKWL_IS_DRAWING)) return;
+    if (IsUnmappedEmptyRoot(toplevelPtr)) {
+        nvgCancelFrame(infoPtr->vg);
+        infoPtr->flags &= ~TKWL_IS_DRAWING;
+        return;
+    }
+    glfwMakeContextCurrent(glfwWindow);
+    {
+        int fbWidth, fbHeight;
+        glfwGetFramebufferSize(glfwWindow, &fbWidth, &fbHeight);
+        nvgluBindFramebuffer(toplevelPtr->privatePtr->fb);
+        glViewport(0, 0, fbWidth, fbHeight);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            DEBUG_LOG("FBO is incomplete! (status=0x%x)", glCheckFramebufferStatus(GL_FRAMEBUFFER));
+        }
+    }
+    /* Clip mask ONCE per flush, for the frame's widget, not per primitive. */
+    tkWaylandDrawClipMask(winPtr, glfwWindow);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    infoPtr->flags &= ~TKWL_IS_DRAWING;
+    nvgEndFrame(infoPtr->vg);
+    nvgluBindFramebuffer(NULL);
+    nvgRestore(infoPtr->vg);
+    if (!(infoPtr->flags & TKWL_DONT_SWAP)) infoPtr->flags |= TKWL_NEEDS_DISPLAY;
+    else DEBUG_LOG("dontSwap was set - waiting");
+    lazyDirty = 0;
+}
+
 /*
  *----------------------------------------------------------------------
  *
@@ -1379,6 +1479,8 @@ TkWaylandBeginDraw(
 		   TkWaylandDrawingContext *dcPtr)
 {
     if (TkWaylandDrawableIsPixmap(drawable)) {
+        /* Pixmap frames are never coalesced; flush a window frame first. */
+        TkWaylandFlushLazyFrame();
 	TkWaylandPixmap *pixmap = TkWaylandPixmapFromDrawable(drawable);
 	if (!pixmap || !pixmap->glfwWindow || !pixmap->fb || pixmap->fb->fbo==0) return TCL_ERROR;
 	if (!isGlfwWindowValid(pixmap->glfwWindow)) return TCL_ERROR;
@@ -1482,7 +1584,31 @@ TkWaylandBeginDraw(
     dcPtr->vg = infoPtr->vg;
     dcPtr->drawable = drawable;
     dcPtr->glfwWindow = glfwWindow;
+    dcPtr->winPtr = childPtr;
+    dcPtr->offsetX = dcPtr->offsetY = 0;
 
+    /*
+     * Lazy fast path: same toplevel/drawable/GC-values/offset as the
+     * open frame => append to it. No nvgBeginFrame/ApplyGC/Translate.
+     * offsetX carries the frame generation for the matching EndDraw.
+     */
+    if (!LazyPerPrimitive() && lazyActive && lazyGlfwWindow == glfwWindow
+            && lazyDrawable == drawable && lazyGC == gc
+            && lazyChildPtr == childPtr && lazyToplevelPtr == winPtr
+            && lazyX == x && lazyY == y) {
+        XGCValues curGC;
+        TkWaylandGetGCValues(gc, GCForeground|GCLineWidth|GCLineStyle|GCCapStyle|GCJoinStyle, &curGC);
+        if (curGC.foreground == lazyGCValues.foreground
+                && curGC.line_width == lazyGCValues.line_width
+                && curGC.cap_style == lazyGCValues.cap_style
+                && curGC.join_style == lazyGCValues.join_style
+                && curGC.line_style == lazyGCValues.line_style) {
+            dcPtr->offsetX = lazyGeneration;
+            dcPtr->nestedFrame = 1;
+            return TCL_OK;
+        }
+    }
+    TkWaylandFlushLazyFrame();
     nvgResetTransform(dcPtr->vg);
 
     /*
@@ -1542,6 +1668,12 @@ TkWaylandBeginDraw(
      */
 
     nvgTranslate(dcPtr->vg, x, y);
+    /* Record the open frame. In per-primitive mode its own EndDraw flushes it. */
+    TkWaylandGetGCValues(gc, GCForeground|GCLineWidth|GCLineStyle|GCCapStyle|GCJoinStyle, &lazyGCValues);
+    lazyActive = 1; lazyGeneration++; lazyDirty = 0;
+    lazyGlfwWindow = glfwWindow; lazyDrawable = drawable; lazyGC = gc;
+    lazyChildPtr = childPtr; lazyToplevelPtr = winPtr; lazyX = x; lazyY = y;
+    dcPtr->offsetX = lazyGeneration; dcPtr->nestedFrame = 0;
 
     return TCL_OK;
 }
@@ -1582,6 +1714,20 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
 	return;
     }
     /* Drawable is window. */
+    /*
+     * Lazy: coalesced pair only marks dirty; stale pair (generation
+     * mismatch: flushed by a later BeginDraw) is a no-op. Only the
+     * owning pair flushes. Per-primitive mode skips this: every
+     * pair owns its frame.
+     */
+    if (!LazyPerPrimitive() && dcPtr->nestedFrame == 1) {
+        if (lazyActive && dcPtr->offsetX == lazyGeneration) lazyDirty = 1;
+        return;
+    }
+    if (!LazyPerPrimitive() && dcPtr->nestedFrame == 0 && lazyActive
+            && dcPtr->offsetX != lazyGeneration) {
+        return;
+    }
     TkWindow *winPtr = TkWaylandTkWindowFromDrawable(dcPtr->drawable);
     DEBUG_LOG("EndDraw for drawable %lx (%s)", dcPtr->drawable,
 	    Tk_PathName(winPtr));
@@ -1598,6 +1744,7 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
     if (!(infoPtr->flags & TKWL_IS_DRAWING)) return;
     if (IsUnmappedEmptyRoot(toplevelPtr)) {
         nvgCancelFrame(infoPtr->vg);
+        lazyActive = 0;
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         return;
     }
@@ -1612,79 +1759,8 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
      * ratio.
      */
 
-    /* Make our GL context current and set the viewport. */
-    glfwMakeContextCurrent(glfwWindow);
-    int fbWidth, fbHeight;
-    glfwGetFramebufferSize(glfwWindow, &fbWidth, &fbHeight);
-    DEBUG_LOG("Framebuffer size is now %d x %d", fbWidth, fbHeight);
-    /* Bind our backing store framebuffer. */
-    nvgluBindFramebuffer(toplevelPtr->privatePtr->fb);
-
-    DEBUG_LOG("EndDraw: setting viewport to %dx%d", fbWidth, fbHeight);
-    glViewport(0, 0, fbWidth, fbHeight);
-
-    /* Check FBO completeness (for now). */
-    int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    if (status != GL_FRAMEBUFFER_COMPLETE) {
-
-        DEBUG_LOG("FBO is incomplete! (status=0x%x)", status);
-    }
-
-    /*
-     * Draw the clip mask into the depth buffer.  This must use childPtr
-     * (the widget actually being drawn), not winPtr (the enclosing
-     * toplevel) -- each TkWindow owns its own clip mask built from its
-     * own overlapping children/siblings.  Passing the toplevel here
-     * caused every direct child of the toplevel to be masked out of its
-     * own draw, since the toplevel's clip mask includes all of its
-     * mapped children.
-     */
-
-    tkWaylandDrawClipMask(winPtr, glfwWindow);
-
-    /*
-     * Enable clipping using the depth buffer with depth test GL_LEQUAL.  The
-     * call to drawClipMask just set the depth of each fragment inside a
-     * clipping rectangle to 0.25.  A fragment provided to the nanoVG fragment
-     * shader has depth 0.5. Since 0.5 > 0.25 the nvg fragment shader discards
-     * fragments inside of any clip rectangle.  Since 0.5 == 0.5 the nvg
-     * pixels are drawn outside of all of the clip rectangles.
-     */
-
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);
-
-    /* We must not nest nvgBeginFrame/nvgEndFrame blocks! */
-    if ((infoPtr->flags & TKWL_IS_DRAWING) == 0) {
-	Tcl_Panic("EndFrame without BeginFrame");
-    }
-    infoPtr->flags &= ~TKWL_IS_DRAWING;
-    /* Run all queued nanoVG drawing commands. */
-    nvgEndFrame(dcPtr->vg);
-
-    nvgluBindFramebuffer(NULL);
-    DEBUG_LOG("Drew %s in toplevel %s",
-	    Tk_PathName(winPtr), Tk_PathName(toplevelPtr));
-
-
-    /*
-     * nvgBeginFrame calls nvgSave, but nvgEndFrame does not
-     * call nvgRestore.  Maybe it is not important to balance
-     * those, but we call nvgRestore here just in case.
-     */
-
-    nvgRestore(dcPtr->vg);
-
-    /*
-     * Mark the toplevel as needing display unless the dontSwap flag was set
-     * by Tk_ClipDrawableToRect.  This triggers a call to glfwSwapBuffers.
-     */
-
-    if (!(infoPtr->flags & TKWL_DONT_SWAP)) {
-        infoPtr->flags |= TKWL_NEEDS_DISPLAY;
-    } else {
-	DEBUG_LOG("dontSwap was set - waiting");
-    }
+    /* Outermost pair: run the expensive tail exactly once via the lazy flush. */
+    TkWaylandFlushLazyFrame();
 }
 
 /*

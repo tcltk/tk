@@ -118,6 +118,9 @@ static void GenerateConfigureNotify(TkWindow *winPtr, int includeWin);
  * header because only the notifier needs it.
  */
 #include <systemd/sd-bus.h>
+
+/* Lazy frame flush, defined in tkWaylandInit.c (see also tkWaylandInt.h). */
+extern void TkWaylandFlushLazyFrame(void);
 extern sd_bus *ibus_bus;      /* defined in tkWaylandKey.c */
 
 /* Thread-specific data for the event loop. */
@@ -933,6 +936,8 @@ TkWaylandFramebufferSizeCallback(
      * nvgluCreateFramebuffer() fails.  Even if the FBO cannot be created,
      * Tk must still learn the new size below.
      */
+    /* Flush any lazy frame before the backing FBO is replaced below. */
+    TkWaylandFlushLazyFrame();
     glfwMakeContextCurrent(window);
 
     NVGcontext *vg = infoPtr->vg;

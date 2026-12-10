@@ -22,6 +22,9 @@
 #include <string.h>
 #include <X11/Xutil.h>
 
+/* Lazy frame flush, defined in tkWaylandInit.c (see also tkWaylandInt.h). */
+extern void TkWaylandFlushLazyFrame(void);
+
 #define radians(d) ((d) * (M_PI / 180.0))
 
 /*
@@ -2323,6 +2326,8 @@ TkScrollWindow(
     glfwWindow = winPtr->privatePtr->glfwWindow;
     fb         = winPtr->privatePtr->fb;
 
+    /* Scroll blit reads/writes the backing FBO directly: flush any lazy frame first. */
+    TkWaylandFlushLazyFrame();
     glfwMakeContextCurrent(glfwWindow);
     glfwGetWindowContentScale(glfwWindow, &scale, NULL);
     glfwGetFramebufferSize(glfwWindow, &winFbWidth, &winFbHeight);
