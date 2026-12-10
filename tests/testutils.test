@@ -474,7 +474,7 @@ test waitUntil-1.1 {invalid timeout value} -body {
 test waitUntil-2.1 {timeout default value} -body {
     deleteTimerEvents
     set x 0
-    set afterID [after 150 {set x 1}]; # expected time out after 100 ms
+    set afterID [after 150 {set x 1}]; # expect time out after 100 ms
     waitUntil {$x == 1}
 } -cleanup {
     after cancel $afterID
@@ -486,7 +486,7 @@ test waitUntil-2.2 {custom timeout argument} -body {
     set result [list]
     set x 0
     set afterID [after 50 {set x 1}]
-    lappend result [catch {waitUntil {$x == 1} 19} errMsg]; # expected time out after 19 ms
+    lappend result [catch {waitUntil {$x == 1} 19} errMsg]; # expect time out after 19 ms
     lappend result $errMsg
     lappend result [expr {$afterID in [after info]}]
     lappend result $x
@@ -507,7 +507,7 @@ test waitUntil-3.0 {condition true before invocation, complain} -body {
 test waitUntil-3.1 {condition reached while waiting} -body {
     deleteTimerEvents
     after 20 {toplevel .t}
-    waitUntil {[winfo exists .t] && [winfo ismapped .t]}
+    waitUntil {[winfo exists .t] && [winfo ismapped .t]}; # expect condition reached after 31 ms
 } -cleanup {
     destroy .t
 } -result {}
@@ -632,9 +632,9 @@ test mwe-1.2 {mwe off/state} -setup {
 
 test mwe-2.1 {configure, without args return current settings regardless state} -body {
     mwe off
-    set result [expr {[mwe configure] eq "-events {<Destroy> <Configure> <Unmap> <Map> <Visibility>  <Expose> <Leave> <Enter> <FocusOut> <FocusIn>} -logvar {}"}]
+    set result [expr {[mwe configure] eq "-events {<Destroy> <Configure> <Unmap> <Map> <Visibility> <Expose> <Leave> <Enter> <FocusOut> <FocusIn>} -logvar {}"}]
     mwe on
-    lappend result [expr {[mwe configure] eq "-events {<Destroy> <Configure> <Unmap> <Map> <Visibility>  <Expose> <Leave> <Enter> <FocusOut> <FocusIn>} -logvar {}"}]
+    lappend result [expr {[mwe configure] eq "-events {<Destroy> <Configure> <Unmap> <Map> <Visibility> <Expose> <Leave> <Enter> <FocusOut> <FocusIn>} -logvar {}"}]
 } -cleanup {
     unset -nocomplain result
     mwe off
@@ -655,7 +655,7 @@ test mwe-2.3 {configure, restore defaults} -setup {
     mwe configure -events dummy1 -logvar dummy2
     set result [expr {[mwe configure] eq "-events dummy1 -logvar dummy2"}]
     mwe configure {}
-    lappend result [expr {[mwe configure] eq "-events {<Destroy> <Configure> <Unmap> <Map> <Visibility>  <Expose> <Leave> <Enter> <FocusOut> <FocusIn>} -logvar {}"}]
+    lappend result [expr {[mwe configure] eq "-events {<Destroy> <Configure> <Unmap> <Map> <Visibility> <Expose> <Leave> <Enter> <FocusOut> <FocusIn>} -logvar {}"}]
 } -cleanup {
     mwe off
     unset -nocomplain result dummy2
@@ -721,8 +721,8 @@ test dt-1.4 {Invalid value for granularity} -constraints testutils -body {
 } -returnCodes error -result {invalid parameter "bogus", expected "microseconds", "milliseconds" or "seconds"}
 
 test progress-1.1 {Exercise a timing run for a loop, granularity microseconds} -constraints testutils -body {
-    progress.init microseconds
     set i 0
+    progress.init microseconds
     while {[incr i] < 10} {
 	progress.update
     }

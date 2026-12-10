@@ -107,9 +107,9 @@ namespace eval ::tk::test::generic {
     # evalOnWindowEvent --
     #
     #	Evaluate a script upon servicing of a certain window event.
-    #	This is basically a bind operation that is limited to a one time
-    #	triggering, and augmented with the handling of cases of timeout.
-    #	The binding is destroyed upon first triggering.
+    #	This is basically a bind operation that:
+    #	* triggers once, after which the binding is destroyed
+    #	* additionally handles timeout situations
     #
     # Arguments:
     #	w       : the event window
@@ -182,8 +182,7 @@ namespace eval ::tk::test::generic {
 
     # evalWhen --
     #
-    #	Schedule a script for evaluation when a condition becomes satisfied, or
-    #	cancel an already scheduled evaluation.
+    #	Schedule a script for evaluation when a condition becomes satisfied.
     #
     # Arguments:
     #	condition : the condition to become satisfied.
@@ -227,9 +226,9 @@ namespace eval ::tk::test::generic {
 
     # evalWhenCheckCondition --
     #
-    #	Called iteratively to determine whether the condition is satisfied.
-    #	If the condition is true, evaluate the registered script, otherwise
-    #	reschedule.
+    #	Determines whether the condition passed to evalWhen is satisfied.
+    #	If so, it evaluates the registered script. Otherwise, it reschedules
+    #	itself.
     #
     # Arguments:
     #	ID : ID for the scheduled evaluation
@@ -592,7 +591,7 @@ namespace eval ::tk::test::generic {
 
     # waitForWindowEvent.signal --
     #
-    #	Handler for a certain window event, defined by proc waitForWindowEvent.
+    #	Handler for the window event that proc waitForWindowEvent is waiting for.
     #	Sets the wait variable used by that proc, thus unblocking the vwait
     #	command.
     #
@@ -605,7 +604,7 @@ namespace eval ::tk::test::generic {
 	    # Therefore, this handler may be triggered by the servicing of an event
 	    # on a child "W" of toplevel "w" rather than the toplevel "w" itself.
 	    # Such cases are contrary to the intention of waitForWindowEvent,
-	    # so we don't unlock the wait variable.
+	    # so we don't set the wait variable to unblock vwait.
 	    return
 	}
 	variable waitForwindowEvent
@@ -620,7 +619,7 @@ namespace eval ::tk::test::generic {
     #
     # Arguments:
     #	condition : the condition to be satisfied over time
-    #	?timeout? : duration in ms after which waiting stops. Default is 100.
+    #	timeout   : duration in ms after which waiting stops. Default is 100.
     #
     # Return value: empty string
     #
@@ -643,9 +642,9 @@ namespace eval ::tk::test::generic {
 	    # timeout state. Using waitUntil($ID,waitVar) for that purpose (with
 	    # a special value) leads to interference of the timer event for the
 	    # next iteration and the timer event for the timeout when they
-	    # trigger in close succession.
+	    # trigger in quick succession.
 	    #
-	    set [namespace current]::waitUntil($ID,waitVar) -1
+	    unset [namespace current]::waitUntil($ID,waitVar)
 	    set [namespace current]::waitUntil($ID,timeout) 1
 	}]]
 	while {1} {
@@ -1145,8 +1144,7 @@ namespace eval ::tk::test::event {
 	    setdefaults {
 		array set mweConfig {
 		    -logvar ""
-		    -events "<Destroy> <Configure> <Unmap> <Map> <Visibility> \
-			    <Expose> <Leave> <Enter> <FocusOut> <FocusIn>"
+		    -events "<Destroy> <Configure> <Unmap> <Map> <Visibility> <Expose> <Leave> <Enter> <FocusOut> <FocusIn>"
 		}
 	    }
 	    configure {
