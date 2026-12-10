@@ -1151,12 +1151,18 @@ TkDrawAngledChars(
     Tk_ErrorHandler pictureHandler = IgnoreBadPicture(display, drawable);
     ThreadSpecificData *tsdPtr = (ThreadSpecificData *)
 	    Tcl_GetThreadData(&dataKey, sizeof(ThreadSpecificData));
-#ifdef XFT_HAS_FIXED_ROTATED_PLACEMENT
-    int clen, nglyph;
-    FT_UInt glyphs[NUM_SPEC];
+    int clen;
     XGlyphInfo metrics;
+    double sinA = sin(angle * PI/180.0), cosA = cos(angle * PI/180.0);
+#ifdef XFT_HAS_FIXED_ROTATED_PLACEMENT
+    int nglyph;
+    FT_UInt glyphs[NUM_SPEC];
     XftFont *currentFtFont;
     int originX, originY;
+#else
+    int nspec;
+    XftGlyphFontSpec specs[NUM_SPEC];
+#endif
 
     if (fontPtr->ftDraw == 0) {
 	DEBUG(("Switch to drawable 0x%lx\n", drawable));
@@ -1176,6 +1182,7 @@ TkDrawAngledChars(
 	XftDrawSetClip(fontPtr->ftDraw, tsdPtr->clipRegion);
     }
 
+#ifdef XFT_HAS_FIXED_ROTATED_PLACEMENT
     nglyph = 0;
     currentFtFont = NULL;
     originX = originY = 0;
@@ -1268,28 +1275,6 @@ TkDrawAngledChars(
 	}
     }
 #else /* !XFT_HAS_FIXED_ROTATED_PLACEMENT */
-    int clen;
-    int nspec;
-    XftGlyphFontSpec specs[NUM_SPEC];
-    XGlyphInfo metrics;
-    double sinA = sin(angle * PI/180.0), cosA = cos(angle * PI/180.0);
-
-    if (fontPtr->ftDraw == 0) {
-	DEBUG(("Switch to drawable 0x%lx\n", drawable));
-	fontPtr->ftDraw = XftDrawCreate(display, drawable,
-		fontPtr->visual, fontPtr->colormap);
-    } else {
-	Tk_ErrorHandler handler =
-		Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
-
-	XftDrawChange(fontPtr->ftDraw, drawable);
-	Tk_DeleteErrorHandler(handler);
-    }
-    XGetGCValues(display, gc, GCForeground, &values);
-    xftcolor = LookUpColor(display, fontPtr, values.foreground);
-    if (tsdPtr->clipRegion != NULL) {
-	XftDrawSetClip(fontPtr->ftDraw, tsdPtr->clipRegion);
-    }
     nspec = 0;
     while (numBytes > 0) {
 	XftFont *ftFont, *ft0Font;
