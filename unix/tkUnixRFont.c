@@ -1014,10 +1014,65 @@ Tk_DrawChars(
     Tk_ErrorHandler pictureHandler;
     ThreadSpecificData *tsdPtr = (ThreadSpecificData *)
 	    Tcl_GetThreadData(&dataKey, sizeof(ThreadSpecificData));
+    Drawable drawable2 = None;
+    unsigned int drawableWidth, drawableHeight;
+    GC copyGC;
 
     pictureHandler = IgnoreBadPicture(display, drawable);
-    XGetGCValues(display, gc, GCForeground, &values);
+    XGetGCValues(display, gc,
+	    GCForeground|GCFillStyle|GCStipple|
+	    GCTileStipXOrigin|GCTileStipYOrigin, &values);
     xftcolor = LookUpColor(display, fontPtr, values.foreground);
+    if (values.fill_style == FillStippled) {
+	/*
+	 * Stippling was requested: create a clip mask by tiling the stipple
+	 * pattern to the size of the destination drawable, and get a copy of
+	 * the destination drawable for drawing onto with the foreground color.
+	 * Later, use a GC with the clip mask to stipple the foreground color
+	 * drawing onto the destination drawable.
+	 */
+
+	unsigned int depth;
+	Status status;
+
+	{
+	    Window unusedRoot;
+	    int unusedX, unusedY;
+	    unsigned int unusedBW;
+	    status = XGetGeometry(display, drawable, &unusedRoot,
+		    &unusedX, &unusedY, &drawableWidth, &drawableHeight,
+		    &unusedBW, &depth);
+	}
+	if (status != 0) {
+	    XGCValues stippleValues;
+	    GC stippleGC;
+	    Pixmap tiledStipple;
+
+	    drawable2 = drawable;
+	    drawable = Tk_GetPixmap(display, drawable2,
+		    drawableWidth, drawableHeight, depth);
+	    tiledStipple = Tk_GetPixmap(display, drawable,
+		    drawableWidth, drawableHeight, 1);
+
+	    stippleValues.fill_style = FillTiled;
+	    stippleValues.tile = values.stipple;
+	    stippleValues.ts_x_origin = values.ts_x_origin;
+	    stippleValues.ts_y_origin = values.ts_y_origin;
+	    stippleGC = XCreateGC(display, tiledStipple,
+		    GCFillStyle|GCTile|GCTileStipXOrigin|GCTileStipYOrigin,
+		    &stippleValues);
+	    XFillRectangle(display, tiledStipple, stippleGC,
+		    0, 0, drawableWidth, drawableHeight);
+	    XFreeGC(display, stippleGC);
+
+	    copyGC = XCreateGC(display, drawable2, 0ul, NULL);
+	    XCopyArea(display, drawable2, drawable, copyGC,
+		    0, 0, drawableWidth, drawableHeight, 0, 0);
+
+	    XSetClipMask(display, copyGC, tiledStipple);
+	    Tk_FreePixmap(display, tiledStipple);
+	}
+    }
     if (fontPtr->ftDraw == 0) {
 	DEBUG(("Switch to drawable 0x%lx\n", drawable));
 	fontPtr->ftDraw = XftDrawCreate(display, drawable,
@@ -1087,6 +1142,13 @@ Tk_DrawChars(
   doUnderlineStrikeout:
     if (tsdPtr->clipRegion != NULL) {
 	XftDrawSetClip(fontPtr->ftDraw, NULL);
+    }
+    if (drawable2 != None) {
+	XCopyArea(display, drawable, drawable2, copyGC,
+		0, 0, drawableWidth, drawableHeight, 0, 0);
+	XFreeGC(display, copyGC);
+	Tk_FreePixmap(display, drawable);
+	drawable = drawable2;
     }
     if (fontPtr->font.fa.underline != 0) {
 	XFillRectangle(display, drawable, gc, xStart,
@@ -1163,9 +1225,64 @@ TkDrawAngledChars(
     int nspec;
     XftGlyphFontSpec specs[NUM_SPEC];
 #endif
+    Drawable drawable2 = None;
+    unsigned int drawableWidth, drawableHeight;
+    GC copyGC;
 
-    XGetGCValues(display, gc, GCForeground, &values);
+    XGetGCValues(display, gc,
+	    GCForeground|GCFillStyle|GCStipple|
+	    GCTileStipXOrigin|GCTileStipYOrigin, &values);
     xftcolor = LookUpColor(display, fontPtr, values.foreground);
+    if (values.fill_style == FillStippled) {
+	/*
+	 * Stippling was requested: create a clip mask by tiling the stipple
+	 * pattern to the size of the destination drawable, and get a copy of
+	 * the destination drawable for drawing onto with the foreground color.
+	 * Later, use a GC with the clip mask to stipple the foreground color
+	 * drawing onto the destination drawable.
+	 */
+
+	unsigned int depth;
+	Status status;
+
+	{
+	    Window unusedRoot;
+	    int unusedX, unusedY;
+	    unsigned int unusedBW;
+	    status = XGetGeometry(display, drawable, &unusedRoot,
+		    &unusedX, &unusedY, &drawableWidth, &drawableHeight,
+		    &unusedBW, &depth);
+	}
+	if (status != 0) {
+	    XGCValues stippleValues;
+	    GC stippleGC;
+	    Pixmap tiledStipple;
+
+	    drawable2 = drawable;
+	    drawable = Tk_GetPixmap(display, drawable2,
+		    drawableWidth, drawableHeight, depth);
+	    tiledStipple = Tk_GetPixmap(display, drawable,
+		    drawableWidth, drawableHeight, 1);
+
+	    stippleValues.fill_style = FillTiled;
+	    stippleValues.tile = values.stipple;
+	    stippleValues.ts_x_origin = values.ts_x_origin;
+	    stippleValues.ts_y_origin = values.ts_y_origin;
+	    stippleGC = XCreateGC(display, tiledStipple,
+		    GCFillStyle|GCTile|GCTileStipXOrigin|GCTileStipYOrigin,
+		    &stippleValues);
+	    XFillRectangle(display, tiledStipple, stippleGC,
+		    0, 0, drawableWidth, drawableHeight);
+	    XFreeGC(display, stippleGC);
+
+	    copyGC = XCreateGC(display, drawable2, 0ul, NULL);
+	    XCopyArea(display, drawable2, drawable, copyGC,
+		    0, 0, drawableWidth, drawableHeight, 0, 0);
+
+	    XSetClipMask(display, copyGC, tiledStipple);
+	    Tk_FreePixmap(display, tiledStipple);
+	}
+    }
     if (fontPtr->ftDraw == 0) {
 	DEBUG(("Switch to drawable 0x%lx\n", drawable));
 	fontPtr->ftDraw = XftDrawCreate(display, drawable,
@@ -1331,6 +1448,13 @@ TkDrawAngledChars(
   doUnderlineStrikeout:
     if (tsdPtr->clipRegion != NULL) {
 	XftDrawSetClip(fontPtr->ftDraw, NULL);
+    }
+    if (drawable2 != None) {
+	XCopyArea(display, drawable, drawable2, copyGC,
+		0, 0, drawableWidth, drawableHeight, 0, 0);
+	XFreeGC(display, copyGC);
+	Tk_FreePixmap(display, drawable);
+	drawable = drawable2;
     }
     if (fontPtr->font.fa.underline || fontPtr->font.fa.overstrike) {
 	XPoint points[5];
