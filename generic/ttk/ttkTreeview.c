@@ -12,6 +12,8 @@
 #include "tkWinInt.h"
 #elif defined(MAC_OSX_TK)
 #include "tkMacOSXPrivate.h"
+#elif defined(TK_USE_WAYLAND)
+#include "tkWaylandInt.h"
 #endif
 
 #define DEF_TREE_ROWS		"10"
@@ -1999,7 +2001,7 @@ static Ttk_Layout TreeviewGetLayout(
 	return 0;
     }
 
-    /* Compute heading height from Heading style. */
+    /* Compute heading height from Heading element font. */
     Ttk_RebindSublayout(tv->tree.headingLayout, &tv->tree.column0);
     Ttk_LayoutSize(tv->tree.headingLayout, 0, &width, &tv->tree.headingHeight);
     tv->tree.headingHeight += 2;
@@ -2644,14 +2646,15 @@ static void TreeviewDisplay(void *clientData, Drawable d)
 	/* Clean up the temporary resources */
 	Tk_FreePixmap(Tk_Display(tkwin), p);
 	Tk_FreeGC(Tk_Display(tkwin), gc);
-#elif defined(MAC_OSX_TK)
+#else
+# if defined(MAC_OSX_TK)
 	Ttk_Theme currentTheme = Ttk_GetCurrentTheme(tv->core.interp);
 	Ttk_Theme aquaTheme = Ttk_GetTheme(tv->core.interp, "aqua");
 	if (currentTheme == aquaTheme && [NSApp macOSVersion] > 100800) {
 	    y -= 4;
 	    height += 4;
 	}
-
+# endif
 	Tk_ClipDrawableToRect(Tk_Display(tkwin), d, x, y, width, height);
 	DrawTreeArea(tv, d);
 	Tk_ClipDrawableToRect(Tk_Display(tkwin), d, 0, 0, -1, -1);

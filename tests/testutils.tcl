@@ -634,17 +634,30 @@ namespace eval ::tk::test::generic {
 	set duration 0
 	set cmd [list expr $condition]
 	set waitUntil($ID,waitVar) 0
-	set timeoutID [after $timeout [list set [namespace current]::waitUntil($ID,waitVar) -1]]
+	set waitUntil($ID,timeout) 0
+	set timeoutID [after $timeout [subst {
+	    #
+	    # Beware: vwait doesn't operate atomically.
+	    #
+	    # We use a dedicated variable waitUntil($ID,timeout) to indicate the
+	    # timeout state. Using waitUntil($ID,waitVar) for that purpose (with
+	    # a special value) leads to interference of the timer event for the
+	    # next iteration and the timer event for the timeout when they
+	    # trigger in close succession.
+	    #
+	    set [namespace current]::waitUntil($ID,waitVar) -1
+	    set [namespace current]::waitUntil($ID,timeout) 1
+	}]]
 	while {1} {
 	    if {[catch {uplevel 1 $cmd} result]} {
 		# evaluating the condition resulted in an error
 		after cancel $timeoutID
-		unset waitUntil($ID,waitVar)
+		array unset waitUntil $ID,*
 		return -code error $result
 	    } elseif {$result} {
 		# condition true
 		after cancel $timeoutID
-		unset waitUntil($ID,waitVar)
+		array unset waitUntil $ID,*
 		break
 	    }
 
@@ -655,9 +668,9 @@ namespace eval ::tk::test::generic {
 	    set duration [expr {$duration == 0?1:2 * $duration}]
 	    set afterID [after $duration [list incr [namespace current]::waitUntil($ID,waitVar)]]
 	    vwait [namespace current]::waitUntil($ID,waitVar)
-	    if {$waitUntil($ID,waitVar) == -1} {
+	    if {$waitUntil($ID,timeout) == 1} {
 		after cancel $afterID
-		unset waitUntil($ID,waitVar)
+		array unset waitUntil $ID,*
 		return -code error "wait for condition \"$condition\" timed out (> $timeout ms)"
 	    }
 	}
@@ -1313,48 +1326,6 @@ namespace eval ::tk::test::image {
     testutils export
 }
 
-namespace eval ::tk::test::pointer {
-    proc getPointerWin {{w .}} {
-	return [winfo containing [winfo pointerx $w] [winfo pointery $w]]
-    }
-
-    # waitForPointerWin --
-    #
-    #  Wait for the position of the mouse pointer to be inside a certain window,
-    #  without relying on window crossing events. This proc is meant to be used
-    #  instead of waiting for an <Enter> event in situations where the handling
-    #  of crossing events is inadequate.
-    #
-    # Arguments:
-    #    w       : the window
-    #    timeout : time after which waiting stops
-    #
-    # Result: none
-    #
-    proc waitForPointerWin {w {timeout 100}} {
-	if {(! [winfo exists $w]) && ($w ne "")} {
-	    return -code error "window $w doesn't exist"
-	}
-	if {[catch {
-	    waitUntil {[getPointerWin] eq $w} $timeout
-	} errMsg]} {
-	    switch -glob -- $errMsg {
-		"*timed out*" {
-		    return -code error "waiting for window \"$w\" to become the pointer window timed out (> $timeout ms)"
-		}
-		"*was true already before*" {
-		    return -code error "\"$w\" was the pointer window already before the invocation of waitForPointerWin"
-		}
-		default {
-		    return -code error $errMsg
-		}
-	    }
-	}
-    }
-
-    testutils export
-}
-
 namespace eval ::tk::test::scroll {
 
     # init --
@@ -1575,18 +1546,23 @@ namespace eval ::tk::test::timing {
 	set dt(t0) [clock milliseconds]
     }
 
-    proc clock_granularity {} {
-	set i 0
-	set t0 [clock clicks]
-	dt.reset microseconds
-	while {$i < 100} {
-	    set t1 [clock clicks]
-	    if {$t1 > $t0} {
-		incr i
-	    }
-	    set t0 $t1
+    proc after_granularity {} {
+	puts "Timing granularity using after/vwait (millisecond scale):"
+	set result [list ]
+	set duration 1
+	dt.reset
+	while {[incr i] < 20} {
+	    set ::x 0
+	    after $duration {set x 1}
+	    vwait x
+	    lappend result $duration [dt.get]
+	    set duration [expr {5+$duration}]
 	}
-	return [expr {[dt.get] / 100.0}]
+	puts -nonewline "|"
+	foreach {expected actual} $result {
+	    puts -nonewline "$expected $actual|"
+	}
+	puts \n
     }
 
     proc dt.get {} {

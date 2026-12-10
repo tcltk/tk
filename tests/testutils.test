@@ -56,8 +56,6 @@ proc deleteTimerEvents {} {
     update; # service any timer events that were already queued
 }
 
-set timingDebug 1
-
 #
 # TESTS
 #
@@ -210,23 +208,11 @@ test evalWhen-2.1 {script evaluated after condition was reached while waiting} -
 } -body {
     set x 0
     frame .f
-    if {$timingDebug} {
-	testutils import timing
-	dt.reset
-    }
     after 20 {pack .f}
     evalWhen {[winfo ismapped .f]} {
 	set x 22
     }
     vwait x
-    if {$timingDebug} {
-	#
-	# On a system that allows the current test process ample time, the expected
-	# duration for the condition to be evaluated as true is: 31 ms (== 2^5 - 1)
-	#
-	puts "duration = [dt.get] (31 expected)"
-	testutils forget timing
-    }
     list $x [after info]
 } -cleanup {
     destroy .f
@@ -461,22 +447,9 @@ test waitForWindowEvent-1.1 {don't stop waiting if event received by child of in
 
 test waitForWindowEvent-1.2 {stop waiting if event received by intended toplevel} -setup {
     deleteTimerEvents
-    if {$timingDebug} {
-	testutils import timing
-	dt.reset
-    }
 } -body {
     after 50 {event generate . <<WaitForEvent>>}
     waitForWindowEvent . <<WaitForEvent>> 100
-} -cleanup {
-    if {$timingDebug} {
-	#
-	# On a system that allows the current test process ample time, the expected
-	# duration for the condition to be evaluated as true is 50 ms.
-	#
-	puts "duration = [dt.get] (50 expected)"
-	testutils forget timing
-    }
 } -result {}
 
 #
@@ -493,6 +466,7 @@ test waitForWindowEvent-1.2 {stop waiting if event received by intended toplevel
 #   after durations of (2^i-1) ms, i.e.: 1, 3, 7, 15, 31, 63, 127 ms .... etc.
 #   Tests scheduling timer events need to take these step sizes into account.
 #
+
 test waitUntil-1.1 {invalid timeout value} -body {
     waitUntil {whatever} bogus
 } -result {invalid timeout value "bogus"} -returnCodes error
@@ -512,15 +486,7 @@ test waitUntil-2.2 {custom timeout argument} -body {
     set result [list]
     set x 0
     set afterID [after 50 {set x 1}]
-    if {$timingDebug} {
-	testutils import timing
-	dt.reset
-    }
     lappend result [catch {waitUntil {$x == 1} 19} errMsg]; # expected time out after 19 ms
-    if {$timingDebug} {
-	set duration [dt.get]
-	puts "duration = $duration (19 expected)"
-    }
     lappend result $errMsg
     lappend result [expr {$afterID in [after info]}]
     lappend result $x
@@ -540,22 +506,9 @@ test waitUntil-3.0 {condition true before invocation, complain} -body {
 
 test waitUntil-3.1 {condition reached while waiting} -body {
     deleteTimerEvents
-    if {$timingDebug} {
-	testutils import timing
-	dt.reset
-    }
     after 20 {toplevel .t}
     waitUntil {[winfo exists .t] && [winfo ismapped .t]}
-    if {$timingDebug} {
-	#
-	# On a system that allows the current test process ample time, the expected
-	# duration for the condition to be evaluated as true is: 31 ms (== 2^5 - 1)
-	#
-	puts "duration = [dt.get] (31 expected)"
-	testutils forget timing
-    }
 } -cleanup {
-    unset -nocomplain duration
     destroy .t
 } -result {}
 
@@ -740,55 +693,6 @@ test mwe-3.2 {log monitoring result to stdout using "mwe pause"} -setup {
 testutils forget event
 
 #
-# Testutils domain "pointer"
-#
-
-#
-# COMMON TEST SETUP
-#
-testutils import pointer
-
-test waitForPointerWin-1.0 {timeout} -setup {
-    deleteTimerEvents
-} -body {
-    #
-    # Let the initial pointer position determine the window parameter passed to
-    # waitForPointerWin.
-    #
-    waitForPointerWin [expr {[getPointerWin] eq "."?{}:"."}] 10
-} -result {waiting for window * to become the pointer window timed out (> 10 ms)} -returnCodes error -match glob
-
-test waitForPointerWin-1.1 {condition reached, two cases: warp into Tk root window and into root window of the screen} -setup {
-    deleteTimerEvents
-    deleteWindows
-    wm deiconify .
-    wm geometry . 200x200+100+100
-    update
-} -body {
-    #
-    # Let the initial pointer position determine the order of the two cases
-    #
-    set initPos [getPointerWin]
-    if {$initPos eq "."} {
-	after 1 {event generate . <Motion> -warp 1 -x 250 -y 100}
-	waitForPointerWin {}
-    }
-    after 1 {event generate . <Motion> -warp 1 -x 100 -y 100}
-    waitForPointerWin .
-    if {$initPos eq {}} {
-	after 1 {event generate . <Motion> -warp 1 -x 250 -y 100}
-	waitForPointerWin {}
-    }
-} -cleanup {
-    unset -nocomplain initPos
-} -result {} -returnCodes ok
-
-#
-# COMMON TEST CLEANUP
-#
-testutils forget pointer
-
-#
 # Testutils domain "timing"
 #
 
@@ -818,6 +722,7 @@ test dt-1.4 {Invalid value for granularity} -constraints testutils -body {
 
 test progress-1.1 {Exercise a timing run for a loop, granularity microseconds} -constraints testutils -body {
     progress.init microseconds
+    set i 0
     while {[incr i] < 10} {
 	progress.update
     }
@@ -836,7 +741,7 @@ testutils forget timing
 #
 
 namespace delete ::tk::test::foo
-unset -nocomplain bar initVars pip timingDebug
+unset -nocomplain bar initVars pip
 cleanupTests
 
 # EOF
