@@ -661,7 +661,7 @@ an icon window;  this is needed in order to allow window managers to
 .QW own
 those events.
 Note that not all window managers support the notion of an icon window, and
-the concept is entirely meaningless on non-X11 platforms.
+the concept is entirely meaningless on non-X11 platforms including Wayland.
 .\" METHOD: manage
 .TP
 \fBwm manage \fIwidget\fR

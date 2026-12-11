@@ -996,6 +996,49 @@ TkWmDeadWindow(
  *--------------------------------------------------------------
  */
 
+/*
+ *--------------------------------------------------------------
+ *
+ * IsPlainWish --
+ *
+ *	Tells whether the window is the main window of plain wish: the
+ *	executable is wish (such as "wish9.1") and the application name is
+ *	the name of the executable (no script and no "-name" option) or
+ *	"tk" (as set by tk.desktop), possibly with a suffix such as " #2".
+ *
+ * Results:
+ *	True or false.
+ *
+ * Side effects:
+ *	None.
+ *
+ *--------------------------------------------------------------
+ */
+
+static bool
+IsPlainWish(
+    TkWindow *winPtr)		/* Top-level window. */
+{
+    const char *exe = Tcl_GetNameOfExecutable();
+    const char *name = winPtr->nameUid;
+    const char *p;
+    size_t length;
+
+    if (winPtr->mainPtr == NULL || winPtr->mainPtr->winPtr != winPtr
+	    || exe == NULL || name == NULL) {
+	return false;
+    }
+    p = strrchr(exe, '/');
+    exe = p ? p + 1 : exe;
+    if (strncmp(exe, "wish", 4) != 0) {
+	return false;
+    }
+    p = strstr(name, " #");
+    length = p ? (size_t)(p - name) : strlen(name);
+    return (length == strlen(exe) && strncmp(name, exe, length) == 0)
+	    || (length == 2 && strncmp(name, "tk", 2) == 0);
+}
+
 void
 TkWmSetClass(
     TkWindow *winPtr)		/* Newly-created top-level window. */
@@ -1013,6 +1056,13 @@ TkWmSetClass(
 	classPtr = XAllocClassHint();
 	classPtr->res_name = Tcl_DStringValue(&name);
 	classPtr->res_class = Tcl_DStringValue(&ds);
+	if (IsPlainWish(winPtr)) {
+	    /*
+	     * Match StartupWMClass=tk in the installed tk.desktop, so plain
+	     * wish gets the Tk icon, as with the app_id "tk" on Wayland.
+	     */
+	    classPtr->res_class = (char *)"tk";
+	}
 	XSetClassHint(winPtr->display, winPtr->wmInfoPtr->wrapperPtr->window,
 		classPtr);
 	XFree(classPtr);

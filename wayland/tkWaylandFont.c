@@ -1325,7 +1325,7 @@ GetHbFont(
      * This tells HarfBuzz what pixel size to use when computing
      * advances and offsets from the font's OpenType tables.
      */
-    int scale = fontPtr->pixelSize * 64;
+    int scale = (int)(fontPtr->pixelSize * 64 + 0.5);
     hb_font_set_scale(face->hbFont, scale, scale);
 
     face->isLoaded = 1;
@@ -3675,6 +3675,17 @@ EnsureNvgFaceFont(
     if (faceIndex < 0 || faceIndex >= fontPtr->nfaces || !vg) return -1;
     WaylandFtFace *face = &fontPtr->faces[faceIndex];
 
+    if (fontPtr->faceIdsVg != vg) {
+	fontPtr->faceIdsVg = NULL;
+    }
+    int *ctxIds = NULL;
+    for (NvgFontContext *ctx = fontPtr->nvgContexts; ctx; ctx = ctx->next) {
+	if (ctx->vg == vg) {
+	    ctxIds = &ctx->faceIds[faceIndex];
+	    break;
+	}
+    }
+
     /*
      * Color bitmap faces (CBDT/sbix) are never handed to NanoVG: they
      * are drawn from their PNG strikes by DrawColorGlyph(), and loading
@@ -3683,6 +3694,7 @@ EnsureNvgFaceFont(
     if (face->source && IsColorFcPattern(face->source) &&
             IsColorBitmapFace(fontPtr, faceIndex)) {
         face->nvgFontId = -1;
+        if (ctxIds) *ctxIds = -1;
         return -1;
     }
 
@@ -3700,6 +3712,7 @@ EnsureNvgFaceFont(
     int id = nvgFindFont(vg, face->nvgName);
     if (id >= 0) {
         face->nvgFontId = id;
+        if (ctxIds) *ctxIds = id;
         return id;
     }
 
@@ -3713,6 +3726,7 @@ EnsureNvgFaceFont(
     }
 
     face->nvgFontId = id;
+    if (ctxIds) *ctxIds = id;
     return id;
 }
 
@@ -3783,10 +3797,14 @@ TkWaylandFontContextDestroyed(
         if (entry->vg == vg) {
             WaylandFont *fontPtr = entry->owner;
             NvgFontContext **fpp = &fontPtr->nvgContexts;
+            if (fontPtr->faceIdsVg == vg) {
+                fontPtr->faceIdsVg = NULL;
+            }
             while (*fpp) {
                 if ((*fpp)->vg == vg) {
                     NvgFontContext *dead = *fpp;
                     *fpp = dead->next;
+                    free(dead->faceIds);
                     free(dead);
                     if (fontPtr->nvgContextCount > 0) {
                         fontPtr->nvgContextCount--;
@@ -3833,6 +3851,16 @@ EnsureNvgFont(
     NvgFontContext *ctx = fontPtr->nvgContexts;
     while (ctx) {
         if (ctx->vg == vg) {
+            /*
+             * The ids of the faces are those of the context which loaded
+             * them last: make them this context's.
+             */
+            if (fontPtr->faceIdsVg != vg) {
+                for (int i = 0; i < fontPtr->nfaces; i++) {
+                    fontPtr->faces[i].nvgFontId = ctx->faceIds[i];
+                }
+                fontPtr->faceIdsVg = vg;
+            }
             fontPtr->nvgFontId = ctx->fontId;
             return ctx->fontId;
         }
@@ -3922,6 +3950,17 @@ EnsureNvgFont(
     if (primaryId >= 0) {
         NvgFontContext *newCtx = (NvgFontContext*)calloc(1, sizeof(NvgFontContext));
         if (newCtx) {
+            newCtx->faceIds = (int *)malloc(
+                    (fontPtr->nfaces + 1) * sizeof(int));
+            if (!newCtx->faceIds) {
+                free(newCtx);
+                fontPtr->nvgFontId = primaryId;
+                fontPtr->faceIdsVg = vg;
+                return primaryId;
+            }
+            for (int i = 0; i < fontPtr->nfaces; i++) {
+                newCtx->faceIds[i] = fontPtr->faces[i].nvgFontId;
+            }
             newCtx->vg = vg;
             newCtx->fontId = primaryId;
             newCtx->next = fontPtr->nvgContexts;
@@ -3943,6 +3982,7 @@ EnsureNvgFont(
         }
         fontPtr->nvgFontId = primaryId;
     }
+    fontPtr->faceIdsVg = vg;
 
     return primaryId;
 }
@@ -3990,11 +4030,11 @@ EnsureNvgFont(
 static double
 ActualPointSize(
     Tk_Window tkwin,		/* For the pixel->point conversion, or NULL. */
-    int pixels,			/* Pixel size of the font. */
+    double pixels,		/* Pixel size of the font. */
     double dpi)			/* Resolution to use if tkwin is NULL. */
 {
     if (tkwin) {
-	return TkFontGetPoints(tkwin, -(double)pixels);
+	return TkFontGetPoints(tkwin, -pixels);
     }
     return pixels * 72.0 / dpi;
 }
@@ -4013,7 +4053,7 @@ InitFont(
     *fa = *faPtr;
     /* Pixel size calculation with proper DPI handling. */
     double ptSize = faPtr->size;
-    int basePixels;
+    double basePixels;
 
     /*
      * A named font's WaylandFont* is reused in place across "font
@@ -4063,8 +4103,8 @@ InitFont(
     DEBUG_LOG("InitFont: Using dpi = %f", dpi);
     if (ptSize < 0.0) {
         /* Negative size means pixels already. */
-        basePixels = (int)(-ptSize + 0.5);
-	DEBUG_LOG("InitFont: specified %f pixels -> %d pixels",
+        basePixels = -ptSize;
+	DEBUG_LOG("InitFont: specified %f pixels -> %g pixels",
 	    -ptSize, basePixels);
     } else if (ptSize > 0.0) {
         /*
@@ -4073,22 +4113,22 @@ InitFont(
          * TkFontGetPoints() converts the pixels back to the same points.
          */
         if (tkwin) {
-            basePixels = (int)(TkFontGetPixels(tkwin, ptSize) + 0.5);
+            basePixels = TkFontGetPixels(tkwin, ptSize);
         } else {
-            basePixels = (int)(ptSize * dpi / 72.0 + 0.5);
+            basePixels = ptSize * dpi / 72.0;
         }
         if (basePixels < 1) {
             basePixels = 1;
         }
-	DEBUG_LOG("InitFont: specified %f points -> %d pixels",
+	DEBUG_LOG("InitFont: specified %f points -> %g pixels",
 	    ptSize, basePixels);
     } else {
         /* Default size: 10 points at screen DPI. */
-        basePixels = (int)(dpi * 10.0 / 72.0 + 0.5);
+        basePixels = dpi * 10.0 / 72.0;
         if (basePixels < 1) {
             basePixels = 1;
         }
-	DEBUG_LOG("InitFont: using default size of %d pixels", basePixels);
+	DEBUG_LOG("InitFont: using default size of %g pixels", basePixels);
     }
     if (basePixels < 1) {
         basePixels = 1;
@@ -4666,10 +4706,12 @@ DeleteFont(WaylandFont *fontPtr)
     while (ctx) {
         NvgFontContext *dead = ctx;
         ctx = ctx->next;
+        free(dead->faceIds);
         free(dead);
     }
     fontPtr->nvgContexts = NULL;
     fontPtr->nvgContextCount = 0;
+    fontPtr->faceIdsVg = NULL;
 
     for (int i = 0; i < fontPtr->nfaces; i++) {
         WaylandFtFace *face = &fontPtr->faces[i];
@@ -5263,7 +5305,7 @@ Tk_MeasureCharsInContext(
             while (p < endPtr) {
                 int ch;
                 const char *next = p + Tcl_UtfToUniChar(p, &ch);
-                int adv = fontPtr->pixelSize / 2;
+                int adv = (int)(fontPtr->pixelSize / 2);
                 if (maxLength >= 0 && width + adv > maxLength) {
                     if ((flags & TK_WHOLE_WORDS) && lastBreak > p) {
                         *lengthPtr = lastBreakWidth;
@@ -5280,7 +5322,7 @@ Tk_MeasureCharsInContext(
             }
             if ((flags & TK_AT_LEAST_ONE) && p == source + start) {
                 int ch; p += Tcl_UtfToUniChar(p, &ch);
-                width += fontPtr->pixelSize / 2;
+                width += (int)(fontPtr->pixelSize / 2);
             }
             *lengthPtr = width;
             return (int)(p - source - start);
