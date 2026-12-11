@@ -70,12 +70,10 @@ BREAK_FUNCTION(
     if (buf == NULL || breaks == NULL) {
 	 return 0;
     }
-    memset(breaks, 0, byteLen + 1);
+    breaks[0].BIT = 1;
     if (byteLen == 0) {
-	breaks[0].BIT = 1;
 	return 1;
     }
-    breaks[0].BIT = 1;
     mjb_text text = mjb_text_utf8(buf, byteLen);
     while ((bt = MJB_NEXT(&text, &state)) != MJB_BT_NOT_SET) {
 	if (bt == MJB_BT_NO_BREAK) {

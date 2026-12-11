@@ -66,8 +66,7 @@ TextWordBreak(
     TkTextSegment *segPtr;
     Tcl_DString text;
     const char *chars;
-    TextBreak *breaks;
-    Tcl_Size n, i, target, lineLen = 0;
+    Tcl_Size n, target, lineLen = 0;
     int byteIndex = indexPtr->byteIndex;
 
     for (segPtr = indexPtr->linePtr->segPtr; segPtr != NULL;

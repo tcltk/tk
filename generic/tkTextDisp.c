@@ -9745,7 +9745,7 @@ WordBreakIndex(
     Tcl_Size n, i, best = -1;
     Tcl_DString text;
     const char *chars;
-    unsigned char *breaks;
+    TextBreak *breaks;
 
     Tcl_DStringInit(&text);
     Tcl_DStringAppend(&text, segPtr->body.chars + byteOffset, len < want ? len : want);
@@ -9778,7 +9778,8 @@ WordBreakIndex(
     }
 
     chars = Tcl_DStringValue(&text);
-    breaks = (unsigned char *)Tcl_Alloc(n + 1);
+    breaks = Tcl_Alloc(n + 1);
+    memset(breaks, 0, n + 1);
     mojibake_line_breaks_with_dict(chars, (size_t) n, breaks);
     for (i = bytesThatFit; i > 0; --i) {
 	/*
@@ -9793,7 +9794,7 @@ WordBreakIndex(
 	    best = i;
 	    break;
 	default:
-	    if (breaks[i] && breaks[(n + 1) + i] && breaks[2 * (n + 1) + i]) {
+	    if (breaks[i].grapheme && breaks[i].word && breaks[i].line) {
 		best = i;
 	    }
 	    break;
