@@ -106,7 +106,7 @@ See the [options] manual entry for details on the standard options.
 : A floating-point value corresponding to the highest value for the spinbox, to be used in conjunction with **-from** and **-increment**.  When all are specified correctly, the spinbox will use these values to control its contents. If this value is less than the **-from** option, then **-from** and **-to** values are automatically swapped. If **-values** is specified, it supersedes this option.
 
 [-validate]{.cmdline} [validate]{.dbname} [Validate]{.dbclass}
-: Specifies the mode in which validation should operate: **none**, [focus], **focusin**, **focusout**, **key**, or **all**. It defaults to **none**.  When you want validation, you must explicitly state which mode you wish to use.  See [Validation] below for more.
+: Specifies the mode in which validation should operate: **none**, **focus**, **focusin**, **focusout**, **key**, or **all**. It defaults to **none**.  When you want validation, you must explicitly state which mode you wish to use.  See [Validation] below for more.
 
 [-validatecommand or -vcmd]{.cmdline} [validateCommand]{.dbname} [ValidateCommand]{.dbclass}
 : Specifies a script to evaluate when you want to validate the input in the widget.  Setting it to an empty string disables this feature (the default). Validation occurs according to the value of **-validate**. This command must return a valid Tcl boolean value.  If it returns 0 (or the valid Tcl boolean equivalent) then the value of the widget will not change and the **-invalidcommand** will be evaluated if it is set.  If it returns 1, then value will be changed. See [Validation] below for more information.
@@ -136,7 +136,7 @@ Validation works by setting the **-validatecommand** option to a script which wi
 **none**
 : Default.  This means no validation will occur.
 
-[focus]
+**focus**
 : The **-validatecommand** will be called when the spinbox receives or loses focus.
 
 **focusin**
@@ -247,7 +247,10 @@ The following commands are possible for spinbox widgets:
 [pathName]{.ins} [cget]{.sub} [option]{.arg}
 : Returns the current value of the configuration option given by *option*. *Option* may have any of the values accepted by the **spinbox** command.
 
-[pathName]{.ins} [configure]{.sub} [option]{.optarg} [value option value]{.optdot}
+[pathName]{.ins} [configure]{.sub} [option]{.optarg}
+: see below ...
+
+[pathName]{.ins} [configure]{.sub} [option]{.arg} [value]{.arg} [option value]{.optdot}
 : Query or modify the configuration options of the widget. If no *option* is specified, returns a list describing all of the available options for *pathName* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list).  If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified).  If one or more *option-value* pairs are specified, then the command modifies the given widget option(s) to have the given value(s);  in this case the command returns an empty string. *Option* may have any of the values accepted by the **spinbox** command.
 
 [pathName]{.ins} [delete]{.sub} [first]{.arg} [last]{.optarg}
@@ -388,7 +391,6 @@ The behavior of spinboxes can be changed by defining new bindings for individual
 [bind]: bind.md
 [ConfigWidg]: ../TkCAPI/ConfigWidg.md
 [entry]: entry.md
-[focus]: focus.md
 [options]: options.md
 [scan]: ../Tcl/scan.md
 [string]: ../Tcl/string.md

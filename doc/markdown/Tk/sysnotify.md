@@ -14,7 +14,7 @@ Copyright:
 
 # Name
 
-sysnotify - Creates a notification window with a title and message.
+tk sysnotify - Creates a notification window with a title and message.
 
 # Synopsis
 

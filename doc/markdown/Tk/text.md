@@ -165,7 +165,7 @@ The *base* for an index must have one of the following forms:
 *tag***.last**
 : Indicates the character just after the last one in the text that has been tagged with *tag*. This form generates an error if no characters are currently tagged with *tag*.
 
-[pathName]{.ins}
+*pathName*
 : Indicates the position of the embedded window whose name is *pathName*. This form generates an error if there is no embedded window by the given name.
 
 *imageName*
@@ -512,7 +512,10 @@ pathName option ?arg ...?
 [pathName]{.ins} [compare]{.sub} [index1]{.arg} [op]{.arg} [index2]{.arg}
 : Compares the indices given by *index1* and *index2* according to the relational operator given by *op*, and returns 1 if the relationship is satisfied and 0 if it is not. *Op* must be one of the operators <, <=, ==, >=, >, or !=. If *op* is == then 1 is returned if the two indices refer to the same character, if *op* is < then 1 is returned if *index1* refers to an earlier character in the text than *index2*, and so on.
 
-[pathName]{.ins} [configure]{.sub} [option]{.optarg} [value option value]{.optdot}
+[pathName]{.ins} [configure]{.sub} [option]{.optarg}
+: see below ...
+
+[pathName]{.ins} [configure]{.sub} [option]{.arg} [value]{.arg} [option value]{.optdot}
 : Query or modify the configuration options of the widget. If no *option* is specified, returns a list describing all of the available options for *pathName* (see [Tk\_ConfigureInfo][ConfigWidg] for information on the format of this list). If *option* is specified with no *value*, then the command returns a list describing the one named option (this list will be identical to the corresponding sublist of the value returned if no *option* is specified). If one or more *option-value* pairs are specified, then the command modifies the given widget option(s) to have the given value(s); in this case the command returns an empty string. *Option* may have any of the values accepted by the **text** command.
 
 [pathName]{.ins} [count]{.sub} [options]{.optarg} [index1]{.arg} [index2]{.arg}
