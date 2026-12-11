@@ -9704,11 +9704,6 @@ ElideMeasureProc(
 }
 
 /*
- * Helper from tkTextGrapheme.c.
- */
-extern int mojibake_cannot_start_line_at(const char *buf, size_t byteLen, size_t pos);
-
-/*
  *--------------------------------------------------------------
  *
  * WordBreakIndex --
@@ -9742,10 +9737,9 @@ WordBreakIndex(
 {
     Tcl_Size want = bytesThatFit + WORD_BREAK_CONTEXT;
     Tcl_Size len = segPtr->size - byteOffset;
-    Tcl_Size n, i, best = -1;
+    Tcl_Size n, best = -1;
     Tcl_DString text;
     const char *chars;
-    TextBreak *breaks;
 
     Tcl_DStringInit(&text);
     Tcl_DStringAppend(&text, segPtr->body.chars + byteOffset, len < want ? len : want);
@@ -9762,15 +9756,16 @@ WordBreakIndex(
 	    if (nextPtr->typePtr != &tkTextCharType) {
 		break;
 	    }
-	    Tcl_DStringAppend(&text, nextPtr->body.chars, nextPtr->size < size ? nextPtr->size : size);
+	    Tcl_DStringAppend(&text, nextPtr->body.chars,
+			      nextPtr->size < size ? nextPtr->size : size);
 	}
     }
     n = Tcl_DStringLength(&text);
 
     if (n == bytesThatFit) {
 	/*
-	 * The chunk ends its segment, and no text follows (end of line, image,
-	 * window...): its end is a break.
+	 * The chunk ends its segment, and no text follows (end of line,
+	 * image, window...): its end is a break.
 	 */
 
 	Tcl_DStringFree(&text);
@@ -9778,32 +9773,8 @@ WordBreakIndex(
     }
 
     chars = Tcl_DStringValue(&text);
-    breaks = Tcl_Alloc(n + 1);
-    memset(breaks, 0, n + 1);
-    mojibake_line_breaks_with_dict(chars, (size_t) n, breaks);
-    for (i = bytesThatFit; i > 0; --i) {
-	/*
-	 * A break is only usable if the next line would not start
-	 * with a character that may not start a line.
-	 */
-	if (i < n && mojibake_cannot_start_line_at(chars, (size_t) n, (size_t) i)) {
-	    continue;
-	}
-	switch (chars[i - 1]) {
-	case ' ': case '\t': case '\n': case '\v': case '\f': case '\r':
-	    best = i;
-	    break;
-	default:
-	    if (breaks[i].grapheme && breaks[i].word && breaks[i].line) {
-		best = i;
-	    }
-	    break;
-	}
-	if (best != -1) {
-	    break;
-	}
-    }
-    Tcl_Free(breaks);
+    
+    best = TkGraphemeLastWordWrap(chars, (size_t)n, (size_t)bytesThatFit);
     Tcl_DStringFree(&text);
     return best;
 }
@@ -9968,9 +9939,9 @@ TkTextCharLayoutProc(
      * real break is found below, breakIndex trims the chunk
      * back to that break anyway.
      */
-    if (bytesThatFit > 0 && bytesThatFit < maxBytes
-	    && mojibake_cannot_start_line_at(p, (size_t) maxBytes,
-					     (size_t) bytesThatFit)) {
+    if (bytesThatFit > 0 &&
+	bytesThatFit < maxBytes &&
+	TkGraphemeCannotStartLine(p, (size_t) maxBytes, (size_t) bytesThatFit)) {
 	size_t clusterEnd;
 
 	if (mojibake_grapheme_next(p, (size_t) maxBytes,
@@ -10131,12 +10102,12 @@ TkTextCharLayoutProc(
 
     /*
      * Compute a break location. If we're in word wrap mode, a break can occur
-     * at UAX #14 line break opportunities (including CJK) plus
-     * dictionary word boundaries for Thai/Lao/Khmer/Myanmar.
-     * Primary: mojibake_line_breaks_with_dict over the whole logical remainder
-     * (maxBytes), then pick last opportunity that fits within bytesThatFit.
-     * This fixes Thai where forward max-match needs lookahead beyond the
-     * pixel-fitting prefix.
+     * at UAX #14 line break opportunities (including CJK) plus dictionary
+     * word boundaries for Thai/Lao/Khmer/Myanmar.  Finds all line_breaks in
+     * the entire remainder (up to maxBytes), and then picks the last
+     * opportunity that fits within bytesThatFit.  When using a dictionary the
+     * forward max match algorithm may need to look past bytesThatFit to find
+     * the line breaks.
      */
 
     if (wrapMode != TEXT_WRAPMODE_WORD) {

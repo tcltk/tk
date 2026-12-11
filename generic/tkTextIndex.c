@@ -53,9 +53,9 @@
  *	no lasting state is changed.
  * ----------------------------------------------------------------------
  */
-extern size_t next_word_break(const char *buf, size_t byteLen,
+extern size_t TkGraphemeNextWordBreak(const char *buf, size_t byteLen,
 			      size_t byteOffset, TextBreak *breaks);
-extern size_t prev_word_break(const char *buf, size_t byteLen,
+extern size_t TkGraphemePrevWordBreak(const char *buf, size_t byteLen,
 			      size_t byteOffset, TextBreak *breaks);
 
 static int
@@ -88,9 +88,9 @@ TextWordBreak(
     chars = Tcl_DStringValue(&text);
     n = Tcl_DStringLength(&text);
     if (forward) {
-	target = next_word_break(chars, n, byteIndex, NULL);
+	target = TkGraphemeNextWordBreak(chars, n, byteIndex, NULL);
     } else {
-	target = prev_word_break(chars, n, byteIndex + 1, NULL);
+	target = TkGraphemePrevWordBreak(chars, n, byteIndex + 1, NULL);
     }
     Tcl_DStringFree(&text);
     indexPtr->byteIndex = target;

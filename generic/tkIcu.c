@@ -18,9 +18,9 @@ extern int mojibake_grapheme_prev(const char *buf, size_t byteLen,
 				   size_t byteOffset, size_t *prevOffset);
 extern int mojibake_grapheme_next(const char *buf, size_t byteLen,
 				   size_t byteOffset, size_t *nextOffset);
-extern size_t next_word_break(const char *buf, size_t byteLen,
+extern size_t TkGraphemeNextWordBreak(const char *buf, size_t byteLen,
 			      size_t byteOffset, TextBreak *breaks);
-extern size_t prev_word_break(const char *buf, size_t byteLen,
+extern size_t TkGraphemePrevWordBreak(const char *buf, size_t byteLen,
 			      size_t byteOffset, TextBreak *breaks);
 /*
  * Index translation: the public commands take and return Tcl CHAR
@@ -353,7 +353,7 @@ TkIcuWordCmd(
             mojibake_grapheme_next(tclBytes, tclLen, idx, (size_t*)&idx);
         }
         if (idx < tclLen) {
-            idx = next_word_break(tclBytes, tclLen, idx, NULL);
+            idx = TkGraphemeNextWordBreak(tclBytes, tclLen, idx, NULL);
         }
         if (idx >= tclLen) {
             idx = TCL_INDEX_NONE;
@@ -362,7 +362,7 @@ TkIcuWordCmd(
         if (idx < 0) {
             idx = 0;
         }
-        idx = next_word_break(tclBytes, tclLen, idx, NULL);
+        idx = TkGraphemeNextWordBreak(tclBytes, tclLen, idx, NULL);
         while (idx < tclLen && IsSpaceAtByte(tclBytes, idx, tclLen)) {
             mojibake_grapheme_next(tclBytes, tclLen, idx, (size_t*)&idx);
         }
@@ -370,7 +370,7 @@ TkIcuWordCmd(
             idx = TCL_INDEX_NONE;
         }
     } else if (idx > 0) {/* ::tk::startOfPreviousWord */
-        while (idx > 0) {
+	while (idx > 0) {
             size_t prev = idx;
             mojibake_grapheme_prev(tclBytes, tclLen, idx, (size_t*)&prev);
             if (!IsSpaceAtByte(tclBytes, prev, tclLen)) {
@@ -378,11 +378,13 @@ TkIcuWordCmd(
             }
             idx = prev;
         }
-        if (idx == 0) {
+	if (idx == 0) {
             idx = TCL_INDEX_NONE; /* Only spaces before start: no word */
         } else {
-            idx = prev_word_break(tclBytes, tclLen, idx, NULL);
+            idx = TkGraphemePrevWordBreak(tclBytes, tclLen, idx, NULL);
         }
+    } else {
+	idx = TCL_INDEX_NONE;
     }
     if (idx != TCL_INDEX_NONE) {
 	Tcl_SetObjResult(interp, Tcl_NewLongObj(
@@ -476,7 +478,7 @@ TkIcuWordBreakCmd(
     }
     idx = ByteOffsetForCharIndex(tclBytes, index);
     if (after) {
-	idx = next_word_break(tclBytes, strlen(tclBytes), idx, NULL);
+	idx = TkGraphemeNextWordBreak(tclBytes, strlen(tclBytes), idx, NULL);
 	if (idx >= tclLen) {
 	    idx = TCL_INDEX_NONE;
 	}
@@ -485,7 +487,7 @@ TkIcuWordBreakCmd(
 	if (idx > tclLen - 1) {
 	    idx = tclLen - 1;
 	}
-	idx = prev_word_break(tclBytes, strlen(tclBytes), idx + 1, NULL);
+	idx = TkGraphemePrevWordBreak(tclBytes, strlen(tclBytes), idx + 1, NULL);
 	if (idx <= 0) {
 	    idx = TCL_INDEX_NONE;
 	}

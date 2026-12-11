@@ -1089,6 +1089,8 @@ MODULE_SCOPE void	TkTextIndexBackChars(const TkText *textPtr,
  * unaffected and still operate one Tcl_UniChar (codepoint) at a time, same
  * as before this file existed.
  */
+
+/* mojibake wrappers in tkTextGrapheme.c */
 MODULE_SCOPE int	mojibake_grapheme_breaks(const char *buf,
 			    size_t byteLen, TextBreak *breaks);
 MODULE_SCOPE int	mojibake_grapheme_next(const char *buf,
@@ -1097,7 +1099,10 @@ MODULE_SCOPE int	mojibake_grapheme_next(const char *buf,
 MODULE_SCOPE int	mojibake_grapheme_prev(const char *buf,
 			    size_t byteLen, size_t byteOffset,
 			    size_t *prevOffset);
-
+/* Public entry points in tkTextGrapheme.c */
+MODULE_SCOPE int TkGraphemeCannotStartLine(const char *buf, size_t byteLen, size_t pos);
+MODULE_SCOPE Tcl_Size TkGraphemeLastWordWrap(const char *buf, size_t byteLen,
+					     size_t byteOffset);
 /*
  * Full UAX #14 / UAX #29 API - implemented in tkTextGrapheme.c
  * mojibake is single source of truth; no LB/WB/SB rule duplicated here.
@@ -1115,7 +1120,7 @@ MODULE_SCOPE int	mojibake_line_prev(const char *buf,
 			    size_t byteLen, size_t byteOffset,
 			    size_t *prevOffset);
 
-/* UAX #29 - Word breaking (base, without dictionary) */
+/* UAX #29 - Word breaking without a dictionary */
 MODULE_SCOPE int	mojibake_word_breaks(const char *buf,
 			    size_t byteLen, TextBreak *breaks);
 MODULE_SCOPE int	mojibake_word_next(const char *buf,
@@ -1144,10 +1149,6 @@ MODULE_SCOPE int	mojibake_sentence_prev(const char *buf,
  * gBreaks_tmp / wBreaks_tmp may be NULL (malloc internally) or caller
  * supplied buffers of byteLen+1 to avoid allocs in layout hot path.
  */
-MODULE_SCOPE int	mojibake_word_breaks_with_dict(const char *buf,
-			    size_t byteLen, TextBreak *breaks);
-MODULE_SCOPE int	mojibake_line_breaks_with_dict(const char *buf,
-			    size_t byteLen, TextBreak *breaks);
 MODULE_SCOPE int	TkTextIndexCmp(const TkTextIndex *index1Ptr,
 			    const TkTextIndex *index2Ptr);
 MODULE_SCOPE Tcl_Size	TkTextIndexCountBytes(const TkText *textPtr,
