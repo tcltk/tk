@@ -18,18 +18,22 @@
 #  define MJB_BREAK_TYPE mjb_grapheme_break
 #  define MJB_STATE mjb_grapheme_break_state
 #  define MJB_NEXT  mjb_grapheme_break_next
+#  define BIT grapheme
 #elif TK_BREAK_TYPE == TK_BREAK_WORD
 #  define MJB_BREAK_TYPE mjb_word_break
 #  define MJB_STATE mjb_word_break_state
 #  define MJB_NEXT  mjb_word_break_next
+#  define BIT word
 #elif TK_BREAK_TYPE == TK_BREAK_SENTENCE
 #  define MJB_BREAK_TYPE mjb_line_break
 #  define MJB_STATE mjb_sentence_break_state
 #  define MJB_NEXT  mjb_sentence_break_next
+#  define BIT sentence
 #elif TK_BREAK_TYPE == TK_BREAK_LINE
 #  define MJB_BREAK_TYPE mjb_sentence_break
 #  define MJB_STATE mjb_line_break_state
 #  define MJB_NEXT  mjb_line_break_next
+#  define BIT line
 #else
 #  error "Unknown TK_BREAK_TYPE"
 #endif
@@ -58,7 +62,7 @@ int
 BREAK_FUNCTION(
     const char *buf,
     size_t byteLen,
-    unsigned char *breaks)
+    TextBreak *breaks)
 {
     const unsigned char *u = (const unsigned char*) buf;
     MJB_STATE state = {0};
@@ -68,10 +72,10 @@ BREAK_FUNCTION(
     }
     memset(breaks, 0, byteLen + 1);
     if (byteLen == 0) {
-	breaks[0] = 1;
+	breaks[0].BIT = 1;
 	return 1;
     }
-    breaks[0] = 1;
+    breaks[0].BIT = 1;
     mjb_text text = mjb_text_utf8(buf, byteLen);
     while ((bt = MJB_NEXT(&text, &state)) != MJB_BT_NOT_SET) {
 	if (bt == MJB_BT_NO_BREAK) {
@@ -83,11 +87,11 @@ BREAK_FUNCTION(
 	}
 	if (bt == MJB_BT_ALLOWED) {
 	    if (pos <= byteLen) {
-		breaks[pos] = 1;
+		breaks[pos].BIT = 1;
 	    }
 	}
     }
-    breaks[byteLen] = 1;
+    breaks[byteLen].BIT = 1;
     return 1;
 }
 
@@ -249,7 +253,7 @@ BREAK_PREV_FUNCTION(
 #undef MJB_STATE
 #undef MJB_NEXT
 #undef MJB_BREAK_TYPE
-
+#undef BIT
 /*
  * Local Variables:
  * mode: objc

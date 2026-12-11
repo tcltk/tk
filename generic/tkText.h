@@ -1090,7 +1090,7 @@ MODULE_SCOPE void	TkTextIndexBackChars(const TkText *textPtr,
  * as before this file existed.
  */
 MODULE_SCOPE int	mojibake_grapheme_breaks(const char *buf,
-			    size_t byteLen, unsigned char *breaks);
+			    size_t byteLen, TextBreak *breaks);
 MODULE_SCOPE int	mojibake_grapheme_next(const char *buf,
 			    size_t byteLen, size_t byteOffset,
 			    size_t *nextOffset);
@@ -1107,7 +1107,7 @@ MODULE_SCOPE int	mojibake_grapheme_prev(const char *buf,
 
 /* UAX #14 - Line breaking */
 MODULE_SCOPE int	mojibake_line_breaks(const char *buf,
-			    size_t byteLen, unsigned char *breaks);
+			    size_t byteLen, TextBreak *breaks);
 MODULE_SCOPE int	mojibake_line_next(const char *buf,
 			    size_t byteLen, size_t byteOffset,
 			    size_t *nextOffset);
@@ -1117,7 +1117,7 @@ MODULE_SCOPE int	mojibake_line_prev(const char *buf,
 
 /* UAX #29 - Word breaking (base, without dictionary) */
 MODULE_SCOPE int	mojibake_word_breaks(const char *buf,
-			    size_t byteLen, unsigned char *breaks);
+			    size_t byteLen, TextBreak *breaks);
 MODULE_SCOPE int	mojibake_word_next(const char *buf,
 			    size_t byteLen, size_t byteOffset,
 			    size_t *nextOffset);
@@ -1127,7 +1127,7 @@ MODULE_SCOPE int	mojibake_word_prev(const char *buf,
 
 /* UAX #29 - Sentence breaking */
 MODULE_SCOPE int	mojibake_sentence_breaks(const char *buf,
-			    size_t byteLen, unsigned char *breaks);
+			    size_t byteLen, TextBreak *breaks);
 MODULE_SCOPE int	mojibake_sentence_next(const char *buf,
 			    size_t byteLen, size_t byteOffset,
 			    size_t *nextOffset);
@@ -1145,12 +1145,9 @@ MODULE_SCOPE int	mojibake_sentence_prev(const char *buf,
  * supplied buffers of byteLen+1 to avoid allocs in layout hot path.
  */
 MODULE_SCOPE int	mojibake_word_breaks_with_dict(const char *buf,
-			    size_t byteLen, unsigned char *wBreaks,
-			    unsigned char *gBreaks_tmp);
+			    size_t byteLen, TextBreak *breaks);
 MODULE_SCOPE int	mojibake_line_breaks_with_dict(const char *buf,
-			    size_t byteLen, unsigned char *lBreaks,
-			    unsigned char *gBreaks_tmp,
-			    unsigned char *wBreaks_tmp);
+			    size_t byteLen, TextBreak *breaks);
 MODULE_SCOPE int	TkTextIndexCmp(const TkTextIndex *index1Ptr,
 			    const TkTextIndex *index2Ptr);
 MODULE_SCOPE Tcl_Size	TkTextIndexCountBytes(const TkText *textPtr,

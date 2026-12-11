@@ -13,14 +13,15 @@
 
 #include "tkInt.h"
 
-/* Wrappers from tkTextGrapheme.c. */
-extern int mojibake_word_breaks_with_dict(const char *buf, size_t byteLen,
-	unsigned char *wBreaks, unsigned char *gBreaks_tmp);
+/* Wrappers and functions from tkTextGrapheme.c. */
 extern int mojibake_grapheme_prev(const char *buf, size_t byteLen,
 				   size_t byteOffset, size_t *prevOffset);
 extern int mojibake_grapheme_next(const char *buf, size_t byteLen,
 				   size_t byteOffset, size_t *nextOffset);
-
+extern size_t next_word_break(const char *buf, size_t byteLen,
+			      size_t byteOffset, TextBreak *breaks);
+extern size_t prev_word_break(const char *buf, size_t byteLen,
+			      size_t byteOffset, TextBreak *breaks);
 /*
  * Index translation: the public commands take and return Tcl CHAR
  * indices (exactly as the original TkGetIntForIndex-based code did).
@@ -108,7 +109,7 @@ CharIndexForByteOffset(
  *	commands but is currently ignored.
  *
  * Results:
-
+ *
  *	Returns TCL_OK on success. On success the interpreter result is either
  *	set to the index of the requested cluster boundary, or is left unset
  *	when no result exists (see below).
@@ -135,6 +136,7 @@ CharIndexForByteOffset(
  *      TUTF-8 encoded byte sequence, but must scan that byte sequence twice
  *      to convert unicode character indices to byte indices and back.
  *      conver
+ *
  * Side effects:
  *      None.
  *
@@ -204,153 +206,8 @@ TkIcuStartEndOfClusterCmd(
     return TCL_OK;
 }
 
-
 #define ICU_WORD_FOLLOWING	0x1
 #define ICU_WORD_SPACE		0x2
-
-/*
- * Break-array iterator helpers: emulate ubrk_following/preceding/
- * next/previous over a sorted Tcl_Size break-offset array.
- * *pos tracks the iterator position, exactly as the ICU iterator's
- * position did. Breaks are Tcl BYTE offsets; offsets[0] == 0,
- * offsets[numBreaks-1] == byte length.
- */
-
-/*
- *----------------------------------------------------------------------
- *
- * BreakFollowing --
- *
- *	Emulate ubrk_following over a sorted break-offset array:
- *	return the first break strictly greater than idx, and update
- *	the iterator position *pos to that break's index.
- *
- * Results:
- *	The offset of the first break > idx, or -1 if there is no
- *	such break. *pos is set to the corresponding array index, or
- *	to numBreaks when no break qualifies.
- *
- * Side effects:
- *	Updates *pos. No allocation; caller owns the arrays.
- *
- *----------------------------------------------------------------------
- */
-
-static Tcl_Size
-BreakFollowing(
-    const Tcl_Size *offsets,	/* Sorted break offsets (BYTE). */
-    Tcl_Size numBreaks,		/* Number of entries in offsets. */
-    Tcl_Size *pos,		/* In/out iterator position. */
-    Tcl_Size idx)		/* Current BYTE position. */
-{
-    Tcl_Size i;
-    for (i = 0; i < numBreaks; i++) {
-	if (offsets[i] > idx) {
-	    *pos = i;
-	    return offsets[i];
-	}
-    }
-    *pos = numBreaks;
-    return -1;
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * BreakPreceding --
- *
- *	Emulate ubrk_preceding over a sorted break-offset array:
- *	return the last break strictly less than idx, and update the
- *	iterator position *pos to that break's index.
- *
- * Results:
- *	The offset of the last break < idx, or -1 if there is no
- *	such break. *pos is set to that break's array index, or to 0
- *	when no break qualifies.
- *
- * Side effects:
- *	Updates *pos. No allocation; caller owns the arrays.
- *
- *----------------------------------------------------------------------
- */
-
-static Tcl_Size
-BreakPreceding(
-    const Tcl_Size *offsets,	/* Sorted break offsets (BYTE). */
-    Tcl_Size numBreaks,		/* Number of entries in offsets. */
-    Tcl_Size *pos,		/* In/out iterator position. */
-    Tcl_Size idx)		/* Current BYTE position. */
-{
-    Tcl_Size i, found = -1;
-    for (i = 0; i < numBreaks; i++) {
-	if (offsets[i] < idx) {
-	    found = i;
-	} else {
-	    break;
-	}
-    }
-    *pos = (found >= 0) ? found : 0;
-    return (found >= 0) ? offsets[found] : -1;
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * BreakNext --
- *
- *	Emulate ubrk_next over a sorted break-offset array: advance
- *	the iterator position by one and return the break there.
- *
- * Results:
- *	The offset at the new position, or -1 if the iterator has
- *	run past the last break.
- *
- * Side effects:
- *	Updates *pos (increments it).
- *
- *----------------------------------------------------------------------
- */
-
-static Tcl_Size
-BreakNext(
-    const Tcl_Size *offsets,	/* Sorted break offsets (BYTE). */
-    Tcl_Size numBreaks,		/* Number of entries in offsets. */
-    Tcl_Size *pos)		/* In/out iterator position. */
-{
-    (*pos)++;
-    return (*pos < numBreaks) ? offsets[*pos] : -1;
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * BreakPrev --
- *
- *	Emulate ubrk_previous over a sorted break-offset array:
- *	decrement the iterator position by one and return the break
- *	there.
- *
- * Results:
- *	The offset at the new position, or -1 if the iterator has
- *	run before the first break.
- *
- * Side effects:
- *	Updates *pos (decrements it).
- *
- *----------------------------------------------------------------------
- */
-
-static Tcl_Size
-BreakPrev(
-    const Tcl_Size *offsets,	/* Sorted break offsets (BYTE). */
-    Tcl_Size numBreaks,		/* Number of entries in offsets (unused). */
-    Tcl_Size *pos)		/* In/out iterator position. */
-{
-    /* numBreaks unused: previous() only walks toward 0. */
-    (void) numBreaks;
-    (*pos)--;
-    return (*pos >= 0) ? offsets[*pos] : -1;
-}
 
 /*
  *----------------------------------------------------------------------
@@ -442,14 +299,9 @@ TkIcuWordCmd(
     int flags = PTR2INT(clientData);
     int following = (flags & ICU_WORD_FOLLOWING) != 0;
     int wantSpace = (flags & ICU_WORD_SPACE) != 0;
-    int wordFlags = 1; /* All three commands here are word commands. */
-    Tcl_Size tclLen, index, result;
+    Tcl_Size tclLen, index, idx;
     const char *tclBytes;
     const char *locale = NULL;
-    unsigned char *breakArr = NULL;
-    Tcl_Size *offsets = NULL;
-    Tcl_Size numBreaks = 0, pos = 0, idx;
-
     if (objc < 3 || objc > 4) {
 	Tcl_WrongNumArgs(interp, 1, objv, "str start ?locale?");
 	return TCL_ERROR;
@@ -473,116 +325,68 @@ TkIcuWordCmd(
 	cmdObjv[2] = objv[2];
 	return Tcl_EvalObjv(interp, 3, cmdObjv, 0);
     }
-    {
-	Tcl_Size ulen = Tcl_GetCharLength(objv[1]);
-	if (TkGetIntForIndex(objv[2], ulen - 1, 0, &index) != TCL_OK) {
-	    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-		    "bad index \"%s\": must be integer?[+-]integer?, "
-		    "end?[+-]integer?, or \"\"",
-		    Tcl_GetString(objv[2])));
-	    Tcl_SetErrorCode(interp, "TK", "ICU", "INDEX", (char *)NULL);
-	    return TCL_ERROR;
-	}
-	if (index < 0) {
-	    index = 0;
-	} else if (index > ulen) {
-	    index = ulen;
-	}
-	/* Work in Tcl BYTE offsets internally; convert back on return. */
-	index = ByteOffsetForCharIndex(tclBytes, index);
-    }
-
-    breakArr = (unsigned char *) Tcl_AttemptAlloc((size_t)tclLen + 1);
-    if (breakArr == NULL) {
-	Tcl_SetResult(interp, "out of memory", TCL_STATIC);
+    Tcl_Size ulen = Tcl_GetCharLength(objv[1]);
+    if (TkGetIntForIndex(objv[2], ulen - 1, 0, &index) != TCL_OK) {
+	Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+	    "bad index \"%s\": must be integer?[+-]integer?, "
+	    "end?[+-]integer?, or \"\"",
+	    Tcl_GetString(objv[2])));
+	Tcl_SetErrorCode(interp, "TK", "ICU", "INDEX", (char *)NULL);
 	return TCL_ERROR;
     }
-    /* Wrapper owns Tcl -> strict conversion; see header comment. */
-    if (!mojibake_word_breaks_with_dict(tclBytes, (size_t)tclLen,
-	    breakArr, NULL)) {
-	Tcl_Free((char *) breakArr);
-	Tcl_SetResult(interp, "mojibake word segmentation failed",
-		TCL_STATIC);
-	return TCL_ERROR;
+    if (index < 0) {
+	index = 0;
+    } else if (index > ulen) {
+	index = ulen;
     }
-    /* Convert the 0/1 break array into a sorted offset list. */
-    {
-	Tcl_Size count = 0, k, w = 0;
-	for (k = 0; k <= tclLen; k++) {
-	    if (breakArr[k]) {
-		count++;
-	    }
-	}
-	offsets = (Tcl_Size *)Tcl_Alloc(
-		(size_t)(count + 1) * sizeof(Tcl_Size));
-	if (offsets == NULL) {
-	    Tcl_Free((char *) breakArr);
-	    Tcl_SetResult(interp, "out of memory", TCL_STATIC);
-	    return TCL_ERROR;
-	}
-	for (k = 0; k <= tclLen; k++) {
-	    if (breakArr[k]) {
-		offsets[w++] = k;
-	    }
-	}
-	numBreaks = w;
-    }
-    Tcl_Free((char *) breakArr);
-    breakArr = NULL;
-
     /*
-     * Replay the ORIGINAL ubrk_* walk over the break list, step for
-     * step. This is a transliteration of the original startEndOfCmd
-     * FLAG_WORD logic -- preceding / following, then skipping space
-     * segments with next / previous -- not a re-derivation. That is
-     * what makes startOfNextWord("hello world", 0) return 6 (the
-     * next word) rather than 5 (the space boundary): the following()
-     * lands on the space boundary, the WORD test sees a space
-     * segment, and next() advances past it.
+     * Work in byte offsets internally; convert to codepoint offsets on
+     * return.
      */
+    index = ByteOffsetForCharIndex(tclBytes, index);
     idx = index;
-    if (following) {
-	if (idx < 0) {
-	    idx = 0;
-	}
-	idx = BreakFollowing(offsets, numBreaks, &pos, idx);
-	if (idx >= tclLen) {
-	    idx = TCL_INDEX_NONE;
-	}
-    } else if (idx > 0) {
-	idx = BreakPreceding(offsets, numBreaks, &pos, idx);
-	if (idx == 0) {
-	    wordFlags = 0; /* 0 reached: don't do a further search */
-	    if (IsSpaceAtByte(tclBytes, 0, tclLen)) {
-		idx = TCL_INDEX_NONE; /* Only spaces before start: no word */
-	    }
-	}
+    if (following && wantSpace) { /* ::tk::endOfWord */
+        if (idx < 0) {
+            idx = 0;
+        }
+        while (idx < tclLen && IsSpaceAtByte(tclBytes, idx, tclLen)) {
+            mojibake_grapheme_next(tclBytes, tclLen, idx, (size_t*)&idx);
+        }
+        if (idx < tclLen) {
+            idx = next_word_break(tclBytes, tclLen, idx, NULL);
+        }
+        if (idx >= tclLen) {
+            idx = TCL_INDEX_NONE;
+        }
+    } else if (following) { /*::tk::startOfNextWord */
+        if (idx < 0) {
+            idx = 0;
+        }
+        idx = next_word_break(tclBytes, tclLen, idx, NULL);
+        while (idx < tclLen && IsSpaceAtByte(tclBytes, idx, tclLen)) {
+            mojibake_grapheme_next(tclBytes, tclLen, idx, (size_t*)&idx);
+        }
+        if (idx >= tclLen) {
+            idx = TCL_INDEX_NONE;
+        }
+    } else if (idx > 0) {/* ::tk::startOfPreviousWord */
+        while (idx > 0) {
+            size_t prev = idx;
+            mojibake_grapheme_prev(tclBytes, tclLen, idx, (size_t*)&prev);
+            if (!IsSpaceAtByte(tclBytes, prev, tclLen)) {
+                break;
+            }
+            idx = prev;
+        }
+        if (idx == 0) {
+            idx = TCL_INDEX_NONE; /* Only spaces before start: no word */
+        } else {
+            idx = prev_word_break(tclBytes, tclLen, idx, NULL);
+        }
     }
-    if (wordFlags && (idx != TCL_INDEX_NONE)) {
-	if ((!wantSpace) == IsSpaceAtByte(tclBytes, idx, tclLen)) {
-	    if (following) {
-		idx = BreakNext(offsets, numBreaks, &pos);
-		if (idx >= tclLen) {
-		    idx = TCL_INDEX_NONE;
-		}
-	    } else {
-		/* Skip all space segments, e.g. " " followed by "\n" */
-		do {
-		    idx = BreakPrev(offsets, numBreaks, &pos);
-		} while (idx > 0 && IsSpaceAtByte(tclBytes, idx, tclLen));
-		if (idx == 0 && IsSpaceAtByte(tclBytes, 0, tclLen)) {
-		    idx = TCL_INDEX_NONE;
-		}
-	    }
-	} else if (idx == 0 && !following) {
-	    idx = TCL_INDEX_NONE;
-	}
-    }
-    result = idx;
-    Tcl_Free((char *) offsets);
-    if (result != TCL_INDEX_NONE) {
+    if (idx != TCL_INDEX_NONE) {
 	Tcl_SetObjResult(interp, Tcl_NewLongObj(
-		CharIndexForByteOffset(tclBytes, result)));
+	    CharIndexForByteOffset(tclBytes, idx)));
     }
     return TCL_OK;
 }
@@ -633,10 +437,8 @@ TkIcuWordBreakCmd(
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     int after = PTR2INT(clientData);
-    Tcl_Size tclLen, ulen, index, idx, pos = 0, numBreaks = 0, k;
+    Tcl_Size tclLen, ulen, index, idx;
     const char *tclBytes;
-    unsigned char *breakArr;
-    Tcl_Size *offsets;
 
     if (objc < 3 || objc > 4) {
 	Tcl_WrongNumArgs(interp, 1, objv, "str start ?locale?");
@@ -673,26 +475,8 @@ TkIcuWordBreakCmd(
 	index = ulen;
     }
     idx = ByteOffsetForCharIndex(tclBytes, index);
-
-    breakArr = (unsigned char *)Tcl_Alloc((size_t)tclLen + 1);
-    if (!mojibake_word_breaks_with_dict(tclBytes, (size_t) tclLen,
-	    breakArr, NULL)) {
-	Tcl_Free((char *) breakArr);
-	Tcl_SetResult(interp, "mojibake word segmentation failed",
-		TCL_STATIC);
-	return TCL_ERROR;
-    }
-    offsets = (Tcl_Size *)Tcl_Alloc(
-	    (size_t)(tclLen + 1) * sizeof(Tcl_Size));
-    for (k = 0; k <= tclLen; k++) {
-	if (breakArr[k]) {
-	    offsets[numBreaks++] = k;
-	}
-    }
-    Tcl_Free((char *) breakArr);
-
     if (after) {
-	idx = BreakFollowing(offsets, numBreaks, &pos, idx);
+	idx = next_word_break(tclBytes, strlen(tclBytes), idx, NULL);
 	if (idx >= tclLen) {
 	    idx = TCL_INDEX_NONE;
 	}
@@ -701,12 +485,11 @@ TkIcuWordBreakCmd(
 	if (idx > tclLen - 1) {
 	    idx = tclLen - 1;
 	}
-	idx = BreakPreceding(offsets, numBreaks, &pos, idx + 1);
+	idx = prev_word_break(tclBytes, strlen(tclBytes), idx + 1, NULL);
 	if (idx <= 0) {
 	    idx = TCL_INDEX_NONE;
 	}
     }
-    Tcl_Free((char *) offsets);
     if (idx != TCL_INDEX_NONE) {
 	Tcl_SetObjResult(interp, Tcl_NewWideIntObj(
 		CharIndexForByteOffset(tclBytes, idx)));

@@ -19,10 +19,6 @@
 #include "tkWinInt.h"
 #endif
 
-/* Wrappers from tkTextGrapheme.c. */
-extern int mojibake_word_breaks_with_dict(const char *buf, size_t byteLen,
-	unsigned char *wBreaks, unsigned char *gBreaks_tmp);
-
 /*
  * ----------------------------------------------------------------------
  * TextWordBreak --
@@ -36,8 +32,7 @@ extern int mojibake_word_breaks_with_dict(const char *buf, size_t byteLen,
  *	together, because those cases are handled as single word
  *	segments by the word breaker.
  *
- *	mojibake_word_breaks_with_dict already guarantees that no word
- *	break falls inside a grapheme cluster, so no further
+ *	Word breaks never fall inside a grapheme cluster, so no further
  *	reconciliation with grapheme breaks is done here.
  *
  *	The trailing newline of the line is never crossed; the last
@@ -58,6 +53,10 @@ extern int mojibake_word_breaks_with_dict(const char *buf, size_t byteLen,
  *	no lasting state is changed.
  * ----------------------------------------------------------------------
  */
+extern size_t next_word_break(const char *buf, size_t byteLen,
+			      size_t byteOffset, TextBreak *breaks);
+extern size_t prev_word_break(const char *buf, size_t byteLen,
+			      size_t byteOffset, TextBreak *breaks);
 
 static int
 TextWordBreak(
@@ -67,7 +66,7 @@ TextWordBreak(
     TkTextSegment *segPtr;
     Tcl_DString text;
     const char *chars;
-    unsigned char *breaks;
+    TextBreak *breaks;
     Tcl_Size n, i, target, lineLen = 0;
     int byteIndex = indexPtr->byteIndex;
 
@@ -89,43 +88,11 @@ TextWordBreak(
     }
     chars = Tcl_DStringValue(&text);
     n = Tcl_DStringLength(&text);
-    breaks = (unsigned char *) Tcl_Alloc(n + 1);
-    if (!mojibake_word_breaks_with_dict(chars, (size_t) n, breaks, NULL)) {
-	Tcl_Free((char *) breaks);
-	Tcl_DStringFree(&text);
-	return 0;
-    }
-    /*
-     * Word breaks from mojibake_word_breaks_with_dict never split a
-     * grapheme cluster, so no further reconciliation is needed here.
-     */
-    /*
-     * The line's last byte is '\n'. Do not let a break at/past it
-     * pull the index onto the next line; the break before it is
-     * the end of the last word on this line.
-     */
-    if (n > 0 && chars[n - 1] == '\n') {
-	breaks[n] = 0;
-    }
     if (forward) {
-	/* No break found: stop before the trailing '\n', never at/past it. */
-	target = (n > 0 && chars[n - 1] == '\n') ? n - 1 : n;
-	for (i = byteIndex + 1; i <= n; i++) {
-	    if (breaks[i]) {
-		target = i;
-		break;
-	    }
-	}
+	target = next_word_break(chars, n, byteIndex, NULL);
     } else {
-	target = 0;
-	for (i = byteIndex; i >= 0; i--) {
-	    if (breaks[i]) {
-		target = i;
-		break;
-	    }
-	}
+	target = prev_word_break(chars, n, byteIndex + 1, NULL);
     }
-    Tcl_Free((char *) breaks);
     Tcl_DStringFree(&text);
     indexPtr->byteIndex = target;
     return 1;

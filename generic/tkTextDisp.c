@@ -9778,9 +9778,8 @@ WordBreakIndex(
     }
 
     chars = Tcl_DStringValue(&text);
-    breaks = (unsigned char *)Tcl_Alloc(3 * (n + 1));
-    mojibake_line_breaks_with_dict(chars, (size_t) n, breaks,
-	    breaks + (n + 1), breaks + 2 * (n + 1));
+    breaks = (unsigned char *)Tcl_Alloc(n + 1);
+    mojibake_line_breaks_with_dict(chars, (size_t) n, breaks);
     for (i = bytesThatFit; i > 0; --i) {
 	/*
 	 * A break is only usable if the next line would not start
