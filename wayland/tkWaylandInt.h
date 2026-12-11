@@ -638,6 +638,17 @@ MODULE_SCOPE void        TkWaylandResizeWindow(GLFWwindow *w,
 
 MODULE_SCOPE int         TkWaylandBeginDraw(Drawable drawable, GC gc, TkWaylandDrawingContext *dcPtr);
 MODULE_SCOPE void        TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr);
+/*
+ * Batched drawing (tkWaylandInit.c): TkWaylandEndDraw() no longer
+ * ends the NanoVG frame -- it only balances the per-draw nvgSave,
+ * and drawing stays queued until the frame is flushed.  Call this
+ * before anything that reads the backing FBO directly (XGetImage,
+ * TkScrollWindow, PresentOverridePopup, renderFBO) or deletes a
+ * texture a queued draw still references (PutImage, XCopyPlane,
+ * tear-off menu pending images).  It is a no-op when no frame is
+ * open.  Defined in tkWaylandInit.c.
+ */
+MODULE_SCOPE void        TkWaylandFlushOpenFrame(void);
 MODULE_SCOPE NVGcontext *TkWaylandGetNVGContext(Drawable drawable);
 MODULE_SCOPE NVGcontext *TkWaylandGetNVGContextForMeasure(void);
 MODULE_SCOPE void        TkWaylandFlushConfigures(void);

@@ -109,6 +109,7 @@ MenuIndicatorSize(int isCheck, int entryHeight)
  */
 
 MODULE_SCOPE int TkWaylandPopupBeginDraw(TkWaylandPopup *popup);
+MODULE_SCOPE void TkWaylandFlushOpenFrame(void);  /* tkWaylandInit.c: ends a batched frame */
 MODULE_SCOPE void TkWaylandPopupEndDraw(TkWaylandPopup *popup);
 MODULE_SCOPE NVGcontext* TkWaylandPopupGetNVGContext(TkWaylandPopup *popup);
 MODULE_SCOPE void TkWaylandPopupGetSize(TkWaylandPopup *popup, int *width, int *height);
@@ -1976,6 +1977,19 @@ TkpDrawMenuEntry(
     }
     if (inFrame) {
         TkWaylandEndDraw(&dc);
+        /*
+         * Tear-off path only: the popup paths call
+         * MenuPendingImagesFlush() after PopupEndDraw(), which
+         * really ends the frame. Here EndDraw only balances the
+         * per-draw save -- drawing stays queued -- so flush the
+         * frame explicitly before deleting the textures the
+         * queued label/indicator draws still reference. Without
+         * the flush, a later popup draw's MenuPendingImagesFlush()
+         * would delete these textures out from under the still-
+         * open tear-off frame.
+         */
+        TkWaylandFlushOpenFrame();
+        MenuPendingImagesFlush();
     }
 }
 

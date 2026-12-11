@@ -16,6 +16,14 @@
 #include "tkInt.h"
 #include "tkPort.h"
 #include "tkWaylandInt.h"
+
+/*
+ * Batched drawing (tkWaylandInit.c): see the note on
+ * TkWaylandFlushOpenFrame in tkWaylandImage.c. Declared in
+ * tkWaylandInt.h; repeated here for safety until that header
+ * is updated.
+ */
+MODULE_SCOPE void TkWaylandFlushOpenFrame(void);
 #include <GLES3/gl3.h>
 #include "nanovg.h"
 #include <math.h>
@@ -2262,7 +2270,10 @@ ScrollAddObscuredDamage(
  *	Scroll a rectangular area of a window by copying the pixel
  *	content within the drawable's toplevel backing FBO, then
  *	reporting the newly-revealed strip as the damage region so Tk's
- *	generic display code redraws only that area.
+ *	generic display code redraws only that area.  Because the blit
+ *	touches the backing FBO directly, it flushes any open batched
+ *	frame first (see TkWaylandFlushOpenFrame in tkWaylandInit.c):
+ *	queued drawing is not in the FBO until the frame is flushed.
  *
  * Results:
  *	Returns 1 (True) if the scroll was performed by copying pixels
@@ -2323,6 +2334,14 @@ TkScrollWindow(
     glfwWindow = winPtr->privatePtr->glfwWindow;
     fb         = winPtr->privatePtr->fb;
 
+    /*
+     * Direct FBO blit: flush any open frame first. Without this,
+     * the blit would move the previous frame's pixels, and the
+     * still-queued draws would then land on top of already-scrolled
+     * content -- scrolled content drawn twice, shifted twice.
+     * TkWaylandFlushOpenFrame() is a no-op when no frame is open.
+     */
+    TkWaylandFlushOpenFrame();
     glfwMakeContextCurrent(glfwWindow);
     glfwGetWindowContentScale(glfwWindow, &scale, NULL);
     glfwGetFramebufferSize(glfwWindow, &winFbWidth, &winFbHeight);
