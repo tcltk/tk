@@ -383,9 +383,7 @@ test canvImg-6.12 {ComputeImageBbox procedure} -constraints {
     image delete foo
 } -result {5 23 35 38}
 
-test canvImg-7.1 {DisplayImage procedure} -constraints {
-    testImageType
-} -setup {
+test canvImg-7.1 {DisplayImage procedure} -constraints {testImageType notWayland} -setup {
     .c delete all
 } -body {
     image create test foo -variable x
@@ -396,6 +394,20 @@ test canvImg-7.1 {DisplayImage procedure} -constraints {
     update
     set x
 } -result {{foo display 4 9 12 6}}
+# On Wayland, DisplayCanvas() redraws AA_PAD (6) pixels beyond the damaged
+# area to clear anti-aliasing halos, so images are asked for a larger,
+# image-clamped rectangle.
+test canvImg-7.1.1 {DisplayImage procedure} -constraints {testImageType wayland} -setup {
+    .c delete all
+} -body {
+    image create test foo -variable x
+    .c create image 50 100 -image foo -tags i1 -anchor nw
+    update
+    set x {}
+    .c create rect 55 110 65 115 -width 1 -outline black -fill white
+    update
+    set x
+} -result {{foo display 0 3 22 12}}
 test canvImg-7.2 {DisplayImage procedure, no image} -body {
     .c delete all
     .c create image 50 100 -tags i1
@@ -757,7 +769,7 @@ test canvImg-9.1 {DisplayImage procedure} -constraints testImageType -setup {
 	image delete foo
 } -result {75 150 105 165}
 
-test canvImg-10.1 {TranslateImage procedure} -constraints testImageType -setup {
+test canvImg-10.1 {TranslateImage procedure} -constraints {testImageType notWayland} -setup {
     .c delete all
     update
 } -body {
@@ -774,6 +786,26 @@ test canvImg-10.1 {TranslateImage procedure} -constraints testImageType -setup {
     .c delete all
     image delete foo
 } -result {{foo display 2 4 6 8}}
+# On Wayland, DisplayCanvas() redraws AA_PAD (6) pixels beyond the damaged
+# area to clear anti-aliasing halos, so images are asked for a larger,
+# image-clamped rectangle.
+test canvImg-10.1.1 {TranslateImage procedure} -constraints {testImageType wayland} -setup {
+    .c delete all
+    update
+} -body {
+    image create test foo -variable x
+    .c create image 50 100 -image foo -tags image -anchor nw
+    update
+    set x {}
+    set timer [after 500 {lappend x "timed out"}]
+    foo changed 2 4 6 8 30 15
+    vwait x
+    after cancel $timer
+    return $x
+} -cleanup {
+    .c delete all
+    image delete foo
+} -result {{foo display 0 0 14 15}}
 
 test canvImg-11.1 {TranslateImage procedure} -constraints testImageType -setup {
     .c delete all

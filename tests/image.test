@@ -351,7 +351,7 @@ test image-8.1 {Tk_ImageCmd procedure, "inuse" option} -constraints {
     catch {destroy .b}
 } -result [list 0 1]
 
-test image-9.1 {Tk_ImageChanged procedure} -constraints testImageType -setup {
+test image-9.1 {Tk_ImageChanged procedure} -constraints {testImageType notWayland} -setup {
     .c delete all
     imageCleanup
     update
@@ -370,8 +370,30 @@ test image-9.1 {Tk_ImageChanged procedure} -constraints testImageType -setup {
     .c delete all
     imageCleanup
 } -result {{foo display 5 6 7 8}}
+# On Wayland, DisplayCanvas() redraws AA_PAD (6) pixels beyond the damaged
+# area to clear anti-aliasing halos, so images are asked for a larger,
+# image-clamped rectangle.
+test image-9.1.1 {Tk_ImageChanged procedure} -constraints {testImageType wayland} -setup {
+    .c delete all
+    imageCleanup
+    update
+} -body {
+    image create test foo -variable x
+    .c create image 50 50 -image foo
+    update
+    set x {}
+    set timer [after 500 {lappend x "timed out"}]
+    foo changed 5 6 7 8 30 15
+    update idletasks
+    update
+    after cancel $timer
+    return $x
+} -cleanup {
+    .c delete all
+    imageCleanup
+} -result {{foo display 0 0 18 15}}
 
-test image-9.2 {Tk_ImageChanged procedure} -constraints testImageType -setup {
+test image-9.2 {Tk_ImageChanged procedure} -constraints {testImageType notWayland} -setup {
     .c delete all
     imageCleanup
     update
@@ -391,6 +413,29 @@ test image-9.2 {Tk_ImageChanged procedure} -constraints testImageType -setup {
     .c delete all
     imageCleanup
 } -result {{foo display 5 6 25 9} {foo display 0 0 12 14}}
+# On Wayland, DisplayCanvas() redraws AA_PAD (6) pixels beyond the damaged
+# area to clear anti-aliasing halos, so images are asked for a larger,
+# image-clamped rectangle.
+test image-9.2.1 {Tk_ImageChanged procedure} -constraints {testImageType wayland} -setup {
+    .c delete all
+    imageCleanup
+    update
+} -body {
+    image create test foo -variable x
+    .c create image 50 50 -image foo
+    .c create image 90 100 -image foo
+    update
+    set x {}
+    foo changed 5 6 7 8 30 15
+    set timer [after 500 {lappend x "timed out"}]
+    image create test myimage -variable x
+    vwait x
+    after cancel $timer
+    return $x
+} -cleanup {
+    .c delete all
+    imageCleanup
+} -result {{foo display 0 0 30 15} {foo display 0 0 18 15}}
 
 test image-10.1 {Tk_GetImage procedure} -setup {
     imageCleanup
