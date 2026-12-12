@@ -1275,9 +1275,7 @@ TkWaylandCursorEnterCallback(
 {
     TkWindow *winPtr = TkWaylandGetTkWindow(window);
     double xpos, ypos;
-    int winX = 0, winY = 0;
     Tk_Window target = NULL;
-    XEvent event;
 
     if (!winPtr) {
         return;
@@ -1315,32 +1313,14 @@ TkWaylandCursorEnterCallback(
         target = TkWaylandPointerTarget((int) xpos, (int) ypos, (Tk_Window) winPtr);
     }
 
-    memset(&event, 0, sizeof(XEvent));
-    event.type = entered ? EnterNotify : LeaveNotify;
-    event.xcrossing.serial      = LastKnownRequestProcessed(winPtr->display)++;
-    event.xcrossing.send_event  = False;
-    event.xcrossing.display     = winPtr->display;
-    event.xcrossing.window      = Tk_WindowId((Tk_Window)winPtr);
-    event.xcrossing.root        = RootWindow(winPtr->display, winPtr->screenNum);
-    event.xcrossing.subwindow   = None;
-    event.xcrossing.time        = (Time)(glfwGetTime() * 1000.0);
-    event.xcrossing.x           = (int)xpos;
-    event.xcrossing.y           = (int)ypos;
-    event.xcrossing.x_root      = winX + (int)xpos;
-    event.xcrossing.y_root      = winY + (int)ypos;
-    event.xcrossing.mode        = NotifyNormal;
-    event.xcrossing.detail      = NotifyAncestor;
-    event.xcrossing.same_screen = True;
-    event.xcrossing.focus       = True;
-    event.xcrossing.state       = glfwButtonState | glfwModifierState;
-
-    Tk_QueueWindowEvent(&event, TCL_QUEUE_TAIL);
-
     /*
-     * On leave, clear lastWinPtr so TkWaylandCursorPosCallback generates a
-     * fresh EnterNotify for the correct child widget when the pointer
-     * re-enters, rather than suppressing it because lastWinPtr still
-     * matches the stale target from before the pointer left.
+     * Hand the transition to the generic pointer module.  Tk_UpdatePointer
+     * generates the full Enter/Leave chain itself (target == NULL on leave
+     * means the pointer left the application), so no crossing event is
+     * queued here; doing so would deliver every crossing twice.  The
+     * crossing events it generates carry focus == False, so pointer motion
+     * never causes FocusIn/FocusOut; real focus changes come from
+     * TkWaylandWindowFocusCallback.
      */
     Tk_UpdatePointer(target, (int) xpos, (int) ypos,
 		     glfwButtonState | glfwModifierState);
