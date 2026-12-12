@@ -332,6 +332,41 @@ test palette-7.14 {seedColors: the inactive selection follows a selection given 
 } -result 1
 
 #
+# tk_bisque sets the old "bisque" palette.
+#
+
+test palette-8.1 {tk_bisque: the windows take the bisque colours} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    frame .f
+    tk_bisque
+    frame .g
+    list [.f cget -background] [.g cget -background] \
+	    [. cget -background]
+} -cleanup {
+    destroy .f .g
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result {{#ffe4c4} #ffe4c4 #ffe4c4}
+
+test palette-8.2 {tk_bisque: the colours of the palette} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    tk_bisque
+    list $::tk::Palette(activeBackground) $::tk::Palette(selectBackground) \
+	    $::tk::Palette(troughColor) $::tk::Palette(foreground)
+} -cleanup {
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result {{#e6ceb1} #e6ceb1 #cdb79e black}
+
+test palette-8.3 {tk_bisque: wrong number of arguments} -body {
+    tk_bisque foo
+} -returnCodes error -result {wrong # args: should be "tk_bisque"}
+
+#
 # TESTFILE CLEANUP
 #
 
