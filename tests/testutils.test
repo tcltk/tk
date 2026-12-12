@@ -42,6 +42,12 @@ assert {"testutils" in [info procs testutils]}
 # LOCAL UTILITY PROCS
 #
 
+testutils import timing
+set timingDebug 0
+if {$timingDebug} {
+    dt.resolution
+}
+
 # deleteTimerEvents --
 #
 #    Used in test setup or cleanup sections to prevent that any timer events
