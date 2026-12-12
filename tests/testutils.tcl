@@ -1544,25 +1544,6 @@ namespace eval ::tk::test::timing {
 	set dt(t0) [clock milliseconds]
     }
 
-    proc after_granularity {} {
-	puts "Timing granularity using after/vwait (millisecond scale):"
-	set result [list ]
-	set duration 1
-	dt.reset
-	while {[incr i] < 20} {
-	    set ::x 0
-	    after $duration {set x 1}
-	    vwait x
-	    lappend result $duration [dt.get]
-	    set duration [expr {5+$duration}]
-	}
-	puts -nonewline "|"
-	foreach {expected actual} $result {
-	    puts -nonewline "$expected $actual|"
-	}
-	puts \n
-    }
-
     proc dt.get {} {
 	variable dt
 	set now [clock $dt(granularity)]
@@ -1581,6 +1562,40 @@ namespace eval ::tk::test::timing {
 	    set dt(granularity) $granularity
 	}
 	set dt(t0) [clock $dt(granularity)]
+    }
+
+    proc dt.resolution {} {
+	# Use microseconds for all timings, even if "after" uses milliseconds
+	# for its argument, and hence for its granularity.
+	dt.reset microseconds
+	set timerScript {
+	    set i 0
+	    while {[incr i] <= 200} {
+		set ::x 0
+		dt.reset
+		%s {set x 1}
+		vwait x
+		set result [dt.get]
+		if {$result > %s} {
+		    lappend outliers $result
+		}
+		incr sum $result
+	    }
+	}
+	set timerCmds [list "after 1" 1100 "after 10" 11000]
+	if {[info commands timer] ne ""} {
+	    lappend timerCmds "timer in 1 microseconds" 10 "timer in 10 milliseconds" 11000
+	}
+	foreach {cmd limit} $timerCmds {
+	    unset -nocomplain average outliers outlierTxt result sum
+	    set script [format $timerScript $cmd $limit]
+	    eval $script
+	    puts "Timer resolution using \"$cmd\":"
+	    set average [expr {$sum / 200.0}]
+	    set outliersTxt [expr {[info exists outliers]?"(#[llength $outliers]): $outliers":": none"}]
+	    puts "\tN=200, average=$average microseconds, outliers > $limit $outliersTxt"
+	}
+	unset ::x
     }
 
     # progress.* --
