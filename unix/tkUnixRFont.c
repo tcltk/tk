@@ -51,6 +51,7 @@ typedef struct {
     Colormap colormap;
     Visual *visual;
     XftDraw *ftDraw;
+    XftDraw *ftDraw2;
     int ncolors;
     int firstColor;
     UnixFtColorList colors[MAX_CACHED_COLORS];
@@ -399,6 +400,7 @@ InitFont(
     fontPtr->colormap = Tk_Colormap(tkwin);
     fontPtr->visual = Tk_Visual(tkwin);
     fontPtr->ftDraw = 0;
+    fontPtr->ftDraw2 = 0;
     fontPtr->ncolors = 0;
     fontPtr->firstColor = -1;
 
@@ -507,6 +509,9 @@ FinishedWithFont(
     }
     if (fontPtr->ftDraw) {
 	XftDrawDestroy(fontPtr->ftDraw);
+    }
+    if (fontPtr->ftDraw2) {
+	XftDrawDestroy(fontPtr->ftDraw2);
     }
     if (fontPtr->font.fid) {
 	XUnloadFont(fontPtr->display, fontPtr->font.fid);
@@ -742,7 +747,7 @@ void
 TkpGetFontAttrsForChar(
     Tk_Window tkwin,		/* Window on the font's display */
     Tk_Font tkfont,		/* Font to query */
-    int c,		/* Character of interest */
+    int c,			/* Character of interest */
     TkFontAttributes *faPtr)	/* Output: Font attributes */
 {
     UnixFtFont *fontPtr = (UnixFtFont *) tkfont;
@@ -1001,30 +1006,115 @@ Tk_DrawChars(
     const int minCoord = -maxCoord-1;
     UnixFtFont *fontPtr = (UnixFtFont *) tkfont;
     XGCValues values;
-    XftColor *xftcolor;
-    int clen, nspec, xStart = x;
+    XftColor *xftcolor, *xftcolor2 = NULL;
+    Tcl_Size clen;
+    int nspec, xStart = x;
     XftGlyphFontSpec specs[NUM_SPEC];
     XGlyphInfo metrics;
     Tk_ErrorHandler pictureHandler;
     ThreadSpecificData *tsdPtr = (ThreadSpecificData *)
 	    Tcl_GetThreadData(&dataKey, sizeof(ThreadSpecificData));
+    Drawable drawable2 = None;
+    unsigned int drawableWidth, drawableHeight;
+    GC copyGC;
 
     pictureHandler = IgnoreBadPicture(display, drawable);
+    XGetGCValues(display, gc,
+	    GCForeground|GCBackground|GCFillStyle|GCStipple|
+	    GCTileStipXOrigin|GCTileStipYOrigin, &values);
+    xftcolor = LookUpColor(display, fontPtr, values.foreground);
+    if ((values.fill_style == FillStippled) ||
+	(values.fill_style == FillOpaqueStippled)) {
+	/*
+	 * Stippling was requested: create a clip mask by tiling the stipple
+	 * pattern to the size of the destination drawable, get a copy of the
+	 * destination drawable for drawing onto with the foreground color,
+	 * and (if applicable) get the background color for drawing directly
+	 * onto the destination drawable. Later, use a GC with the clip mask to
+	 * stipple the foreground color drawing onto the destination drawable.
+	 */
+
+	unsigned int depth;
+	Status status;
+
+	/* Check Tk_IdToWindow first to avoid round trip. */
+	Tk_Window tkwin = Tk_IdToWindow(display, drawable);
+	if (tkwin) {
+	    drawableWidth = Tk_Width(tkwin);
+	    drawableHeight = Tk_Height(tkwin);
+	    depth = Tk_Depth(tkwin);
+	    status = 1;
+	} else {
+	    Window unusedRoot;
+	    int unusedX, unusedY;
+	    unsigned int unusedBW;
+	    status = XGetGeometry(display, drawable, &unusedRoot,
+		    &unusedX, &unusedY, &drawableWidth, &drawableHeight,
+		    &unusedBW, &depth);
+	}
+	if (status != 0) {
+	    XGCValues stippleValues;
+	    GC stippleGC;
+	    Pixmap tiledStipple;
+
+	    drawable2 = drawable;
+	    drawable = Tk_GetPixmap(display, drawable2,
+		    drawableWidth, drawableHeight, depth);
+	    tiledStipple = Tk_GetPixmap(display, drawable,
+		    drawableWidth, drawableHeight, 1);
+
+	    stippleValues.fill_style = FillTiled;
+	    stippleValues.tile = values.stipple;
+	    stippleValues.ts_x_origin = values.ts_x_origin;
+	    stippleValues.ts_y_origin = values.ts_y_origin;
+	    stippleGC = XCreateGC(display, tiledStipple,
+		    GCFillStyle|GCTile|GCTileStipXOrigin|GCTileStipYOrigin,
+		    &stippleValues);
+	    XFillRectangle(display, tiledStipple, stippleGC,
+		    0, 0, drawableWidth, drawableHeight);
+	    XFreeGC(display, stippleGC);
+
+	    copyGC = XCreateGC(display, drawable2, 0ul, NULL);
+	    XCopyArea(display, drawable2, drawable, copyGC,
+		    0, 0, drawableWidth, drawableHeight, 0, 0);
+
+	    if (values.fill_style == FillOpaqueStippled) {
+		xftcolor2 = LookUpColor(display, fontPtr, values.background);
+	    }
+
+	    XSetClipMask(display, copyGC, tiledStipple);
+	    Tk_FreePixmap(display, tiledStipple);
+	}
+    }
     if (fontPtr->ftDraw == 0) {
 	DEBUG(("Switch to drawable 0x%lx\n", drawable));
 	fontPtr->ftDraw = XftDrawCreate(display, drawable,
 		fontPtr->visual, fontPtr->colormap);
-} else {
+    } else {
 	Tk_ErrorHandler handler =
 		Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
 
 	XftDrawChange(fontPtr->ftDraw, drawable);
 	Tk_DeleteErrorHandler(handler);
     }
-    XGetGCValues(display, gc, GCForeground, &values);
-    xftcolor = LookUpColor(display, fontPtr, values.foreground);
     if (tsdPtr->clipRegion != NULL) {
 	XftDrawSetClip(fontPtr->ftDraw, tsdPtr->clipRegion);
+    }
+    if (xftcolor2) {
+	if (fontPtr->ftDraw2 == 0) {
+	    DEBUG(("Switch to drawable 0x%lx\n", drawable2));
+	    fontPtr->ftDraw2 = XftDrawCreate(display, drawable2,
+		    fontPtr->visual, fontPtr->colormap);
+	} else {
+	    Tk_ErrorHandler handler =
+		    Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
+
+	    XftDrawChange(fontPtr->ftDraw2, drawable2);
+	    Tk_DeleteErrorHandler(handler);
+	}
+	if (tsdPtr->clipRegion != NULL) {
+	    XftDrawSetClip(fontPtr->ftDraw2, tsdPtr->clipRegion);
+	}
     }
     nspec = 0;
     while (numBytes > 0) {
@@ -1064,6 +1154,10 @@ Tk_DrawChars(
 		    LOCK;
 		    XftDrawGlyphFontSpec(fontPtr->ftDraw, xftcolor,
 			    specs, nspec);
+		    if (xftcolor2) {
+			XftDrawGlyphFontSpec(fontPtr->ftDraw2, xftcolor2,
+				specs, nspec);
+		    }
 		    UNLOCK;
 		    nspec = 0;
 		}
@@ -1075,12 +1169,25 @@ Tk_DrawChars(
     if (nspec) {
 	LOCK;
 	XftDrawGlyphFontSpec(fontPtr->ftDraw, xftcolor, specs, nspec);
+	if (xftcolor2) {
+	    XftDrawGlyphFontSpec(fontPtr->ftDraw2, xftcolor2, specs, nspec);
+	}
 	UNLOCK;
     }
 
   doUnderlineStrikeout:
     if (tsdPtr->clipRegion != NULL) {
 	XftDrawSetClip(fontPtr->ftDraw, NULL);
+	if (xftcolor2) {
+	    XftDrawSetClip(fontPtr->ftDraw2, NULL);
+	}
+    }
+    if (drawable2 != None) {
+	XCopyArea(display, drawable, drawable2, copyGC,
+		0, 0, drawableWidth, drawableHeight, 0, 0);
+	XFreeGC(display, copyGC);
+	Tk_FreePixmap(display, drawable);
+	drawable = drawable2;
     }
     if (fontPtr->font.fa.underline != 0) {
 	XFillRectangle(display, drawable, gc, xStart,
@@ -1140,18 +1247,94 @@ TkDrawAngledChars(
     const int minCoord = -maxCoord-1;
     UnixFtFont *fontPtr = (UnixFtFont *) tkfont;
     XGCValues values;
-    XftColor *xftcolor;
+    XftColor *xftcolor, *xftcolor2 = NULL;
     int xStart = x, yStart = y;
     Tk_ErrorHandler pictureHandler = IgnoreBadPicture(display, drawable);
     ThreadSpecificData *tsdPtr = (ThreadSpecificData *)
 	    Tcl_GetThreadData(&dataKey, sizeof(ThreadSpecificData));
-#ifdef XFT_HAS_FIXED_ROTATED_PLACEMENT
-    int clen, nglyph;
-    FT_UInt glyphs[NUM_SPEC];
+    Tcl_Size clen;
     XGlyphInfo metrics;
+    double sinA = sin(angle * PI/180.0), cosA = cos(angle * PI/180.0);
+#ifdef XFT_HAS_FIXED_ROTATED_PLACEMENT
+    int nglyph;
+    FT_UInt glyphs[NUM_SPEC];
     XftFont *currentFtFont;
     int originX, originY;
+#else
+    int nspec;
+    XftGlyphFontSpec specs[NUM_SPEC];
+#endif
+    Drawable drawable2 = None;
+    unsigned int drawableWidth, drawableHeight;
+    GC copyGC;
 
+    XGetGCValues(display, gc,
+	    GCForeground|GCBackground|GCFillStyle|GCStipple|
+	    GCTileStipXOrigin|GCTileStipYOrigin, &values);
+    xftcolor = LookUpColor(display, fontPtr, values.foreground);
+    if ((values.fill_style == FillStippled) ||
+	(values.fill_style == FillOpaqueStippled)) {
+	/*
+	 * Stippling was requested: create a clip mask by tiling the stipple
+	 * pattern to the size of the destination drawable, get a copy of the
+	 * destination drawable for drawing onto with the foreground color,
+	 * and (if applicable) get the background color for drawing directly
+	 * onto the destination drawable. Later, use a GC with the clip mask to
+	 * stipple the foreground color drawing onto the destination drawable.
+	 */
+
+	unsigned int depth;
+	Status status;
+
+	/* Check Tk_IdToWindow first to avoid round trip. */
+	Tk_Window tkwin = Tk_IdToWindow(display, drawable);
+	if (tkwin) {
+	    drawableWidth = Tk_Width(tkwin);
+	    drawableHeight = Tk_Height(tkwin);
+	    depth = Tk_Depth(tkwin);
+	    status = 1;
+	} else {
+	    Window unusedRoot;
+	    int unusedX, unusedY;
+	    unsigned int unusedBW;
+	    status = XGetGeometry(display, drawable, &unusedRoot,
+		    &unusedX, &unusedY, &drawableWidth, &drawableHeight,
+		    &unusedBW, &depth);
+	}
+	if (status != 0) {
+	    XGCValues stippleValues;
+	    GC stippleGC;
+	    Pixmap tiledStipple;
+
+	    drawable2 = drawable;
+	    drawable = Tk_GetPixmap(display, drawable2,
+		    drawableWidth, drawableHeight, depth);
+	    tiledStipple = Tk_GetPixmap(display, drawable,
+		    drawableWidth, drawableHeight, 1);
+
+	    stippleValues.fill_style = FillTiled;
+	    stippleValues.tile = values.stipple;
+	    stippleValues.ts_x_origin = values.ts_x_origin;
+	    stippleValues.ts_y_origin = values.ts_y_origin;
+	    stippleGC = XCreateGC(display, tiledStipple,
+		    GCFillStyle|GCTile|GCTileStipXOrigin|GCTileStipYOrigin,
+		    &stippleValues);
+	    XFillRectangle(display, tiledStipple, stippleGC,
+		    0, 0, drawableWidth, drawableHeight);
+	    XFreeGC(display, stippleGC);
+
+	    copyGC = XCreateGC(display, drawable2, 0ul, NULL);
+	    XCopyArea(display, drawable2, drawable, copyGC,
+		    0, 0, drawableWidth, drawableHeight, 0, 0);
+
+	    if (values.fill_style == FillOpaqueStippled) {
+		xftcolor2 = LookUpColor(display, fontPtr, values.background);
+	    }
+
+	    XSetClipMask(display, copyGC, tiledStipple);
+	    Tk_FreePixmap(display, tiledStipple);
+	}
+    }
     if (fontPtr->ftDraw == 0) {
 	DEBUG(("Switch to drawable 0x%lx\n", drawable));
 	fontPtr->ftDraw = XftDrawCreate(display, drawable,
@@ -1163,13 +1346,27 @@ TkDrawAngledChars(
 	XftDrawChange(fontPtr->ftDraw, drawable);
 	Tk_DeleteErrorHandler(handler);
     }
-
-    XGetGCValues(display, gc, GCForeground, &values);
-    xftcolor = LookUpColor(display, fontPtr, values.foreground);
     if (tsdPtr->clipRegion != None) {
 	XftDrawSetClip(fontPtr->ftDraw, tsdPtr->clipRegion);
     }
+    if (xftcolor2) {
+	if (fontPtr->ftDraw2 == 0) {
+	    DEBUG(("Switch to drawable 0x%lx\n", drawable2));
+	    fontPtr->ftDraw2 = XftDrawCreate(display, drawable2,
+		    fontPtr->visual, fontPtr->colormap);
+	} else {
+	    Tk_ErrorHandler handler =
+		    Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
 
+	    XftDrawChange(fontPtr->ftDraw2, drawable2);
+	    Tk_DeleteErrorHandler(handler);
+	}
+	if (tsdPtr->clipRegion != NULL) {
+	    XftDrawSetClip(fontPtr->ftDraw2, tsdPtr->clipRegion);
+	}
+    }
+
+#ifdef XFT_HAS_FIXED_ROTATED_PLACEMENT
     nglyph = 0;
     currentFtFont = NULL;
     originX = originY = 0;
@@ -1233,6 +1430,10 @@ TkDrawAngledChars(
 		    LOCK;
 		    XftDrawGlyphs(fontPtr->ftDraw, xftcolor, currentFtFont,
 			    originX, originY, glyphs, nglyph);
+		    if (xftcolor2) {
+			XftDrawGlyphs(fontPtr->ftDraw2, xftcolor2, currentFtFont,
+				originX, originY, glyphs, nglyph);
+		    }
 		    UNLOCK;
 		}
 	    }
@@ -1258,32 +1459,14 @@ TkDrawAngledChars(
 	    LOCK;
 	    XftDrawGlyphs(fontPtr->ftDraw, xftcolor, currentFtFont,
 		    originX, originY, glyphs, nglyph);
+	    if (xftcolor2) {
+		XftDrawGlyphs(fontPtr->ftDraw2, xftcolor2, currentFtFont,
+			originX, originY, glyphs, nglyph);
+	    }
 	    UNLOCK;
 	}
     }
 #else /* !XFT_HAS_FIXED_ROTATED_PLACEMENT */
-    Tcl_Size clen;
-    int nspec;
-    XftGlyphFontSpec specs[NUM_SPEC];
-    XGlyphInfo metrics;
-    double sinA = sin(angle * PI/180.0), cosA = cos(angle * PI/180.0);
-
-    if (fontPtr->ftDraw == 0) {
-	DEBUG(("Switch to drawable 0x%lx\n", drawable));
-	fontPtr->ftDraw = XftDrawCreate(display, drawable,
-		fontPtr->visual, fontPtr->colormap);
-    } else {
-	Tk_ErrorHandler handler =
-		Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
-
-	XftDrawChange(fontPtr->ftDraw, drawable);
-	Tk_DeleteErrorHandler(handler);
-    }
-    XGetGCValues(display, gc, GCForeground, &values);
-    xftcolor = LookUpColor(display, fontPtr, values.foreground);
-    if (tsdPtr->clipRegion != NULL) {
-	XftDrawSetClip(fontPtr->ftDraw, tsdPtr->clipRegion);
-    }
     nspec = 0;
     while (numBytes > 0) {
 	XftFont *ftFont, *ft0Font;
@@ -1323,6 +1506,10 @@ TkDrawAngledChars(
 		    LOCK;
 		    XftDrawGlyphFontSpec(fontPtr->ftDraw, xftcolor,
 			    specs, nspec);
+		    if (xftcolor2) {
+			XftDrawGlyphFontSpec(fontPtr->ftDraw2, xftcolor2,
+				specs, nspec);
+		    }
 		    UNLOCK;
 		    nspec = 0;
 		}
@@ -1334,6 +1521,9 @@ TkDrawAngledChars(
     if (nspec) {
 	LOCK;
 	XftDrawGlyphFontSpec(fontPtr->ftDraw, xftcolor, specs, nspec);
+	if (xftcolor2) {
+	    XftDrawGlyphFontSpec(fontPtr->ftDraw2, xftcolor2, specs, nspec);
+	}
 	UNLOCK;
     }
 #endif /* XFT_HAS_FIXED_ROTATED_PLACEMENT */
@@ -1341,6 +1531,16 @@ TkDrawAngledChars(
   doUnderlineStrikeout:
     if (tsdPtr->clipRegion != NULL) {
 	XftDrawSetClip(fontPtr->ftDraw, NULL);
+	if (xftcolor2) {
+	    XftDrawSetClip(fontPtr->ftDraw2, NULL);
+	}
+    }
+    if (drawable2 != None) {
+	XCopyArea(display, drawable, drawable2, copyGC,
+		0, 0, drawableWidth, drawableHeight, 0, 0);
+	XFreeGC(display, copyGC);
+	Tk_FreePixmap(display, drawable);
+	drawable = drawable2;
     }
     if (fontPtr->font.fa.underline || fontPtr->font.fa.overstrike) {
 	XPoint points[5];
