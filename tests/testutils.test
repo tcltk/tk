@@ -606,6 +606,7 @@ test waitUntil-4.3.5 {reentrancy, three concurrent waitings, condition true orde
 #
 # Domain event
 #
+deleteTimerEvents
 testutils import event
 
 test mwe-1.0 {initial state is off} -body {
