@@ -598,7 +598,7 @@ computeBreaks(
 
 /*
  * ---------------------------------------------------------------
- * mojibakeWordBreaksWithDict --
+ * wordBreaksWithDict --
  *
  *   Compute word breaks with dictionary enhancement for complex scripts (Thai,
  *   Lao, Khmer, Myanmar). Uses forward maximum matching to insert word
