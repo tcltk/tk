@@ -70,7 +70,7 @@ proc deleteTimerEvents {} {
 # Testutils domain "generic"
 #
 
-test evalOnWindowEvent-1.0 {timeout} -setup {
+test evalOnWindowEvent-1.0 {default timeout} -setup {
     deleteTimerEvents
     proc myBgerrorCmd {args} {
 	set ::x "timeout"
@@ -131,7 +131,7 @@ test evalOnWindowEvent-2.2 {script evaluation triggered for intended toplevel} -
     deleteTimerEvents
 } -body {
     set x "init"
-    after 10 {event generate . <<EvalOnEvent>>}
+    after 1 {event generate . <<EvalOnEvent>>}
     evalOnWindowEvent . <<EvalOnEvent>> {set x "triggered"}
     vwait x
     list $x [bind . <<EvalOnEvent>>] [after info]
@@ -149,7 +149,7 @@ test evalOnWindowEvent-2.3 {cancel} -setup {
 	set y "done"
     }
     set ID [evalOnWindowEvent . <<EvalOnEvent>> {set x "triggered"} 100]
-    after 10 [list evalOnWindowEvent cancel $ID]
+    after 1 [list evalOnWindowEvent cancel $ID]
     vwait y; # allow cancel operation and event generation to happen in the meantime
     list $x [bind . <<EvalOnEvent>>] [after info]
 } -cleanup {
@@ -214,7 +214,7 @@ test evalWhen-2.1 {script evaluated after condition was reached while waiting} -
 } -body {
     set x 0
     frame .f
-    after 20 {pack .f}
+    after 1 {pack .f}
     evalWhen {[winfo ismapped .f]} {
 	set x 22
     }
@@ -236,7 +236,7 @@ test evalWhen-2.2 {cancel} -setup {
 	set z 1
     }
     set evalWhenID [evalWhen {$x == 11} {set y 22}]; # would become true after 64 ms
-    after 10 [list evalWhen cancel $evalWhenID]
+    after 1 [list evalWhen cancel $evalWhenID]
     vwait z; # allow cancel operation and timer event on x to happen in the meantime
     list $x $y [after info]
 } -cleanup {
@@ -445,7 +445,7 @@ test waitForWindowEvent-1.1 {don't stop waiting if event received by child of in
     # While "." is included in the binding tags for ".f", waitForWindowEvent
     # should not be led astray by that.
     #
-    after 50 {event generate .f <<WaitForEvent>>}
+    after 1 {event generate .f <<WaitForEvent>>}
     waitForWindowEvent . <<WaitForEvent>> 100
 } -cleanup {
     destroy .f
@@ -454,7 +454,7 @@ test waitForWindowEvent-1.1 {don't stop waiting if event received by child of in
 test waitForWindowEvent-1.2 {stop waiting if event received by intended toplevel} -setup {
     deleteTimerEvents
 } -body {
-    after 50 {event generate . <<WaitForEvent>>}
+    after 1 {event generate . <<WaitForEvent>>}
     waitForWindowEvent . <<WaitForEvent>> 100
 } -result {}
 
@@ -512,7 +512,7 @@ test waitUntil-3.0 {condition true before invocation, complain} -body {
 
 test waitUntil-3.1 {condition reached while waiting} -body {
     deleteTimerEvents
-    after 20 {toplevel .t}
+    after 1 {toplevel .t}
     waitUntil {[winfo exists .t] && [winfo ismapped .t]}; # expect condition reached after 31 ms
 } -cleanup {
     destroy .t
