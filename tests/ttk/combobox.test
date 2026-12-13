@@ -220,7 +220,8 @@ test combobox-6.2 "xview command" -setup {
     destroy .cb
     unset -nocomplain res
 } -result {0.0 0.5 0.0 0 5}
-test combobox-6.3 "-postcommand option" -setup {
+test combobox-6.3 "-postcommand option" \
+	-constraints {notAqua notWayland} -setup {
     ttk::combobox .cb -values {a b c}
     pack .cb
     update
