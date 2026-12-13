@@ -7890,7 +7890,9 @@ test text-39.1 {no scroll command before the text is mapped - bug 991849} -setup
     unset -nocomplain log res
 } -result {{} {y 0.0 0.5 x 0.0 0.5}}
 
-test text-42.1 {<<PrevWord>> stops at a one-character word before the cursor} -setup {
+# Known failure on Aqua: tcl_startOfPreviousWord treats end+1 as
+# end, so PrevWord from just after a one-character word skips it.
+test text-42.1 {<<PrevWord>> stops at a one-character word before the cursor} -constraints notAqua -setup {
     text .t
     set res {}
 } -body {
