@@ -313,6 +313,8 @@ getBounds(
 	y += winPtr2->changes.y;
 	winPtr2 = winPtr2->parentPtr;
     }
+    /* The toplevel is below its menubar in the GLFW window. */
+    y += TkWaylandMenubarOffset(winPtr2);
     return (clipRect) {
         .x = scale * x,
 	.y = scale * y,
@@ -409,7 +411,7 @@ addClipRect(
     if (data->clipRectCount >= data->clipRectBufferSize - 1) {
 	DEBUG_LOG("    Reallocating clipRects for %s", Tk_PathName(winPtr));
         data->clipRectBufferSize *= 2;
-        data->clipRectBuffer = ckrealloc(data->clipRectBuffer,
+        data->clipRectBuffer = (clipRect *)Tcl_Realloc(data->clipRectBuffer,
 	    data->clipRectBufferSize * sizeof(clipRect));
     }
     /*
@@ -603,6 +605,40 @@ appendVerticesForRect(
 }
 
 /*
+ * Is the window viewable: it and all its ancestors up to the toplevel are
+ * mapped?  A mapped window with an unmapped ancestor (such as an embedded
+ * window of an unmapped text widget) is not drawn, so other windows are
+ * not clipped around it.
+ */
+
+static int
+WindowIsViewable(
+    TkWindow *winPtr)
+{
+    for (; winPtr != NULL && !Tk_IsTopLevel(winPtr);
+	    winPtr = winPtr->parentPtr) {
+	if (!Tk_IsMapped(winPtr)) {
+	    return 0;
+	}
+    }
+    return 1;
+}
+
+
+/*
+ * Is the window input-only (TKWP_INPUT_ONLY): not drawn, so other windows
+ * are not clipped around it?
+ */
+
+static inline int
+IsInputOnly(
+    TkWindow *winPtr)
+{
+    return winPtr->privatePtr != NULL
+	    && (winPtr->privatePtr->flags & TKWP_INPUT_ONLY);
+}
+
+/*
  *----------------------------------------------------------------------
  *
  * updateClipRects --
@@ -644,6 +680,8 @@ void updateClipRects(
             extraRect.y += winPtr2->changes.y;
             winPtr2 = winPtr2->parentPtr;
         }
+        /* The toplevel is below its menubar in the GLFW window. */
+        extraRect.y += TkWaylandMenubarOffset(winPtr2);
         extraRect.x *= scale;
         extraRect.y *= scale;
         extraRect.w *= scale;
@@ -653,10 +691,19 @@ void updateClipRects(
 
     /*
      * If the window is a non-toplevel child, clip to the bounds of its
-     * logical Tk parent.
+     * logical Tk parent.  A window which lies entirely outside its parent
+     * (such as an embedded window of a text widget on a line which is only
+     * partially visible) is not drawn at all, as on X11.
      */
+    int outsideParent = 0;
     if (!Tk_IsTopLevel(winPtr) && winPtr->parentPtr != NULL) {
-        clipRect parentBounds = getBounds(winPtr->parentPtr, scale);
+        TkWindow *parentPtr = winPtr->parentPtr;
+        clipRect parentBounds = getBounds(parentPtr, scale);
+        if (Tk_IsMapped(parentPtr) && Tk_Width(parentPtr) > 1
+                && Tk_Height(parentPtr) > 1 && bounds.w > 0 && bounds.h > 0
+                && disjoint(bounds, parentBounds)) {
+            outsideParent = 1;
+        }
         intersectRectWithRect(&effectiveBounds, parentBounds);
     }
 
@@ -683,7 +730,10 @@ void updateClipRects(
     bounds = effectiveBounds;
     DEBUG_LOG("effectiveBounds for %s: %.0fx%.0f+%.0f+%.0f (fb %dx%d)",
         Tk_PathName(winPtr), bounds.w, bounds.h, bounds.x, bounds.y, fbWidth, fbHeight);
-    if (bounds.w <= 0 || bounds.h <= 0) {
+    if (outsideParent) {
+	/* Clip everything away. */
+	bounds = (clipRect) {.x = 0, .y = 0, .w = 0, .h = 0};
+    } else if (bounds.w <= 0 || bounds.h <= 0) {
         DEBUG_LOG("COLLAPSED effectiveBounds for %s: %.0fx%.0f+%.0f+%.0f - using full bounds fallback",
             Tk_PathName(winPtr), effectiveBounds.w, effectiveBounds.h, effectiveBounds.x, effectiveBounds.y);
         bounds = getBounds(winPtr, scale);
@@ -692,7 +742,7 @@ void updateClipRects(
     for (TkWindow *childPtr = winPtr->childList;
 	 childPtr != NULL;
 	 childPtr = childPtr->nextPtr) {
-	if (!Tk_IsMapped(childPtr)) {
+	if (!Tk_IsMapped(childPtr) || IsInputOnly(childPtr)) {
 	     DEBUG_LOG("    UpdateClipRects: Not clipping unmapped child %s",
 		 Tk_PathName(childPtr));
 	     continue;
@@ -761,7 +811,8 @@ void updateClipRects(
                     }
                     if (isAncestor) continue;
                 }
-                if (!Tk_IsMapped(cur) || Tk_IsTopLevel(cur)) continue;
+                if (Tk_IsTopLevel(cur) || !WindowIsViewable(cur)
+                        || IsInputOnly(cur)) continue;
                 {
                     clipRect cb = getBounds(cur, scale);
                     if (cb.x >= bounds.x && cb.y >= bounds.y
@@ -781,7 +832,7 @@ void updateClipRects(
 	     sibPtr != NULL;
 	     sibPtr = sibPtr->nextPtr) {
 	    if (!Tk_IsTopLevel(sibPtr) &&
-		Tk_IsMapped(sibPtr) &&
+		Tk_IsMapped(sibPtr) && !IsInputOnly(sibPtr) &&
 		!disjoint(bounds, getBounds(sibPtr, scale))) {
 	        addClipRect(sibPtr, winPtr, scale);
 	    }

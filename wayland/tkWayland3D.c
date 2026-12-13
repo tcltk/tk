@@ -137,7 +137,6 @@ Tk_3DVerticalBevel(
 
     int rc = TkWaylandBeginDraw(drawable, borderPtr->bgGC, &dc);
     if (rc != TCL_OK) {
-	printf("BeginDraw failed in Tk_3DVerticalBevel\n");
 	return;
     }
 
@@ -256,7 +255,6 @@ Tk_3DHorizontalBevel(
 
     int rc = TkWaylandBeginDraw(drawable, borderPtr->bgGC, &dc);
     if (rc != TCL_OK) {
-	printf("BeginDraw failed in Tk_3DHorizontalBevel\n");
 	return;
     }
 

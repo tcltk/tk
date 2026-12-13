@@ -261,6 +261,21 @@ AS_IF([test "`uname -s`" = "Darwin" ], [
 ])
 
 #--------------------------------------------------------------------
+#       Parse --enable-accessibility early: the Wayland block below
+#       runs before the main accessibility check, so it must already
+#       know whether accessibility was disabled. Default: yes.
+#       The main check later reuses this value and does not re-parse.
+#       Do NOT pre-initialize enable_accessibility here: autoconf
+#       treats a set (even empty) variable as user-supplied, so the
+#       AC_ARG_ENABLE default ("yes") would never be applied and the
+#       accessibility check would be skipped entirely on X11.
+#--------------------------------------------------------------------
+AC_ARG_ENABLE(accessibility,
+    AS_HELP_STRING([--enable-accessibility],
+        [enable accessibility support using ATK/Atk-bridge and libspeechd (default: yes)]),
+    [enable_accessibility=$enableval], [enable_accessibility="yes"])
+
+#--------------------------------------------------------------------
 #       Check for Wayland support (non-X11 backend)
 #--------------------------------------------------------------------
 
@@ -515,26 +530,37 @@ Please install the HarfBuzz development package:
         AC_SUBST([HB_LIBS])
 
         #--------------------------------------------------------------------
-        # ATK / Atk-bridge — REQUIRED for Wayland accessibility
+        # ATK / Atk-bridge — REQUIRED for Wayland accessibility, but
+        # ONLY when accessibility is enabled. With
+        # --disable-accessibility, skip this check entirely: do not
+        # require ATK, do not define HAVE_ATK, and do not add ATK to
+        # WAYLAND_CFLAGS/WAYLAND_LIBS below.
         # Pure GLib/GObject based; no X11 dependency.
         #--------------------------------------------------------------------
-        AC_MSG_CHECKING([for ATK and Atk-bridge (Wayland accessibility)])
-        if pkg-config --exists atk && pkg-config --exists atk-bridge-2.0; then
-            AC_MSG_RESULT([yes])
-            ATK_CFLAGS="`pkg-config --cflags atk atk-bridge-2.0`"
-            ATK_LIBS="`pkg-config --libs atk atk-bridge-2.0`"
-            found_atk=yes
-            AC_DEFINE([HAVE_ATK], [1],
-                [Define if ATK and Atk-bridge are available])
-        else
-            AC_MSG_RESULT([no])
-            found_atk=no
-            AC_MSG_ERROR([ATK and Atk-bridge are required when building the Wayland backend.
+        AS_IF([test "$enable_accessibility" = "yes"], [
+            AC_MSG_CHECKING([for ATK and Atk-bridge (Wayland accessibility)])
+            if pkg-config --exists atk && pkg-config --exists atk-bridge-2.0; then
+                AC_MSG_RESULT([yes])
+                ATK_CFLAGS="`pkg-config --cflags atk atk-bridge-2.0`"
+                ATK_LIBS="`pkg-config --libs atk atk-bridge-2.0`"
+                found_atk=yes
+                AC_DEFINE([HAVE_ATK], [1],
+                    [Define if ATK and Atk-bridge are available])
+            else
+                AC_MSG_RESULT([no])
+                found_atk=no
+                AC_MSG_ERROR([ATK and Atk-bridge are required when building the Wayland backend with accessibility enabled.
 Please install the ATK and at-spi2-atk development packages:
   - Debian/Ubuntu:   sudo apt install libatk1.0-dev libatk-bridge2.0-dev
   - Fedora/RHEL:     sudo dnf install atk-devel at-spi2-atk-devel
   - Arch:            sudo pacman -S atk at-spi2-atk])
-        fi
+            fi
+        ], [
+            AC_MSG_NOTICE([accessibility disabled (--disable-accessibility): skipping ATK/Atk-bridge check for Wayland])
+            found_atk=no
+            ATK_CFLAGS=""
+            ATK_LIBS=""
+        ])
         AC_SUBST([ATK_CFLAGS])
         AC_SUBST([ATK_LIBS])
 
@@ -543,7 +569,14 @@ Please install the ATK and at-spi2-atk development packages:
         #--------------------------------------------------------------------
         AC_MSG_NOTICE([NanoVG will be built from bundled sources in wayland/nanovg.c])
 
-        # Final check — everything must be present
+        # Final check — everything must be present. ATK counts only
+        # when accessibility is enabled; with --disable-accessibility
+        # found_atk=no must not fail the Wayland build.
+        AS_IF([test "$enable_accessibility" != "yes" -o "$found_atk" = "yes"], [
+            wayland_atk_ok=yes
+        ], [
+            wayland_atk_ok=no
+        ])
         if test "$found_wayland" = yes \
            && test "$found_wayland_egl" = yes \
            && test "$found_xkbcommon" = yes \
@@ -553,7 +586,7 @@ Please install the ATK and at-spi2-atk development packages:
            && test "$found_fontconfig" = yes \
            && test "$found_sdbus" = yes \
            && test "$found_harfbuzz" = yes \
-           && test "$found_atk" = yes; then
+           && test "$wayland_atk_ok" = yes; then
 
             TK_USE_WAYLAND=1
 
@@ -564,7 +597,7 @@ Please install the ATK and at-spi2-atk development packages:
             AC_DEFINE([TK_USE_WAYLAND], [1], [Define if building with Wayland backend])
             TK_WINDOWINGSYSTEM=WAYLAND
 
-            AC_MSG_NOTICE([Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + ATK + native clipboard])
+            AS_IF([test "$enable_accessibility" = "yes"], [AC_MSG_NOTICE([Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + ATK + native clipboard])], [AC_MSG_NOTICE([Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + native clipboard (accessibility disabled)])])
         else
             AC_MSG_ERROR([Wayland backend requested but one or more required components missing.
 
@@ -579,7 +612,7 @@ Required (all mandatory when --enable-wayland is used):
   - fontconfig >= 2.12
   - libsystemd (sd-bus)
   - HarfBuzz >= 2.8.2
-  - ATK + Atk-bridge (accessibility)
+  - ATK + Atk-bridge (accessibility; only when --enable-accessibility)
   - wayland-protocols
 
 On Debian/Ubuntu:
@@ -1164,20 +1197,20 @@ AS_IF([test $tk_aqua = no], [
 #	Passing --disable-accessibility skips all checks entirely.
 #--------------------------------------------------------------------
 
-ATK_CFLAGS=""
-ATK_LIBS=""
 SPEECHD_CFLAGS=""
 SPEECHD_LIBS=""
 
 AS_IF([test "$tk_aqua" = no], [
   AC_MSG_CHECKING([whether to enable accessibility support])
-  AC_ARG_ENABLE(accessibility,
-      AS_HELP_STRING([--enable-accessibility],
-	  [enable accessibility support using ATK/Atk-bridge and libspeechd (default: yes)]),
-      [enable_accessibility=$enableval], [enable_accessibility="yes"])
+  # Already parsed before the Wayland block (see above); do not re-parse
+  # here, and do not blank ATK_CFLAGS/ATK_LIBS: on a Wayland build they
+  # were already probed above and are already baked into
+  # WAYLAND_CFLAGS/WAYLAND_LIBS. On X11 they are still empty here.
   AC_MSG_RESULT([$enable_accessibility])
 
-  AS_IF([test "$enable_accessibility" = "yes"], [
+  # On Wayland with accessibility enabled, ATK was already probed
+  # above; skip the duplicate probe. On X11, probe it here.
+  AS_IF([test "$enable_accessibility" = "yes" -a "$TK_WINDOWINGSYSTEM" != "WAYLAND"], [
     #------------------------------------------------------------------
     # ATK and Atk-bridge (required for accessibility)
     #------------------------------------------------------------------
@@ -1350,7 +1383,7 @@ eval "TK_LIB_FILE=${TK_LIB_FILE}"
 # since on some platforms TK_LIB_FILE contains shell escapes.
 
 AS_IF([test "${SHARED_BUILD}" = "1" -a "${SHLIB_SUFFIX}" != ""], [
-    SHLIB_LD_LIBS="${SHLIB_LD_LIBS} \${TCL_STUB_LIB_SPEC}"
+    SHLIB_LD_LIBS="\${TCL_STUB_LIB_SPEC} ${SHLIB_LD_LIBS}"
     TCL_STUB_FLAGS="-DUSE_TCL_STUBS"
 ])
 

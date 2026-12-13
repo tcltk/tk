@@ -14,6 +14,7 @@
 
 #include "tkUnixInt.h"
 #include "tkBusy.h"
+#include "tkWaylandInt.h"
 
 
 /*
@@ -193,8 +194,8 @@ TkpClaimFocus(
  * TkpCreateBusy --
  *
  *	Portability layer for busy windows. Holds platform-specific gunk for
- *	the [tk busy] command, which is currently a dummy implementation for
- *	Wayland. The individual functions are supposed to do the following:
+ *	the [tk busy] command. The individual functions are supposed to do the
+ *	following:
  *
  * TkpShowBusyWindow --
  *	Make the busy window appear.
@@ -208,36 +209,65 @@ TkpClaimFocus(
  * TkpCreateBusy --
  *	Creates the platform-specific part of a busy window structure.
  *
+ *	A busy window is a child window marked TKWP_INPUT_ONLY: the pointer
+ *	events in its area go to it (see Tk_CoordsToWindow), but it is not
+ *	drawn and does not clip the windows under it (see updateClipRects).
+ *
  *----------------------------------------------------------------------
  */
 
 void
 TkpShowBusyWindow(
-    TCL_UNUSED(TkBusy))
+    TkBusy busy)
 {
+    Busy *busyPtr = (Busy *) busy;
+
+    if (busyPtr->tkBusy != NULL) {
+	Tk_MapWindow(busyPtr->tkBusy);
+
+	/*
+	 * Always raise the busy window just in case new sibling windows have
+	 * been created in the meantime.
+	 */
+
+	Tk_RestackWindow(busyPtr->tkBusy, Above, NULL);
+    }
 }
 
 void
 TkpHideBusyWindow(
-    TCL_UNUSED(TkBusy))
+    TkBusy busy)
 {
+    Busy *busyPtr = (Busy *) busy;
+
+    if (busyPtr->tkBusy != NULL) {
+	Tk_UnmapWindow(busyPtr->tkBusy);
+    }
 }
 
 void
 TkpMakeTransparentWindowExist(
-    TCL_UNUSED(Tk_Window),		/* Token for window. */
-    TCL_UNUSED(Window))		/* Parent window. */
+    Tk_Window tkwin,		/* Token for window. */
+    Window parent)		/* Parent window. */
 {
+    TkWindow *winPtr = (TkWindow *) tkwin;
+
+    winPtr->changes.border_width = 0;
+    winPtr->window = Tk_MakeWindow(tkwin, parent);
+    if (winPtr->privatePtr != NULL) {
+	winPtr->privatePtr->flags |= TKWP_INPUT_ONLY;
+    }
 }
 
 void
 TkpCreateBusy(
     TCL_UNUSED(Tk_FakeWin *),
     TCL_UNUSED(Tk_Window),
-    TCL_UNUSED(Window *),
-    TCL_UNUSED(Tk_Window),
+    Window *parentPtr,
+    Tk_Window tkParent,
     TCL_UNUSED(TkBusy))
 {
+    *parentPtr = Tk_WindowId(tkParent);
 }
 
 int

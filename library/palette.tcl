@@ -144,7 +144,8 @@ proc ::tk_setPalette {args} {
 
     array set ::tk::Palette [array get new]
 
-    if {[tk windowingsystem] ne "x11" || [ttk::style theme use] ne "default"} {
+    if {[tk windowingsystem] ni {x11 wayland}
+	    || [ttk::style theme use] ne "default"} {
 	return
     }
 
@@ -400,9 +401,9 @@ proc ::tk::CapturePalette {} {
 
 # ::tk::SetAppearance --
 # Applies the palette which [wm attributes $window -appearance] asks for.
-# On X11 a window has no appearance of its own, so this is the palette of
-# the whole application: the option database which tk_setPalette writes to
-# has no per-window scope.  Called from the C implementation of the
+# On X11 and Wayland a window has no appearance of its own, so this is the
+# palette of the whole application: the option database which tk_setPalette
+# writes to has no per-window scope.  Called from the C implementation of the
 # attribute, which has already checked the value.
 #
 # Only the colours which go with the background change.  The selection
@@ -431,8 +432,8 @@ proc ::tk::SetAppearance {appearance} {
     }
 
     # The themed widgets are kept in step only where tk_setPalette keeps
-    # them: the default theme on X11.
-    set themed [expr {[tk windowingsystem] eq "x11"
+    # them: the default theme on X11 and Wayland.
+    set themed [expr {[tk windowingsystem] in {x11 wayland}
 	    && [ttk::style theme use] eq "default"}]
 
     # A palette goes below the priority a user's X resources have, so that a

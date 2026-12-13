@@ -210,7 +210,7 @@ static int pendingRootIsMenubar = 0;
 static int pendingRootIsPassive = 0;
 
 /* Menu stack management. */
-static void MenuStackWindowEventProc(ClientData clientData, XEvent *eventPtr);
+static void MenuStackWindowEventProc(void *clientData, XEvent *eventPtr);
 static void MenuStackPop(int toDepth);
 static int MenuStackFindLevel(TkMenu *menuPtr);
 static int MenuIsPassive(TkMenu *menuPtr);
@@ -453,7 +453,7 @@ TkpDestroyMenu(TkMenu *menuPtr)
         wmPtr->menubarMenuPtr = NULL;
         wmPtr->menubar = NULL;
         wmPtr->menuHeight = 0;
-        winPtr->internalBorderTop = 0;
+        TkWaylandUpdateMenubarOffset(winPtr);
 
         if (popup) {
             TkWaylandPopupDestroy(popup);
@@ -592,7 +592,7 @@ TkpMenuNewEntry(TCL_UNUSED(TkMenuEntry *)) /* mePtr */
  */
 
 static void
-MenuStackWindowEventProc(ClientData clientData, XEvent *eventPtr)
+MenuStackWindowEventProc(void *clientData, XEvent *eventPtr)
 {
     TkMenu *menuPtr = (TkMenu *)clientData;
     int i;
@@ -649,7 +649,7 @@ SetHelpMenu(TkMenu *menuPtr)
             && (cascadeEntryPtr->menuPtr->mainMenuPtr->tkwin != NULL)
             && (menuPtr->mainMenuPtr->tkwin != NULL)) {
             TkMenu *mainMenuPtr = cascadeEntryPtr->menuPtr->mainMenuPtr;
-            char *helpMenuName = (char *)ckalloc(strlen(Tk_PathName(
+            char *helpMenuName = (char *)Tcl_Alloc(strlen(Tk_PathName(
                                                                     mainMenuPtr->tkwin)) + strlen(".help") + 1);
             strcpy(helpMenuName, Tk_PathName(mainMenuPtr->tkwin));
             strcat(helpMenuName, ".help");
@@ -659,7 +659,7 @@ SetHelpMenu(TkMenu *menuPtr)
             } else {
                 cascadeEntryPtr->entryFlags &= ~ENTRY_HELP_MENU;
             }
-            ckfree(helpMenuName);
+            Tcl_Free(helpMenuName);
         }
     }
 }
@@ -685,7 +685,7 @@ SetHelpMenu(TkMenu *menuPtr)
 void
 TkpComputeMenubarGeometry(TkMenu *menuPtr)
 {
-    Tk_Font tkfont;
+    Tk_Font menuFont, tkfont;
     Tk_FontMetrics menuMetrics;
     Tk_FontMetrics entryMetrics;
     Tk_FontMetrics *fmPtr;
@@ -705,8 +705,8 @@ TkpComputeMenubarGeometry(TkMenu *menuPtr)
         return;
     }
 
-    tkfont = Tk_GetFontFromObj(menuPtr->tkwin, menuPtr->fontPtr);
-    Tk_GetFontMetrics(tkfont, &menuMetrics);
+    menuFont = Tk_GetFontFromObj(menuPtr->tkwin, menuPtr->fontPtr);
+    Tk_GetFontMetrics(menuFont, &menuMetrics);
 
     Tk_GetPixelsFromObj(NULL, menuPtr->tkwin, menuPtr->borderWidthObj,
                         &borderWidth);
@@ -717,6 +717,7 @@ TkpComputeMenubarGeometry(TkMenu *menuPtr)
     for (i = 0; i < menuPtr->numEntries; i++) {
         mePtr = menuPtr->entries[i];
         if (mePtr->fontPtr == NULL) {
+            tkfont = menuFont;
             fmPtr = &menuMetrics;
         } else {
             tkfont = Tk_GetFontFromObj(menuPtr->tkwin, mePtr->fontPtr);
@@ -815,6 +816,14 @@ TkpComputeMenubarGeometry(TkMenu *menuPtr)
                      mePtr->x, mePtr->y, mePtr->width, mePtr->height);
         }
     }
+
+    /*
+     * The menubar is drawn into its own surface and its window is never
+     * mapped, so TkEventuallyRedrawMenu() does not redraw it.  Redraw it
+     * after every change, even if its size did not change.
+     */
+    Tcl_CancelIdleCall((Tcl_IdleProc *)TkpDisplayMenu, menuPtr);
+    Tcl_DoWhenIdle((Tcl_IdleProc *)TkpDisplayMenu, menuPtr);
 }
 
 /*
@@ -1275,10 +1284,7 @@ MenubarReqProc(
     TkRecomputeMenu(wmPtr->menubarMenuPtr);
     wmPtr->menuHeight = wmPtr->menubarMenuPtr->totalHeight;
     if (wmPtr->menuHeight < 18) wmPtr->menuHeight = 20;
-
-    Tk_SetInternalBorderEx((Tk_Window)winPtr, winPtr->internalBorderLeft,
-            winPtr->internalBorderRight, wmPtr->menuHeight,
-            winPtr->internalBorderBottom);
+    TkWaylandUpdateMenubarOffset(winPtr);
 
     if (!(wmPtr->flags & WM_NEVER_MAPPED)) {
         TkWaylandMenubarCreateOrResize(winPtr);
@@ -1360,8 +1366,7 @@ TkpSetWindowMenuBar(
         wmPtr->menubar        = NULL;
         wmPtr->menubarMenuPtr = NULL;
         wmPtr->menuHeight     = 0;
-	Tk_SetInternalBorderEx(tkwin, winPtr->internalBorderLeft,
-	    winPtr->internalBorderRight, 0, winPtr->internalBorderBottom);
+	TkWaylandUpdateMenubarOffset(winPtr);
         return;
     }
 
@@ -1371,9 +1376,7 @@ TkpSetWindowMenuBar(
         TkRecomputeMenu(menuPtr);
         wmPtr->menuHeight = menuPtr->totalHeight;
         if (wmPtr->menuHeight < 18) wmPtr->menuHeight = 20;
-        Tk_SetInternalBorderEx((Tk_Window)winPtr, winPtr->internalBorderLeft,
-                winPtr->internalBorderRight, wmPtr->menuHeight,
-                winPtr->internalBorderBottom);
+        TkWaylandUpdateMenubarOffset(winPtr);
 
         /* Just resize/redraw the existing popup. */
         if (!(wmPtr->flags & WM_NEVER_MAPPED)) {
@@ -1396,10 +1399,7 @@ TkpSetWindowMenuBar(
     TkRecomputeMenu(menuPtr);
     wmPtr->menuHeight = menuPtr->totalHeight;
     if (wmPtr->menuHeight < 18) wmPtr->menuHeight = 20;
-
-    Tk_SetInternalBorderEx((Tk_Window)winPtr, winPtr->internalBorderLeft,
-            winPtr->internalBorderRight, wmPtr->menuHeight,
-            winPtr->internalBorderBottom);
+    TkWaylandUpdateMenubarOffset(winPtr);
 
     if (wmPtr->flags & WM_NEVER_MAPPED) {
         DEBUG_LOG("TkpSetWindowMenuBar: deferring menubar setup "
@@ -1475,11 +1475,7 @@ TkWaylandMenubarCreateOrResize(
     if (mbH < 18) mbH = 20;
     wmPtr->menuHeight = mbH;
     mbW = width;
-
-    if (winPtr->internalBorderTop != mbH) {
-        Tk_SetInternalBorderEx((Tk_Window)winPtr, winPtr->internalBorderLeft,
-                winPtr->internalBorderRight, mbH, winPtr->internalBorderBottom);
-    }
+    TkWaylandUpdateMenubarOffset(winPtr);
 
     DEBUG_LOG("TkWaylandMenubarCreateOrResize: creating menubar popup %dx%d", mbW, mbH);
 
@@ -2200,9 +2196,7 @@ DrawMenuEntryIndicator(
     int top, left;
     int activeBorderWidth;
     int size;
-    int radius;
     NVGcolor markColor;
-    NVGcolor bgColor;
     int isRadio = (mePtr->type == RADIO_BUTTON_ENTRY);
     int isCheck = (mePtr->type == CHECK_BUTTON_ENTRY);
 
@@ -2214,20 +2208,21 @@ DrawMenuEntryIndicator(
         menuPtr->activeBorderWidthPtr, &activeBorderWidth);
 
     /* Calculate indicator position - centered vertically in the entry. */
+
+    /* top is the vertical CENTER of the indicator. */
     top = y + height / 2;
 
     /* Determine indicator size - proportional to entry height. */
     size = MenuIndicatorSize(isCheck, height);
-    radius = size / 2;
 
     /*
      * left is the horizontal CENTER of the indicator: skip the left
      * padding, then half the indicator, so its left edge sits MENU_PAD_LEFT
      * pixels inside the entry instead of being clipped by the menu edge.
      */
-    left = x + activeBorderWidth + MENU_PAD_LEFT + radius;
+    left = x + activeBorderWidth + MENU_PAD_LEFT + size / 2;
 
-    /* Determine colors based on state. */
+    /* Determine markColor based on state. */
     if (mePtr->state == ENTRY_DISABLED) {
         if (disableColor) {
             markColor = TkWaylandXColorToNVG(disableColor);
@@ -2235,7 +2230,6 @@ DrawMenuEntryIndicator(
         } else {
             markColor = nvgRGBA(160, 160, 160, 180);
         }
-        bgColor = nvgRGBA(240, 240, 240, 255);
     } else {
         /* Use the indicator color if specified, otherwise use text color. */
         if (indicatorColor) {
@@ -2243,56 +2237,30 @@ DrawMenuEntryIndicator(
         } else {
             markColor = textColor;
         }
-        /* Clean white background. */
-        bgColor = nvgRGBA(255, 255, 255, 255);
     }
 
-    /* Draw the indicator with white background and no outline. */
+    /* Draw the indicator if the menu entry is selected */
     if (isCheck) {
-        /* Checkbox - square with white background. */
-
-        /* White background. */
-        nvgBeginPath(vg);
-        nvgRect(vg,
-            left - size/2,
-            top - size/2,
-            size, size);
-        nvgFillColor(vg, bgColor);
-        nvgFill(vg);
-
         /* Draw check mark when selected. */
         if (mePtr->entryFlags & ENTRY_SELECTED) {
-            float inset = size * 0.15f;
-            float checkSize = size - 2 * inset;
+	    x = left - size/2;
+	    y = top  - size/2;
 
             nvgBeginPath(vg);
-            nvgMoveTo(vg,
-                left - checkSize/3,
-                top);
-            nvgLineTo(vg,
-                left - checkSize/8,
-                top + checkSize/2.8f);
-            nvgLineTo(vg,
-                left + checkSize/2.8f,
-                top - checkSize/3);
-            nvgStrokeWidth(vg, 2.0f);
+            nvgMoveTo(vg, x + size*0.25f, y + size*0.5f);
+            nvgLineTo(vg, x + size*0.5f,  y + size*0.75f);
+            nvgLineTo(vg, x + size*0.75f, y + size*0.25f);
             nvgStrokeColor(vg, markColor);
+            nvgStrokeWidth(vg, 2.0f);
+	    nvgLineCap(vg, NVG_ROUND);
+	    nvgLineJoin(vg, NVG_ROUND);
             nvgStroke(vg);
         }
     } else if (isRadio) {
-        /* Radio button - circle with white background. */
-
-        /* White background. */
-        nvgBeginPath(vg);
-        nvgCircle(vg, left, top, radius);
-        nvgFillColor(vg, bgColor);
-        nvgFill(vg);
-
         /* Draw center dot when selected. */
         if (mePtr->entryFlags & ENTRY_SELECTED) {
-            float dotRadius = radius * 0.45f;
             nvgBeginPath(vg);
-            nvgCircle(vg, left, top, dotRadius);
+            nvgCircle(vg, left, top, size*0.225f);
             nvgFillColor(vg, markColor);
             nvgFill(vg);
         }
@@ -2513,7 +2481,7 @@ DrawMenuEntryLabel(
                         && block.width > 0 && block.height > 0) {
                     int bw = block.width, bh = block.height;
                     size_t nbytes = (size_t)bw * (size_t)bh * 4;
-                    unsigned char *rgba = (unsigned char *)ckalloc(nbytes);
+                    unsigned char *rgba = (unsigned char *)Tcl_Alloc(nbytes);
                     if (rgba) {
                         int row, col;
                         for (row = 0; row < bh; row++) {
@@ -2532,7 +2500,7 @@ DrawMenuEntryLabel(
                         }
 
                         int nvgImg = nvgCreateImageRGBA(vg, bw, bh, 0, rgba);
-                        ckfree(rgba);
+                        Tcl_Free(rgba);
                         if (nvgImg != 0) {
                             NVGpaint paint = nvgImagePattern(vg,
                                 (float)imageX, (float)imageY,
@@ -2564,7 +2532,7 @@ DrawMenuEntryLabel(
             if (bp != NULL && bp->isBitmap && bp->bitmapData != NULL
                     && imageWidth > 0 && imageHeight > 0) {
                 size_t numPixels = (size_t)imageWidth * (size_t)imageHeight;
-                unsigned char *rgba = (unsigned char *)ckalloc(numPixels * 4);
+                unsigned char *rgba = (unsigned char *)Tcl_Alloc(numPixels * 4);
                 if (rgba) {
                     unsigned char fg_r = (unsigned char)(textColor.r * 255.0f);
                     unsigned char fg_g = (unsigned char)(textColor.g * 255.0f);
@@ -2601,7 +2569,7 @@ DrawMenuEntryLabel(
 
                     int nvgImg = nvgCreateImageRGBA(vg,
                         imageWidth, imageHeight, 0, rgba);
-                    ckfree(rgba);
+                    Tcl_Free(rgba);
                     if (nvgImg != 0) {
                         NVGpaint paint = nvgImagePattern(vg,
                             (float)imageX, (float)imageY,
@@ -3033,6 +3001,8 @@ TkpMenuButtonPostMenu(
         y += w->changes.y;
         w = w->parentPtr;
     }
+    /* The toplevel is below its menubar in the GLFW window. */
+    y += TkWaylandMenubarOffset(toplevel);
 
     btnW = Tk_Width((Tk_Window)buttonWin);
     btnH = Tk_Height((Tk_Window)buttonWin);
@@ -3112,7 +3082,14 @@ MenuStackPop(
         memset(entry, 0, sizeof(*entry));
         if (poppedTkwin) {
             Tk_DeleteEventHandler(poppedTkwin, StructureNotifyMask,
-            MenuStackWindowEventProc, (ClientData)poppedMenuPtr);
+            MenuStackWindowEventProc, poppedMenuPtr);
+	    ((TkWindow *)poppedTkwin)->flags &= ~TK_MAPPED;
+
+	    /* Release the grab of tk_popup, as an X server would. */
+	    if (((TkWindow *)poppedTkwin)->dispPtr->eventualGrabWinPtr
+		    == (TkWindow *)poppedTkwin) {
+		Tk_Ungrab(poppedTkwin);
+	    }
         }
     }
 }
@@ -3456,10 +3433,30 @@ MenuDrawScrollIndicators(
 MODULE_SCOPE void
 TkWaylandMenuDismissAll(void)
 {
+    Tcl_Interp *interp = NULL;
+
     DEBUG_LOG("TkWaylandMenuDismissAll called");
 
     if (menuStackDepth > 0) {
+	if (menuStack[0].menuPtr && !menuStack[0].passive) {
+	    interp = menuStack[0].menuPtr->interp;
+	}
         MenuStackPop(0);
+    }
+    if (interp) {
+	/* Not unposted by the Tcl bindings: clean up as they would. */
+	int result;
+
+	Tcl_Preserve(interp);
+	result = Tcl_EvalEx(interp,
+		"if {[info exists ::tk::Priv(popup)]"
+		" && ($::tk::Priv(popup) ne {} || $::tk::Priv(postedMb) ne {})}"
+		" {::tk::MenuUnpost {}}", TCL_INDEX_NONE, TCL_EVAL_GLOBAL);
+	if (result != TCL_OK) {
+	    Tcl_AddErrorInfo(interp, "\n    (unposting menus)");
+	    Tcl_BackgroundException(interp, result);
+	}
+	Tcl_Release(interp);
     }
 
     /*
@@ -3521,7 +3518,7 @@ TkWaylandMenubarDestroy(
     wmPtr->menubarMenuPtr = NULL;
     wmPtr->menuHeight = 0;
     if (winPtr) {
-        winPtr->internalBorderTop = 0;
+        TkWaylandUpdateMenubarOffset(winPtr);
     }
     /* Do NOT destroy the main window. */
 }
@@ -3879,7 +3876,10 @@ TkWaylandPostMenuAtAnchor(
     }
 
     Tk_CreateEventHandler(menuPtr->tkwin, StructureNotifyMask,
-                       MenuStackWindowEventProc, (ClientData)menuPtr);
+                       MenuStackWindowEventProc, menuPtr);
+
+    /* Mapped while posted, as on X11, so that [$menu unpost] works. */
+    ((TkWindow *)menuPtr->tkwin)->flags |= TK_MAPPED;
 
     MenuDrawIntoPopup(menuPtr, popup);
 
@@ -5776,7 +5776,7 @@ TkWaylandPostVirtualEvent(
      * macosx/tkMacOSXMenu.c.
      */
 
-    strippedName = (char *)ckalloc(nameLen - 3); /* Name + NUL */
+    strippedName = (char *)Tcl_Alloc(nameLen - 3); /* Name + NUL */
     if (!strippedName) {
         return;
     }
@@ -5803,7 +5803,7 @@ TkWaylandPostVirtualEvent(
     event.same_screen = True;
     event.name = Tk_GetUid(strippedName);
 
-    ckfree(strippedName);
+    Tcl_Free(strippedName);
 
     DEBUG_LOG("TkWaylandPostVirtualEvent: posting <<%s>> on %s",
              Tk_GetUid(event.name), Tk_PathName((Tk_Window)winPtr));

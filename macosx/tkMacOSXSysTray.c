@@ -264,8 +264,8 @@ MacSystrayObjCmd(
 	    icon = TkMacOSXGetNSImageFromTkImage(d, tk_image,
 						 width, height);
 	    [statusItem setImagewithImage: icon];
-	    Tk_FreeImage(tk_image);
 	}
+	Tk_FreeImage(tk_image);
 
 	/*
 	 * Set the text for the tooltip.
@@ -424,8 +424,8 @@ static int SysNotifyObjCmd(
      * Wish shows correctly as the calling app rather than Script Editor.
      */
 
-    NSString *title = [NSString stringWithUTF8String: Tcl_GetString(objv[1])];
-    NSString *message = [NSString stringWithUTF8String: Tcl_GetString(objv[2])];
+    NSString *title = [[TKNSString alloc] initWithTclObj:objv[1]];
+    NSString *message = [[TKNSString alloc] initWithTclObj:objv[2]];
     NSMutableString *notify = [NSMutableString new];
     [notify appendString: @"display notification "];
     [notify appendString:@"\""];
@@ -434,6 +434,8 @@ static int SysNotifyObjCmd(
     [notify appendString:@" with title \""];
     [notify appendString:title];
     [notify appendString:@"\""];
+    [message release];
+    [title release];
     NSAppleScript *scpt = [[[NSAppleScript alloc] initWithSource:notify] autorelease];
     NSDictionary *errorInfo;
     NSAppleEventDescriptor *result = [scpt executeAndReturnError:&errorInfo];
