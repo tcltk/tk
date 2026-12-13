@@ -640,6 +640,8 @@ MODULE_SCOPE int         TkWaylandBeginDraw(Drawable drawable, GC gc, TkWaylandD
 MODULE_SCOPE void        TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr);
 MODULE_SCOPE void        TkWaylandFlushOpenFrame(void);
 MODULE_SCOPE NVGcontext *TkWaylandGetNVGContext(Drawable drawable);
+MODULE_SCOPE void TkWaylandCancelOpenFrame(void);
+MODULE_SCOPE void TkWaylandCancelOpenFrameForWindow(TkWindow *winPtr);
 MODULE_SCOPE NVGcontext *TkWaylandGetNVGContextForMeasure(void);
 MODULE_SCOPE void        TkWaylandFlushConfigures(void);
 MODULE_SCOPE int         tkWaylandServerDecorations;

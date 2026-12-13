@@ -428,13 +428,27 @@ typedef struct TkWaylandOpenFrame {
     TkWindow *toplevelPtr;
     TkWindow *clipWinPtr;
     NVGcontext *vg;
+    Tcl_Interp *interp;
     float scale;
     int width;
     int height;
     int draws;
 } TkWaylandOpenFrame;
 
-static TkWaylandOpenFrame openFrame = {NULL, NULL, NULL, NULL, 0.0f, 0, 0, 0};
+/*
+ * One open frame per thread, not one per process: Tk may run several
+ * interpreters on one thread and several threads each with its own
+ * interpreter, and a single static openFrame let one interpreter's
+ * BeginDraw fold into, flush, or cancel another's frame. Tcl_GetThreadData
+ * gives each thread its own slot; the interp field below separates
+ * interpreters sharing a thread. Access only through OPEN_FRAME().
+ */
+static Tcl_ThreadDataKey openFrameKey;
+#define OPEN_FRAME() \
+    ((*(TkWaylandOpenFrame *) Tcl_GetThreadData(&openFrameKey, \
+            sizeof(TkWaylandOpenFrame))))
+/* Shorthand kept for the existing sites; all of them mean this thread's frame. */
+#define openFrame OPEN_FRAME()
 /*
  * TkWaylandWindowIsInTree --
  *
@@ -494,6 +508,61 @@ TkWaylandWindowIsInTree(
  *      frame state, and clear TKWL_IS_DRAWING. Leaves no framebuffer
  *      bound.
  */
+
+/*
+ * TkWaylandCancelOpenFrame --
+ *
+ *      Cancel the open frame without drawing its clip mask. Used when
+ *      the frame's window is going away: drawing the mask would touch
+ *      a window that is dead, half-built, or a different window that
+ *      reused the same address.
+ */
+MODULE_SCOPE void
+TkWaylandCancelOpenFrame(void)
+{
+    glfwTkInfo *infoPtr;
+    if (openFrame.glfwWindow == NULL || openFrame.vg == NULL) {
+        return;
+    }
+    infoPtr = getGlfwTkInfo(openFrame.glfwWindow);
+    if (infoPtr != NULL) {
+        infoPtr->flags &= ~TKWL_IS_DRAWING;
+    }
+    nvgCancelFrame(openFrame.vg);
+    openFrame.glfwWindow = NULL;
+    openFrame.vg = NULL;
+    openFrame.toplevelPtr = NULL;
+    openFrame.clipWinPtr = NULL;
+    openFrame.interp = NULL;
+    openFrame.draws = 0;
+}
+
+/*
+ * TkWaylandCancelOpenFrameForWindow --
+ *
+ *      If winPtr is the open frame's clip window or its toplevel,
+ *      cancel the frame. Call this from every window-destroy path
+ *      (toplevel via TkWaylandDestroyWindow, child windows via the
+ *      generic destroy path that calls TkpDestroyWindow) BEFORE the
+ *      TkWindow is freed or unlinked, while winPtr is still live.
+ *      Equality is enough here: this runs at destroy time, not at
+ *      flush time, so the pointer cannot yet have been reused.
+ *      Cancelling on any destroy of an ancestor is also correct,
+ *      because destroying an ancestor frees the clip window too;
+ *      callers that destroy a subtree should pass the subtree root.
+ */
+MODULE_SCOPE void
+TkWaylandCancelOpenFrameForWindow(
+    TkWindow *winPtr)
+{
+    if (winPtr == NULL || openFrame.glfwWindow == NULL) {
+        return;
+    }
+    if (openFrame.clipWinPtr == winPtr
+            || openFrame.toplevelPtr == winPtr) {
+        TkWaylandCancelOpenFrame();
+    }
+}
 
 MODULE_SCOPE void
 TkWaylandFlushOpenFrame(void)
@@ -570,6 +639,29 @@ TkWaylandFlushOpenFrame(void)
         return;
     }
 
+    /*
+     * IsInTree only proves the pointer value is in the live tree.
+     * It does NOT prove this is the same window BeginDraw saw:
+     * button.test destroys .l and creates a new .l at the same
+     * address, so the new window passes IsInTree while it is still
+     * half-built (privatePtr == NULL, not yet mapped/created).
+     * The mask path (tkWaylandDrawClipMask/getBounds) dereferences
+     * clipWinPtr->privatePtr, so a half-built window segfaults
+     * here. Because IsInTree just proved the pointer is live,
+     * dereferencing it now is safe -- unlike before the check.
+     * Cancel instead of drawing a mask for a window that is not
+     * ready; its next expose will redraw it.
+     */
+    if ((clipWinPtr->flags & TK_ALREADY_DEAD)
+            || clipWinPtr->privatePtr == NULL
+            || !Tk_IsMapped(clipWinPtr)) {
+        nvgCancelFrame(vg);
+        infoPtr->flags &= ~TKWL_IS_DRAWING;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
+    }
+
     if (IsUnmappedEmptyRoot(toplevelPtr)) {
         nvgCancelFrame(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
@@ -615,6 +707,7 @@ TkWaylandFlushOpenFrame(void)
     openFrame.vg = NULL;
     openFrame.toplevelPtr = NULL;
     openFrame.clipWinPtr = NULL;
+    openFrame.interp = NULL;
     openFrame.draws = 0;
 }
 
@@ -1559,6 +1652,14 @@ TkWaylandDestroyWindow(GLFWwindow *glfwWindow)
     if (shutdownInProgress) {
 	return;
     }
+    /* Cancel any open frame for this toplevel BEFORE its info/GL
+     * objects go away; flushing it would draw into a dead window. */
+    {
+        glfwTkInfo *infoPtr = getGlfwTkInfo(glfwWindow);
+        if (infoPtr != NULL && infoPtr->winPtr != NULL) {
+            TkWaylandCancelOpenFrameForWindow(infoPtr->winPtr);
+        }
+    }
     /* Drop cursor-module references before the handle goes stale. */
     TkWaylandCursorForgetWindow(glfwWindow);
     destroyGlfwTkInfo(glfwWindow);
@@ -1794,10 +1895,21 @@ TkWaylandBeginDraw(
      * would pop BeginFrame's save and corrupt the next folded draw.
      */
     nvgSave(dcPtr->vg);
+    /*
+     * Same thread, different interpreter: the previous frame belongs
+     * to another interp and must not absorb this draw.
+     */
+    if (openFrame.glfwWindow != NULL && openFrame.interp != NULL
+            && winPtr->mainPtr != NULL
+            && openFrame.interp != winPtr->mainPtr->interp) {
+        TkWaylandFlushOpenFrame();
+    }
     openFrame.glfwWindow = glfwWindow;
     openFrame.vg = dcPtr->vg;
     openFrame.toplevelPtr = winPtr;
     openFrame.clipWinPtr = childPtr;
+    openFrame.interp = (winPtr->mainPtr != NULL)
+            ? winPtr->mainPtr->interp : NULL;
     openFrame.scale = scale;
     openFrame.width = Tk_Width(winPtr);
     openFrame.height = Tk_Height(winPtr) + TkWaylandMenubarOffset(winPtr);
