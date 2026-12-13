@@ -9736,20 +9736,62 @@ extern int mojibake_cannot_start_line_at(const char *buf, size_t byteLen, size_t
 
 static Tcl_Size
 WordBreakIndex(
+    const TkTextIndex *indexPtr,/* Index of the first byte of the chunk. */
     TkTextSegment *segPtr,	/* Segment of the chunk. */
     Tcl_Size byteOffset,	/* Offset of the chunk in the segment. */
     Tcl_Size bytesThatFit)	/* Number of bytes of the chunk which fit. */
 {
-    Tcl_Size want = bytesThatFit + WORD_BREAK_CONTEXT;
+    Tcl_Size pre, want;
     Tcl_Size len = segPtr->size - byteOffset;
     Tcl_Size n, i, best = -1;
     Tcl_DString text;
     const char *chars;
     unsigned char *breaks;
 
+    TkTextSegment *prevPtr;
+
+    /*
+     * Segmentation depends on where it starts, so collect the text which
+     * precedes the chunk in this line. Marks (the insert cursor) split
+     * segments and must not change the result.
+     */
+
     Tcl_DStringInit(&text);
-    Tcl_DStringAppend(&text, segPtr->body.chars + byteOffset, len < want ? len : want);
-    if (len < want) {
+    for (prevPtr = indexPtr->linePtr->segPtr; prevPtr && prevPtr != segPtr;
+	    prevPtr = prevPtr->nextPtr) {
+	if (prevPtr->size == 0) {
+	    continue;
+	}
+	if (prevPtr->typePtr == &tkTextCharType) {
+	    Tcl_DStringAppend(&text, prevPtr->body.chars, prevPtr->size);
+	} else {
+	    Tcl_DStringSetLength(&text, 0);	/* Image or window. */
+	}
+    }
+    Tcl_DStringAppend(&text, segPtr->body.chars, byteOffset);
+
+    /*
+     * White space ends a dictionary run, so nothing before the last one
+     * matters.
+     */
+
+    pre = Tcl_DStringLength(&text);
+    for (i = pre; i > 0; --i) {
+	char c = Tcl_DStringValue(&text)[i - 1];
+
+	if (c == ' ' || c == '\t') {
+	    break;
+	}
+    }
+    if (i > 0) {
+	memmove(Tcl_DStringValue(&text), Tcl_DStringValue(&text) + i, pre - i);
+	pre -= i;
+	Tcl_DStringSetLength(&text, pre);
+    }
+    want = pre + bytesThatFit + WORD_BREAK_CONTEXT;
+    Tcl_DStringAppend(&text, segPtr->body.chars + byteOffset,
+	    len < want - pre ? len : want - pre);
+    if (len < want - pre) {
 	TkTextSegment *nextPtr;
 
 	for (nextPtr = segPtr->nextPtr; nextPtr && Tcl_DStringLength(&text) < want;
@@ -9767,7 +9809,7 @@ WordBreakIndex(
     }
     n = Tcl_DStringLength(&text);
 
-    if (n == bytesThatFit) {
+    if (n == pre + bytesThatFit) {
 	/*
 	 * The chunk ends its segment, and no text follows (end of line, image,
 	 * window...): its end is a break.
@@ -9781,7 +9823,7 @@ WordBreakIndex(
     breaks = (unsigned char *)Tcl_Alloc(3 * (n + 1));
     mojibake_line_breaks_with_dict(chars, (size_t) n, breaks,
 	    breaks + (n + 1), breaks + 2 * (n + 1));
-    for (i = bytesThatFit; i > 0; --i) {
+    for (i = pre + bytesThatFit; i > pre; --i) {
 	/*
 	 * A break is only usable if the next line would not start
 	 * with a character that may not start a line.
@@ -9791,11 +9833,11 @@ WordBreakIndex(
 	}
 	switch (chars[i - 1]) {
 	case ' ': case '\t': case '\n': case '\v': case '\f': case '\r':
-	    best = i;
+	    best = i - pre;
 	    break;
 	default:
 	    if (breaks[i] && breaks[(n + 1) + i] && breaks[2 * (n + 1) + i]) {
-		best = i;
+		best = i - pre;
 	    }
 	    break;
 	}
@@ -9832,7 +9874,7 @@ WordBreakIndex(
 int
 TkTextCharLayoutProc(
     TCL_UNUSED(TkText *),	/* Text widget being layed out. */
-    TCL_UNUSED(TkTextIndex *),	/* Index of first character to lay out
+    TkTextIndex *indexPtr,	/* Index of first character to lay out
 				 * (corresponds to segPtr and offset). */
     TkTextSegment *segPtr,	/* Segment being layed out. */
     Tcl_Size byteOffset,	/* Byte offset within segment of first
@@ -9857,7 +9899,8 @@ TkTextCharLayoutProc(
 #endif
     Tk_Font tkfont;
     int nextX;
-    Tcl_Size bytesThatFit;
+    Tcl_Size bytesThatFit, segBytes;
+    Tcl_DString run;
     CharInfo *ciPtr;
     char *p;
     TkTextSegment *nextPtr;
@@ -9884,7 +9927,38 @@ TkTextCharLayoutProc(
      * even if no pixel of them is visible.
      */
 
+    /*
+     * Marks, such as the insert cursor, split the text into several segments.
+     * Where the line is cut must not depend on that, so fit the text as if
+     * the marks were absent, and then take no more than this segment's part.
+     */
+
+    segBytes = maxBytes;
+    Tcl_DStringInit(&run);
     p = segPtr->body.chars + byteOffset;
+    Tcl_DStringAppend(&run, p, maxBytes);
+    if (byteOffset + maxBytes == segPtr->size && maxBytes > 0
+	    && p[maxBytes - 1] != '\t' && p[maxBytes - 1] != '\n') {
+	for (nextPtr = segPtr->nextPtr; nextPtr; nextPtr = nextPtr->nextPtr) {
+	    const char *tab;
+
+	    if (nextPtr->typePtr == &tkTextLeftMarkType
+		    || nextPtr->typePtr == &tkTextRightMarkType) {
+		continue;
+	    }
+	    if (nextPtr->typePtr != &tkTextCharType) {
+		break;		/* Tag change, image, window... */
+	    }
+	    tab = (const char *)memchr(nextPtr->body.chars, '\t', nextPtr->size);
+	    Tcl_DStringAppend(&run, nextPtr->body.chars,
+		    tab ? tab + 1 - nextPtr->body.chars : nextPtr->size);
+	    if (tab) {
+		break;
+	    }
+	}
+    }
+    p = Tcl_DStringValue(&run);
+    maxBytes = Tcl_DStringLength(&run);
     tkfont = chunkPtr->stylePtr->sValuePtr->tkfont;
 
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
@@ -9955,28 +10029,29 @@ TkTextCharLayoutProc(
     }
 
     /*
-     * Forward-snap the fitted cut past a character that may not
-     * start a line. The snap above only moves the cut backward
-     * to a cluster boundary; it can still leave the cut exactly
-     * before Lao U+0EC6 or Khmer U+17D4. When no allowed break
-     * is found later, LayoutDLine falls back to cutting at this
-     * chunk's full fitted length, and the next line would start
-     * with the repetition sign. Pull the whole cluster onto this line instead:
-     * a repetition sign belongs to the preceding word, so it
-     * stays with it even if that overflows the width by one
-     * cluster. This only changes the fallback cut -- when a
-     * real break is found below, breakIndex trims the chunk
-     * back to that break anyway.
+     * If the cut is before a character which may not start a line, move it
+     * back to an earlier cluster boundary. It must never move forward: the
+     * chunk would overflow, and the layout would then depend on whether a
+     * mark (the insert cursor) splits the text there. If there is no such
+     * boundary, keep the cut.
      */
     if (bytesThatFit > 0 && bytesThatFit < maxBytes
 	    && mojibake_cannot_start_line_at(p, (size_t) maxBytes,
 					     (size_t) bytesThatFit)) {
-	size_t clusterEnd;
+	size_t cut = (size_t) bytesThatFit;
 
-	if (mojibake_grapheme_next(p, (size_t) maxBytes,
-		(size_t) bytesThatFit, &clusterEnd)
-		&& clusterEnd > (size_t) bytesThatFit) {
-	    bytesThatFit = (Tcl_Size) clusterEnd;
+	while (cut > 0 && mojibake_cannot_start_line_at(p,
+		(size_t) maxBytes, cut)) {
+	    size_t clusterStart;
+
+	    if (!mojibake_grapheme_prev(p, (size_t) maxBytes, cut,
+		    &clusterStart) || clusterStart >= cut) {
+		break;
+	    }
+	    cut = clusterStart;
+	}
+	if (cut > 0) {
+	    bytesThatFit = (Tcl_Size) cut;
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
 	    bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
 		    lineOffset + bytesThatFit, lineOffset, -1, chunkPtr->x,
@@ -10068,7 +10143,26 @@ TkTextCharLayoutProc(
 	    }
 	    Tcl_Free(ciPtr);
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
+	    Tcl_DStringFree(&run);
 	    return 0;
+	}
+    }
+
+    if (bytesThatFit > segBytes) {
+	bytesThatFit = segBytes;
+#ifdef TK_LAYOUT_WITH_BASE_CHUNKS
+	bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
+		lineOffset + maxBytes, lineOffset, lineOffset + segBytes,
+		chunkPtr->x, -1, 0, &nextX);
+#else /* !TK_LAYOUT_WITH_BASE_CHUNKS */
+	bytesThatFit = CharChunkMeasureChars(chunkPtr, p, maxBytes,
+		0, segBytes, chunkPtr->x, -1, 0, &nextX);
+#endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
+
+	/* A trailing space only gets the space left on the line. */
+	if (maxX >= 0 && nextX > maxX && bytesThatFit > 0
+		&& p[bytesThatFit - 1] == ' ') {
+	    nextX = maxX;
 	}
     }
 
@@ -10153,7 +10247,8 @@ TkTextCharLayoutProc(
 	     * Thai/Lao/Khmer/Myanmar is "complex context", which is breakable
 	     * pretty much anywhere absent dictionary input.
 	     */
-	    Tcl_Size best = WordBreakIndex(segPtr, byteOffset, bytesThatFit);
+	    Tcl_Size best = WordBreakIndex(indexPtr, segPtr, byteOffset,
+		    bytesThatFit);
 
 	    /* Also handle ASCII space / tab via UAX#14 already includes them,
 	     * but keep RTL forward scan for visual trailing separator */
@@ -10245,6 +10340,7 @@ TkTextCharLayoutProc(
 	    }
 	}
     }
+    Tcl_DStringFree(&run);
     return 1;
 }
 

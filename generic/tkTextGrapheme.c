@@ -651,18 +651,7 @@ WordBreaksWithDictInternal(const char *buf,
 		ForwardMaxMatchRun(buf, runStart, runEnd, gBreaks, wBreaks, lBreaks, dc);
 	    }
 	}
-	/*
-	 * Hang fix: guarantee forward progress. The run-scan above
-	 * normally leaves runEnd > i, but if it ever breaks on its
-	 * first cluster without advancing runEnd (e.g. a click
-	 * landing on a mark the scan cannot classify), the old
-	 * form `i = runEnd ? runEnd : i+clen' reassigned i to
-	 * itself and this while loop spun forever -- Wish hung
-	 * on a click into Thai text. Advancing by at least the
-	 * one codepoint decoded at i makes the loop terminate
-	 * no matter what the run-scan did.
-	 */
-	i = (runEnd > i) ? runEnd : i + clen;
+	i = runEnd ? runEnd : i+clen;
     }
 
     /*
