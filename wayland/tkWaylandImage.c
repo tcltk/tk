@@ -21,15 +21,6 @@
 #include "tkImgPhoto.h"
 #include "tkColor.h"
 #include "tkWaylandInt.h"
-
-/*
- * Batched drawing (tkWaylandInit.c): EndDraw no longer ends the
- * NanoVG frame, so anything that reads the backing FBO directly, or
- * deletes a texture a queued draw still references, must flush the
- * open frame first. Declared in tkWaylandInt.h; repeated here for
- * safety until that header is updated.
- */
-MODULE_SCOPE void TkWaylandFlushOpenFrame(void);
 #include <GLES3/gl3.h>
 #include <GLES3/gl3ext.h>
 #include <limits.h>

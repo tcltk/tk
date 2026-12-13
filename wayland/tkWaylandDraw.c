@@ -16,14 +16,6 @@
 #include "tkInt.h"
 #include "tkPort.h"
 #include "tkWaylandInt.h"
-
-/*
- * Batched drawing (tkWaylandInit.c): see the note on
- * TkWaylandFlushOpenFrame in tkWaylandImage.c. Declared in
- * tkWaylandInt.h; repeated here for safety until that header
- * is updated.
- */
-MODULE_SCOPE void TkWaylandFlushOpenFrame(void);
 #include <GLES3/gl3.h>
 #include "nanovg.h"
 #include <math.h>

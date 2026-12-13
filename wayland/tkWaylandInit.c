@@ -405,43 +405,55 @@ IsUnmappedEmptyRoot(TkWindow *winPtr)
 
 /*
  * Batched NanoVG frame state --
- * Historically BeginDraw called nvgBeginFrame and EndDraw called
- * tkWaylandDrawClipMask + nvgEndFrame, so every X call paid for a
- * full frame. The frame is now held open across consecutive
- * BeginDraw/EndDraw pairs for the SAME widget (same toplevel, clip
- * window, scale/size). BeginDraw does nvgSave + translate, EndDraw
- * does nvgRestore, and the clip mask is drawn exactly once, at
- * flush time. Any change of widget/toplevel/drawable/scale/size
- * flushes first.
- * Batching stops at the widget boundary on purpose: the clip mask
- * clears the whole depth buffer and draws one widget's mask, so a
- * single held-open frame cannot carry two different widgets' masks.
- * Flush points: renderFBO (present), Tk_ClipDrawableToRect
- * (bounds/clip change), any BeginDraw for a different widget /
- * drawable, and the safety-valve in EndDraw. Callers that read
- * back the FBO (XCopyArea, XGetImage), resize/recreate the FBO,
- * or lose the GL context MUST call TkWaylandFlushOpenFrame()
- * first. Pixmap draws keep their old per-call frame: they use a
- * different FBO, so a pixmap BeginDraw flushes any open window
- * frame first.
+ *
+ * Batches NanoVG drawing across consecutive BeginDraw/EndDraw pairs for the
+ * same widget (matching toplevel, clip window, scale, and size), instead of
+ * opening a new frame per call. BeginDraw saves state and translates;
+ * EndDraw restores. The clip mask is drawn once at flush time rather than
+ * per frame.
+ *
+ * A frame flushes when the widget, toplevel, drawable, scale, or size
+ * changes. Batching intentionally stops at widget boundaries because the
+ * clip mask clears the whole depth buffer, so one held-open frame can only
+ * carry one widget's mask. Additional flush points: renderFBO (present),
+ * Tk_ClipDrawableToRect, and a safety check in EndDraw. Callers that read
+ * back the FBO, resize/recreate it, or lose the GL context must call
+ * TkWaylandFlushOpenFrame() first. Pixmap draws use a separate FBO and keep
+ * their per-call frame; a pixmap BeginDraw flushes any open window frame
+ * first.
  */
+
 typedef struct TkWaylandOpenFrame {
-    GLFWwindow *glfwWindow; TkWindow *toplevelPtr; TkWindow *clipWinPtr;
-    NVGcontext *vg; float scale; int width; int height; int draws;
+    GLFWwindow *glfwWindow;
+    TkWindow *toplevelPtr;
+    TkWindow *clipWinPtr;
+    NVGcontext *vg;
+    float scale;
+    int width;
+    int height;
+    int draws;
 } TkWaylandOpenFrame;
+
 static TkWaylandOpenFrame openFrame = {NULL, NULL, NULL, NULL, 0.0f, 0, 0, 0};
 /*
  * TkWaylandWindowIsInTree --
  *
  *      Is target still a live window in the tree rooted at root?
  *      Walks childList/nextPtr starting at root, comparing pointer
- *      values only.  It NEVER dereferences target: target may be a
+ *      values only. It NEVER dereferences target: target may be a
  *      dangling pointer to a window freed since BeginDraw stored it,
  *      and even reading target->flags would segfault (that was the
  *      crash in the previous version of this guard, which walked
- *      target's parentPtr chain).  Every pointer this function
+ *      target's parentPtr chain). Every pointer this function
  *      dereferences is reachable from the live root, so it is live.
+ *
+ * Results:
+ *      1 if target is found in the tree rooted at root, 0 otherwise.
+ *
+ * Side effects:
+ *      None.
  */
+
 static int
 TkWaylandWindowIsInTree(
     TkWindow *root,
@@ -455,59 +467,97 @@ TkWaylandWindowIsInTree(
     if (root == target) {
         return 1;
     }
+
     for (child = root->childList; child != NULL; child = child->nextPtr) {
         if (TkWaylandWindowIsInTree(child, target)) {
             return 1;
         }
     }
+
     return 0;
 }
 
-MODULE_SCOPE void TkWaylandFlushOpenFrame(void);
+/*
+ * TkWaylandFlushOpenFrame --
+ *
+ *      Flushes any frame held open by the batched NanoVG draw path.
+ *      Validates the stored toplevel and clip window, then draws the
+ *      clip mask once and ends the frame. If anything has gone stale
+ *      (dead toplevel, destroyed clip window, unmapped root, invalid
+ *      FBO), the frame is cancelled instead.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May draw the clip mask, end the NanoVG frame, clear the open
+ *      frame state, and clear TKWL_IS_DRAWING. Leaves no framebuffer
+ *      bound.
+ */
+
 MODULE_SCOPE void
 TkWaylandFlushOpenFrame(void)
 {
-    glfwTkInfo *infoPtr; GLFWwindow *glfwWindow;
-    TkWindow *toplevelPtr, *clipWinPtr; NVGcontext *vg;
+    glfwTkInfo *infoPtr;
+    GLFWwindow *glfwWindow;
+    TkWindow *toplevelPtr, *clipWinPtr;
+    NVGcontext *vg;
     int fbWidth, fbHeight, status;
-    if (openFrame.glfwWindow == NULL || openFrame.vg == NULL) return;
-    glfwWindow = openFrame.glfwWindow; toplevelPtr = openFrame.toplevelPtr;
-    clipWinPtr = openFrame.clipWinPtr; vg = openFrame.vg;
+
+    if (openFrame.glfwWindow == NULL || openFrame.vg == NULL) {
+        return;
+    }
+
+    glfwWindow = openFrame.glfwWindow;
+    toplevelPtr = openFrame.toplevelPtr;
+    clipWinPtr = openFrame.clipWinPtr;
+    vg = openFrame.vg;
     infoPtr = getGlfwTkInfo(glfwWindow);
+
     /*
      * Validate the toplevel without trusting the stored pointer:
      * the GLFW window's own TkWindow must still be this toplevel.
      * Only after that match is it safe to dereference toplevelPtr.
      */
-    if (!isGlfwWindowValid(glfwWindow) || toplevelPtr == NULL
-            || infoPtr == NULL || infoPtr->winPtr != toplevelPtr
+    if (!isGlfwWindowValid(glfwWindow)
+            || toplevelPtr == NULL
+            || infoPtr == NULL
+            || infoPtr->winPtr != toplevelPtr
             || (toplevelPtr->flags & TK_ALREADY_DEAD)
             || !toplevelPtr->privatePtr
             || !toplevelPtr->privatePtr->glfwWindow) {
         nvgCancelFrame(vg);
-        if (infoPtr != NULL) infoPtr->flags &= ~TKWL_IS_DRAWING;
-        openFrame.glfwWindow = NULL; openFrame.vg = NULL; return;
+        if (infoPtr != NULL) {
+            infoPtr->flags &= ~TKWL_IS_DRAWING;
+        }
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
     }
+
     if (!(infoPtr->flags & TKWL_IS_DRAWING)) {
-        openFrame.glfwWindow = NULL; openFrame.vg = NULL; return;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
     }
+
     /*
      * The clip window is a raw pointer stored at BeginDraw time,
      * and the flush runs later -- in the next widget's BeginDraw,
-     * in a present, or in a direct FBO read.  Generic Tk code runs
+     * in a present, or in a direct FBO read. Generic Tk code runs
      * in between and can destroy that widget while its toplevel
-     * lives on.  Before batching, the mask was drawn immediately
+     * lives on. Before batching, the mask was drawn immediately
      * inside EndDraw, while the widget was guaranteed alive; now
      * it is not.
      *
      * DO NOT validate it by reading clipWinPtr->flags or walking
      * its parentPtr chain: if the window was freed, the pointer
      * is dangling and even that read segfaults -- that was the
-     * crash in the previous version of this guard.  Instead,
+     * crash in the previous version of this guard. Instead,
      * prove it is still live by finding the same pointer value
      * in the toplevel's live window tree
      * (TkWaylandWindowIsInTree), which dereferences only live
-     * windows reachable from the toplevel.  If it is not found,
+     * windows reachable from the toplevel. If it is not found,
      * the queued draws belong to a widget that is going away:
      * cancel the frame instead of handing a stale window to
      * tkWaylandDrawClipMask/getBounds.
@@ -515,35 +565,59 @@ TkWaylandFlushOpenFrame(void)
     if (!TkWaylandWindowIsInTree(toplevelPtr, clipWinPtr)) {
         nvgCancelFrame(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
-        openFrame.glfwWindow = NULL; openFrame.vg = NULL; return;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
     }
+
     if (IsUnmappedEmptyRoot(toplevelPtr)) {
-        nvgCancelFrame(vg); infoPtr->flags &= ~TKWL_IS_DRAWING;
-        openFrame.glfwWindow = NULL; openFrame.vg = NULL; return;
+        nvgCancelFrame(vg);
+        infoPtr->flags &= ~TKWL_IS_DRAWING;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
     }
+
     glfwMakeContextCurrent(glfwWindow);
     glfwGetFramebufferSize(glfwWindow, &fbWidth, &fbHeight);
     if (fbWidth <= 0 || fbHeight <= 0) {
-        nvgCancelFrame(vg); infoPtr->flags &= ~TKWL_IS_DRAWING;
-        openFrame.glfwWindow = NULL; openFrame.vg = NULL; return;
+        nvgCancelFrame(vg);
+        infoPtr->flags &= ~TKWL_IS_DRAWING;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
     }
+
     nvgluBindFramebuffer(toplevelPtr->privatePtr->fb);
     glViewport(0, 0, fbWidth, fbHeight);
+
     status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (status != GL_FRAMEBUFFER_COMPLETE) {
         DEBUG_LOG("FlushOpenFrame: FBO incomplete (status=0x%x)", status);
     }
+
     tkWaylandDrawClipMask(clipWinPtr, glfwWindow);
-    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+
     infoPtr->flags &= ~TKWL_IS_DRAWING;
-    nvgEndFrame(vg); nvgluBindFramebuffer(NULL);
-    /* Balance nvgBeginFrame's own nvgSave; per-draw saves are
-     * balanced by EndDraw. */
+    nvgEndFrame(vg);
+    nvgluBindFramebuffer(NULL);
+
+    /*
+     * Balance nvgBeginFrame's own nvgSave; per-draw saves are
+     * balanced by EndDraw.
+     */
     nvgRestore(vg);
-    openFrame.glfwWindow = NULL; openFrame.vg = NULL;
-    openFrame.toplevelPtr = NULL; openFrame.clipWinPtr = NULL;
+
+    openFrame.glfwWindow = NULL;
+    openFrame.vg = NULL;
+    openFrame.toplevelPtr = NULL;
+    openFrame.clipWinPtr = NULL;
     openFrame.draws = 0;
 }
+
 /*
  *----------------------------------------------------------------------
  *
