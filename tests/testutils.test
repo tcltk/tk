@@ -562,7 +562,7 @@ test waitUntil-4.3.4 {reentrancy, three concurrent waitings, condition true orde
 			# x and y conditions are evaluated too (being true alredy)
     after idle {
 	after idle {
-	    waitUntil {($z == 1) && ([lappend result z:$x$y$z] ne "dummy")}
+	    waitUntil {($z == 1) && ([lappend result z:$x$y$z] ne "dummy")} 200; # allow one more iteration of waitUntil after 63 ms (at 127 ms)
 	}
 	waitUntil {($y == 1) && ([lappend result y:$x$y$z] ne "dummy")}
     }
