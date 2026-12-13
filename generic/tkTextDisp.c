@@ -457,6 +457,10 @@ typedef struct CharInfo {
     const char *chars;		/* UTF characters to display. Actually points
 				 * into the baseChars of the base chunk. Only
 				 * valid after FinalizeBaseChunk(). */
+    bool drawn;		/* True once this chunk's style group has been
+				 * drawn in the current DisplayDLine() pass
+				 * (see CharDisplayProc). Reset by
+				 * DisplayDLine(). */
 } CharInfo;
 
 /*
@@ -2981,13 +2985,26 @@ LayoutDLine(
 	    Tcl_Free(chunkPtr);
 	}
 	if (breakByteOffset != breakChunkPtr->numBytes) {
-	    if (breakChunkPtr->undisplayProc != NULL) {
-		breakChunkPtr->undisplayProc(textPtr, breakChunkPtr);
+	    if (breakByteOffset <= 0) {
+		/*
+		 * A zero-length break would make this display line
+		 * advance zero bytes: every caller that loops on
+		 * LayoutDLine + byteCount (TkTextFindDisplayLineEnd,
+		 * MeasureUp, ...) would spin on the same index
+		 * forever.  Do not re-layout to zero; keep the chunk
+		 * whole -- the line is one break too long, but it
+		 * makes progress, and the next line starts after it.
+		 */
+		breakByteOffset = breakChunkPtr->numBytes;
+	    } else {
+		if (breakChunkPtr->undisplayProc != NULL) {
+		    breakChunkPtr->undisplayProc(textPtr, breakChunkPtr);
+		}
+		segPtr = TkTextIndexToSeg(&breakIndex, &byteOffset);
+		segPtr->typePtr->layoutProc(textPtr, &breakIndex, segPtr,
+			byteOffset, maxX, breakByteOffset, 0, wrapMode,
+			breakChunkPtr);
 	    }
-	    segPtr = TkTextIndexToSeg(&breakIndex, &byteOffset);
-	    segPtr->typePtr->layoutProc(textPtr, &breakIndex, segPtr,
-		    byteOffset, maxX, breakByteOffset, 0, wrapMode,
-		    breakChunkPtr);
 	}
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
 	/*
@@ -3745,6 +3762,7 @@ DisplayDLine(
     bool showInsertCursor = (textPtr->flags & INSERT_ON) != 0;
     bool solidUnfocussed =
 	    textPtr->insertUnfocussed == TK_TEXT_INSERT_NOFOCUS_SOLID;
+
 #ifndef TK_NO_DOUBLE_BUFFERING
     const int y = 0;
 #else
@@ -3753,6 +3771,22 @@ DisplayDLine(
     CharInfo ci;
 
     if (dlPtr->chunkPtr == NULL) return;
+
+#ifdef TK_DRAW_IN_CONTEXT
+    /*
+     * Each style group is drawn once per pass, by its first visible
+     * chunk (see CharDisplayProc). Reset the flags here so a redraw
+     * of the same line draws the groups again.
+     */
+
+    for (chunkPtr = dlPtr->chunkPtr; (chunkPtr != NULL);
+	    chunkPtr = chunkPtr->nextPtr) {
+	if (chunkPtr->displayProc == CharDisplayProc
+		&& chunkPtr->clientData != NULL) {
+	    ((CharInfo *) chunkPtr->clientData)->drawn = false;
+	}
+    }
+#endif
 
     display = Tk_Display(textPtr->tkwin);
 
@@ -3918,33 +3952,6 @@ DisplayDLine(
 		    display, pixmap, dlPtr->y + dlPtr->spaceAbove);
 	}
 
-	if (otherChunkPtr != NULL) {
-	    if ((textPtr->tkwin != NULL) && !(textPtr->flags & DESTROYED)) {
-		/*
-		 * Draw text within (i.e. "under") the block cursor.
-		 */
-
-		int x = otherChunkPtr->x + dInfoPtr->x -
-			dInfoPtr->curXPixelOffset;
-
-		if ((x + otherChunkPtr->width <= 0) || (x >= dInfoPtr->maxX)) {
-		    /*
-		     * See note above.
-		     */
-
-		    x = -otherChunkPtr->width;
-		}
-		otherChunkPtr->displayProc(textPtr, otherChunkPtr, x,
-			y + dlPtr->spaceAbove, dlPtr->height -
-			dlPtr->spaceAbove - dlPtr->spaceBelow,
-			dlPtr->baseline - dlPtr->spaceAbove,
-			display, pixmap, dlPtr->y + dlPtr->spaceAbove);
-	    }
-	    if (otherChunkPtr->stylePtr->fgGC != NULL) {
-		Tk_FreeGC(textPtr->display, otherChunkPtr->stylePtr->fgGC);
-	    }
-	    otherChunkPtr = NULL;
-	}
 
 	if ((textPtr->tkwin == NULL) || (textPtr->flags & DESTROYED)) {
 	    /*
@@ -3956,6 +3963,41 @@ DisplayDLine(
 	if (dInfoPtr->dLinesInvalidated) {
 	    return;
 	}
+    }
+
+    /*
+     * Draw the text under the block cursor last, after the whole
+     * line: CharDisplayProc draws each style group in one call,
+     * so a group that starts after the cursor would otherwise
+     * paint over the reversed text under the cursor.
+     */
+
+    if (otherChunkPtr != NULL) {
+        if ((textPtr->tkwin != NULL) && !(textPtr->flags & DESTROYED)) {
+            /*
+             * Draw text within (i.e. "under") the block cursor.
+             */
+
+            int x = otherChunkPtr->x + dInfoPtr->x -
+                dInfoPtr->curXPixelOffset;
+
+            if ((x + otherChunkPtr->width <= 0) || (x >= dInfoPtr->maxX)) {
+                /*
+                 * See note above.
+                 */
+
+                x = -otherChunkPtr->width;
+            }
+            otherChunkPtr->displayProc(textPtr, otherChunkPtr, x,
+                y + dlPtr->spaceAbove, dlPtr->height -
+                dlPtr->spaceAbove - dlPtr->spaceBelow,
+                dlPtr->baseline - dlPtr->spaceAbove,
+                display, pixmap, dlPtr->y + dlPtr->spaceAbove);
+        }
+        if (otherChunkPtr->stylePtr->fgGC != NULL) {
+            Tk_FreeGC(textPtr->display, otherChunkPtr->stylePtr->fgGC);
+        }
+        otherChunkPtr = NULL;
     }
 
 #ifndef TK_NO_DOUBLE_BUFFERING
@@ -9875,7 +9917,9 @@ int
 TkTextCharLayoutProc(
     TCL_UNUSED(TkText *),	/* Text widget being layed out. */
     TkTextIndex *indexPtr,	/* Index of first character to lay out
-				 * (corresponds to segPtr and offset). */
+				 * (corresponds to segPtr and offset). Its
+				 * linePtr gives the logical-line head used to
+				 * anchor WordBreakIndex. */
     TkTextSegment *segPtr,	/* Segment being layed out. */
     Tcl_Size byteOffset,	/* Byte offset within segment of first
 				 * character to consider. */
@@ -9988,6 +10032,7 @@ TkTextCharLayoutProc(
     ciPtr->chars = NULL;
     ciPtr->numBytes = 0;
     ciPtr->isRtl = 0;
+    ciPtr->drawn = false;
 
     bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
 	    lineOffset + maxBytes, lineOffset, -1, chunkPtr->x, maxX,
@@ -10644,6 +10689,17 @@ CharDisplayProc(
     numBytes = Tcl_DStringLength(&bciPtr->baseChars);
     string = Tcl_DStringValue(&bciPtr->baseChars);
 
+    /*
+     * A chunk whose style group was already drawn by an earlier chunk
+     * of the same group draws nothing. The block-cursor copy
+     * (undisplayProc == NULL) is exempt: it draws the slice under the
+     * cursor on top of the group draw (see below).
+     */
+
+    if (chunkPtr->undisplayProc != NULL && ciPtr->drawn) {
+	return;
+    }
+
 #elif defined(TK_LAYOUT_WITH_BASE_CHUNKS)
     if (ciPtr->baseChunkPtr != chunkPtr) {
 	/*
@@ -10695,22 +10751,118 @@ CharDisplayProc(
     if (!sValuePtr->elide && (numBytes > offsetBytes)
 	    && (stylePtr->fgGC != NULL)) {
 #ifdef TK_DRAW_IN_CONTEXT
-	int start = ciPtr->baseOffset + offsetBytes;
-	int len = ciPtr->numBytes - offsetBytes;
+	int start, len;
 	int xDisplacement = x - chunkPtr->x;
+	int originX = BaseOriginX(ciPtr) + xDisplacement;
+
+	if (chunkPtr->undisplayProc == NULL) {
+	    /*
+	     * Block-cursor copy (see DisplayDLine): draw just the slice of
+	     * text under the cursor, with the copy's (reversed) style.
+	     * This must not touch the drawn flags: the copy is drawn after
+	     * the rest of the line, on top of the group draw below.
+	     */
+
+	    start = ciPtr->baseOffset + offsetBytes;
+	    len = ciPtr->numBytes - offsetBytes;
+	} else {
+	    /*
+	     * Draw this chunk's whole style group in one call: every
+	     * following chunk of the same base string with the same
+	     * foreground style (fgGC, underline, overstrike, elide) up to
+	     * the next style change, mark, or stretch boundary. The group
+	     * does not change when the insertion cursor moves (a mark
+	     * takes no bytes in the base string and is skipped here), so
+	     * the set of draw calls -- and hence the shaping each call
+	     * sees -- is the same no matter where the cursor is, and
+	     * glyphs no longer jump when the cursor moves. A base string
+	     * can span several styles (IsSameFGStyle() only compares
+	     * font and offset), so the group is per style, not per
+	     * string: each style still draws with its own colours and
+	     * underline/overstrike. Chunks covered by the group are
+	     * marked drawn so their own calls draw nothing.
+	     */
+
+	    int groupStart = ciPtr->baseOffset;
+	    int groupEnd = ciPtr->baseOffset + ciPtr->numBytes;
+	    TkTextDispChunk *groupPtr;
+
+	    for (groupPtr = chunkPtr->nextPtr; groupPtr != NULL;
+		    groupPtr = groupPtr->nextPtr) {
+		CharInfo *groupCiPtr;
+		StyleValues *groupSvPtr;
+
+		if (groupPtr->displayProc == CharDisplayProc) {
+		    if (groupPtr->clientData == NULL) {
+			break;
+		    }
+		    groupCiPtr = (CharInfo *) groupPtr->clientData;
+		    if (groupCiPtr->baseChunkPtr != ciPtr->baseChunkPtr) {
+			break;
+		    }
+		    if (groupCiPtr->drawn) {
+			break;
+		    }
+		    groupSvPtr = groupPtr->stylePtr->sValuePtr;
+		    if (groupPtr->stylePtr->fgGC != stylePtr->fgGC
+			    || groupSvPtr->underline != sValuePtr->underline
+			    || groupSvPtr->overstrike != sValuePtr->overstrike
+			    || groupSvPtr->elide != sValuePtr->elide) {
+			break;
+		    }
+		    if (groupCiPtr->baseOffset < groupStart) {
+			groupStart = groupCiPtr->baseOffset;
+		    }
+		    if (groupCiPtr->baseOffset + groupCiPtr->numBytes
+			    > groupEnd) {
+			groupEnd = groupCiPtr->baseOffset + groupCiPtr->numBytes;
+		    }
+		    groupCiPtr->drawn = true;
+		} else if (groupPtr->displayProc == TkTextInsertDisplayProc
+			|| groupPtr->displayProc == NULL) {
+		    /*
+		     * Insertion cursor, or an elided chunk: neither takes
+		     * bytes in the base string, so the group runs across
+		     * it.
+		     */
+		} else {
+		    break;
+		}
+	    }
+	    ciPtr->drawn = true;
+
+	    /*
+	     * Do not ask the backend to draw glyphs that lie entirely
+	     * left of the window: their coordinates can overflow
+	     * 16-bit server arithmetic. Measure how much of the whole
+	     * string fits before x == 0 and start the group there.
+	     * The group may start mid-string when its earlier chunks
+	     * are off-screen; the skip is measured from the string
+	     * origin, not from this chunk.
+	     */
+
+	    start = groupStart;
+	    if (originX < 0 && !ciPtr->isRtl) {
+		int nextX;
+
+		start = MeasureChars(sValuePtr->tkfont, string, numBytes,
+			0, numBytes, originX, 0, 0, &nextX);
+		if (start < groupStart) {
+		    start = groupStart;
+		}
+	    }
+	    len = groupEnd - start;
+	}
 
 #if defined(TK_USE_WAYLAND)
 	/*
-	* On Wayland/NanoVG, when a base-run is split across sibling CharInfo
-	* chunks (e.g., by a cursor), a boundary falling inside a grapheme cluster
-	* causes both siblings to reshape and expand to include the full cluster,
-	* resulting in double-drawn glyphs and visible darkening.
-	*
-	* Fix: Snap each chunk's range to cluster boundaries using
-	* TkWaylandClusterBoundaryAtOrBefore(), a deterministic lookup against
-	* the shared base-run shaping. The straddling cluster is assigned to
-	* whichever sibling's start falls on it, ensuring it is drawn exactly once.
-	*/
+	 * Wayland cluster snap, unchanged from before: a group boundary
+	 * falling inside a grapheme cluster would otherwise have both
+	 * neighbouring groups reshape and expand to include the full
+	 * cluster, resulting in double-drawn glyphs. The straddling
+	 * cluster is assigned to the group on the right.
+	 */
+
 	{
 	    int end = start + len;
 	    int snappedStart = TkWaylandClusterBoundaryAtOrBefore(
