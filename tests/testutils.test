@@ -549,7 +549,7 @@ test waitUntil-4.3.2 {reentrancy, recursive invocation, sequential waitings, con
     unset -nocomplain x
 } -result {condition "[waitUntil {$x == 1}] eq """ was true already before the proc's invocation} -returnCodes error
 
-test waitUntil-4.3.4 {reentrancy, three concurrent waitings, condition true order: xyz, unblock in detection order: zyx} -setup {
+test waitUntil-4.3.3 {reentrancy, three concurrent waitings, condition true order: xyz, unblock in detection order: zyx} -setup {
     deleteTimerEvents
     set result [list ]
 } -body {
@@ -572,7 +572,7 @@ test waitUntil-4.3.4 {reentrancy, three concurrent waitings, condition true orde
     unset -nocomplain x y z result
 } -result {z:111 y:111 x:111}
 
-test waitUntil-4.3.5 {reentrancy, three concurrent waitings, condition true order: zyx, unblock in detection order: zyx} -setup {
+test waitUntil-4.3.4 {reentrancy, three concurrent waitings, condition true order: zyx, unblock in detection order: zyx} -setup {
     deleteTimerEvents
     set result [list ]
 } -body {
