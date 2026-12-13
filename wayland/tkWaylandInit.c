@@ -443,13 +443,17 @@ typedef struct TkWaylandOpenFrame {
  * gives each thread its own slot; the interp field below separates
  * interpreters sharing a thread. Access only through OPEN_FRAME().
  */
+ 
 static Tcl_ThreadDataKey openFrameKey;
 #define OPEN_FRAME() \
     ((*(TkWaylandOpenFrame *) Tcl_GetThreadData(&openFrameKey, \
             sizeof(TkWaylandOpenFrame))))
+            
 /* Shorthand kept for the existing sites; all of them mean this thread's frame. */
 #define openFrame OPEN_FRAME()
+
 /*
+ *----------------------------------------------------------------------
  * TkWaylandWindowIsInTree --
  *
  *      Is target still a live window in the tree rooted at root?
@@ -466,6 +470,7 @@ static Tcl_ThreadDataKey openFrameKey;
  *
  * Side effects:
  *      None.
+ *----------------------------------------------------------------------
  */
 
 static int
@@ -492,31 +497,24 @@ TkWaylandWindowIsInTree(
 }
 
 /*
- * TkWaylandFlushOpenFrame --
+ *----------------------------------------------------------------------
+ * TkWaylandCancelOpenFrame --
  *
- *      Flushes any frame held open by the batched NanoVG draw path.
- *      Validates the stored toplevel and clip window, then draws the
- *      clip mask once and ends the frame. If anything has gone stale
- *      (dead toplevel, destroyed clip window, unmapped root, invalid
- *      FBO), the frame is cancelled instead.
+ *      Cancels the open frame without drawing its clip mask. Used
+ *      when the frame's window is going away: drawing the mask would
+ *      touch a window that is dead, half-built, or a different
+ *      window that reused the same address. Clears the open frame
+ *      state and TKWL_IS_DRAWING if a frame was open.
  *
  * Results:
  *      None.
  *
  * Side effects:
- *      May draw the clip mask, end the NanoVG frame, clear the open
- *      frame state, and clear TKWL_IS_DRAWING. Leaves no framebuffer
- *      bound.
+ *      Cancels the NanoVG frame, clears the open frame state, and
+ *      clears TKWL_IS_DRAWING. Leaves no framebuffer bound.
+ * ----------------------------------------------------------------------
  */
-
-/*
- * TkWaylandCancelOpenFrame --
- *
- *      Cancel the open frame without drawing its clip mask. Used when
- *      the frame's window is going away: drawing the mask would touch
- *      a window that is dead, half-built, or a different window that
- *      reused the same address.
- */
+ 
 MODULE_SCOPE void
 TkWaylandCancelOpenFrame(void)
 {
@@ -538,10 +536,11 @@ TkWaylandCancelOpenFrame(void)
 }
 
 /*
+ *----------------------------------------------------------------------
  * TkWaylandCancelOpenFrameForWindow --
  *
  *      If winPtr is the open frame's clip window or its toplevel,
- *      cancel the frame. Call this from every window-destroy path
+ *      cancels the frame. Call this from every window-destroy path
  *      (toplevel via TkWaylandDestroyWindow, child windows via the
  *      generic destroy path that calls TkpDestroyWindow) BEFORE the
  *      TkWindow is freed or unlinked, while winPtr is still live.
@@ -550,7 +549,16 @@ TkWaylandCancelOpenFrame(void)
  *      Cancelling on any destroy of an ancestor is also correct,
  *      because destroying an ancestor frees the clip window too;
  *      callers that destroy a subtree should pass the subtree root.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May cancel the open frame, clearing the open frame state and
+ *      TKWL_IS_DRAWING.
+ * ----------------------------------------------------------------------
  */
+ 
 MODULE_SCOPE void
 TkWaylandCancelOpenFrameForWindow(
     TkWindow *winPtr)
@@ -564,6 +572,26 @@ TkWaylandCancelOpenFrameForWindow(
     }
 }
 
+/*
+ *----------------------------------------------------------------------
+ * TkWaylandFlushOpenFrame --
+ *
+ *      Flushes any frame held open by the batched NanoVG draw path.
+ *      Validates the stored toplevel and clip window, then draws the
+ *      clip mask once and ends the frame. If anything has gone stale
+ *      (dead toplevel, destroyed clip window, unmapped root, invalid
+ *      FBO), the frame is cancelled instead.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May draw the clip mask, end the NanoVG frame, clear the open
+ *      frame state, and clear TKWL_IS_DRAWING. Leaves no framebuffer
+ *      bound.
+ * ----------------------------------------------------------------------
+ */
+ 
 MODULE_SCOPE void
 TkWaylandFlushOpenFrame(void)
 {
