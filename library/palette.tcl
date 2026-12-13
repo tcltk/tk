@@ -422,8 +422,15 @@ proc ::tk::SetAppearance {appearance} {
 
     # What the desktop asks for, which only "auto" follows.
     set desktop {colorScheme {} accentColor {}}
-    if {$appearance eq "auto" && [tk windowingsystem] eq "x11"} {
-	set desktop [::tk::portal::Appearance]
+    if {$appearance eq "auto"} {
+        switch [tk windowingsystem] {
+            x11 {
+                set desktop [::tk::portal::Appearance]
+            }
+            win32 {
+                set desktop [::tk::WinXdgAppearanceSettings]
+            }
+        }
     }
     set scheme [dict get $desktop colorScheme]
 
@@ -506,13 +513,19 @@ proc ::tk::SetAppearance {appearance} {
 # setting -	One of the settings, or nothing for all of them.
 
 proc ::tk::Appearance {{setting ""}} {
-    if {[tk windowingsystem] eq "x11"} {
-	set appearance [::tk::portal::Appearance]
-    } else {
-	# The systems which give a window an appearance of their own do not
-	# answer for these settings yet: no preference, as on X11 without a
-	# desktop portal.
-	set appearance {colorScheme {} accentColor {} contrast normal reducedMotion 0}
+    switch [tk windowingsystem] {
+        x11 {
+            set appearance [::tk::portal::Appearance]
+        }
+        win32 {
+            set appearance [::tk::WinXdgAppearanceSettings]
+        }
+        default {
+            # The systems which give a window an appearance of their own do not
+            # answer for these settings yet: no preference, as on X11 without a
+            # desktop portal.
+            set appearance {colorScheme {} accentColor {} contrast normal reducedMotion 0}
+        }
     }
     if {$setting eq ""} {
 	return $appearance
