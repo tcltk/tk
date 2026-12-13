@@ -3571,6 +3571,13 @@ tkInit", TCL_INDEX_NONE, TCL_EVAL_GLOBAL);
 
 	TkDeleteThreadExitHandler(DeleteWindowsExitProc, tsdPtr);
 	TkCreateThreadExitHandler(DeleteWindowsExitProc, tsdPtr);
+
+	/*
+	 * Initialize the tkWordDict module, which needs to save the library
+	 * path so that it can locate the dictionary files.
+	 */
+
+	TkWordDictInit(interp);
     }
   done:
     if (value) {

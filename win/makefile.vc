@@ -190,10 +190,6 @@ TKOBJS = \
 	$(TMP_DIR)\tkWinX.obj \
 	$(TMP_DIR)\stubs.obj \
 	$(TMP_DIR)\mojibake.obj \
-	$(TMP_DIR)\dictionaries.obj \
-	$(TMP_DIR)\thai.obj \
-	$(TMP_DIR)\lao.obj \
-	$(TMP_DIR)\khmer.obj \
 	$(TMP_DIR)\tk3d.obj \
 	$(TMP_DIR)\tkAccessibility.obj \
 	$(TMP_DIR)\tkArgv.obj \
@@ -276,6 +272,7 @@ TKOBJS = \
 	$(TMP_DIR)\tkVisual.obj \
 	$(TMP_DIR)\tkStubInit.obj \
 	$(TMP_DIR)\tkWindow.obj \
+	$(TMP_DIR)\tkWordDict.obj \
 	$(TTK_OBJS) \
 !if !$(STATIC_BUILD)
 	$(TMP_DIR)\tk.res
