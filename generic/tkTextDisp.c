@@ -9862,6 +9862,8 @@ WordBreakIndex(
     }
 
     chars = Tcl_DStringValue(&text);
+    best = TkGraphemeLastWordWrap(chars, n, bytesThatFit);
+#if 0
     breaks = (unsigned char *)Tcl_Alloc(3 * (n + 1));
     mojibake_line_breaks_with_dict(chars, (size_t) n, breaks,
 	    breaks + (n + 1), breaks + 2 * (n + 1));
@@ -9888,6 +9890,7 @@ WordBreakIndex(
 	}
     }
     Tcl_Free(breaks);
+#endif
     Tcl_DStringFree(&text);
     return best;
 }
