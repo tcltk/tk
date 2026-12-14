@@ -31,6 +31,7 @@
 #include <stdio.h>
 
 MODULE_SCOPE void TkWaylandWaitForWindowSize(GLFWwindow *, int, int);
+MODULE_SCOPE void TkWaylandWindowDestroyed(TkWindow *winPtr);
 MODULE_SCOPE void TkWaylandWaitForWindowVisible(GLFWwindow *);
 
 /*
@@ -7500,6 +7501,16 @@ ExposeVacatedArea(
  *	Destroy a window. The GLFW surface is torn down elsewhere; here we
  *	only clean up the generic pointer module's per-window state.
  *
+ *	This is also the destroy hook for the batched NanoVG frame:
+ *	generic Tk calls XDestroyWindow() for every window (Window
+ *	XIDs are TkWindow pointers in this port), including child
+ *	windows, which have no GLFW window and never reach
+ *	TkWaylandDestroyWindow(). Cancelling here -- before
+ *	ExposeVacatedArea() queues exposes for the vacated area --
+ *	is what stops a destroyed child's address being reused by
+ *	an already-mapped window before the flush, with the old
+ *	widget's draws clipped to the new window.
+ *
  * Results:
  *	Success.
  *
@@ -7518,6 +7529,17 @@ XDestroyWindow(
     /* Window XIDs are TkWindow pointers in this port. */
     if (window != None) {
 	TkWindow *winPtr = (TkWindow *)window;
+
+	/*
+	 * Cancel any batched NanoVG frame holding this window (or
+	 * a descendant of it) while winPtr is still live. Must run
+	 * before ExposeVacatedArea(): that queues exposes that can
+	 * draw into the frame, and after the flush the window is
+	 * gone. Toplevels also go through
+	 * TkWaylandDestroyWindow(); a second cancel there is a
+	 * no-op.
+	 */
+	TkWaylandWindowDestroyed(winPtr);
 
 	/*
 	 * Repaint whatever the window was covering; otherwise its pixels

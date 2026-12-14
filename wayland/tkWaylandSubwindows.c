@@ -308,13 +308,27 @@ getBounds(
 {
     TkWindow *winPtr2 = winPtr;
     float x = 0, y = 0;
-    while (!Tk_IsTopLevel(winPtr2)) {
+    /*
+     * NULL-safe walk: the caller may hand us a window whose
+     * ancestor chain no longer reaches a toplevel -- e.g. the
+     * batched frame in tkWaylandInit.c flushes the clip mask of
+     * a previous widget, and that widget may have been destroyed
+     * between its EndDraw and this flush.  Walking past a NULL
+     * parent dereferences NULL in Tk_IsTopLevel and segfaults
+     * (this was the getBounds crash).  Stop at NULL and treat
+     * the menubar offset as 0: the mask is then drawn for the
+     * window's own bounds, which is the best we can do for a
+     * window that is going away.
+     */
+    while (winPtr2 != NULL && !Tk_IsTopLevel(winPtr2)) {
         x += winPtr2->changes.x;
 	y += winPtr2->changes.y;
 	winPtr2 = winPtr2->parentPtr;
     }
     /* The toplevel is below its menubar in the GLFW window. */
-    y += TkWaylandMenubarOffset(winPtr2);
+    if (winPtr2 != NULL) {
+        y += TkWaylandMenubarOffset(winPtr2);
+    }
     return (clipRect) {
         .x = scale * x,
 	.y = scale * y,
@@ -675,13 +689,15 @@ void updateClipRects(
     clipRect extraRect = winPtr->privatePtr->boundsRect;
     if (extraRect.w > 0 && extraRect.h > 0) {
         TkWindow *winPtr2 = winPtr;
-        while (!Tk_IsTopLevel(winPtr2)) {
+        while (winPtr2 != NULL && !Tk_IsTopLevel(winPtr2)) {
             extraRect.x += winPtr2->changes.x;
             extraRect.y += winPtr2->changes.y;
             winPtr2 = winPtr2->parentPtr;
         }
         /* The toplevel is below its menubar in the GLFW window. */
-        extraRect.y += TkWaylandMenubarOffset(winPtr2);
+        if (winPtr2 != NULL) {
+            extraRect.y += TkWaylandMenubarOffset(winPtr2);
+        }
         extraRect.x *= scale;
         extraRect.y *= scale;
         extraRect.w *= scale;

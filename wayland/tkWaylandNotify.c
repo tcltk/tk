@@ -863,7 +863,8 @@ TkWaylandWindowCloseCallback(GLFWwindow *window)
  *      None.
  *
  * Side effects:
- *      Rebuilds the backing store framebuffer.
+ *      Flushes any open NanoVG frame, then rebuilds the backing
+ *      store framebuffer.
  *
  *----------------------------------------------------------------------
  */
@@ -939,6 +940,17 @@ TkWaylandFramebufferSizeCallback(
     if (vg == NULL) {
         DEBUG_LOG("TkWaylandFramebufferSizeCallback: No NVG context!");
     } else {
+	/*
+	 * Flush BEFORE touching oldFb: the open frame's draws are still
+	 * queued in NanoVG and have not landed in oldFb yet. Copying
+	 * oldFb to newFb first would copy a stale image, then the flush
+	 * would draw the clip mask + EndFrame into the deleted oldFb
+	 * (or into newFb with the wrong size/viewport). Flush binds
+	 * oldFb itself, so it must run while oldFb is still
+	 * winPtr->privatePtr->fb. Flushing a frame for another
+	 * toplevel is harmless: it just ends that frame early.
+	 */
+	TkWaylandFlushOpenFrame();
 	NVGLUframebuffer *oldFb = winPtr->privatePtr->fb;
 	int oldW = 0, oldH = 0;
 
