@@ -398,7 +398,6 @@ enum AttributeAppearances {
  * Forward declarations for functions defined in this file:
  */
 
-static bool		AppsShouldUseLightTheme();
 static inline const char *	AppearanceStringGet(int flags);
 static int		ActivateWindow(Tcl_Event *evPtr, int flags);
 static void		ConfigureTopLevel(WINDOWPOS *pos);
@@ -3347,7 +3346,7 @@ WmAttributesCmd(
 	 */
 
 	if (appearanceAttrValue == APPEARANCE_AUTO) {
-	    isDark = (long long) !AppsShouldUseLightTheme();
+	    isDark = (long long) !TkWinUseLightTheme();
 	} else {
 	    isDark = (long long) ((appearanceAttrValue == APPEARANCE_DARK) ?
 				  1 : 0);
@@ -8157,47 +8156,6 @@ TopLevelProc(
  *----------------------------------------------------------------------
  */
 
-/*
- * Returns true if the registry value of AppsUseLightTheme is true,
- * or if the key does not exist or if there is an error reading the value.
- */
-
-bool AppsShouldUseLightTheme() {
-    HKEY hKey;
-    LONG lResult;
-    LPCWSTR subKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
-    LPCWSTR valueName = L"AppsUseLightTheme";
-
-    lResult = RegOpenKeyExW(
-	HKEY_CURRENT_USER,  // Root hive for the active user
-	subKey,	     // Subkey path
-	0,		  // Reserved, must be 0
-	KEY_READ,	   // Security access mask
-	&hKey	       // Out handle to the open key
-    );
-
-    if (lResult != ERROR_SUCCESS) {
-	return 1;
-    }
-
-    DWORD dwValue = 0;
-    DWORD dwSize = sizeof(DWORD);
-
-    lResult = RegQueryValueExW(
-	hKey,
-	valueName,
-	NULL,
-	NULL,
-	(LPBYTE)&dwValue,
-	&dwSize
-    );
-    RegCloseKey(hKey);
-    if (lResult == ERROR_SUCCESS) {
-      return dwValue;
-    } else {
-      return 1;
-    }
-}
 static void AppearanceIdleProc(
     void *clientData)
 {
@@ -8226,7 +8184,7 @@ static int SynchronizeAppearance(
 
     bool isOverridden = (wmPtr->flags & WM_OVERRIDE_APPEARANCE) != 0;
     bool shouldBeDark = isOverridden ? (wmPtr->flags & WM_APPEARANCE_DARK) != 0
-	    : !AppsShouldUseLightTheme();
+	    : !TkWinUseLightTheme();
     long long isDarkParam; /* Alignment matters! */
     bool windowIsDark;
     TkpWindowIsDark(tkwin, &windowIsDark);

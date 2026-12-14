@@ -20,6 +20,57 @@ static Tcl_ObjCmdProc2 TkGetAppearance;
 /*
  *------------------------------------------------------------------------
  *
+ * TkRegGetDWORD --
+ *
+ *	Returns a DWORD value from the registry.
+ *
+ * Results:
+ *	ERROR_SUCCESS on success, or a Windows error code on failure.
+ *
+ * Side effects:
+ *	Stores the value in *dwPtr on success.
+ *
+ *------------------------------------------------------------------------
+ */
+LSTATUS
+TkWinRegGetDWORD(
+    HKEY hKey,			/* Registry handle */
+    LPWSTR subKeyPtr,		/* Subkey name */
+    LPWSTR valueNamePtr,	/* Value name */
+    DWORD *dwPtr)		/* Output */
+{
+    DWORD dwSize;
+    dwSize = sizeof(*dwPtr);
+    return RegGetValueW(HKEY_CURRENT_USER, subKeyPtr, valueNamePtr,
+	RRF_RT_REG_DWORD, NULL, dwPtr, &dwSize);
+}
+
+/*
+ *------------------------------------------------------------------------
+ *
+ * TkWinUseLightTheme --
+ *
+ *	Checks use of light vs dark theme.
+ *
+ * Results:
+ *	Returns true if user registry indicates light theme to be used, false otherwise.
+ *
+ *------------------------------------------------------------------------
+ */
+bool TkWinUseLightTheme()
+{
+    DWORD dw;
+    if (TkWinRegGetDWORD(HKEY_CURRENT_USER,
+	    "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+	    "AppsUseLightTheme", &dw) == ERROR_SUCCESS) {
+	return dw != 0;
+    }
+    return true;	/* Default is light */
+}
+
+/*
+ *------------------------------------------------------------------------
+ *
  * TkWinXdgAppearanceSettings --
  *
  *	Implements the tk::WinXdgAppearanceSettings command which emulates the
@@ -53,16 +104,11 @@ TkWinXdgAppearanceSettings (
      */
     Tcl_Obj *objPtrs[8];
     DWORD dw;
-    DWORD dwSize;
     objPtrs[0] = Tcl_NewStringObj("colorScheme", 11);
-    dwSize = sizeof(dw);
-    if (RegGetValueA(HKEY_CURRENT_USER,
-	    "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-	    "AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &dw,
-	    &dwSize) == ERROR_SUCCESS) {
-	objPtrs[1] = Tcl_NewStringObj(dw ? "light" : "dark", -1);
+    if (TkWinUseLightTheme()) {
+	objPtrs[1] = Tcl_NewStringObj("light", 5);
     } else {
-	objPtrs[1] = Tcl_NewObj();
+	objPtrs[1] = Tcl_NewStringObj("dark", 4);
     }
 
     /*
@@ -71,10 +117,8 @@ TkWinXdgAppearanceSettings (
      * GetSysColor(COLOR_HIGHLIGHT). Not sure which is more appropriate.
      */
     objPtrs[2] = Tcl_NewStringObj("accentColor", 11);
-    dwSize = sizeof(dw);
-    if (RegGetValueA(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\DWM",
-	    "AccentColor", RRF_RT_REG_DWORD, NULL, &dw,
-	    &dwSize) == ERROR_SUCCESS) {
+    if (TkWinRegGetDWORD(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\DWM",
+	    "AccentColor", &dw) == ERROR_SUCCESS) {
 	objPtrs[3] = Tcl_ObjPrintf("#%02x%02x%02x", GetRValue(dw),
 	    GetGValue(dw), GetBValue(dw));
     } else {

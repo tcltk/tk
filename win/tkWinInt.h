@@ -301,6 +301,7 @@ MODULE_SCOPE int	TkTranslateWinEvent(HWND hwnd, UINT message,
 MODULE_SCOPE void	TkWinPointerEvent(HWND hwnd, int x, int y);
 MODULE_SCOPE void	TkWinNonClientButtons(unsigned int buttons);
 MODULE_SCOPE unsigned int TkWinGetPointerState(void);
+MODULE_SCOPE bool	TkWinUseLightTheme();
 
 /*
  * The following is implemented in tkWinPointer.c and also used in tkWinWindow.c
