@@ -605,6 +605,27 @@ appendVerticesForRect(
 }
 
 /*
+ * Is the window viewable: it and all its ancestors up to the toplevel are
+ * mapped?  A mapped window with an unmapped ancestor (such as an embedded
+ * window of an unmapped text widget) is not drawn, so other windows are
+ * not clipped around it.
+ */
+
+static int
+WindowIsViewable(
+    TkWindow *winPtr)
+{
+    for (; winPtr != NULL && !Tk_IsTopLevel(winPtr);
+	    winPtr = winPtr->parentPtr) {
+	if (!Tk_IsMapped(winPtr)) {
+	    return 0;
+	}
+    }
+    return 1;
+}
+
+
+/*
  * Is the window input-only (TKWP_INPUT_ONLY): not drawn, so other windows
  * are not clipped around it?
  */
@@ -670,10 +691,19 @@ void updateClipRects(
 
     /*
      * If the window is a non-toplevel child, clip to the bounds of its
-     * logical Tk parent.
+     * logical Tk parent.  A window which lies entirely outside its parent
+     * (such as an embedded window of a text widget on a line which is only
+     * partially visible) is not drawn at all, as on X11.
      */
+    int outsideParent = 0;
     if (!Tk_IsTopLevel(winPtr) && winPtr->parentPtr != NULL) {
-        clipRect parentBounds = getBounds(winPtr->parentPtr, scale);
+        TkWindow *parentPtr = winPtr->parentPtr;
+        clipRect parentBounds = getBounds(parentPtr, scale);
+        if (Tk_IsMapped(parentPtr) && Tk_Width(parentPtr) > 1
+                && Tk_Height(parentPtr) > 1 && bounds.w > 0 && bounds.h > 0
+                && disjoint(bounds, parentBounds)) {
+            outsideParent = 1;
+        }
         intersectRectWithRect(&effectiveBounds, parentBounds);
     }
 
@@ -700,7 +730,10 @@ void updateClipRects(
     bounds = effectiveBounds;
     DEBUG_LOG("effectiveBounds for %s: %.0fx%.0f+%.0f+%.0f (fb %dx%d)",
         Tk_PathName(winPtr), bounds.w, bounds.h, bounds.x, bounds.y, fbWidth, fbHeight);
-    if (bounds.w <= 0 || bounds.h <= 0) {
+    if (outsideParent) {
+	/* Clip everything away. */
+	bounds = (clipRect) {.x = 0, .y = 0, .w = 0, .h = 0};
+    } else if (bounds.w <= 0 || bounds.h <= 0) {
         DEBUG_LOG("COLLAPSED effectiveBounds for %s: %.0fx%.0f+%.0f+%.0f - using full bounds fallback",
             Tk_PathName(winPtr), effectiveBounds.w, effectiveBounds.h, effectiveBounds.x, effectiveBounds.y);
         bounds = getBounds(winPtr, scale);
@@ -778,7 +811,7 @@ void updateClipRects(
                     }
                     if (isAncestor) continue;
                 }
-                if (!Tk_IsMapped(cur) || Tk_IsTopLevel(cur)
+                if (Tk_IsTopLevel(cur) || !WindowIsViewable(cur)
                         || IsInputOnly(cur)) continue;
                 {
                     clipRect cb = getBounds(cur, scale);

@@ -402,21 +402,34 @@ XDrawLines(
     }
 
     if (dc.context) {
+	bool isClosed;
+	int i;
 	double o = (gc->line_width % 2) ? .5 : 0;
 	short x0 = points[0].x, y0 = points[0].y;
 	short x1 = (mode == CoordModeOrigin) ? points[1].x : x0 + points[1].x;
 	short y1 = (mode == CoordModeOrigin) ? points[1].y : y0 + points[1].y;
 	double prevx = macWin->xOff + x0 + o, prevy = macWin->yOff + y0 + o;
-	int i;
+
+	if (mode == CoordModeOrigin) {
+	    isClosed = (points[0].x == points[npoints-1].x
+		     && points[0].y == points[npoints-1].y);
+	} else {
+	    short x = points[0].x, y = points[0].y;
+
+	    for (i = 1; i < npoints; i++) {
+		x += points[i].x; y += points[i].y;
+	    }
+	    isClosed = (points[0].x == x && points[0].y == y);
+	}
 
 	CGContextBeginPath(dc.context);
-	if (y1 == y0) {					/* horiz. line */
+	if (y1 == y0 && !isClosed) {			/* horiz. line */
 	    if (x0 <= x1) {
 		prevx = macWin->xOff + x0;
 	    } else {
 		prevx = macWin->xOff + x0 + 1;
 	    }
-	} else if (x1 == x0) {				/* vert. line */
+	} else if (x1 == x0 && !isClosed) {		/* vert. line */
 	    if (y0 <= y1) {
 		prevy = macWin->yOff + y0;
 	    } else {
@@ -434,13 +447,13 @@ XDrawLines(
 	    nexty = macWin->yOff + y1 + o;
 
 	    if (i == npoints-1) {
-		if (y1 == y0) {				/* horiz. line */
+		if (y1 == y0 && !isClosed) {		/* horiz. line */
 		    if (x0 <= x1) {
 			nextx = macWin->xOff + x1 + 1;
 		    } else {
 			nextx = macWin->xOff + x1;
 		    }
-		} else if (x1 == x0) {			/* vert. line */
+		} else if (x1 == x0 && !isClosed) {	/* vert. line */
 		    if (y0 <= y1) {
 			nexty = macWin->yOff + y1 + 1;
 		    } else {
@@ -458,7 +471,7 @@ XDrawLines(
 	 * this needs telling CoreGraphics that the path is closed.
 	 */
 
-	if (points[0].x == x1 && points[0].y == y1) {
+	if (isClosed) {
 	    CGContextClosePath(dc.context);
 	}
 	CGContextStrokePath(dc.context);
@@ -1389,7 +1402,8 @@ SetStipplePattern(
     if (!gc->stipple || !(mask = CreateStippleMask(gc->stipple))) {
 	return;
     }
-	bool useDarkAppearance = TkMacOSXInDarkMode((Tk_Window)macDraw->winPtr);
+
+    bool useDarkAppearance = TkMacOSXInDarkMode((Tk_Window)macDraw->winPtr);
     TkSetMacColor2(gc->foreground, &fg, useDarkAppearance);
     if (gc->fill_style == FillOpaqueStippled) {
 	TkSetMacColor2(gc->background, &bg, useDarkAppearance);

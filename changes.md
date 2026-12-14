@@ -15,6 +15,7 @@ to the userbase.
 
 # Potential incompatibilities to 9.1
  - The minimum needed Tcl version is Tcl 9.1.0.
+ - On X11 and Wayland, "make" now installs a custom Tk icon and .desktop file. As a result, unnamed `wish` now has desktop identity `tk` on X11 and Wayland; use `-name` or `tk appname` with a matching `StartupWMClass` `.desktop` file for a distinct app identity and icon.
 
 # 9.1 Features and Interfaces
  - New Wayland port, besides X11, macOS and Windows.

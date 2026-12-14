@@ -5827,8 +5827,8 @@ TkWaylandUpdateMenubarOffset(
     if (glfwWindow != NULL && !(wmPtr->flags & WM_NEVER_MAPPED)
 	    && Tk_Width(winPtr) > 0 && Tk_Height(winPtr) > 0) {
 	TkWaylandFlushConfigures();
-	glfwSetWindowSize(glfwWindow, Tk_Width(winPtr),
-		Tk_Height(winPtr) + offset);
+	TkWaylandSetContentSize(glfwWindow, Tk_Width(winPtr),
+		Tk_Height(winPtr));
     }
     tkWaylandInvalidateClipRectsForTree(winPtr);
 }
@@ -5866,14 +5866,76 @@ TkWaylandGetContentSize(
     }
 }
 
+/*
+ * Appends a size to the sizes of the content asked for by Tk, unless it is
+ * already the last one, dropping the oldest one if there is no room.
+ */
+
+static void
+AddSizeRequest(
+    WmInfo *wmPtr,
+    int width,
+    int height)
+{
+    int n = wmPtr->numSizeRequests;
+
+    if (n > 0 && wmPtr->sizeRequestWidth[n - 1] == width
+	    && wmPtr->sizeRequestHeight[n - 1] == height) {
+	return;
+    }
+    if (n == TKWL_MAX_SIZE_REQUESTS) {
+	memmove(wmPtr->sizeRequestWidth, wmPtr->sizeRequestWidth + 1,
+		(n - 1) * sizeof(int));
+	memmove(wmPtr->sizeRequestHeight, wmPtr->sizeRequestHeight + 1,
+		(n - 1) * sizeof(int));
+	n--;
+    }
+    wmPtr->sizeRequestWidth[n] = width;
+    wmPtr->sizeRequestHeight[n] = height;
+    wmPtr->numSizeRequests = n + 1;
+}
+
 void
 TkWaylandSetContentSize(
     GLFWwindow *glfwWindow,
     int width,
     int height)
 {
+    TkWindow *winPtr = TkWaylandGetTkWindow(glfwWindow);
+    WmInfo *wmPtr = NULL;
+
+    if (winPtr != NULL && (winPtr->flags & TK_TOP_LEVEL)) {
+	wmPtr = (WmInfo *)winPtr->wmInfoPtr;
+    }
+    if (wmPtr != NULL) {
+	int curWidth = 0, curHeight = 0;
+
+	/*
+	 * Remember the size asked for, so that TkWaylandWmSizeChanged() can
+	 * tell the answer of the compositor from a size chosen by the user.
+	 * No answer comes if the window already has this size.  A configure
+	 * sent by the compositor before it sees the new size (for example,
+	 * when the window is activated) still has the current size, so
+	 * remember it too.
+	 */
+
+	TkWaylandGetContentSize(glfwWindow, &curWidth, &curHeight);
+	if (wmPtr->numSizeRequests > 0
+		|| width != curWidth || height != curHeight) {
+	    if (wmPtr->numSizeRequests == 0) {
+		AddSizeRequest(wmPtr, curWidth, curHeight);
+	    }
+	    AddSizeRequest(wmPtr, width, height);
+	}
+	wmPtr->configWidth = width;
+	wmPtr->configHeight = height;
+	wmPtr->settingSize++;
+    }
     glfwSetWindowSize(glfwWindow, width,
-	    height + TkWaylandMenubarOffset(TkWaylandGetTkWindow(glfwWindow)));
+	    height + TkWaylandMenubarOffset(winPtr));
+    if (wmPtr != NULL) {
+	wmPtr->settingSize--;
+    }
 }
 
 /*
@@ -6168,6 +6230,128 @@ TopLevelReqProc(
 /*
  *----------------------------------------------------------------------
  *
+ * TkWaylandWmSizeChanged --
+ *
+ *	Called when the compositor has changed the size of a toplevel.  If
+ *	Tk did not ask for this size, the user has resized the window
+ *	(for example by dragging its border).  As in ConfigureEvent() on
+ *	X11, the new size is then recorded as if it had been set with
+ *	"wm geometry"; otherwise the next geometry update would give the
+ *	window back the size requested by its widgets, and an interactive
+ *	resize would be undone after every step.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	May set wmPtr->width and wmPtr->height.
+ *
+ *----------------------------------------------------------------------
+ */
+
+void
+TkWaylandWmSizeChanged(
+    TkWindow *winPtr,
+    int width,			/* New width of the content. */
+    int height)			/* New height of the content. */
+{
+    WmInfo *wmPtr = (WmInfo *)winPtr->wmInfoPtr;
+    GLFWwindow *glfwWindow;
+
+    if (wmPtr == NULL || (winPtr->flags & TK_EMBEDDED)) {
+	return;
+    }
+
+    if (wmPtr->settingSize) {
+	/* Tk is setting this size itself. */
+	return;
+    }
+
+    /*
+     * The compositor answers the size requests of Tk asynchronously, so an
+     * answer can come after Tk has asked for another size.  The answer to
+     * the last request confirms it.  The answer to an earlier request is
+     * outdated: ignore it, and ask for the last size again, because the
+     * window now has the outdated size.  Any other size has been chosen by
+     * the user (or the compositor), as in ConfigureEvent() on X11.
+     */
+
+    if (wmPtr->numSizeRequests > 0) {
+	int i = wmPtr->numSizeRequests - 1;
+
+	while (i >= 0 && (wmPtr->sizeRequestWidth[i] != width
+		|| wmPtr->sizeRequestHeight[i] != height)) {
+	    i--;
+	}
+	if (i == wmPtr->numSizeRequests - 1) {
+	    wmPtr->numSizeRequests = 0;
+	    return;
+	}
+	if (i >= 0) {
+	    int n = wmPtr->numSizeRequests - i - 1;
+
+	    memmove(wmPtr->sizeRequestWidth, wmPtr->sizeRequestWidth + i + 1,
+		    n * sizeof(int));
+	    memmove(wmPtr->sizeRequestHeight, wmPtr->sizeRequestHeight + i + 1,
+		    n * sizeof(int));
+	    wmPtr->numSizeRequests = n;
+	    DEBUG_LOG("TkWaylandWmSizeChanged: outdated size %dx%d of %s",
+		    width, height, Tk_PathName(winPtr));
+	    CancelGeometryUpdate(winPtr);
+	    Tcl_DoWhenIdle(UpdateGeometryInfo, (void *)winPtr);
+	    return;
+	}
+	wmPtr->numSizeRequests = 0;
+    } else if (width == wmPtr->configWidth
+	    && height == wmPtr->configHeight) {
+	/* The size asked for by Tk. */
+	return;
+    }
+
+    /*
+     * The compositor decides the size of a maximized or fullscreen window;
+     * it is not the size of the window in the normal state.
+     */
+    glfwWindow = TkWaylandGetGLFWwindow(winPtr);
+    if (glfwWindow == NULL
+	    || glfwGetWindowAttrib(glfwWindow, GLFW_MAXIMIZED)
+	    || glfwGetWindowMonitor(glfwWindow) != NULL
+	    || wmPtr->attributes.zoomed || wmPtr->attributes.fullscreen) {
+	return;
+    }
+
+    if ((wmPtr->width == -1) && (width == winPtr->reqWidth)) {
+	/*
+	 * Don't set external width, since the user didn't change it from
+	 * what the widgets asked for.
+	 */
+    } else if (wmPtr->gridWin != NULL) {
+	wmPtr->width = wmPtr->reqGridWidth
+		+ (width - winPtr->reqWidth) / wmPtr->widthInc;
+	if (wmPtr->width < 0) {
+	    wmPtr->width = 0;
+	}
+    } else {
+	wmPtr->width = width;
+    }
+    if ((wmPtr->height == -1) && (height == winPtr->reqHeight)) {
+	/* See above. */
+    } else if (wmPtr->gridWin != NULL) {
+	wmPtr->height = wmPtr->reqGridHeight
+		+ (height - winPtr->reqHeight) / wmPtr->heightInc;
+	if (wmPtr->height < 0) {
+	    wmPtr->height = 0;
+	}
+    } else {
+	wmPtr->height = height;
+    }
+    wmPtr->configWidth = width;
+    wmPtr->configHeight = height;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * ApplyPendingGeometry --
  *
  *	Sets the size of the toplevel by calling glfwSetWindowSize.  This is
@@ -6345,6 +6529,7 @@ ApplyPendingGeometry(
 	    TkWaylandGetContentSize(glfwWindow, &oldW, &oldH);
 	    DEBUG_LOG("ApplyPendingGeometry: glfwSetWindowSize %s -> %dx%d",
 		Tk_PathName(winPtr), tw, th);
+
 	    TkWaylandSetContentSize(glfwWindow, tw, th);
 
 	    if (glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
@@ -7375,6 +7560,42 @@ XDestroySubwindows(
 /*
  *----------------------------------------------------------------------
  *
+ * ExposeMappedDescendants --
+ *
+ *	Queue Expose events for the mapped descendants of a window which is
+ *	being mapped, as an X server does: they become viewable again.  For
+ *	example, a text widget leaves its embedded windows mapped when it is
+ *	unmapped itself, and nothing was drawn in them meanwhile.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	Queues Expose events.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+ExposeMappedDescendants(
+    TkWindow *winPtr)
+{
+    TkWindow *childPtr;
+
+    for (childPtr = winPtr->childList; childPtr != NULL;
+	    childPtr = childPtr->nextPtr) {
+	if (!Tk_IsMapped(childPtr) || (childPtr->flags & TK_TOP_HIERARCHY)) {
+	    continue;
+	}
+	TkWaylandQueueExposeEvent(childPtr, 0, 0,
+		Tk_Width(childPtr), Tk_Height(childPtr));
+	ExposeMappedDescendants(childPtr);
+    }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * XMapWindow --
  *
  *	Called by Tk_MapWindow.  Just generates an Expose event, to try
@@ -7412,6 +7633,7 @@ XMapWindow(
 
     TkWaylandQueueExposeEvent(winPtr, 0, 0,
         Tk_Width(winPtr), Tk_Height(winPtr));
+    ExposeMappedDescendants(winPtr);
 
     topPtr = winPtr;
     while (topPtr != NULL && !(topPtr->flags & TK_TOP_LEVEL)) {

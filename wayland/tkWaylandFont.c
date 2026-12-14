@@ -5646,6 +5646,98 @@ Tk_DrawCharsInContext(
 
 /*
  *----------------------------------------------------------------------
+ * DrawSimpleTextAsMeasured --
+ *
+ *   Draws simple text at the origin, each character at the position where
+ *   Tk_MeasureChars() puts it.  Text is measured in the measuring context
+ *   at the logical size, but nvgText() lays the glyphs out at the size in
+ *   device pixels, rounding the advance of every glyph to whole device
+ *   pixels.  On a scaled output this makes a long run of text wider or
+ *   narrower than measured, so that the text which follows it (for
+ *   example in another font in a text widget) overlaps it or leaves a gap.
+ *
+ * Results:
+ *   None.
+ *
+ * Side effects:
+ *   Renders text.
+ *----------------------------------------------------------------------
+ */
+
+static void
+DrawSimpleTextAsMeasured(
+    NVGcontext *vg,		/* The drawing context. */
+    GLFWwindow *glfwWindow,	/* The window drawn to, or NULL. */
+    WaylandFont *fontPtr,
+    const char *start,
+    const char *end)
+{
+    NVGcontext *mvg = NULL;
+    float scale = 0.0f;
+
+    if (glfwWindow) {
+	glfwGetWindowContentScale(glfwWindow, &scale, NULL);
+    }
+    if (scale != 1.0f) {
+	mvg = TkWaylandGetNVGContextForMeasure();
+    }
+    if (!mvg || mvg == vg || EnsureNvgFont(fontPtr, mvg) < 0) {
+	nvgText(vg, 0.0f, 0.0f, start, end);
+	return;
+    }
+    nvgSave(mvg);
+    nvgFontFaceId(mvg, fontPtr->nvgFontId);
+    nvgFontSize(mvg, (float)fontPtr->pixelSize);
+    nvgTextAlign(mvg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+    float measured = nvgTextBounds(mvg, 0, 0, start, end, NULL);
+
+    /*
+     * EnsureNvgFont() for the measuring context switched the face ids of
+     * the font to that context: switch them back.
+     */
+    EnsureNvgFont(fontPtr, vg);
+    nvgFontFaceId(vg, fontPtr->nvgFontId);
+
+    /* Draw it in one call if it has the measured width anyway. */
+    if (fabsf(nvgTextBounds(vg, 0, 0, start, end, NULL) - measured) < 0.01f) {
+	nvgRestore(mvg);
+	nvgText(vg, 0.0f, 0.0f, start, end);
+	return;
+    }
+
+    int nchars = 0;
+    for (const char *p = start; p < end; nchars++) {
+	int ch;
+	p += Tcl_UtfToUniChar(p, &ch);
+    }
+    NVGglyphPosition stackPos[256];
+    NVGglyphPosition *positions = stackPos;
+    if (nchars > 256) {
+	positions = (NVGglyphPosition *)
+		Tcl_Alloc(nchars * sizeof(NVGglyphPosition));
+    }
+    int npos = nvgTextGlyphPositions(mvg, 0, 0, start, end, positions,
+	    nchars);
+    nvgRestore(mvg);
+
+    if (npos <= 0) {
+	nvgText(vg, 0.0f, 0.0f, start, end);
+    } else {
+	for (int i = 0; i < npos; i++) {
+	    const char *next = (i + 1 < npos) ? positions[i + 1].str : end;
+
+	    if (*positions[i].str != ' ') {
+		nvgText(vg, positions[i].x, 0.0f, positions[i].str, next);
+	    }
+	}
+    }
+    if (positions != stackPos) {
+	Tcl_Free(positions);
+    }
+}
+
+/*
+ *----------------------------------------------------------------------
  * TkpDrawAngledCharsInContext --
  *
  *   Canonical rendering entry point.
@@ -5845,7 +5937,23 @@ TkpDrawAngledCharsInContext(
         /* Simple path: directly measure the width of the prefix text. */
 
 
-        if (IsSimpleOnly(source, drawStart)) {
+        float scale = 1.0f;
+
+        if (dc.glfwWindow) {
+            glfwGetWindowContentScale(dc.glfwWindow, &scale, NULL);
+        }
+        if (IsSimpleOnly(source, drawStart) && scale != 1.0f) {
+            /*
+             * Measure the prefix as Tk_MeasureChars() does, not in the
+             * drawing context, where the glyphs are laid out at the size
+             * in device pixels (see DrawSimpleTextAsMeasured).
+             */
+            int advance;
+
+            Tk_MeasureChars(tkfont, source, drawStart, -1, 0, &advance);
+            drawX += (double)advance;
+            EnsureNvgFont(fontPtr, vg);
+        } else if (IsSimpleOnly(source, drawStart)) {
             nvgFontFaceId(vg, primaryId);
             /* Measure a precomposed copy: NanoVG has no mark-attachment
              * support, so measuring raw base+mark sequences directly
@@ -5926,7 +6034,7 @@ TkpDrawAngledCharsInContext(
                 nvgText(vg, 0.0f, 0.0f, rangePtr, rangeEnd);
             }
         } else {
-            nvgText(vg, 0.0f, 0.0f, rangePtr, rangeEnd);
+            DrawSimpleTextAsMeasured(vg, dc.glfwWindow, fontPtr, rangePtr, rangeEnd);
         }
         nvgRestore(vg);
         goto decorations;

@@ -2196,9 +2196,7 @@ DrawMenuEntryIndicator(
     int top, left;
     int activeBorderWidth;
     int size;
-    int radius;
     NVGcolor markColor;
-    NVGcolor bgColor;
     int isRadio = (mePtr->type == RADIO_BUTTON_ENTRY);
     int isCheck = (mePtr->type == CHECK_BUTTON_ENTRY);
 
@@ -2210,20 +2208,21 @@ DrawMenuEntryIndicator(
         menuPtr->activeBorderWidthPtr, &activeBorderWidth);
 
     /* Calculate indicator position - centered vertically in the entry. */
+
+    /* top is the vertical CENTER of the indicator. */
     top = y + height / 2;
 
     /* Determine indicator size - proportional to entry height. */
     size = MenuIndicatorSize(isCheck, height);
-    radius = size / 2;
 
     /*
      * left is the horizontal CENTER of the indicator: skip the left
      * padding, then half the indicator, so its left edge sits MENU_PAD_LEFT
      * pixels inside the entry instead of being clipped by the menu edge.
      */
-    left = x + activeBorderWidth + MENU_PAD_LEFT + radius;
+    left = x + activeBorderWidth + MENU_PAD_LEFT + size / 2;
 
-    /* Determine colors based on state. */
+    /* Determine markColor based on state. */
     if (mePtr->state == ENTRY_DISABLED) {
         if (disableColor) {
             markColor = TkWaylandXColorToNVG(disableColor);
@@ -2231,7 +2230,6 @@ DrawMenuEntryIndicator(
         } else {
             markColor = nvgRGBA(160, 160, 160, 180);
         }
-        bgColor = nvgRGBA(240, 240, 240, 255);
     } else {
         /* Use the indicator color if specified, otherwise use text color. */
         if (indicatorColor) {
@@ -2239,56 +2237,30 @@ DrawMenuEntryIndicator(
         } else {
             markColor = textColor;
         }
-        /* Clean white background. */
-        bgColor = nvgRGBA(255, 255, 255, 255);
     }
 
-    /* Draw the indicator with white background and no outline. */
+    /* Draw the indicator if the menu entry is selected */
     if (isCheck) {
-        /* Checkbox - square with white background. */
-
-        /* White background. */
-        nvgBeginPath(vg);
-        nvgRect(vg,
-            left - size/2,
-            top - size/2,
-            size, size);
-        nvgFillColor(vg, bgColor);
-        nvgFill(vg);
-
         /* Draw check mark when selected. */
         if (mePtr->entryFlags & ENTRY_SELECTED) {
-            float inset = size * 0.15f;
-            float checkSize = size - 2 * inset;
+	    x = left - size/2;
+	    y = top  - size/2;
 
             nvgBeginPath(vg);
-            nvgMoveTo(vg,
-                left - checkSize/3,
-                top);
-            nvgLineTo(vg,
-                left - checkSize/8,
-                top + checkSize/2.8f);
-            nvgLineTo(vg,
-                left + checkSize/2.8f,
-                top - checkSize/3);
-            nvgStrokeWidth(vg, 2.0f);
+            nvgMoveTo(vg, x + size*0.25f, y + size*0.5f);
+            nvgLineTo(vg, x + size*0.5f,  y + size*0.75f);
+            nvgLineTo(vg, x + size*0.75f, y + size*0.25f);
             nvgStrokeColor(vg, markColor);
+            nvgStrokeWidth(vg, 2.0f);
+	    nvgLineCap(vg, NVG_ROUND);
+	    nvgLineJoin(vg, NVG_ROUND);
             nvgStroke(vg);
         }
     } else if (isRadio) {
-        /* Radio button - circle with white background. */
-
-        /* White background. */
-        nvgBeginPath(vg);
-        nvgCircle(vg, left, top, radius);
-        nvgFillColor(vg, bgColor);
-        nvgFill(vg);
-
         /* Draw center dot when selected. */
         if (mePtr->entryFlags & ENTRY_SELECTED) {
-            float dotRadius = radius * 0.45f;
             nvgBeginPath(vg);
-            nvgCircle(vg, left, top, dotRadius);
+            nvgCircle(vg, left, top, size*0.225f);
             nvgFillColor(vg, markColor);
             nvgFill(vg);
         }
@@ -3111,6 +3083,13 @@ MenuStackPop(
         if (poppedTkwin) {
             Tk_DeleteEventHandler(poppedTkwin, StructureNotifyMask,
             MenuStackWindowEventProc, poppedMenuPtr);
+	    ((TkWindow *)poppedTkwin)->flags &= ~TK_MAPPED;
+
+	    /* Release the grab of tk_popup, as an X server would. */
+	    if (((TkWindow *)poppedTkwin)->dispPtr->eventualGrabWinPtr
+		    == (TkWindow *)poppedTkwin) {
+		Tk_Ungrab(poppedTkwin);
+	    }
         }
     }
 }
@@ -3454,10 +3433,30 @@ MenuDrawScrollIndicators(
 MODULE_SCOPE void
 TkWaylandMenuDismissAll(void)
 {
+    Tcl_Interp *interp = NULL;
+
     DEBUG_LOG("TkWaylandMenuDismissAll called");
 
     if (menuStackDepth > 0) {
+	if (menuStack[0].menuPtr && !menuStack[0].passive) {
+	    interp = menuStack[0].menuPtr->interp;
+	}
         MenuStackPop(0);
+    }
+    if (interp) {
+	/* Not unposted by the Tcl bindings: clean up as they would. */
+	int result;
+
+	Tcl_Preserve(interp);
+	result = Tcl_EvalEx(interp,
+		"if {[info exists ::tk::Priv(popup)]"
+		" && ($::tk::Priv(popup) ne {} || $::tk::Priv(postedMb) ne {})}"
+		" {::tk::MenuUnpost {}}", TCL_INDEX_NONE, TCL_EVAL_GLOBAL);
+	if (result != TCL_OK) {
+	    Tcl_AddErrorInfo(interp, "\n    (unposting menus)");
+	    Tcl_BackgroundException(interp, result);
+	}
+	Tcl_Release(interp);
     }
 
     /*
@@ -3878,6 +3877,9 @@ TkWaylandPostMenuAtAnchor(
 
     Tk_CreateEventHandler(menuPtr->tkwin, StructureNotifyMask,
                        MenuStackWindowEventProc, menuPtr);
+
+    /* Mapped while posted, as on X11, so that [$menu unpost] works. */
+    ((TkWindow *)menuPtr->tkwin)->flags |= TK_MAPPED;
 
     MenuDrawIntoPopup(menuPtr, popup);
 
