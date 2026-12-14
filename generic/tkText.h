@@ -1090,15 +1090,15 @@ MODULE_SCOPE void	TkTextIndexBackChars(const TkText *textPtr,
  * as before this file existed.
  */
 
-/* mojibake wrappers in tkTextGrapheme.c */
-MODULE_SCOPE int	mojibake_grapheme_breaks(const char *buf,
-			    size_t byteLen, TextBreak *breaks);
+/* Wrappers for mojibake forward iteratorss defined in  tkTextGrapheme.c */
+
 MODULE_SCOPE int	mojibake_grapheme_next(const char *buf,
 			    size_t byteLen, size_t byteOffset,
 			    size_t *nextOffset);
 MODULE_SCOPE int	mojibake_grapheme_prev(const char *buf,
 			    size_t byteLen, size_t byteOffset,
 			    size_t *prevOffset);
+
 /* Public entry points in tkTextGrapheme.c */
 MODULE_SCOPE int TkGraphemeCannotStartLine(const char *buf, size_t byteLen, size_t pos);
 MODULE_SCOPE Tcl_Size TkGraphemeLastWordWrap(const char *buf, size_t byteLen,

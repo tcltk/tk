@@ -147,6 +147,12 @@ safeStartOffset(
  * time the file is included with different macro definitions.
  */
 
+/* flag bits set in the return value of BREAK_FUNCTION */
+
+#define TK_BREAKS_SUCCESS    1 
+#define TK_BREAKS_ALL_LATIN  2
+
+
 #define TK_BREAK_TYPE TK_BREAK_GRAPHEME
 #define BREAK_FUNCTION mojibake_grapheme_breaks
 #define BREAK_NEXT_FUNCTION mojibake_grapheme_next
@@ -540,11 +546,14 @@ computeBreaks(
     if (!buf || !breaks) {
 	return 0;
     }
-    mojibake_grapheme_breaks(buf, byteLen, breaks);
+    int res = mojibake_grapheme_breaks(buf, byteLen, breaks);
     if (includeLineBreaks) {
 	mojibake_line_breaks_base(buf, byteLen, breaks);
     }
     size_t i = 0;
+    if (res & TK_BREAKS_ALL_LATIN) {
+	return 1;
+    }
     while (i < byteLen) {
 	size_t next = TkGraphemeNextWordBreak(buf, byteLen, i, breaks);
 	if (next <= i || next > byteLen) {

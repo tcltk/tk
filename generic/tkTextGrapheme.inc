@@ -50,11 +50,15 @@
  *   the \x80 byte of an encoded null byte, in which case it is ignored.
  *
  * Results:
- *   Returns 1 on success. The breaks array is filled with 1 at each break
- *   boundary byte offset (including 0 and byteLen).
+ *   Returns 0 on failure.  On success the non-zero result has flag bits set.
+ *   Currently the two available flag bits are TK_BREAKS_SUCCESS and
+ *   TK_BREAKS_ALL_LATIN.  The latter means that all characters in the TUTF-8
+ *   buffer have 1-byte encodings and, in particular, are not in scripts which
+ *   require a dictionary to find word breaks.
  *
  * Side effects:
- *   None.
+ *   The breaks array is filled with 1 at each break boundary byte offset
+ *   for the TK_BREAK_TYPE (including 0 and byteLen).
  * ---------------------------------------------------------------
  */
 
@@ -64,6 +68,7 @@ BREAK_FUNCTION(
     size_t byteLen,
     TextBreak *breaks)
 {
+    int result = TK_BREAKS_SUCCESS | TK_BREAKS_ALL_LATIN;
     const unsigned char *u = (const unsigned char*) buf;
     MJB_STATE state = {0};
     mjb_break_type bt;
@@ -80,6 +85,9 @@ BREAK_FUNCTION(
 	    continue;
 	}
 	size_t pos = state.position;
+	if (u[pos] & 0x80) {
+	    result &= ~TK_BREAKS_ALL_LATIN;
+	}
 	if (pos > 0 && pos < byteLen && u[pos - 1] == 0xC0 && u[pos] == 0x80) {
 	    continue;
 	}
@@ -90,7 +98,7 @@ BREAK_FUNCTION(
 	}
     }
     breaks[byteLen].BIT = 1;
-    return 1;
+    return result;
 }
 
 /*
