@@ -101,20 +101,15 @@ static WmInfo *firstWmPtr = NULL;
 /* The positions of the top and bottom windows in the stacking order. */
 static double stackTop = 0.0, stackBottom = 0.0;
 
-/* Wm attribute names. */
 /*
- * This table MUST stay in exactly the same order as the WmAttribute enum
- * (WMATT_ALPHA, WMATT_TOPMOST, WMATT_ZOOMED, WMATT_FULLSCREEN, WMATT_TYPE,
- * WMATT_APPEARANCE). Tcl_GetIndexFromObjStruct() returns the position in
- * this table, and WmAttributesCmd() casts that position to WmAttribute.
- * Putting "-appearance" anywhere but last therefore dispatches it to a
- * boolean handler: "-appearance" at index 1 was decoded as WMATT_TOPMOST,
- * so Tcl_GetBooleanFromObj() rejected "dark" with
- * "expected boolean value but got \"dark\"".
+ * Wm attribute names, in the order of the WmAttribute enum in
+ * tkWaylandInt.h: Tcl_GetIndexFromObjStruct() returns the position in this
+ * table, which WmAttributesCmd() uses as a WmAttribute.  The order is the
+ * same as on X11 and macOS.
  */
 const char *const WmAttributeNames[] = {
-    "-alpha", "-topmost", "-zoomed", "-fullscreen",
-    "-type", "-appearance", NULL
+    "-alpha", "-appearance", "-fullscreen", "-topmost",
+    "-type", "-zoomed", NULL
 };
 
 static const char *const WmAppearanceNames[] = {
