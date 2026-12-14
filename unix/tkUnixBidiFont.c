@@ -713,7 +713,7 @@ GetFont(
  *      Convert a pixel value to an XftColor. Uses a small LRU cache.
  *
  * Results:
- *      Pointer to XftColor, or NULL if cache is full.
+ *      Pointer to XftColor.
  *
  * Side effects:
  *      May update the color cache.
@@ -3387,10 +3387,6 @@ Tk_DrawCharsInContext(
     XGCValues values;
     XGetGCValues(display, gc, GCForeground, &values);
     XftColor *xftcolor = LookUpColor(display, fontPtr, values.foreground);
-    if (!xftcolor) {
-	XftDrawDestroy(ftDraw);
-	return;
-    }
 
     Tk_ErrorHandler pictureHandler = IgnoreBadPicture(display, drawable);
 
@@ -3605,10 +3601,6 @@ TkDrawAngledChars(
     XGCValues values;
     XGetGCValues(display, gc, GCForeground, &values);
     XftColor *xftcolor = LookUpColor(display, fontPtr, values.foreground);
-    if (!xftcolor) {
-	XftDrawDestroy(ftDraw);
-	return;
-    }
 
     Tk_ErrorHandler pictureHandler = IgnoreBadPicture(display, drawable);
 
