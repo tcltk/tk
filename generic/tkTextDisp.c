@@ -2982,6 +2982,7 @@ LayoutDLine(
 	    Tcl_Free(chunkPtr);
 	}
 	if (breakByteOffset != breakChunkPtr->numBytes) {
+#if 0
 	    if (breakChunkPtr->undisplayProc != NULL) {
 		breakChunkPtr->undisplayProc(textPtr, breakChunkPtr);
 	    }
@@ -2989,6 +2990,27 @@ LayoutDLine(
 	    segPtr->typePtr->layoutProc(textPtr, &breakIndex, segPtr,
 		    byteOffset, maxX, breakByteOffset, 0, wrapMode,
 		    breakChunkPtr);
+#endif
+	    if (breakByteOffset <= 0) {
+		/*
+		 * A zero-length break would make this display line
+		 * advance zero bytes: every caller that loops on
+		 * LayoutDLine + byteCount (TkTextFindDisplayLineEnd,
+		 * MeasureUp, ...) would spin on the same index
+		 * forever.  Do not re-layout to zero; keep the chunk
+		 * whole -- the line is one break too long, but it
+		 * makes progress, and the next line starts after it.
+		 */
+		breakByteOffset = breakChunkPtr->numBytes;
+	    } else {
+		if (breakChunkPtr->undisplayProc != NULL) {
+		    breakChunkPtr->undisplayProc(textPtr, breakChunkPtr);
+		}
+		segPtr = TkTextIndexToSeg(&breakIndex, &byteOffset);
+		segPtr->typePtr->layoutProc(textPtr, &breakIndex, segPtr,
+		    byteOffset, maxX, breakByteOffset, 0, wrapMode,
+		    breakChunkPtr);
+	    }
 	}
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
 	/*

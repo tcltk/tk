@@ -940,7 +940,7 @@ TextWidgetObjCmd(
 		    if (TkTextIndexCmp(&index,indexFromPtr) >= 0) {
 			break;
 		    }
-		    TkTextIndexForwBytes(textPtr, &index, 1, &index);
+		    TkTextIndexForwChars(textPtr, &index, 1, &index, COUNT_INDICES);
 		    value--;
 
 		}
@@ -952,7 +952,8 @@ TextWidgetObjCmd(
 			if (TkTextIndexCmp(&index,indexToPtr) >= 0) {
 			    break;
 			}
-			TkTextIndexForwBytes(textPtr, &index, 1, &index);
+			TkTextIndexForwChars(textPtr, &index, 1, &index,
+					     COUNT_INDICES);
 			value++;
 		    }
 		}
