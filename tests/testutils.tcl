@@ -1568,32 +1568,76 @@ namespace eval ::tk::test::timing {
 	# Use microseconds for all timings, even if "after" uses milliseconds
 	# for its argument, and hence for its granularity.
 	dt.reset microseconds
+	set N 1000
+	set Nfloat $N.0
 	set timerScript {
 	    set i 0
-	    while {[incr i] <= 200} {
+	    while {[incr i] <= %s + 10} {
 		set ::x 0
 		dt.reset
 		%s {set x 1}
 		vwait x
-		set result [dt.get]
-		if {$result > %s} {
-		    lappend outliers $result
+		if {$i <= 10} {
+		    # discard
+		    continue
 		}
+		set result [dt.get]
+		lappend data $result
 		incr sum $result
+		incr count($result)
 	    }
 	}
-	set timerCmds [list "after 1" 1100 "after 10" 11000]
+	set timerCmds [list "after 1" 1100 "after 10" 11000 "after 100" 110000]
 	if {[info commands timer] ne ""} {
-	    lappend timerCmds "timer in 1 microseconds" 10 "timer in 10 milliseconds" 11000
+	    lappend timerCmds "timer in 1 microseconds" 10 "timer in 10 microseconds" 100 "timer in 1000 microseconds" 1100 "timer in 10 milliseconds" 11000
 	}
+	puts "Timer performance (N=$N), all values in microseconds:"; flush stdout
 	foreach {cmd limit} $timerCmds {
-	    unset -nocomplain average outliers outlierTxt result sum
-	    set script [format $timerScript $cmd $limit]
+	    unset -nocomplain count data mean result sum
+	    if {[lindex $cmd 0] eq "after"} {
+		set delay [expr {1000*[lindex $cmd 1]}]
+	    } else {
+		set delay [lindex $cmd 2]
+		if {[lindex $cmd 3] eq "milliseconds"} {
+		    set delay [expr {1000*$delay}]
+		}
+	    }
+	    set script [format $timerScript $N $cmd]
 	    eval $script
-	    puts "Timer resolution using \"$cmd\":"
-	    set average [expr {$sum / 200.0}]
-	    set outliersTxt [expr {[info exists outliers]?"(#[llength $outliers]): $outliers":": none"}]
-	    puts "\tN=200, average=$average microseconds, outliers > $limit $outliersTxt"
+	    set sorted [lsort -integer $data]
+
+	    set min [lindex $sorted 0]
+	    set max [lindex $sorted end]
+	    set mean [expr {$sum / $Nfloat}]
+
+	    set maxCount 0
+	    foreach {x cnt} [array get count] {
+		if {$cnt > $maxCount} {
+		    set maxCount $cnt
+		    set mode $x
+		}
+	    }
+
+	    # compute stddev
+	    set sum 0
+	    set cumulDiffSquared 0
+	    foreach x $data {
+		set cumulDiffSquared [expr {$cumulDiffSquared + ($x -$mean)**2}]
+	    }
+	    set stddev [expr {sqrt($cumulDiffSquared / $Nfloat)}]
+
+	    # output
+	    puts "\n* Using \"$cmd\":"
+	    puts "\tdelay = $delay"
+	    puts "\tmean = $mean"
+	    puts "\tstddev = $stddev"
+	    puts "\tmin = $min"
+	    puts "\tmax = $max"
+	    puts "\tmode = $mode"
+	    puts "\tgranularity indicator (test quantity) = [expr {($mode-$delay)/$stddev}]"
+	    if {($mode - $delay) > 10*$stddev} {
+		puts "\tPossible timer granularity: $mode microseconds"
+	    }
 	}
 	unset ::x
     }
