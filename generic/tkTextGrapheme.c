@@ -1010,7 +1010,7 @@ TkGraphemePrevWordBreak(
  *
  * TkGraphemeLastWordWrap --
  *
- *	Find the largest offset greater than byteOffset at which a line can be
+ *	Find the largest offset less than bytesThatFit at which a line can be
  *      broken without breaking any word.  The offset may be the byte offset
  *      after an ASCII white space character or a UAX #14 line break which is
  *      also either a UAX #29 word break or a word break found by using the
@@ -1029,7 +1029,7 @@ Tcl_Size
 TkGraphemeLastWordWrap(
     const char *buf,
     size_t byteLen,
-    size_t byteOffset)
+    size_t bytesThatFit)
 {
     Tcl_Size offset = -1;
     TextBreak *breaks;
@@ -1041,7 +1041,7 @@ TkGraphemeLastWordWrap(
     }
     memset(breaks, 0, byteLen + 1);
     lineBreaksWithDict(buf, (size_t) byteLen, breaks);
-    for (size_t i = byteOffset; i > 0; --i) {
+    for (size_t i = bytesThatFit; i > 0; --i) {
 	/*
 	 * A break is only usable if the next line would not start
 	 * with a character that may not start a line.
