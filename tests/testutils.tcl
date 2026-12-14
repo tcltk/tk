@@ -611,6 +611,22 @@ namespace eval ::tk::test::generic {
 	set waitForwindowEvent($ID) 1
     }
 
+    proc debugLog.init {} {
+	variable debugLog "dt\twaitID\tmessage"
+	variable testStart [clock microseconds]
+    }
+
+    proc debugLog.puts {} {
+	variable debugLog
+	puts $debugLog
+    }
+
+    proc debugLog {msg} {
+	variable debugLog
+	variable testStart
+	append debugLog "\n[expr {[clock microseconds] - $testStart}]:\t$msg"
+    }
+
     # waitUntil --
     #
     #	Wait for a condition to become satisfied. If the condition is true
