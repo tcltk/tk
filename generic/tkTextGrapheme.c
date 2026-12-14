@@ -1,15 +1,14 @@
 /*
  * tkTextGrapheme.c --
  *
- *      Implements line breaks (UAX #14) and word/sentence breaks (UAX #29)
- *      for Unicode extended grapheme clusters utilizing the mojibake Unicode
- *      library (version 0.8.0). Break boundaries come from the
- *      iterator's state.position field, which mojibake sets to the
- *      byte offset of the boundary the last returned break type
- *      refers to; no boundary is reconstructed from the current
- *      codepoint here.  Also, for scripts without spaces (Thai, Lao, Khmer),
- *      implements a forward maximum-matching word segmenter using
- *      ICU-derived dictionaries.
+ *      Implements line breaks (UAX #14) and word/sentence breaks (UAX #29) for
+ *      Unicode extended grapheme clusters utilizing the mojibake Unicode
+ *      library (version 0.8.0). Break boundaries come from the iterator's
+ *      state.position field, which mojibake sets to the byte offset of the
+ *      boundary the last returned break type refers to; no boundary is
+ *      reconstructed from the current codepoint here.  Also, for scripts
+ *      without spaces (Thai, Lao, Khmer), implements a forward
+ *      maximum-matching word segmenter using ICU-derived dictionaries.
  *
  * Copyright (c) 2026 Kevin Walzer.
  * Copyright (c) 2026 Marc Culler.
@@ -22,7 +21,19 @@
 #include <mojibake.h>
 #include <string.h>
 #include <stdlib.h>
-#include "dictionaries.h"
+
+
+/*
+ * Functions exported by this module, other than the mojibake wrappers which
+ * are defined using macro-based templates in tkTextGrapheme.inc.
+ */
+
+MODULE_SCOPE int TkGraphemeCannotStartLine(const char *buf, size_t byteLen, size_t byteOffset);
+MODULE_SCOPE size_t TkGraphemeNextWordBreak(const char *buf, size_t byteLen, size_t byteOffset,
+    TextBreak *breaks);
+MODULE_SCOPE size_t TkGraphemePrevWordBreak(const char *buf,size_t byteLen, size_t byteOffset,
+    TextBreak *breaks);
+MODULE_SCOPE Tcl_Size TkGraphemeLastWordWrap(const char *buf, size_t byteLen, size_t byteOffset);
 
 #define TK_BREAK_GRAPHEME 1
 #define TK_BREAK_WORD     2
@@ -31,11 +42,11 @@
 
 /*
  * These static functions are used in tkTextGrapheme.inc to back up to the
- * start of a codepoint from which it is safe to iterate forward, starting
- * with a mojibake state in which all fields except the index are zero.  This
+ * start of a codepoint from which it is safe to iterate forward, starting with
+ * a mojibake state in which all fields except the index are zero.  This
  * requires that the codepoint be the base character of a grapheme cluster,
- * that it not be preceded by any combining marks, and that it is not joined
- * to any preceding codepoing.  Any safe character will be classified as
+ * that it not be preceded by any combining marks, and that it is not joined to
+ * any preceding codepoing.  Any safe character will be classified as
  * MJB_GC_OTHER, but some characters classified as MJB_GC_OTHER are not safe.
  */
 
@@ -50,7 +61,8 @@ isSafeGraphemeBase(
     if (cp >= 0x20 && cp <= 0x7E) {
 	return 1;
     }
-    /* Anything which is not classified as MJB_GC_OTHER is considered unsafe. */
+    /* Anything which is not classified as MJB_GC_OTHER is considered
+       unsafe. */
     sc = mjb_codepoint_property_int(cp, MJB_PR_GRAPHEME_CLUSTER_BREAK, &bt);
     if (sc != MJB_STATUS_OK || bt != MJB_GC_OTHER) {
 	return 0;
@@ -128,10 +140,11 @@ safeStartOffset(
 }
 
 /*
- * Define standard utility functions for the various break types using the
+ * Define wrapper functions for mojibake utilities which iterate through breaks
+ * of the various break types in either directtion.  The definitions use
  * macro-based templates in tkTextGrapheme.inc.  See the comments in that file
- * for information about these functions.  One suite of functions is defined
- * each time the file is included.
+ * for information about the functions.  One suite of functions is defined each
+ * time the file is included with different macro definitions.
  */
 
 #define TK_BREAK_TYPE TK_BREAK_GRAPHEME
@@ -157,263 +170,601 @@ safeStartOffset(
 
 /*
  * ---------------------------------------------------------------
- * ComplexScript --
+ * decodeTUTF8At --
  *
- *   Enumeration of complex scripts that require dictionary-based
- *   word segmentation (scripts without spaces between words).
- * ---------------------------------------------------------------
+ *   Decodes the codepoint starting at byte offset pos in a TUTF8 encoded char
+ *   buffer and optionally records the byte length of the encoding.
+ *
+ *   Results:
+ *       returns a
+ * ----------------------------------------------------------------
  */
 
-typedef enum {
-    SCRIPT_OTHER = 0,
-    SCRIPT_THAI,
-    SCRIPT_LAO,
-    SCRIPT_KHMER,
-    SCRIPT_MYANMAR
-} ComplexScript;
-
-/*
- * ---------------------------------------------------------------
- * ScriptFromCodepoint --
- *
- *   Determine the complex script category of a Unicode codepoint.
- *
- * Results:
- *   Returns SCRIPT_THAI, SCRIPT_LAO, SCRIPT_KHMER, SCRIPT_MYANMAR,
- *   or SCRIPT_OTHER if the codepoint is not in a dictionary-supported
- *   script.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-static ComplexScript
-ScriptFromCodepoint(mjb_codepoint cp)
+static inline mjb_codepoint
+decodeTUTF8At(
+    const char *buf,
+    size_t byteLen,
+    size_t pos,
+    int *clen)  /* If non-null *clen is set to the length of the encoding. */ 
 {
-    if (cp >= 0x0E00 && cp <= 0x0E7F) return SCRIPT_THAI;
-    if (cp >= 0x0E80 && cp <= 0x0EFF) return SCRIPT_LAO;
-    if ((cp >= 0x1780 && cp <= 0x17FF) || (cp >= 0x19E0 && cp <= 0x19FF)) return SCRIPT_KHMER;
-    if ((cp >= 0x1000 && cp <= 0x109F) || (cp >= 0xAA60 && cp <= 0xAA7F) || (cp >= 0xA9E0 && cp <= 0xA9FF)) return SCRIPT_MYANMAR;
-    return SCRIPT_OTHER;
-}
-
-/*
- * ---------------------------------------------------------------
- * DictCache --
- *
- *   Cached sorted dictionary structure for fast binary search
- *   lookups during maximum-matching word segmentation.
- * ---------------------------------------------------------------
- */
-
-typedef struct {
-    const char* const* orig_words;
-    size_t count;
-    const char** sorted;	/* malloced array of pointers sorted */
-    size_t* lens;		/* byte lengths */
-    size_t max_len;		/* max byte length */
-    int initialized;
-} DictCache;
-
-static DictCache cache_thai = { NULL,0,NULL,NULL,0,0 };
-static DictCache cache_lao  = { NULL,0,NULL,NULL,0,0 };
-static DictCache cache_khmer= { NULL,0,NULL,NULL,0,0 };
-static DictCache cache_myanmar={NULL,0,NULL,NULL,0,0};
-
-/*
- * ---------------------------------------------------------------
- * cmp_strptr --
- *
- *   Comparison function for qsort on string pointers.
- *
- * Results:
- *   Returns strcmp result of the two strings.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-static int cmp_strptr(const void *a, const void *b)
-{
-    const char * const *sa = (const char* const*)a;
-    const char * const *sb = (const char* const*)b;
-    return strcmp(*sa,*sb);
-}
-
-/*
- * ---------------------------------------------------------------
- * InitDictCache --
- *
- *   Initialize a dictionary cache by sorting the word list and
- *   computing lengths. Does nothing if already initialized.
- *
- * Results:
- *   None.
- *
- * Side effects:
- *   Allocates memory for sorted pointers and length arrays.
- * ---------------------------------------------------------------
- */
-
-static void
-InitDictCache(DictCache *c, const char* const* words, size_t count)
-{
-    if (c->initialized) return;
-    c->orig_words = words;
-    c->count = count;
-    c->sorted = Tcl_Alloc(count * sizeof(char*));
-    c->lens = Tcl_Alloc(count * sizeof(size_t));
-    size_t max=0;
-    for (size_t i=0;i<count;i++) {
-	c->sorted[i]=words[i];
-	size_t l = strlen(words[i]);
-	c->lens[i]=l; /* Temporary, will recompute after sort. */
-	if (l>max) max=l;
+    if (pos >= byteLen) {
+	return 0;
     }
-    qsort(c->sorted, count, sizeof(char*), cmp_strptr);
-    /* Recompute lens after sort and max. */
-    max=0;
-    for (size_t i=0;i<count;i++) {
-	size_t l = strlen(c->sorted[i]);
-	c->lens[i]=l;
-	if (l>max) max=l;
-    }
-    c->max_len = max;
-    c->initialized=1;
-}
-
-/*
- * ---------------------------------------------------------------
- * EnsureDictsInitialized --
- *
- *   Initialize all dictionary caches. Called once at first use.
- *
- * Results:
- *   None.
- *
- * Side effects:
- *   Initializes the Thai, Lao, Khmer, and Myanmar dictionary caches.
- * ---------------------------------------------------------------
- */
-
-static void
-EnsureDictsInitialized(void)
-{
-    static int once=0;
-    if (once) return;
-    once=1;
-    InitDictCache(&cache_thai, thai_words, thai_word_count);
-    InitDictCache(&cache_lao, lao_words, lao_word_count);
-    InitDictCache(&cache_khmer, khmer_words, khmer_word_count);
-}
-
-/*
- * ---------------------------------------------------------------
- * CacheForScript --
- *
- *   Get the dictionary cache for a given complex script type.
- *
- * Results:
- *   Returns a pointer to the DictCache for the script, or NULL
- *   if the script has no dictionary.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-static DictCache*
-CacheForScript(ComplexScript s)
-{
-    switch(s){
-    case SCRIPT_THAI: return &cache_thai;
-    case SCRIPT_LAO: return &cache_lao;
-    case SCRIPT_KHMER: return &cache_khmer;
-    case SCRIPT_MYANMAR: return &cache_myanmar;
-    default: return NULL;
-    }
-}
-
-/*
- * ---------------------------------------------------------------
- * DictContains --
- *
- *   Binary search for an exact match of a query string in a
- *   sorted dictionary.
- *
- * Results:
- *   Returns 1 if the query is found in the dictionary, 0 otherwise.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-static int
-DictContains(DictCache *c, const char *query, size_t qlen)
-{
-    if (!c || !c->initialized || qlen==0 || qlen>c->max_len) return 0;
-    size_t lo=0, hi=c->count;
-    while (lo < hi) {
-	size_t mid = lo + (hi-lo)/2;
-	size_t mlen = c->lens[mid];
-	size_t cmpLen = mlen < qlen ? mlen : qlen;
-	int cmp = strncmp(c->sorted[mid], query, cmpLen);
-	if (cmp==0) {
-	    if (mlen < qlen) cmp = -1;
-	    else if (mlen > qlen) cmp = 1;
-	    else return 1;
+    const unsigned char *u = (unsigned char*) buf;
+    const unsigned char b = u[pos];
+    if (b < 0x80) {
+	if (clen) {
+	    *clen = 1;
 	}
-	if (cmp < 0) lo = mid+1;
-	else hi = mid;
+	return b;
     }
-    return 0;
-}
-
-/*
- * ---------------------------------------------------------------
- * DecodeUtf8At / CannotStartLine --
- *
- *   Decode the codepoint starting at byte offset pos, and test
- *   whether a line may start with it. Repetition signs (Thai
- *   U+0E46, Lao U+0EC6, Khmer U+17D4, Thai U+0E2F) repeat the
- *   preceding word and can never start a line; neither can a
- *   ZWJ or a combining / spacing mark that belongs to the
- *   previous cluster. These are their own grapheme clusters,
- *   so the grapheme-subset filter does NOT clear a break before
- *   them -- this check is what stops WordBreakIndex from
- *   choosing a break there (textGrapheme-5.2, 5.3).
- * ---------------------------------------------------------------
- */
-
-static mjb_codepoint
-DecodeUtf8At(const char *buf,
-	     size_t byteLen,
-	     size_t pos)
-{
-    unsigned char b;
-    if (pos >= byteLen) return 0;
-    b = (unsigned char) buf[pos];
-    if (b < 0x80) return b;
+    if (b == 0xC0 && pos + 1 < byteLen && u[pos + 1] == 0x80) {
+	if (clen) {
+	    *clen = 2;
+	}
+	return 0;
+    }
     if ((b >> 5) == 0x6 && pos + 1 < byteLen) {
-	return ((b & 0x1F) << 6) | (buf[pos + 1] & 0x3F);
+	if (clen) {
+	    *clen = 3;
+	}
+	return ((b & 0x1F) << 6) | (u[pos + 1] & 0x3F);
     }
     if ((b >> 4) == 0xE && pos + 2 < byteLen) {
-	return ((b & 0x0F) << 12) | ((buf[pos + 1] & 0x3F) << 6)
-	    | (buf[pos + 2] & 0x3F);
+	if (clen) {
+	    *clen = 4;
+	}
+	return ((b & 0x0F) << 12) | ((u[pos + 1] & 0x3F) << 6)
+	    | (u[pos + 2] & 0x3F);
     }
     if ((b >> 3) == 0x1E && pos + 3 < byteLen) {
-	return ((b & 0x07) << 18) | ((buf[pos + 1] & 0x3F) << 12)
-	    | ((buf[pos + 2] & 0x3F) << 6) | (buf[pos + 3] & 0x3F);
+	if (clen) {
+	    *clen = 4;
+	}
+	return ((b & 0x07) << 18) | ((u[pos + 1] & 0x3F) << 12)
+	    | ((u[pos + 2] & 0x3F) << 6) | (u[pos + 3] & 0x3F);
+    }
+    if (clen) {
+	*clen = 1;
     }
     return b;
 }
 
-static int
-CannotStartLine(mjb_codepoint cp)
+/*
+ * ---------------------------------------------------------------
+ * nextDictWordBreak
+ *
+ *
+ *    Finds the next word break byte offset stricty greater that byteOffset for
+ *    a script which requires a dictionary to find word breaks.  It expects an
+ *    mjb_text and a precomputed array of TextBreaks of size text->byte_length + 1
+ *    for which the with the grapheme bit has been set at the offset of each
+ *    grapheme boundary in text->buffer.
+ *
+ * Results:
+ *    Returns the offset of the next word break after byteOffset.
+ *
+ * Side Effects:
+ *    None
+ * ---------------------------------------------------------------
+ */
+
+static size_t
+nextDictWordBreak(
+    const mjb_text *text,
+    size_t byteOffset,
+    mjb_script script,
+    size_t maxWordBytes,
+    TextBreak *breaks)
 {
+    if (!text || byteOffset >= text->byte_length) {
+        return text ? text->byte_length : 0;
+    }
+
+    /*
+     * Back up to the start of the grapheme cluster containing the byteOffset.
+     */
+    size_t cur_cluster = byteOffset;
+    while (cur_cluster > 0 && !breaks[cur_cluster].grapheme) {
+        cur_cluster--;
+    }
+
+    /*
+     * Back up by grapheme clusters, up to the maximum word length, but
+     * stopping if the script changes.
+     */
+    size_t limit = (byteOffset > maxWordBytes) ? (byteOffset - maxWordBytes) : 0;
+    size_t fmm_start = cur_cluster;
+    size_t pos = cur_cluster;
+    int status;
+
+    while (pos > limit) {
+        --pos;
+        while (pos > 0 && !breaks[pos].grapheme) {
+            pos--;
+        }
+        if (pos < limit) {
+            break;
+        }
+
+        size_t probe = pos;
+        mjb_codepoint cp = 0;
+	status = mjb_decode_next(text, MJB_MALFORMED_REPLACE, &probe, &cp, NULL);
+        if (status != MJB_STATUS_OK ||
+            mjb_codepoint_script(cp) != script) {
+            break;
+        }
+        fmm_start = pos;
+    }
+
+    /*
+     * Advance by grapheme clusters, recording all grapheme boundaries.
+     */
+    size_t boundaries[256];
+    size_t boundary_count = 0;
+    boundaries[boundary_count++] = fmm_start;
+
+    pos = fmm_start + 1;
+    while (pos <= text->byte_length && boundary_count < 256) {
+        if (!breaks[pos].grapheme) {
+            pos++;
+            continue;
+        }
+        if (pos == text->byte_length) {
+            boundaries[boundary_count++] = pos;
+            break;
+        }
+        size_t cursor = pos;
+        mjb_codepoint cp = 0;
+        mjb_script sc = MJB_SC_ZYYY;
+	status = mjb_decode_next(text, MJB_MALFORMED_REPLACE, &cursor, &cp, NULL); 
+        if (status == MJB_STATUS_OK) {
+            sc = mjb_codepoint_script(cp);
+        }
+        if (sc != script) {
+            /* Set the final script cluster to pos */
+            boundaries[boundary_count++] = pos;
+            if (pos <= byteOffset) {
+                /* The byteOffset was on a non-target cluster; break at its boundary. */
+                return pos;
+            }
+            break;
+        }
+        boundaries[boundary_count++] = pos;
+        if (pos > byteOffset && (pos - byteOffset) >= maxWordBytes) {
+            break;
+        }
+        pos++;
+    }
+
+    /* Advance with Forward Maximum Matching until we pass the byteOffset */
+    size_t i = 0;
+    while (i + 1 < boundary_count && boundaries[i] <= byteOffset) {
+        size_t start = boundaries[i];
+        size_t max_end = start + maxWordBytes;
+
+        size_t j = i + 1;
+        while (j + 1 < boundary_count && boundaries[j + 1] <= max_end) {
+            ++j;
+        }
+
+        bool matched = false;
+        while (j > i) {
+            if (TkWordDictContains((int)script, text->buffer + start,
+		    boundaries[j] - start)) {
+                i = j;
+                matched = true;
+                break;
+            }
+            --j;
+        }
+        if (!matched) {
+            ++i;
+        }
+    }
+    return boundaries[i];
+}
+
+
+/*
+ * ---------------------------------------------------------------
+ * prevDictWordBreak
+ *
+ *
+ *    Finds the largest word break byte offset stricty less than byteOffset for
+ *    a script which requires a dictionary to find word breaks.  It expects an
+ *    mjb_text and a precomputed array of TextBreaks of size text->byte_length + 1
+ *    for which the with the grapheme bit has been set at the offset of each
+ *    grapheme boundary in text->buffer.
+ *
+ * Results:
+ *    Returns the offset of the last word break before byteOffset.
+ *
+ * Side Effects:
+ *    None
+ * ---------------------------------------------------------------
+ */
+
+static size_t
+prevDictWordBreak(
+    const mjb_text *text,
+    size_t byteOffset,
+    mjb_script script,
+    size_t maxWordBytes,
+    TextBreak *breaks)
+{
+    if (!text || byteOffset == 0) {
+        return 0;
+    }
+    if (byteOffset > text->byte_length) {
+        byteOffset = text->byte_length;
+    }
+    /*
+     * Back up to the start of the grapheme cluster immediately preceding byteOffset.
+     */
+    size_t cur_cluster = byteOffset - 1;
+    while (cur_cluster > 0 && !breaks[cur_cluster].grapheme) {
+        cur_cluster--;
+    }
+
+    /*
+     * Back up by grapheme clusters, up to the maximum word length, but
+     * stopping if the script changes.
+     */
+    size_t limit = (cur_cluster > maxWordBytes) ? (cur_cluster - maxWordBytes) : 0;
+    size_t fmm_start = cur_cluster;
+    size_t pos = cur_cluster;
+    int status;
+
+    while (pos > limit) {
+        --pos;
+        while (pos > 0 && !breaks[pos].grapheme) {
+            pos--;
+        }
+        if (pos < limit) {
+            break;
+        }
+
+        size_t probe = pos;
+        mjb_codepoint cp = 0;
+        status = mjb_decode_next(text, MJB_MALFORMED_REPLACE, &probe, &cp, NULL);
+        if (status != MJB_STATUS_OK ||
+            mjb_codepoint_script(cp) != script) {
+            break;
+        }
+        fmm_start = pos;
+    }
+
+    /*
+     * Advance by grapheme clusters from byteOffset up to byteOffset + maxWordBytes,
+     * recording all grapheme boundaries.
+     */
+    size_t boundaries[256];
+    size_t boundary_count = 0;
+    boundaries[boundary_count++] = fmm_start;
+
+    pos = fmm_start + 1;
+    while (pos <= text->byte_length && boundary_count < 256) {
+        if (!breaks[pos].grapheme) {
+            pos++;
+            continue;
+        }
+        if (pos == text->byte_length) {
+            boundaries[boundary_count++] = pos;
+            break;
+        }
+        size_t cursor = pos;
+        mjb_codepoint cp = 0;
+        mjb_script sc = MJB_SC_ZYYY;
+        status = mjb_decode_next(text, MJB_MALFORMED_REPLACE, &cursor, &cp, NULL);
+        if (status == MJB_STATUS_OK) {
+            sc = mjb_codepoint_script(cp);
+        }
+        if (sc != script) {
+            /* Set the final grapheme cluster boundary to pos */
+            boundaries[boundary_count++] = pos;
+            break;
+        }
+        boundaries[boundary_count++] = pos;
+        if (pos >= byteOffset && (pos - byteOffset) >= maxWordBytes) {
+            break;
+        }
+        ++pos;
+    }
+
+    /*
+     * Advance with Forward Maximum Matching, keeping the last word boundary
+     * strictly less than byteOffset.
+     */
+    size_t last_break = fmm_start;
+    size_t i = 0;
+    while (i + 1 < boundary_count && boundaries[i] < byteOffset) {
+        last_break = boundaries[i];
+
+        size_t start = boundaries[i];
+        size_t max_end = start + maxWordBytes;
+
+        size_t j = i + 1;
+        while (j + 1 < boundary_count && boundaries[j + 1] <= max_end) {
+            ++j;
+        }
+
+        bool matched = false;
+        while (j > i) {
+            if (TkWordDictContains((int)script, text->buffer + start,
+                    boundaries[j] - start)) {
+                i = j;
+                matched = true;
+                break;
+            }
+            --j;
+        }
+        if (!matched) {
+            ++i;
+        }
+    }
+    return last_break;
+}
+
+/*
+ * ---------------------------------------------------------------
+ * computeBreaks --
+ *
+ *     This function is called by wordBreaksWithDict and lineBreaksWithDict.
+ *     It accepts a TUTF-8 buffer with size byteLen and a separate TextBreak
+ *     buffer of size byteLen + 1.  It first calls mojibake_grapheme_breaks and
+ *     mojibake_line_breaks to set the grapheme and line break bits in the
+ *     breaks buffer according to UAX #29 and UAX #14.  It then uses
+ *     TkGraphemeNextWordBreak to iterate through the TUTF-8 buffer and set
+ *     word breaks.  Due to the quirks of the forward max matching algorithm,
+ *     this break data must then be corrected to ensure that no word or line
+ *     breaks occur at a grapheme cluster representing a modifier that cannot
+ *     be separated from the preceding word.
+ *
+ * Results:
+ *     Returns 1 on success, on failure.
+ *
+ * Side Effects:
+ *     Modifies the TextBreak buffer passed to it.
+ *    
+ * ---------------------------------------------------------------
+ */
+
+static int
+computeBreaks(
+    const char *buf,
+    size_t byteLen,
+    TextBreak *breaks,
+    bool includeLineBreaks)
+{
+    if (!buf || !breaks) {
+	return 0;
+    }
+    mojibake_grapheme_breaks(buf, byteLen, breaks);
+    if (includeLineBreaks) {
+	mojibake_line_breaks_base(buf, byteLen, breaks);
+    }
+    size_t i = 0;
+    while (i < byteLen) {
+	size_t next = TkGraphemeNextWordBreak(buf, byteLen, i, breaks);
+	if (next <= i || next > byteLen) {
+	    break;
+	}
+	breaks[next].word = 1;
+	if (includeLineBreaks) {
+	    if (next < byteLen && !breaks[next].line) {
+		int clen = 0;
+		mjb_codepoint cp = decodeTUTF8At(buf, byteLen, next, &clen);
+		if (TkWordDictExists(mjb_codepoint_script(cp))) {
+		    breaks[next].line = 1;
+		}
+	    }
+	}
+	i = next;
+    }
+    /*
+     * Line-start / Word-start filter:
+     *
+     * Word wrapping should never place a character which modifies the
+     * preceding word at the start of a line, leaving the word it modifies at
+     * the end of the previous line.  The Lao U+0EC6 (KO LA, repetition), Khmer
+     * U+17D4 (SIGN KHAN, repetition) and the other marks identified by
+     * TkGraphemeCannotStartLine are examples of such modifiers.  Each of these
+     * marks forms a complete grapheme cluster, and no dictionary word starts
+     * with one of them.  The forward max matching algorithm has a fallback
+     * which applies when no dictionary word is found, and this fallback will
+     * identify each of these modifier clusters as a word.  Since the wrapping
+     * algroithm used by the Text widget treats each word break as a place
+     * where a line break can be added, we must remove all word breaks for
+     * these modifiers.  Clearing the word break effectively merges the
+     * repetition mark into the preceding word, to which it belongs: it repeats
+     * or modifies that word, it does not start a new one.  Line breaks at
+     * repetition marks must also be cleared when includeLineBreaks is set.
+     * However, breaks at 0 and byteLen are preserved.
+     */
+    for (i = 1; i < byteLen; i++) {
+	if (breaks[i].word &&
+	    TkGraphemeCannotStartLine(buf, byteLen, i)) {
+	    breaks[i].word = 0;
+	}
+	if (includeLineBreaks &&
+	    breaks[i].line &&
+	    TkGraphemeCannotStartLine(buf, byteLen, i)) {
+	    breaks[i].line = 0;
+	}
+    }
+    return 1;
+}
+
+/*
+ * ---------------------------------------------------------------
+ * wordBreaksWithDict --
+ *
+ *   Compute word breaks with dictionary enhancement for complex scripts (Thai,
+ *   Lao, Khmer, Myanmar). Uses forward maximum matching to insert word
+ *   boundaries where UAX #29 would not.  This is the public wrapper for
+ *   wordBreaksWithDictInternal with lBreaks NULL, i.e. word breaks only with
+ *   line-break fallback. See the internal function for the full contract.
+ *
+ * Results:
+ *
+ *   Returns 1 on success. The wBreaks array is filled with break boundaries
+ *   including dictionary-derived word boundaries.
+ *
+ * Side effects:
+ *   May allocate temporary grapheme break array if gBreaks_tmp is NULL.
+ * ---------------------------------------------------------------
+ */
+
+static int
+wordBreaksWithDict(
+    const char *buf,
+    size_t byteLen,
+    TextBreak *breaks)
+{
+    return computeBreaks(buf, byteLen, breaks, false);
+}
+
+/*
+ * ---------------------------------------------------------------
+ * lineBreaksWithDict --
+ *
+ *   Compute line breaks with dictionary enhancement. UAX #14 line breaks are
+ *   computed first, then dictionary word boundaries from complex scripts are
+ *   promoted to line break opportunities.  This is the public wrapper for
+ *   wordBreaksWithDictInternal with lBreaks non-NULL. See the internal
+ *   function for the full contract.
+ *
+ * Results:
+ *   Returns 1 on success. lBreaks is filled with break boundaries
+ *   including dictionary-derived line break opportunities.
+ *
+ * Side effects:
+ *   May allocate temporary grapheme and word break arrays if
+ *   gBreaks_tmp or wBreaks_tmp is NULL.
+ * ---------------------------------------------------------------
+ */
+
+static int
+lineBreaksWithDict(
+    const char *buf,
+    size_t byteLen,
+    TextBreak *breaks)
+{
+    if (!buf || !breaks) {
+	return 0;
+    }
+    TextBreak *localBreaks = NULL;
+    if (!breaks) {
+	localBreaks = Tcl_Alloc(byteLen + 1);
+	breaks = localBreaks;
+	memset(breaks, 0, byteLen + 1); 
+	mojibake_grapheme_breaks(buf, byteLen, breaks);
+    }
+    computeBreaks(buf, byteLen, breaks, true);
+
+    /* For complex scripts, every dictionary word boundary is an allowed line break. */
+    for (size_t i=0;i<=byteLen;i++) {
+	if (breaks[i].word) {
+	    /*
+	     * Only promote if inside complex script run - check surrounding cp.
+	     *  Simple: if i>0, look at cp before i.
+	     */
+	    if (i>0 && i<byteLen) {
+		/* Find start of cluster ending at i: previous grapheme start. */
+		size_t prev = i-1;
+		while (prev > 0 && !breaks[prev].grapheme) {
+		    prev--;
+		}
+		/* Decode cp at prev. */
+		mjb_codepoint cp = decodeTUTF8At(buf, byteLen, prev, NULL);
+		if (TkWordDictExists(mjb_codepoint_script(cp))) {
+		    breaks[i].line = 1;
+		}
+	    }
+	}
+    }
+    /*
+     * Grapheme-subset filter: a line break must never split a grapheme
+     * cluster. The base UAX #14 pass does not know about grapheme clusters: it
+     * allows a break before a Lao Lo vowel sign (U+0EC6, class SA, treated as
+     * AL by the base rules) and can leave a break before a Khmer combining
+     * mark (U+17D4). Those breaks put a vowel sign / mark at the start of a
+     * wrapped line -- an orphan line start.  UAX #14 LB9 already forbids
+     * breaking a combining sequence; clearing every line break that is not
+     * also a grapheme break enforces it uniformly.  Dictionary boundaries are
+     * snapped to grapheme boundaries, so they survive. Breaks at 0 and byteLen
+     * are kept.
+     */
+
+    for (size_t i = 1; i < byteLen; i++) {
+	if (breaks[i].line && !breaks[i].grapheme) {
+	    breaks[i].line = 0;
+	}
+    }
+
+    /*
+     * No-line-start filter: a line break is not allowed before a
+     * repetition sign, ZWJ, or combining mark, even though it is
+     * a grapheme break. This clears both the base UAX #14 breaks
+     * and the dictionary-fallback breaks (forwardMaxMatchRun
+     * marks a line break at every grapheme of an unknown run)
+     * at those positions, so the next line never starts with
+     * e.g. Lao U+0EC6 or Khmer U+17D4.
+     * The wrap search then falls through to the next allowed
+     * break instead.
+     */
+    for (size_t i = 1; i < byteLen; i++) {
+	if (breaks[i].line && TkGraphemeCannotStartLine(buf, byteLen, i)) {
+	    breaks[i].line = 0;
+	}
+    }
+    if (localBreaks) {
+	Tcl_Free(localBreaks);
+    }
+    return 1;
+}
+
+/*
+ * ---------------------------------------------------------------
+ * TkGraphemeCannotStartLine --
+ *
+ *   Test whether the character starting at byte offset pos in buf may start a
+ *   line. Used by tkTextDisp.c's WordBreakIndex, which has a
+ *   break-after-whitespace path that bypasses the break arrays: a break after
+ *   a space is only a valid wrap point if the next character may start a
+ *   line. Without this check a space before Lao U+0EC6 or Khmer U+17D4 is
+ *   taken as a wrap point and the next line starts with the repetition sign.
+ *
+ *   Decodes the codepoint starting at byteOffset in the TUTF-8 encoded char
+ *   buffer, and tests whether a line may start with it. Repetition signs (Thai
+ *   U+0E46, Lao U+0EC6, Khmer U+17D4, Thai U+0E2F) repeat the preceding word
+ *   and can never start a line; neither can a ZWJ or a combining / spacing
+ *   mark that belongs to the previous cluster. These are their own grapheme
+ *   clusters, so the grapheme-subset filter does NOT clear a break before them
+ *   -- this check is what stops WordBreakIndex from choosing a break there
+ *   (textGrapheme-5.2, 5.3).
+ *
+ * Results:
+ *   Returns 1 if the character at pos may not start a line, 0 otherwise
+ *   (including the case pos >= byteLen, where there is no next character to
+ *   orphan).
+ *
+ * Side effects:
+ *   None.
+ * ---------------------------------------------------------------
+ */
+
+int
+TkGraphemeCannotStartLine(
+    const char *buf,
+    size_t byteLen,
+    size_t byteOffset)
+{
+    if (buf == NULL || byteOffset >= byteLen) {
+	return 0;
+    }
+    mjb_codepoint cp = decodeTUTF8At(buf, byteLen, byteOffset, NULL);
     if (cp == 0x200D) return 1; /* ZWJ */
     if (cp == 0x0E46) return 1; /* THAI MAIYAMOK (repetition) */
     if (cp == 0x0E2F) return 1; /* THAI PAIYANNOI */
@@ -437,614 +788,295 @@ CannotStartLine(mjb_codepoint cp)
 
 /*
  * ---------------------------------------------------------------
- * ForwardMaxMatchRun --
+ * TkGraphemeNextWordBreak --
  *
- *   Forward maximum matching word segmentation inside a single
- *   script run. Finds the longest dictionary word at each position,
- *   falling back to single grapheme clusters for unknown sequences.
- *
- * Results:
- *   Returns the number of words found. Updates wBreaks and optionally
- *   lBreaks with word boundaries.
- *
- * Side effects:
- *   Modifies the break arrays.
- * ---------------------------------------------------------------
- */
-
-static size_t
-ForwardMaxMatchRun(const char *buf, size_t runStart, size_t runEnd,
-		   const unsigned char *gBreaks,
-		   unsigned char *wBreaks,
-		   unsigned char *lBreaks,
-		   DictCache *dc)
-{
-    size_t pos = runStart;
-    size_t words = 0;
-
-    while (pos < runEnd) {
-
-	/* Find next grapheme boundary after pos. */
-	size_t nextG = pos + 1;
-	while (nextG < runEnd && !gBreaks[nextG]) nextG++;
-	if (nextG > runEnd) nextG = runEnd;
-
-	/* Ensure forward progress. */
-	if (nextG == pos) {
-	    nextG = pos + 1;
-	    while (nextG < runEnd && (buf[nextG] & 0xC0) == 0x80) nextG++;
-	}
-
-	size_t bestEnd = 0;
-
-	/* Try longest dictionary match first. */
-	size_t maxTry = dc->max_len;
-	size_t remaining = runEnd - pos;
-	if (maxTry > remaining) maxTry = remaining;
-
-	size_t tryEnd = pos + maxTry;
-
-	/* Snap tryEnd to a grapheme boundary. */
-	while (tryEnd > pos && tryEnd < runEnd && !gBreaks[tryEnd]) tryEnd--;
-
-	for (; tryEnd > pos; ) {
-	    size_t tryLen = tryEnd - pos;
-	    if (tryLen > 0 && DictContains(dc, buf + pos, tryLen)) {
-		bestEnd = tryEnd;
-		break;
-	    }
-
-	    /* Move tryEnd to previous grapheme boundary. */
-	    size_t prev = tryEnd - 1;
-	    while (prev > pos && !gBreaks[prev]) prev--;
-	    if (prev == pos) break;
-	    tryEnd = prev;
-	}
-
-	if (bestEnd) {
-	    /* Dictionary hit → real word boundary. */
-	    wBreaks[bestEnd] = 1;
-	    if (lBreaks) lBreaks[bestEnd] = 1;
-	    pos = bestEnd;
-	} else {
-	    /*
-	     * Fallback: NO word break here. An unknown Thai/Lao/Khmer/
-	     * Myanmar run is ONE word for word-selection purposes.
-	     * The old code marked a word break at every grapheme
-	     * cluster, so double-click on an unknown Thai word
-	     * selected a single cluster -- a fragment, not a word
-	     * (textGraphemeNul-4.2). The fallback exists only for
-	     * LINE breaking, to keep an unknown run from becoming
-	     * one unbreakable line: mark a line break at the next
-	     * grapheme boundary, and only if the caller wants line
-	     * breaks (lBreaks != NULL). Callers that only want word
-	     * breaks pass lBreaks == NULL and get no fallback break
-	     * at all.
-	     */
-	    if (lBreaks
-		    && !CannotStartLine(DecodeUtf8At(buf, runEnd, nextG))) {
-		lBreaks[nextG] = 1;
-	    }
-	    pos = nextG;
-	}
-
-	words++;
-    }
-
-    return words;
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_word_breaks_with_dict --
- *
- *   Compute word breaks with dictionary enhancement for complex
- *   scripts (Thai, Lao, Khmer, Myanmar). Uses forward maximum
- *   matching to insert word boundaries where UAX #29 would not.
+ *   Finds the smallest word break offset in a TUTF-8 buffer which is strictly
+ *   greater than the supplied offset.  For any script for which we supply a
+ *   dictionary this will use forward max matching with that dictionary.  For
+ *   other scripts the UAX #29 word boundaries are used via mojibake.
  *
  * Results:
- *   Returns 1 on success. wBreaks is filled with break boundaries
- *   including dictionary-derived word boundaries.
+ *   Returns the offset. 
  *
  * Side effects:
- *   May allocate temporary grapheme break array if gBreaks_tmp is NULL.
+ *   None.
  * ---------------------------------------------------------------
  */
 
-/*
- * WordBreaksWithDictInternal -- the body of
- * mojibake_word_breaks_with_dict, plus an lBreaks out-parameter
- * for the line-breaking caller. When lBreaks is NULL (the word
- * path), ForwardMaxMatchRun's fallback marks nothing; when it is
- * non-NULL (the line path), the fallback marks line breaks.
- * Public callers use mojibake_word_breaks_with_dict (lBreaks
- * NULL); mojibake_line_breaks_with_dict passes its lBreaks so
- * unknown runs still get per-cluster line breaks.
- */
-static int
-WordBreaksWithDictInternal(const char *buf,
-			       size_t byteLen,
-			       unsigned char *wBreaks,
-			       unsigned char *gBreaks_tmp,
-			       unsigned char *lBreaks)
+size_t
+TkGraphemeNextWordBreak(
+    const char *buf,
+    size_t byteLen,
+    size_t byteOffset,
+    TextBreak *breaks)
 {
-    if (!buf || !wBreaks) return 0;
-    EnsureDictsInitialized();
-
-    unsigned char *gBreaks = gBreaks_tmp;
-    unsigned char *localG = NULL;
-    if (!gBreaks) {
-	localG = Tcl_Alloc(byteLen+1);
-	gBreaks = localG;
+    if (!buf || byteOffset >= byteLen) {
+        return buf ? byteLen : 0;
     }
-    mojibake_grapheme_breaks(buf, byteLen, gBreaks);
-    mojibake_word_breaks_base(buf, byteLen, wBreaks);
-
-    /* Now walk the buffer codepoint by codepoint to find runs of complex script. */
-    size_t i=0;
-    while (i < byteLen) {
-	/* Skip if not at grapheme start. */
-	if (!gBreaks[i]) { i++; continue; }
-	/* decode codepoint at i */
-	mjb_codepoint cp=0;
-	int clen=0;
-	unsigned char b = (unsigned char)buf[i];
-	if (b < 0x80) { cp=b; clen=1; }
-	else if ((b>>5)==0x6) { if (i+1<byteLen){ cp=((b&0x1F)<<6)|(buf[i+1]&0x3F); clen=2; } else clen=1; }
-	else if ((b>>4)==0xE) { if (i+2<byteLen){ cp=((b&0x0F)<<12)|((buf[i+1]&0x3F)<<6)|(buf[i+2]&0x3F); clen=3; } else clen=1; }
-	else if ((b>>3)==0x1E) { if (i+3<byteLen){ cp=((b&0x07)<<18)|((buf[i+1]&0x3F)<<12)|((buf[i+2]&0x3F)<<6)|(buf[i+3]&0x3F); clen=4; } else clen=1; }
-	else { cp=b; clen=1; }
-
-	ComplexScript sc = ScriptFromCodepoint(cp);
-	if (sc==SCRIPT_OTHER) { i+=clen; continue; }
-
-	/*
-	 * Start of run: continue while same script and not space
-	 * and not word break from base? Actually we merge until script
-	 *changes or space/newline.
-	 */
-	size_t runStart=i;
-	size_t runEnd=runStart;
-	ComplexScript curSc=sc;
-	size_t j=i;
-	while (j < byteLen) {
-	    /* Step by grapheme cluster, not by byte/codepoint: a cluster
-	     * such as Thai U+0E01 U+0E33 has no grapheme break before
-	     * the spacing mark, so stepping byte-by-byte decodes a UTF-8
-	     * continuation byte as SCRIPT_OTHER and truncates the run
-	     * mid-word. The script of a cluster is its first codepoint. */
-	    size_t nextG = j + 1;
-	    while (nextG < byteLen && !gBreaks[nextG]) nextG++;
-	    if (nextG > byteLen) nextG = byteLen;
-	    unsigned char bj = (unsigned char)buf[j];
-	    mjb_codepoint cpj=0;
-	    if (bj < 0x80) { cpj=bj; }
-	    else if ((bj>>5)==0x6) { if (j+1<byteLen){ cpj=((bj&0x1F)<<6)|(buf[j+1]&0x3F); } }
-	    else if ((bj>>4)==0xE) { if (j+2<byteLen){ cpj=((bj&0x0F)<<12)|((buf[j+1]&0x3F)<<6)|(buf[j+2]&0x3F); } }
-	    else if ((bj>>3)==0x1E) { if (j+3<byteLen){ cpj=((bj&0x07)<<18)|((buf[j+1]&0x3F)<<12)|((buf[j+2]&0x3F)<<6)|(buf[j+3]&0x3F); } }
-	    else { cpj=bj; }
-	    ComplexScript scj = ScriptFromCodepoint(cpj);
-	    if (scj!=curSc) break;
-	    if (cpj==0x20 || cpj==0x09 || cpj==0x0A || cpj==0x0D) break;
-	    runEnd = nextG;
-	    j = nextG;
-	}
-	if (runEnd>runStart+1) {
-	    /*
-	     * The baseline mojibake_word_breaks() call above has no
-	     * knowledge of Thai/Lao/Khmer/Myanmar word boundaries, so
-	     * per UAX #29's documented fallback for scripts without
-	     * spaces, it marks a word break after every single grapheme
-	     * cluster in this run. Left in place, those per-character
-	     * breaks would sit alongside the real boundaries found by
-	     * the dictionary matcher below, and every downstream
-	     * consumer (line-break promotion, the line-wrap search)
-	     * would see "break allowed" almost everywhere -- effectively
-	     * degrading word-wrap to character-wrap for this run. Clear
-	     * them so only genuine dictionary-derived boundaries (plus
-	     * ForwardMaxMatchRun's own fallback breaks for real
-	     * dictionary misses) remain.
-	     */
-	    memset(wBreaks + runStart + 1, 0, runEnd - runStart - 1);
-	    DictCache *dc = CacheForScript(curSc);
-	    if (dc) {
-		ForwardMaxMatchRun(buf, runStart, runEnd, gBreaks, wBreaks, lBreaks, dc);
-	    }
-	}
-	i = runEnd ? runEnd : i+clen;
-    }
-
+    const unsigned char *u = (const unsigned char *) buf;
+    mjb_codepoint cp = 0;
+    mjb_script script = MJB_SC_ZYYY;
+    int status;
     /*
-     * Grapheme-subset filter: a word break must never split a
-     * grapheme cluster. UAX #29 guarantees this (word boundaries
-     * fall on grapheme boundaries), so a base word break that
-     * lands inside a cluster -- e.g. between "e" and its combining
-     * acute, which double-click must select as one cluster
-     * (textGraphemeNul-2.2) -- is a segmentation error, not a
-     * real break. Dictionary hits are already snapped to
-     * grapheme boundaries, so they survive. Breaks at 0 and
-     * byteLen are always kept.
+     * Make sure we are at the start of a codepoint.
      */
-    for (i = 1; i < byteLen; i++) {
-	if (wBreaks[i] && !gBreaks[i]) {
-	    wBreaks[i] = 0;
-	}
+    for (size_t bytes = 0;
+	 (byteOffset > 0 && (u[byteOffset] & 0xC0) == 0x80 && bytes < 3);
+	 ++bytes) {
+	byteOffset--;
     }
-
+    size_t cp_start = byteOffset;
+    mjb_text text = mjb_text_utf8(buf, byteLen);
+    size_t cursor = byteOffset;
     /*
-     * No-line-start / no-word-start filter: a word break must
-     * never sit before a character that may not start a line
-     * or a word. The grapheme-subset filter above does NOT
-     * catch these: Lao U+0EC6 (KO LA, repetition), Khmer
-     * U+17D4 (SIGN KHAN, repetition) and the other marks in
-     * CannotStartLine are each their own grapheme cluster, so
-     * a break before them survives the grapheme filter. The
-     * line-break wrapper filters them again for line breaks,
-     * but word wrap also consumes this word-break array, so a
-     * break before U+0EC6 / U+17D4 here is what put a wrapped
-     * line starting with U+0EC6 at widths 12 and 20. Clearing the
-     * break merges the repetition sign / mark into the preceding word,
-     * which is what it belongs to: it repeats or modifies that word, it
-     * does not start a new one. Breaks at 0 and byteLen are
-     * always kept. The same filter is applied to lBreaks when
-     * the caller supplied it, so the dictionary fallback's
-     * per-grapheme line breaks get the same treatment here as
-     * in the line-break wrapper.
+     * Get the script at the cursor and advance the cursor one codepoint.
      */
-    for (i = 1; i < byteLen; i++) {
-	if (wBreaks[i] && CannotStartLine(DecodeUtf8At(buf, byteLen, i))) {
-	    wBreaks[i] = 0;
-	}
-	if (lBreaks != NULL && lBreaks[i]
-		&& CannotStartLine(DecodeUtf8At(buf, byteLen, i))) {
-	    lBreaks[i] = 0;
-	}
+    status = mjb_decode_next(&text, MJB_MALFORMED_REPLACE, &cursor, &cp, NULL);
+    if (status == MJB_STATUS_OK) {
+        script = mjb_codepoint_script(cp);
     }
-
-    if (localG) {
-	Tcl_Free(localG);
-    }
-    return 1;
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_word_breaks_with_dict --
- *
- *   Public wrapper: WordBreaksWithDictInternal with lBreaks NULL,
- *   i.e. word breaks only, no line-break fallback. See the
- *   internal function for the full contract.
- * ---------------------------------------------------------------
- */
-
-int
-mojibake_word_breaks_with_dict(const char *buf,
-			       size_t byteLen,
-			       unsigned char *wBreaks,
-			       unsigned char *gBreaks_tmp)
-{
-    return WordBreaksWithDictInternal(buf, byteLen, wBreaks,
-					      gBreaks_tmp, NULL);
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_line_breaks_with_dict --
- *
- *   Compute line breaks with dictionary enhancement. UAX #14
- *   line breaks are computed first, then dictionary word boundaries
- *   from complex scripts are promoted to line break opportunities.
- *
- * Results:
- *   Returns 1 on success. lBreaks is filled with break boundaries
- *   including dictionary-derived line break opportunities.
- *
- * Side effects:
- *   May allocate temporary grapheme and word break arrays if
- *   gBreaks_tmp or wBreaks_tmp is NULL.
- * ---------------------------------------------------------------
- */
-
-int
-mojibake_line_breaks_with_dict(const char *buf,
-			       size_t byteLen,
-			       unsigned char *lBreaks,
-			       unsigned char *gBreaks_tmp,
-			       unsigned char *wBreaks_tmp)
-{
-    if (!buf || !lBreaks) return 0;
-    EnsureDictsInitialized();
-
-    unsigned char *gBreaks = gBreaks_tmp;
-    unsigned char *localG = NULL;
-    if (!gBreaks) {
-	localG = Tcl_Alloc(byteLen+1);
-	gBreaks = localG;
-	mojibake_grapheme_breaks(buf, byteLen, gBreaks);
-    }
-
-    unsigned char *wBreaks = wBreaks_tmp;
-    unsigned char *localW = NULL;
-    if (!wBreaks) {
-	localW = Tcl_Alloc(byteLen+1);
-	wBreaks = localW;
-    }
-
-    /* Base line breaks. */
-    mojibake_line_breaks_base(buf, byteLen, lBreaks);
-    /* Enhanced word breaks. Pass lBreaks so the dictionary
-     * fallback marks line breaks for unknown runs (it must NOT
-     * mark word breaks there -- see ForwardMaxMatchRun). */
-    WordBreaksWithDictInternal(buf, byteLen, wBreaks, gBreaks, lBreaks);
-
-    /* For complex scripts, every dictionary word boundary is an allowed line break. */
-    for (size_t i=0;i<=byteLen;i++) {
-	if (wBreaks[i]) {
-	    /*
-	     * Only promote if inside complex script run - check surrounding cp.
-	     *  Simple: if i>0, look at cp before i.
-	     */
-	    if (i>0 && i<byteLen) {
-		/* Find start of cluster ending at i: previous grapheme start. */
-		size_t prev = i-1;
-		while (prev>0 && !gBreaks[prev]) prev--;
-		/* Decode cp at prev. */
-		unsigned char b = (unsigned char)buf[prev];
-		mjb_codepoint cp=0;
-		if (b < 0x80) cp=b;
-		else if ((b>>5)==0x6 && prev+1<byteLen) cp=((b&0x1F)<<6)|(buf[prev+1]&0x3F);
-		else if ((b>>4)==0xE && prev+2<byteLen) cp=((b&0x0F)<<12)|((buf[prev+1]&0x3F)<<6)|(buf[prev+2]&0x3F);
-		else if ((b>>3)==0x1E && prev+3<byteLen) cp=((b&0x07)<<18)|((buf[prev+1]&0x3F)<<12)|((buf[prev+2]&0x3F)<<6)|(buf[prev+3]&0x3F);
-		if (ScriptFromCodepoint(cp)!=SCRIPT_OTHER) {
-		    lBreaks[i]=1;
+    /*
+     * If the codepoint at the cursor is an inherited mark, we have to
+     * back up to the base codepoint of the cluster to find the script.
+     */
+    if (script == MJB_SC_ZINH && byteOffset > 0) {
+	while (cursor > 0) {
+	    status = mjb_decode_next(&text, MJB_MALFORMED_REPLACE, &cursor,
+		&cp, NULL);
+	    if (status == MJB_STATUS_OK) {
+		script = mjb_codepoint_script(cp);
+		if (script != MJB_SC_ZINH) {
+		    break;
 		}
 	    }
 	}
     }
+    if (TkWordDictExists(script)) {
+	size_t max_bytes = TkWordDictMaxBytes(script);
+	if (breaks != NULL) {
+	    return nextDictWordBreak(&text, byteOffset, script, max_bytes,
+		breaks);
+	}
+	size_t limit = (cp_start > max_bytes) ? (cp_start - max_bytes) : 0;
+	size_t raw_start = cp_start;
+	while (raw_start > limit) {
+	    size_t prev = raw_start;
+	    status = mjb_decode_previous(&text, MJB_MALFORMED_REPLACE, &prev,
+		&cp, NULL);
+	    if (status != MJB_STATUS_OK || prev < limit) {
+		break;
+	    }
+	    mjb_script sc = mjb_codepoint_script(cp);
+	    if (sc != script && sc != MJB_SC_ZINH) {
+		break;
+	    }
+	    raw_start = prev;
+	}
+	size_t window_end = byteOffset + max_bytes * 2;
+	if (window_end > byteLen) {
+	    window_end = byteLen;
+	}
+	size_t window_len = window_end - raw_start;	
+	TextBreak *local_breaks;
+	TextBreak stack_breaks[512];
+	if (window_len < 512) {
+	    local_breaks = stack_breaks;
+	} else {
+	    local_breaks = Tcl_Alloc(window_len + 1);
+	}
+	memset(local_breaks, 0, window_len + 1);
+	mojibake_grapheme_breaks(buf + raw_start, window_len, local_breaks);
+
+	mjb_text sub = mjb_text_utf8(buf + raw_start, window_len);
+	size_t result = raw_start + nextDictWordBreak(&sub,
+	    byteOffset - raw_start, script, max_bytes, local_breaks);
+	if (local_breaks != stack_breaks) {
+	    Tcl_Free(local_breaks);
+	}
+	if (result == byteOffset) {
+	    fprintf(stderr, "Did not advance from %ld in %s\n", byteOffset, buf);
+	}
+	return result;
+    }
+    size_t result;
+    mojibake_word_next(text.buffer, text.byte_length, byteOffset, &result);
+    return result;
+}
+
+/*
+ * ---------------------------------------------------------------
+ * TkGraphemeNextWordBreak --
+ *
+ *   Finds the largest word break offset in a TUTF-8 buffer which is strictly
+ *   less than the supplied offset.  For any script for which we supply
+ *   a dictionary this will use forward max matching with that dictionary.
+ *   For other scripts the UAX #29 word boundaries are used via mojibake.
+ *
+ * Results:
+ *   Returns the offset. 
+ *
+ * Side effects:
+ *   None.
+ * ---------------------------------------------------------------
+ */
+
+size_t
+TkGraphemePrevWordBreak(
+    const char *buf,
+    size_t byteLen,
+    size_t byteOffset,
+    TextBreak *breaks)
+{
+    if (!buf || byteOffset == 0) {
+        return 0;
+    }
+    if (byteOffset > byteLen) {
+        byteOffset = byteLen;
+    }
+
+    mjb_text text = mjb_text_utf8(buf, byteLen);
+    size_t back = byteOffset;
+    mjb_codepoint cp = 0;
+    mjb_script script = MJB_SC_ZYYY;
+    int status;
 
     /*
-     * Grapheme-subset filter: a line break must never split a
-     * grapheme cluster. The base UAX #14 pass does not know
-     * about grapheme clusters: it allows a break before a Lao
-     * Lo vowel sign (U+0EC6, class SA, treated as AL by the base
-     * rules) and can leave a break before a Khmer combining
-     * mark (U+17D4). Those breaks put a vowel sign / mark at
-     * the start of a wrapped line -- an orphan line start.
-     * UAX #14 LB9 already forbids
-     * breaking a combining sequence; clearing every line break
-     * that is not also a grapheme break enforces it uniformly.
-     * Dictionary boundaries are snapped to grapheme boundaries,
-     * so they survive. Breaks at 0 and byteLen are kept.
+     * Step back to the base codepoint immediately preceding byteOffset.
      */
-    for (size_t i = 1; i < byteLen; i++) {
-	if (lBreaks[i] && !gBreaks[i]) {
-	    lBreaks[i] = 0;
+    while (back > 0) {
+        status = mjb_decode_previous(&text, MJB_MALFORMED_REPLACE, &back,
+            &cp, NULL);
+        if (status != MJB_STATUS_OK) {
+            break;
+        }
+        script = mjb_codepoint_script(cp);
+        if (script != MJB_SC_ZINH) {
+            break;
+        }
+    }
+
+    if (TkWordDictExists(script)) {
+        size_t max_bytes = TkWordDictMaxBytes(script);
+        if (breaks != NULL) {
+            return prevDictWordBreak(&text, byteOffset, script, max_bytes,
+                breaks);
+        }
+        size_t limit = (back > max_bytes) ? (back - max_bytes) : 0;
+        size_t raw_start = back;
+        while (raw_start > limit) {
+            size_t prev = raw_start;
+            status = mjb_decode_previous(&text, MJB_MALFORMED_REPLACE, &prev,
+                &cp, NULL);
+            if (status != MJB_STATUS_OK || prev < limit) {
+                break;
+            }
+            mjb_script sc = mjb_codepoint_script(cp);
+            if (sc != script && sc != MJB_SC_ZINH) {
+                break;
+            }
+            raw_start = prev;
+        }
+        size_t window_end = byteOffset + max_bytes;
+        if (window_end > byteLen) {
+            window_end = byteLen;
+        }
+        size_t window_len = window_end - raw_start;
+	TextBreak *local_breaks;
+	TextBreak stack_breaks[512];
+	if (window_len < 512) {
+	    local_breaks = stack_breaks;
+	} else {
+	    local_breaks = Tcl_Alloc(window_len + 1);
+	}
+	memset(local_breaks, 0, window_len + 1);
+        mojibake_grapheme_breaks(buf + raw_start, window_len, local_breaks);
+
+        mjb_text sub = mjb_text_utf8(buf + raw_start, window_len);
+        size_t result = raw_start + prevDictWordBreak(
+            &sub, byteOffset - raw_start, script, max_bytes, local_breaks);
+        if (local_breaks != stack_breaks) {
+            Tcl_Free(local_breaks);
+        }
+        return result;
+    }
+
+    size_t result;
+    mojibake_word_prev(text.buffer, text.byte_length, byteOffset, &result);
+    return result;
+}
+
+/*
+ * --------------------------------------------------------------
+ *
+ * TkGraphemeLastWordWrap --
+ *
+ *	Find the largest offset less than bytesThatFit at which a line can be
+ *      broken without breaking any word.  The offset may be the byte offset
+ *      after an ASCII white space character or a UAX #14 line break which is
+ *      also either a UAX #29 word break or a word break found by using the
+ *      forward max matching algorithm with a dictionary.
+ *
+ * Results:
+ *	The byte offset of the break in the chunk, or -1 if there is none.
+ *
+ * Side effects:
+ *	None.
+ *
+ * --------------------------------------------------------------
+ */
+
+Tcl_Size
+TkGraphemeLastWordWrap(
+    const char *buf,
+    size_t byteLen,
+    size_t bytesThatFit)
+{
+    Tcl_Size offset = -1;
+    TextBreak *breaks;
+    TextBreak stackBreaks[512];
+    if (byteLen < 512) {
+	breaks = stackBreaks;
+    } else {
+	breaks = Tcl_Alloc(byteLen + 1);
+    }
+    memset(breaks, 0, byteLen + 1);
+    lineBreaksWithDict(buf, (size_t) byteLen, breaks);
+    for (size_t i = bytesThatFit; i > 0; --i) {
+	/*
+	 * A break is only usable if the next line would not start
+	 * with a character that may not start a line.
+	 */
+	if (i < byteLen &&
+	    TkGraphemeCannotStartLine(buf, (size_t) byteLen, (size_t) i)) {
+	    continue;
+	}
+	switch (buf[i - 1]) {
+	case ' ': case '\t': case '\n': case '\v': case '\f': case '\r':
+	    offset = i;
+	    break;
+	default:
+	    if (breaks[i].grapheme && breaks[i].word && breaks[i].line) {
+		offset = i;
+	    }
+	    break;
+	}
+	if (offset != -1) {
+	    break;
 	}
     }
-
-    /*
-     * No-line-start filter: a line break is not allowed before a
-     * repetition sign, ZWJ, or combining mark, even though it is
-     * a grapheme break. This clears both the base UAX #14 breaks
-     * and the dictionary-fallback breaks (ForwardMaxMatchRun
-     * marks a line break at every grapheme of an unknown run)
-     * at those positions, so the next line never starts with
-     * e.g. Lao U+0EC6 or Khmer U+17D4.
-     * The wrap search then falls through to the next allowed
-     * break instead.
-     */
-    for (size_t i = 1; i < byteLen; i++) {
-	if (lBreaks[i] && CannotStartLine(DecodeUtf8At(buf, byteLen, i))) {
-	    lBreaks[i] = 0;
-	}
+    if (breaks != stackBreaks) {
+	Tcl_Free(breaks);
     }
-
-    if (localG) {
-	Tcl_Free(localG);
-    }
-    if (localW) {
-	Tcl_Free(localW);
-    }
-    return 1;
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_word_breaks --
- *
- *   Plain entry point used by the text widget (double-click word
- *   selection). It MUST NOT be bare mojibake: bare UAX #29 marks
- *   a word break after every cluster in Thai/Lao/Khmer runs
- *   (double-click then selects one cluster, not a word --
- *   and it can return word breaks inside a grapheme cluster.
- *   Delegates to the _with_dict implementation, which applies
- *   the dictionary segmenter for complex scripts and the
- *   grapheme-subset filter (a word break is kept only if it is
- *   also a grapheme break) for everything else.
- *
- * Results:
- *   Returns 1 on success.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-int
-mojibake_word_breaks(const char *buf,
-		     size_t byteLen,
-		     unsigned char *breaks)
-{
-    return WordBreaksWithDictInternal(buf, byteLen, breaks, NULL, NULL);
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_line_breaks --
- *
- *   Plain entry point used by the text widget (word wrap). It
- *   MUST NOT be bare mojibake: bare UAX #14 can return line
- *   breaks inside a grapheme cluster (Lao/Khmer vowel signs /
- *   combining marks strand at a line start.
- *   Delegates to the _with_dict implementation, which
- *   applies the dictionary segmenter for complex scripts and
- *   the grapheme-subset filter (a line break is kept only if it
- *   is also a grapheme break) for everything else.
- *
- * Results:
- *   Returns 1 on success.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-int
-mojibake_line_breaks(const char *buf,
-		     size_t byteLen,
-		     unsigned char *breaks)
-{
-    return mojibake_line_breaks_with_dict(buf, byteLen, breaks, NULL, NULL);
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_cannot_start_line_at --
- *
- *   Test whether the character starting at byte offset pos in
- *   buf may start a line. Used by tkTextDisp.c's WordBreakIndex,
- *   which has a break-after-whitespace path that bypasses the
- *   break arrays: a break after a space is only a valid wrap
- *   point if the next character may start a line. Without this
- *   check a space before Lao U+0EC6 or Khmer U+17D4 is taken
- *   as a wrap point and the next line starts with the
- *   repetition sign.
- *
- * Results:
- *   Returns 1 if the character at pos may not start a line,
- *   0 otherwise (including pos >= byteLen, where there is no
- *   next character to orphan).
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-int
-mojibake_cannot_start_line_at(const char *buf,
-			      size_t byteLen,
-			      size_t pos)
-{
-    if (buf == NULL || pos >= byteLen) {
-	return 0;
-    }
-    return CannotStartLine(DecodeUtf8At(buf, byteLen, pos));
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_snap_wrap_break --
- *
- *   Snap a proposed hard (character-wrap) break so the next line
- *   never starts inside a grapheme cluster or with a character
- *   that may not start a line. The break arrays already clear
- *   those positions, but the text widget's wrap code has a
- *   second path: when no allowed break fits inside the line
- *   width, it hard-breaks at the width boundary without
- *   consulting the array. Call this from that path: pass the
- *   proposed byte offset and use *adjusted instead. The break
- *   moves forward to the next grapheme boundary whose first
- *   codepoint may start a line, pulling the whole cluster onto
- *   the current line instead of orphaning it. It never moves
- *   backward, so it never re-opens a line that is already laid
- *   out.
- *
- * Results:
- *   Returns 1 on success, with *adjusted set to the snapped
- *   byte offset (byteLen if no such boundary exists).
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-int
-mojibake_snap_wrap_break(const char *buf,
-			 size_t byteLen,
-			 size_t proposed,
-			 size_t *adjusted)
-{
-    unsigned char *gBreaks;
-    size_t pos;
-
-    if (!adjusted) return 0;
-    if (!buf || proposed >= byteLen) {
-	*adjusted = byteLen;
-	return 1;
-    }
-    if (proposed == 0) {
-	*adjusted = 0;
-	return 1;
-    }
-
-    gBreaks = Tcl_Alloc(byteLen + 1);
-    mojibake_grapheme_breaks(buf, byteLen, gBreaks);
-
-    pos = proposed;
-    while (pos < byteLen
-	   && (!gBreaks[pos]
-	       || CannotStartLine(DecodeUtf8At(buf, byteLen, pos)))) {
-	pos++;
-    }
-    *adjusted = pos;
-    Tcl_Free(gBreaks);
-    return 1;
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_grapheme_breaks_wrapper --
- *
- *   Convenience wrapper for mojibake_grapheme_breaks.
- *
- * Results:
- *   Returns 1 on success.
- *
- * Side effects:
- *   None.
- * ---------------------------------------------------------------
- */
-
-int
-mojibake_grapheme_breaks_wrapper(const char *buf,
-				 size_t len,
-				 unsigned char *br) {
-    return mojibake_grapheme_breaks(buf,len,br);
-}
-
-/*
- * ---------------------------------------------------------------
- * mojibake_dict_init --
- *
- *   Expose dictionary initialization for Tk initialization.
- *   Ensures all dictionary caches are initialized.
- *
- * Results:
- *   None.
- *
- * Side effects:
- *   Initializes all dictionary caches.
- * ---------------------------------------------------------------
- */
-
-void
-mojibake_dict_init(void) {
-    EnsureDictsInitialized();
+    return offset;
 }
 
 /*
  * Local Variables:
+ * mode: objc
  * c-basic-offset: 4
- * fill-column: 78
+ * eval: (c-set-offset 'arglist-intro '+)
+ * eval: (c-set-offset 'arglist-cont-nonempty '+)
+ * fill-column: 79
+ * coding: utf-8
  * End:
  */

@@ -451,11 +451,15 @@ TkpPutRGBAImage(
 
     /*
      * As in XCopyPlane: nvgFill() only queues the draw, it doesn't
-     * touch the GPU. The texture must stay alive until TkWaylandEndDraw()
-     * flushes the frame (nvgEndFrame()) and NanoVG actually issues the
-     * textured draw call. Only delete the image after that point.
+     * touch the GPU. The texture must stay alive until the frame is
+     * flushed (nvgEndFrame()) and NanoVG actually issues the
+     * textured draw call. EndDraw no longer flushes -- drawing
+     * stays queued across EndDraw -- so delete only after an
+     * explicit TkWaylandFlushOpenFrame(), or the queued draw
+     * references a deleted texture.
      */
     TkWaylandEndDraw(&dc);
+    TkWaylandFlushOpenFrame();
     nvgDeleteImage(dc.vg, imageId);
 
     return 0;
@@ -615,6 +619,13 @@ XGetImage(
             int rw = x1 - x0, rh = y1 - y0;
             unsigned char *glBuffer = Tcl_Alloc((size_t)rw * rh * 4);
 
+            /*
+             * Direct FBO read: flush any open frame first, or
+             * glReadPixels returns the previous frame's pixels --
+             * queued drawing is not in the backing store until
+             * TkWaylandFlushOpenFrame() calls nvgEndFrame().
+             */
+            TkWaylandFlushOpenFrame();
             glfwMakeContextCurrent(glfwWindow);
             nvgluBindFramebuffer(fb);
             /* GL rows go from the bottom up. */
@@ -1021,10 +1032,13 @@ XCopyPlane(
      * IMPORTANT: nvgFill() only queues this path/paint into NanoVG's
      * internal draw-call list -- it does not touch the GPU. The actual
      * texture bind and draw happen later, inside nvgEndFrame(), which
-     * TkWaylandEndDraw() calls below. Deleting the image before that
+     * TkWaylandEndDraw() no longer calls: EndDraw only balances the
+     * per-draw save, and drawing stays queued until
+     * TkWaylandFlushOpenFrame(). Deleting the image before that
      * point destroys the GL texture before NanoVG ever issues the draw.
      */
     TkWaylandEndDraw(&dc);
+    TkWaylandFlushOpenFrame();
     nvgDeleteImage(dc.vg, imageId);
 
     return Success;

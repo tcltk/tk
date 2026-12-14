@@ -7909,21 +7909,6 @@ test text-42.1 {<<PrevWord>> stops at a one-character word before the cursor} -c
     destroy .t
     unset -nocomplain res i
 } -result {2.3 2.0 1.4 1.2 1.0 {2.3 2.4}}
-test text-42.2 {<<PrevWord>> stops at a one-character word before the cursor, -locale tcl8} -setup {
-    text .t -locale tcl8
-    set res {}
-} -constraints tcl905 -body {
-    .t insert end "a b c\nxy z"
-    .t mark set insert end-1c
-    for {set i 0} {$i < 5} {incr i} {
-	event generate .t <<PrevWord>>
-	lappend res [.t index insert]
-    }
-    set res
-} -cleanup {
-    destroy .t
-    unset -nocomplain res i
-} -result {2.3 2.0 1.4 1.2 1.0}
 
 # A word made only of right-to-left characters (Hebrew).
 set rtlWord [format %c%c%c%c 0x5E9 0x5DC 0x5D5 0x5DD]

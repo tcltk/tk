@@ -1297,6 +1297,27 @@ MODULE_SCOPE void	TkpCopyRegion(Region dst, Region src);
 MODULE_SCOPE  void       Icu_Init(Tcl_Interp* interp);
 
 /*
+ * Declatations needed to use a TkWordDict (implemented in tkWordDict.c
+ * and used in tkTextGrapheme.c.
+ */
+
+typedef union {
+    unsigned char byte;
+    struct {
+	unsigned char grapheme : 1;
+        unsigned char word : 1;
+        unsigned char line : 1;
+        unsigned char sentence : 1;
+    };
+} TextBreak;
+
+/* Defined in tkWordDict.c */
+MODULE_SCOPE bool TkWordDictExists(int script);
+MODULE_SCOPE void TkWordDictInit(Tcl_Interp *interp);
+MODULE_SCOPE size_t TkWordDictMaxBytes(int script);
+MODULE_SCOPE int TkWordDictContains(int script, const char *utf8Key,
+				    size_t byteLen);
+/*
  * Unsupported commands.
  */
 #if 0

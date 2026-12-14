@@ -2930,6 +2930,7 @@ LayoutDLine(
 
 	chunkPtr = NULL;
     }
+
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
     FinalizeBaseChunk(NULL);
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
@@ -3108,7 +3109,6 @@ LayoutDLine(
      */
 
     BidiReorderChunks(dlPtr);
-
     return dlPtr;
 }
 
@@ -9746,24 +9746,19 @@ ElideMeasureProc(
 }
 
 /*
- * Helper from tkTextGrapheme.c.
- */
-extern int mojibake_cannot_start_line_at(const char *buf, size_t byteLen, size_t pos);
-
-/*
  *--------------------------------------------------------------
  *
  * WordBreakIndex --
  *
- *	Find the last word wrap opportunity in the first bytesThatFit bytes
- *	of a chunk: after an ASCII white space character (as before UAX #14,
+ *	Find the last word wrap opportunity in the first bytesThatFit bytes of
+ *	a chunk: after an ASCII white space character (as before UAX #14,
  *	which has no break before a tab, for instance), or at a UAX #14 line
  *	break which is also a word boundary (with the dictionaries for Thai,
- *	Lao, Khmer and Myanmar). The breaks are
- *	computed with the text which follows the chunk, in its segment and in
- *	the next character segments, since the end of a segment (a tag
- *	boundary, for instance) is no break by itself. WORD_BREAK_CONTEXT is
- *	longer than the longest dictionary word.
+ *	Lao, Khmer and Myanmar). The breaks are computed with the text which
+ *	follows the chunk, in its segment and in the next character segments,
+ *	since the end of a segment (a tag boundary, for instance) is no break
+ *	by itself. WORD_BREAK_CONTEXT is longer than the longest dictionary
+ *	word.
  *
  * Results:
  *	The byte offset of the break in the chunk, or -1 if there is none.
@@ -9785,10 +9780,9 @@ WordBreakIndex(
 {
     Tcl_Size pre, want;
     Tcl_Size len = segPtr->size - byteOffset;
-    Tcl_Size n, i, best = -1;
+    Tcl_Size n, best = -1;
     Tcl_DString text;
     const char *chars;
-    unsigned char *breaks;
 
     TkTextSegment *prevPtr;
 
@@ -9816,6 +9810,8 @@ WordBreakIndex(
      * White space ends a dictionary run, so nothing before the last one
      * matters.
      */
+     
+    Tcl_Size i;
 
     pre = Tcl_DStringLength(&text);
     for (i = pre; i > 0; --i) {
@@ -9846,15 +9842,16 @@ WordBreakIndex(
 	    if (nextPtr->typePtr != &tkTextCharType) {
 		break;
 	    }
-	    Tcl_DStringAppend(&text, nextPtr->body.chars, nextPtr->size < size ? nextPtr->size : size);
+	    Tcl_DStringAppend(&text, nextPtr->body.chars,
+			      nextPtr->size < size ? nextPtr->size : size);
 	}
     }
     n = Tcl_DStringLength(&text);
 
     if (n == pre + bytesThatFit) {
 	/*
-	 * The chunk ends its segment, and no text follows (end of line, image,
-	 * window...): its end is a break.
+	 * The chunk ends its segment, and no text follows (end of line,
+	 * image, window...): its end is a break.
 	 */
 
 	Tcl_DStringFree(&text);
@@ -9862,37 +9859,32 @@ WordBreakIndex(
     }
 
     chars = Tcl_DStringValue(&text);
-    breaks = (unsigned char *)Tcl_Alloc(3 * (n + 1));
-    mojibake_line_breaks_with_dict(chars, (size_t) n, breaks,
-	    breaks + (n + 1), breaks + 2 * (n + 1));
-    for (i = pre + bytesThatFit; i > pre; --i) {
-	/*
-	 * A break is only usable if the next line would not start
-	 * with a character that may not start a line.
-	 */
-	if (i < n && mojibake_cannot_start_line_at(chars, (size_t) n, (size_t) i)) {
-	    continue;
-	}
-	switch (chars[i - 1]) {
-	case ' ': case '\t': case '\n': case '\v': case '\f': case '\r':
-	    best = i - pre;
-	    break;
-	default:
-	    if (breaks[i] && breaks[(n + 1) + i] && breaks[2 * (n + 1) + i]) {
-		best = i - pre;
-	    }
-	    break;
-	}
-	if (best != -1) {
-	    break;
+    /*
+     * chars holds pre bytes of preceding text followed by this chunk,
+     * so the wrap search must run over pre + bytesThatFit bytes of the
+     * combined buffer, and the result must be translated back to an
+     * offset within this chunk. Passing bytesThatFit alone made the
+     * search window, and the returned break, depend on pre -- i.e. on
+     * where the preceding text ends, which is exactly where the insert
+     * cursor splits the segment. Moving the cursor then changed the
+     * wrap point for unchanged text: the Thai shimmer. A break at or
+     * before pre belongs to the preceding text, not to this chunk.
+     */
+    {
+	Tcl_Size combined = TkGraphemeLastWordWrap(chars, (size_t) n,
+		(size_t) (pre + bytesThatFit));
+
+	if (combined > pre) {
+	    best = combined - pre;
+	} else {
+	    best = -1;
 	}
     }
-    Tcl_Free(breaks);
     Tcl_DStringFree(&text);
     return best;
 }
 
-/*
+ /*
  *--------------------------------------------------------------
  *
  * TkTextCharLayoutProc --
@@ -9957,24 +9949,10 @@ TkTextCharLayoutProc(
 #endif
 
     /*
-     * Figure out how many characters will fit in the space we've got. Include
-     * the next character, even though it won't fit completely, if any of the
-     * following is true:
-     *	 (a) the chunk contains no characters and the display line contains no
-     *	     characters yet (i.e. the line isn't wide enough to hold even a
-     *	     single character).
-     *	 (b) at least one pixel of the character is visible, we have not
-     *	     already exceeded the character limit, and the next character is a
-     *	     white space character.
-     * In the specific case of 'word' wrapping mode however, include all space
-     * characters following the characters that fit in the space we've got,
-     * even if no pixel of them is visible.
-     */
-
-    /*
-     * Marks, such as the insert cursor, split the text into several segments.
-     * Where the line is cut must not depend on that, so fit the text as if
-     * the marks were absent, and then take no more than this segment's part.
+     * Marks, such as the insert cursor, split the text into several
+     * segments. Where the line is cut must not depend on that, so fit the
+     * text as if the marks were absent, and then take no more than this
+     * segment's part.
      */
 
     segBytes = maxBytes;
@@ -9993,7 +9971,8 @@ TkTextCharLayoutProc(
 	    if (nextPtr->typePtr != &tkTextCharType) {
 		break;		/* Tag change, image, window... */
 	    }
-	    tab = (const char *)memchr(nextPtr->body.chars, '\t', nextPtr->size);
+	    tab = (const char *) memchr(nextPtr->body.chars, '\t',
+		    nextPtr->size);
 	    Tcl_DStringAppend(&run, nextPtr->body.chars,
 		    tab ? tab + 1 - nextPtr->body.chars : nextPtr->size);
 	    if (tab) {
@@ -10008,23 +9987,22 @@ TkTextCharLayoutProc(
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
     if (tsdPtr->baseCharChunkPtr == NULL) {
 	tsdPtr->baseCharChunkPtr = chunkPtr;
-	bciPtr = (BaseCharInfo *)Tcl_Alloc(sizeof(BaseCharInfo));
+	bciPtr = (BaseCharInfo *) Tcl_Alloc(sizeof(BaseCharInfo));
 	baseString = &bciPtr->baseChars;
 	Tcl_DStringInit(baseString);
 	bciPtr->width = 0;
 	bciPtr->placed = false;
 	bciPtr->originX = 0;
 	bciPtr->unitWidth = 0;
-
 	ciPtr = &bciPtr->ci;
     } else {
-	bciPtr = (BaseCharInfo *)tsdPtr->baseCharChunkPtr->clientData;
-	ciPtr = (CharInfo *)Tcl_Alloc(sizeof(CharInfo));
+	bciPtr = (BaseCharInfo *) tsdPtr->baseCharChunkPtr->clientData;
+	ciPtr = (CharInfo *) Tcl_Alloc(sizeof(CharInfo));
 	baseString = &bciPtr->baseChars;
     }
 
     lineOffset = Tcl_DStringLength(baseString);
-    line = Tcl_DStringAppend(baseString,p,maxBytes);
+    line = Tcl_DStringAppend(baseString, p, maxBytes);
 
     chunkPtr->clientData = ciPtr;
     ciPtr->baseChunkPtr = tsdPtr->baseCharChunkPtr;
@@ -10043,17 +10021,17 @@ TkTextCharLayoutProc(
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 
     /*
-     * mojibake integration: CharChunkMeasureChars() and the shaping
-     * backend it drives (HarfBuzz/SheenBidi/CoreText/Uniscribe) measure
-     * and break in codepoint / shaping-run units, which are not
-     * guaranteed to land on Unicode extended grapheme cluster (UAX #29)
-     * boundaries -- e.g. a Thai tone mark, a Devanagari/Bengali virama
-     * holding two consonants together, a Khmer subscript stack, or an
-     * emoji ZWJ sequence can all be split mid-cluster by a purely
-     * pixel-driven cutoff. Snap bytesThatFit back to the nearest cluster
-     * boundary at or before the measured cutoff so a cluster is never
-     * divided between this chunk and the next; mojibake is the only
-     * authority consulted for where that boundary is.
+     * CharChunkMeasureChars() and the shaping backend it drives
+     * (HarfBuzz/SheenBidi/CoreText/Uniscribe) measure and break in
+     * codepoint / shaping-run units, which are not guaranteed to land on
+     * Unicode extended grapheme cluster (UAX #29) boundaries -- e.g. a
+     * Thai tone mark, a Devanagari/Bengali virama holding two consonants
+     * together, a Khmer subscript stack, or an emoji ZWJ sequence can all
+     * be split mid-cluster by a purely pixel-driven cutoff. Snap
+     * bytesThatFit back to the nearest cluster boundary at or before the
+     * measured cutoff so a cluster is never divided between this chunk
+     * and the next; mojibake is the only authority consulted for where
+     * that boundary is.
      */
     if (bytesThatFit > 0 && bytesThatFit < maxBytes) {
 	size_t clusterStart;
@@ -10074,19 +10052,16 @@ TkTextCharLayoutProc(
     }
 
     /*
-     * If the cut is before a character which may not start a line, move it
-     * back to an earlier cluster boundary. It must never move forward: the
-     * chunk would overflow, and the layout would then depend on whether a
-     * mark (the insert cursor) splits the text there. If there is no such
-     * boundary, keep the cut.
+     * If the cut is before a character which may not start a line, move
+     * it back to an earlier cluster boundary. It must never move forward:
+     * the chunk would overflow, and the layout would then depend on
+     * whether a mark (the insert cursor) splits the text there. If there
+     * is no such boundary, keep the cut.
      */
-    if (bytesThatFit > 0 && bytesThatFit < maxBytes
-	    && mojibake_cannot_start_line_at(p, (size_t) maxBytes,
-					     (size_t) bytesThatFit)) {
+    if (bytesThatFit > 0 && bytesThatFit < maxBytes) {
 	size_t cut = (size_t) bytesThatFit;
 
-	while (cut > 0 && mojibake_cannot_start_line_at(p,
-		(size_t) maxBytes, cut)) {
+	while (cut > 0 && TkGraphemeCannotStartLine(p, (size_t) maxBytes, cut)) {
 	    size_t clusterStart;
 
 	    if (!mojibake_grapheme_prev(p, (size_t) maxBytes, cut,
@@ -10095,7 +10070,7 @@ TkTextCharLayoutProc(
 	    }
 	    cut = clusterStart;
 	}
-	if (cut > 0) {
+	if (cut > 0 && cut != (size_t) bytesThatFit) {
 	    bytesThatFit = (Tcl_Size) cut;
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
 	    bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
@@ -10109,15 +10084,16 @@ TkTextCharLayoutProc(
     }
 
     if (bytesThatFit + 1 <= maxBytes) {
-	if ((bytesThatFit == 0) && (noCharsYet & 1)) {
+	if (bytesThatFit == 0 && (noCharsYet & 1)) {
 	    /*
-	     * Nothing fits, but this display line has no characters on it
-	     * yet, so we must place at least one atomic unit or the line
-	     * would never advance. That unit is a full grapheme cluster --
-	     * e.g. a base consonant plus its dependent vowel/tone mark, or
-	     * a multi-codepoint emoji ZWJ sequence -- not a single
-	     * codepoint, so we ask mojibake for the cluster length rather
-	     * than calling Tcl_UtfToUniChar() for one codepoint.
+	     * Nothing fits, but this display line has no characters on
+	     * it yet, so we must place at least one atomic unit or the
+	     * line would never advance. That unit is a full grapheme
+	     * cluster -- e.g. a base consonant plus its dependent
+	     * vowel/tone mark, or a multi-codepoint emoji ZWJ sequence --
+	     * not a single codepoint, so we ask mojibake for the cluster
+	     * length rather than calling Tcl_UtfToUniChar() for one
+	     * codepoint.
 	     */
 	    Tcl_Size chLen;
 	    size_t clusterEnd;
@@ -10126,46 +10102,43 @@ TkTextCharLayoutProc(
 		chLen = (Tcl_Size) clusterEnd;
 	    } else {
 		int ch;
+
 		chLen = Tcl_UtfToUniChar(p, &ch);
 	    }
 
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
 	    bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
-		    lineOffset+chLen, lineOffset, -1, chunkPtr->x, -1, 0,
+		    lineOffset + chLen, lineOffset, -1, chunkPtr->x, -1, 0,
 		    &nextX);
 #else /* !TK_LAYOUT_WITH_BASE_CHUNKS */
 	    bytesThatFit = CharChunkMeasureChars(chunkPtr, p, chLen, 0, -1,
 		    chunkPtr->x, -1, 0, &nextX);
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 	}
-	if ((nextX < maxX) && ((p[bytesThatFit] == ' ')
-		|| (p[bytesThatFit] == '\t'))) {
+	if (nextX < maxX && (p[bytesThatFit] == ' ' || p[bytesThatFit] == '\t')) {
 	    /*
-	     * Space characters are funny, in that they are considered to fit
-	     * if there is at least one pixel of space left on the line. Just
-	     * give the space character whatever space is left.
+	     * Space characters are funny, in that they are considered to
+	     * fit if there is at least one pixel of space left on the
+	     * line. Just give the space character whatever space is left.
 	     */
-
 	    nextX = maxX;
 	    bytesThatFit++;
 	}
 	if (wrapMode == TEXT_WRAPMODE_WORD) {
+	    /*
+	     * Space characters that would go at the beginning of the
+	     * next line are allocated to the current line. This gives
+	     * the effect of trimming white spaces that would otherwise
+	     * be seen at the beginning of wrapped lines. Note that
+	     * testing for '\t' is useless here because the chunk always
+	     * includes at most one trailing \t, see LayoutDLine.
+	     *
+	     * For RTL text the logical layout is reversed: the spaces
+	     * that visually trail the run are at the *start* of the
+	     * buffer (low byte offsets). Those are handled in the
+	     * break-index scan below, not here.
+	     */
 	    while (bytesThatFit < maxBytes && p[bytesThatFit] == ' ') {
-		/*
-		 * Space characters that would go at the beginning of the
-		 * next line are allocated to the current line. This gives
-		 * the effect of trimming white spaces that would otherwise
-		 * be seen at the beginning of wrapped lines.
-		 * Note that testing for '\t' is useless here because the
-		 * chunk always includes at most one trailing \t, see
-		 * LayoutDLine.
-		 *
-		 * For RTL text the logical layout is reversed: the spaces
-		 * that visually trail the run are at the *start* of the
-		 * buffer (low byte offsets).  Those are handled in the
-		 * break-index scan below, not here.
-		 */
-
 		bytesThatFit++;
 	    }
 	}
@@ -10174,7 +10147,6 @@ TkTextCharLayoutProc(
 	     * A newline character takes up no space, so if the previous
 	     * character fits then so does the newline.
 	     */
-
 	    bytesThatFit++;
 	}
 	if (bytesThatFit == 0) {
@@ -10184,7 +10156,7 @@ TkTextCharLayoutProc(
 		tsdPtr->baseCharChunkPtr = NULL;
 		Tcl_DStringFree(baseString);
 	    } else {
-		Tcl_DStringSetLength(baseString,lineOffset);
+		Tcl_DStringSetLength(baseString, lineOffset);
 	    }
 	    Tcl_Free(ciPtr);
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
@@ -10218,7 +10190,6 @@ TkTextCharLayoutProc(
      * structure. If the last character is a newline then don't bother to
      * display it.
      */
-
     chunkPtr->displayProc = CharDisplayProc;
     chunkPtr->undisplayProc = CharUndisplayProc;
     chunkPtr->measureProc = CharMeasureProc;
@@ -10231,7 +10202,7 @@ TkTextCharLayoutProc(
     chunkPtr->breakIndex = -1;
 
 #ifndef TK_LAYOUT_WITH_BASE_CHUNKS
-    ciPtr = (CharInfo *)Tcl_Alloc((offsetof(CharInfo, chars) + 1) + bytesThatFit);
+    ciPtr = (CharInfo *) Tcl_Alloc((offsetof(CharInfo, chars) + 1) + bytesThatFit);
     chunkPtr->clientData = ciPtr;
     memcpy(ciPtr->chars, p, bytesThatFit);
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
@@ -10243,152 +10214,145 @@ TkTextCharLayoutProc(
 
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
     /*
-     * Detect the bidi direction of this chunk.  We scan the raw storage
-     * bytes (p still points to the start of the segment slice) rather than
-     * the finalized baseChars string so that the flag is available before
-     * FinalizeBaseChunk() is called.
+     * Detect the bidi direction of this chunk. We scan the raw storage
+     * bytes (p still points to the start of the segment slice) rather
+     * than the finalized baseChars string so that the flag is available
+     * before FinalizeBaseChunk() is called.
      */
     ciPtr->isRtl = ChunkIsRtl(
 	    segPtr->body.chars + byteOffset, ciPtr->numBytes);
 
-    /*
-     * Final update for the current base chunk data.
-     */
-
-    Tcl_DStringSetLength(baseString,lineOffset+ciPtr->numBytes);
+    /* Final update for the current base chunk data. */
+    Tcl_DStringSetLength(baseString, lineOffset + ciPtr->numBytes);
     bciPtr->width = nextX - tsdPtr->baseCharChunkPtr->x;
 
     /*
-     * Finalize the base chunk if this chunk ends in a tab, which definitly
-     * breaks the context and needs to be handled on a higher level.
+     * Finalize the base chunk if this chunk ends in a tab, which
+     * definitly breaks the context and needs to be handled on a higher
+     * level.
      */
-
     if (ciPtr->numBytes > 0 && p[ciPtr->numBytes - 1] == '\t') {
 	FinalizeBaseChunk(chunkPtr);
     }
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 
     /*
-     * Compute a break location. If we're in word wrap mode, a break can occur
-     * at UAX #14 line break opportunities (including CJK) plus
-     * dictionary word boundaries for Thai/Lao/Khmer/Myanmar.
-     * Primary: mojibake_line_breaks_with_dict over the whole logical remainder
-     * (maxBytes), then pick last opportunity that fits within bytesThatFit.
-     * This fixes Thai where forward max-match needs lookahead beyond the
-     * pixel-fitting prefix.
+     * Compute a break location. If we're in word wrap mode, a break can
+     * occur at UAX #14 line break opportunities (including CJK) plus
+     * dictionary word boundaries for Thai/Lao/Khmer/Myanmar. Finds all
+     * line_breaks in the entire remainder (up to maxBytes), and then
+     * picks the last opportunity that fits within bytesThatFit. When
+     * using a dictionary the forward max match algorithm may need to
+     * look past bytesThatFit to find the line breaks.
      */
-
     if (wrapMode != TEXT_WRAPMODE_WORD) {
 	chunkPtr->breakIndex = chunkPtr->numBytes;
     } else {
-	const char *chunkStart = p;
-	size_t bFit = (size_t)bytesThatFit;
+	/*
+	 * A candidate must be BOTH a raw UAX#14 line-break-class
+	 * opportunity AND a genuine word boundary per the dictionary
+	 * segmenter (see WordBreakIndex): the default line-break class
+	 * of Thai/Lao/Khmer/Myanmar is "complex context", which is
+	 * breakable pretty much anywhere absent dictionary input.
+	 */
+	Tcl_Size best = WordBreakIndex(indexPtr, segPtr, byteOffset,
+		bytesThatFit);
 
-	{
-	    /*
-	     * A candidate must be BOTH a raw UAX#14 line-break-class
-	     * opportunity AND a genuine word boundary per the dictionary
-	     * segmenter (see WordBreakIndex): the default line-break class of
-	     * Thai/Lao/Khmer/Myanmar is "complex context", which is breakable
-	     * pretty much anywhere absent dictionary input.
-	     */
-	    Tcl_Size best = WordBreakIndex(indexPtr, segPtr, byteOffset,
-		    bytesThatFit);
-
-	    /* Also handle ASCII space / tab via UAX#14 already includes them,
-	     * but keep RTL forward scan for visual trailing separator */
-	    if (best == -1) {
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
-		if (ciPtr->isRtl) {
-		    const char *fwdPtr = chunkStart;
-		    const char *chunkEnd = chunkStart + bFit;
-		    while (fwdPtr < chunkEnd) {
-			int ch4;
-			Tcl_Size chLen4 = Tcl_UtfToUniChar(fwdPtr, &ch4);
-			if (chLen4 <= 0) break;
-			if (ch4 == ' ' || ch4 == '\t') {
-			    size_t pos = (size_t)(fwdPtr - chunkStart);
-			    size_t cand = pos + (size_t)chLen4;
-			    size_t cEnd;
-			    if (mojibake_grapheme_next(chunkStart, (size_t)maxBytes, pos, &cEnd) && cEnd == cand) {
-				best = (Tcl_Size)cand;
-				break;
-			    }
-			}
-			fwdPtr += chLen4;
-		    }
+	/* Also handle ASCII space / tab via UAX#14 already includes
+	 * them, but keep RTL forward scan for visual trailing
+	 * separator. */
+	if (best == -1 && ciPtr->isRtl) {
+	    const char *fwdPtr = p;
+	    const char *chunkEnd = p + bytesThatFit;
+
+	    while (fwdPtr < chunkEnd) {
+		int ch;
+		Tcl_Size chLen = Tcl_UtfToUniChar(fwdPtr, &ch);
+
+		if (chLen <= 0) {
+		    break;
 		}
-#endif
-		/*
-		 * No genuine UAX#14/dict break opportunity inside the fitting
-		 * range. Do NOT invent one here. This chunk may be just one
-		 * fragment of a single unbroken word that got split into
-		 * several TkTextDispChunks purely because of tag boundaries
-		 * (e.g. a single-character tag applied in the middle of a
-		 * long word) -- such a fragment must not be reported to
-		 * LayoutDLine as a valid word-wrap point, or the line will
-		 * wrap in the middle of the word at whatever tag/segment
-		 * boundary happens to fall there instead of at the real word
-		 * boundary. Leaving best == -1 (and therefore breakIndex ==
-		 * -1 below) is correct: LayoutDLine already falls back to
-		 * cutting at the last fitted character chunk (breakChunkPtr
-		 * == NULL case) when no chunk anywhere on the line ever
-		 * records a real break, and that fallback point is already
-		 * grapheme-safe thanks to the bytesThatFit snapping above.
-		 */
-	    }
+		if (ch == ' ' || ch == '\t') {
+		    size_t pos = (size_t) (fwdPtr - p);
+		    size_t cand = pos + (size_t) chLen;
+		    size_t cEnd;
 
-	    if (best > 0) {
-		size_t b = (size_t)best;
-		while (b < bFit && chunkStart[b] == ' ') {
-		    b++;
-		}
-		chunkPtr->breakIndex = (Tcl_Size)b;
-	    } else {
-		/*
-		 * No acceptable UAX14+grapheme+dictionary break inside the fit.
-		 * Mark this chunk as having no internal break. LayoutDLine will
-		 * fall back to the last fitted grapheme boundary.
-		 */
-		chunkPtr->breakIndex = -1;
-	    }
-	}
-
-	if (chunkPtr->breakIndex == -1) {
-	    if ((bytesThatFit + byteOffset) == segPtr->size) {
-		/*
-		 * We've exhausted this chunk's own segment with no internal
-		 * break opportunity found. Look at what (if anything) comes
-		 * next: if it's another char segment, the "word" continues
-		 * there and this chunk correctly stays a non-break (-1). But
-		 * if the next non-empty segment is a non-text one (mark,
-		 * image, window, ...) OR there is no next segment at all --
-		 * i.e. this is the tail of the entire line/buffer -- then
-		 * nothing can extend this run any further, so the end of
-		 * this chunk IS a legitimate break point. Failing to treat
-		 * "no next segment" as such caused the final chunk of a line
-		 * to be silently discarded by LayoutDLine's "throw away
-		 * everything after the last break" trim, corrupting line
-		 * heights/counts for the whole buffer.
-		 */
-		bool nextIsText = false;
-
-		for (nextPtr = segPtr->nextPtr; nextPtr != NULL; nextPtr = nextPtr->nextPtr) {
-		    if (nextPtr->size != 0) {
-			nextIsText = (nextPtr->typePtr == &tkTextCharType);
+		    if (mojibake_grapheme_next(p, (size_t) maxBytes, pos,
+			    &cEnd) && cEnd == cand) {
+			best = (Tcl_Size) cand;
 			break;
 		    }
 		}
-		if (!nextIsText) {
-		    chunkPtr->breakIndex = chunkPtr->numBytes;
+		fwdPtr += chLen;
+	    }
+	}
+#endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
+
+	if (best == -1) {
+	    /*
+	     * No genuine UAX#14/dict break opportunity inside the
+	     * fitting range. Do NOT invent one here. This chunk may be
+	     * just one fragment of a single unbroken word that got split
+	     * into several TkTextDispChunks purely because of tag
+	     * boundaries (e.g. a single-character tag applied in the
+	     * middle of a long word) -- such a fragment must not be
+	     * reported to LayoutDLine as a valid word-wrap point, or the
+	     * line will wrap in the middle of the word at whatever
+	     * tag/segment boundary happens to fall there instead of at
+	     * the real word boundary. Leaving best == -1 (and therefore
+	     * breakIndex == -1 below) is correct: LayoutDLine already
+	     * falls back to cutting at the last fitted character chunk
+	     * (breakChunkPtr == NULL case) when no chunk anywhere on
+	     * the line ever records a real break, and that fallback
+	     * point is already grapheme-safe thanks to the
+	     * bytesThatFit snapping above.
+	     */
+	} else if (best > 0) {
+	    size_t b = (size_t) best;
+
+	    while (b < (size_t) bytesThatFit && p[b] == ' ') {
+		b++;
+	    }
+	    chunkPtr->breakIndex = (Tcl_Size) b;
+	}
+
+	if (chunkPtr->breakIndex == -1
+		&& (bytesThatFit + byteOffset) == segPtr->size) {
+	    /*
+	     * We've exhausted this chunk's own segment with no
+	     * internal break opportunity found. Look at what (if
+	     * anything) comes next: if it's another char segment, the
+	     * "word" continues there and this chunk correctly stays a
+	     * non-break (-1). But if the next non-empty segment is a
+	     * non-text one (mark, image, window, ...) OR there is no
+	     * next segment at all -- i.e. this is the tail of the
+	     * entire line/buffer -- then nothing can extend this run
+	     * any further, so the end of this chunk IS a legitimate
+	     * break point. Failing to treat "no next segment" as such
+	     * caused the final chunk of a line to be silently discarded
+	     * by LayoutDLine's "throw away everything after the last
+	     * break" trim, corrupting line heights/counts for the whole
+	     * buffer.
+	     */
+	    bool nextIsText = false;
+
+	    for (nextPtr = segPtr->nextPtr; nextPtr != NULL;
+		    nextPtr = nextPtr->nextPtr) {
+		if (nextPtr->size != 0) {
+		    nextIsText = (nextPtr->typePtr == &tkTextCharType);
+		    break;
 		}
+	    }
+	    if (!nextIsText) {
+		chunkPtr->breakIndex = chunkPtr->numBytes;
 	    }
 	}
     }
     Tcl_DStringFree(&run);
     return 1;
 }
-
+
 /*
  *---------------------------------------------------------------------------
  *
