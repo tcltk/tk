@@ -660,10 +660,13 @@ namespace eval ::tk::test::generic {
 	    # next iteration and the timer event for the timeout when they
 	    # trigger in quick succession.
 	    #
+	    debugLog "$ID\t*** timeout handler invoked"
 	    unset [namespace current]::waitUntil($ID,waitVar)
 	    set [namespace current]::waitUntil($ID,timeout) 1
 	}]]
+	debugLog "$ID\tscheduled timeout handler $timeoutID"
 	while {1} {
+	    debugLog "$ID\tabout to evaluate condition, iteration [incr i]"
 	    if {[catch {uplevel 1 $cmd} result]} {
 		# evaluating the condition resulted in an error
 		after cancel $timeoutID
@@ -671,6 +674,7 @@ namespace eval ::tk::test::generic {
 		return -code error $result
 	    } elseif {$result} {
 		# condition true
+		debugLog "$ID\t*** condition true, iteration $i, exit waitID $ID"
 		after cancel $timeoutID
 		array unset waitUntil $ID,*
 		break
@@ -682,8 +686,11 @@ namespace eval ::tk::test::generic {
 	    #
 	    set duration [expr {$duration == 0?1:2 * $duration}]
 	    set afterID [after $duration [list incr [namespace current]::waitUntil($ID,waitVar)]]
+	    debugLog "$ID\tabout to wait, iteration $i, to be unblocked by afterID=$afterID"
 	    vwait [namespace current]::waitUntil($ID,waitVar)
+	    debugLog "$ID\twaiting unblocked, iteration $i"
 	    if {$waitUntil($ID,timeout) == 1} {
+		debugLog "$ID\t*** process timeout, iteration $i, exit waitID $ID"
 		after cancel $afterID
 		array unset waitUntil $ID,*
 		return -code error "wait for condition \"$condition\" timed out (> $timeout ms)"

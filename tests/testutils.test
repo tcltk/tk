@@ -43,10 +43,8 @@ assert {"testutils" in [info procs testutils]}
 #
 
 testutils import timing
-set timingDebug 0
-if {$timingDebug} {
-    dt.resolution
-}
+dt.resolution
+debugLog.init
 
 # deleteTimerEvents --
 #
@@ -549,7 +547,7 @@ test waitUntil-4.3.2 {reentrancy, recursive invocation, sequential waitings, con
     unset -nocomplain x
 } -result {condition "[waitUntil {$x == 1}] eq """ was true already before the proc's invocation} -returnCodes error
 
-test waitUntil-4.3.3 {reentrancy, three concurrent waitings, condition true order: xyz, unblock in detection order: zyx} -setup {
+test waitUntil-4.3.3-non-strict {reentrancy, three concurrent waitings, condition true order: xyz, unblock in detection order: zyx} -setup {
     deleteTimerEvents
     set result [list ]
 } -body {
@@ -562,6 +560,33 @@ test waitUntil-4.3.3 {reentrancy, three concurrent waitings, condition true orde
 			# x and y conditions are evaluated too (being true alredy)
     after idle {
 	after idle {
+	    waitUntil {($z == 1) && ([lappend result z] ne "dummy")} 200; # allow one more iteration of waitUntil after 63 ms (at 127 ms)
+	}
+	waitUntil {($y == 1) && ([lappend result y] ne "dummy")}
+    }
+    waitUntil {($x == 1) && ([lappend result x] ne "dummy")}
+    set result
+} -cleanup {
+    unset -nocomplain x y z result
+} -result {z y x}
+
+#
+# This test fails occasionally on macOS CI with incomprehensible results.
+#
+test waitUntil-4.3.3 {reentrancy, three concurrent waitings, condition true order: xyz, unblock in detection order: zyx} -setup {
+    deleteTimerEvents
+    set result [list ]
+    debugLog.init
+} -body {
+    set x 0
+    set y 0
+    set z 0
+    after 10 {set x 1; debugLog "--\t*** set x 1"}
+    after 25 {set y 1; debugLog "--\t*** set y 1"}
+    after 50 {set z 1; debugLog "--\t*** set z 1"}; # expect condition true detection at 63 ms, when
+			# x and y conditions are evaluated too (being true alredy)
+    after idle {
+	after idle {
 	    waitUntil {($z == 1) && ([lappend result z:$x$y$z] ne "dummy")} 200; # allow one more iteration of waitUntil after 63 ms (at 127 ms)
 	}
 	waitUntil {($y == 1) && ([lappend result y:$x$y$z] ne "dummy")}
@@ -569,10 +594,11 @@ test waitUntil-4.3.3 {reentrancy, three concurrent waitings, condition true orde
     waitUntil {($x == 1) && ([lappend result x:$x$y$z] ne "dummy")}
     set result
 } -cleanup {
+    debugLog.puts
     unset -nocomplain x y z result
 } -result {z:111 y:111 x:111}
 
-test waitUntil-4.3.4 {reentrancy, three concurrent waitings, condition true order: zyx, unblock in detection order: zyx} -setup {
+test waitUntil-4.3.4-non-strict {reentrancy, three concurrent waitings, condition true order: zyx, unblock in detection order: zyx} -setup {
     deleteTimerEvents
     set result [list ]
 } -body {
@@ -591,6 +617,40 @@ test waitUntil-4.3.4 {reentrancy, three concurrent waitings, condition true orde
     after 150 {set x 1}; # expect condition true detection at 255 ms (iteration 9)
     after idle {
 	after idle {
+	    waitUntil {($z == 1) && ([lappend result z] ne "dummy")}
+	}
+	waitUntil {($y == 1) && ([lappend result y] ne "dummy")}
+    }
+    waitUntil {($x == 1) && ([lappend result x] ne "dummy")} 300
+    set result
+} -cleanup {
+    unset -nocomplain x y z result
+} -result {z y x}
+
+
+#
+# This test fails occasionally on macOS CI with incomprehensible results.
+#
+test waitUntil-4.3.4 {reentrancy, three concurrent waitings, condition true order: zyx, unblock in detection order: zyx} -setup {
+    deleteTimerEvents
+    set result [list ]
+    debugLog.init
+} -body {
+    set x 0
+    set y 0
+    set z 0
+    #
+    # Sometimes timer events fire at inaccurate times, compromising our efforts
+    # to let them fire on different iterations inside waitUntil. If that hapopens,
+    # this - quite stringent - test fails intermittently. Therefore, we make
+    # sure that the condition true detection for any variable is always two
+    # iterations away from the condition true detection of other variables.
+    #
+    after 10 {set z 1; debugLog "--\t*** set z 1"}; # expect condition true detection at 15 ms (iteration 5)
+    after 50 {set y 1; debugLog "--\t*** set y 1"}; # expect condition true detection at 63 ms (iteration 7)
+    after 150 {set x 1; debugLog "--\t*** set x 1"}; # expect condition true detection at 255 ms (iteration 9)
+    after idle {
+	after idle {
 	    waitUntil {($z == 1) && ([lappend result z:$x$y$z] ne "dummy")}
 	}
 	waitUntil {($y == 1) && ([lappend result y:$x$y$z] ne "dummy")}
@@ -598,6 +658,7 @@ test waitUntil-4.3.4 {reentrancy, three concurrent waitings, condition true orde
     waitUntil {($x == 1) && ([lappend result x:$x$y$z] ne "dummy")} 300
     set result
 } -cleanup {
+    debugLog.puts
     unset -nocomplain x y z result
 } -result {z:001 y:011 x:111}
 
