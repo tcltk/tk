@@ -5273,24 +5273,19 @@ Tk_MeasureCharsInContext(
         i += clen;
     }
 
-    /*
-     * For strings with combining marks, emoji, or complex
-     * scripts, shape the entire string first, then expand the range to
-     * cluster boundaries before measuring.
+    /* Do NOT expand the range to cluster boundaries here.  Expanding
+     * makes a range that ends (or starts) inside a cluster count the
+     * whole cluster, and the neighbouring range -- the chunk on the
+     * other side of the insertion cursor, whose boundary is what split
+     * the cluster -- counts it again, because its range overlaps the
+     * same cluster.  The sum of the two chunks' widths then exceeds
+     * the width of the whole string by one cluster, and everything
+     * after the cursor shifts right by that cluster as the cursor
+     * moves across it: the jumping.  Instead the complex path below
+     * assigns each glyph to exactly one range, the one its cluster
+     * *starts* in, so a split cluster is counted once, by the chunk
+     * containing its start, and the chunk after the cursor excludes it.
      */
-    if (!IsSimpleOnly(source + rangeStart, (int)rangeLength) || hasCombining || hasEmoji) {
-        ShapedGlyphBuffer sbuf;
-        if (WaylandShaper_ShapeString(&fontPtr->shaper, fontPtr, source,
-                                      (int)numBytes, &sbuf)
-            && sbuf.glyphCount > 0) {
-            /* Expand range to cluster boundaries. */
-            ExpandRangeToClusterBoundaries(&sbuf, &start, &end, (int)numBytes);
-            if (start >= end) {
-                *lengthPtr = 0;
-                return 0;
-            }
-        }
-    }
 
     /* Simple LTR path: for strings WITHOUT combining characters or emoji. */
     if (IsSimpleOnly(source + start, end - start) && !hasCombining && !hasEmoji) {
@@ -5455,19 +5450,14 @@ Tk_MeasureCharsInContext(
         return 0;
     }
 
-    /* Expand range to cluster boundaries. */
-    int expandedStart = start;
-    int expandedEnd = end;
-    ExpandRangeToClusterBoundaries(&sbuf, &expandedStart, &expandedEnd, (int)numBytes);
-    start = expandedStart;
-    end = expandedEnd;
-
     if (maxLength < 0) {
         int minX = INT_MAX, maxX = INT_MIN;
         for (int i = 0; i < sbuf.glyphCount; i++) {
             int bo  = sbuf.glyphs[i].byteOffset;
             int boe = bo + sbuf.glyphs[i].clusterLen;
-            if (boe > start && bo < end) {
+            /* Cluster-start assignment: a glyph belongs to the range
+             * its cluster starts in, not to every range it overlaps. */
+            if (bo >= start && bo < end) {
                 int gx0 = sbuf.glyphs[i].x;
                 int gx1 = gx0 + sbuf.glyphs[i].advanceX;
                 if (gx0 < minX) minX = gx0;
@@ -5487,7 +5477,7 @@ Tk_MeasureCharsInContext(
         int len = sbuf.glyphs[i].clusterLen;
         if (len <= 0) continue;
         int boe = bo + len;
-        if (boe <= start || bo >= end) continue;
+        if (bo < start || bo >= end) continue;
 
         int found = -1;
         for (int j = 0; j < clusterCount; j++) {
@@ -5891,30 +5881,19 @@ TkpDrawAngledCharsInContext(
         i += clen;
     }
 
-    /*
-     * For strings with combining marks, emoji, or complex
-     * scripts, shape the entire string first, then expand the rendering
-     * range to cluster boundaries before drawing. This ensures we never
-     * render a partial grapheme (e.g., a combining mark without its base).
+    /* Do NOT expand the range to cluster boundaries.  The complex path
+     * below draws glyphs at their absolute shaped positions, so a
+     * cluster split by the cursor is drawn correctly by drawing the
+     * glyphs of each chunk exactly once: a glyph belongs to the chunk
+     * its cluster *starts* in (see the filter below).  Expanding both
+     * neighbouring chunks to the cluster boundaries makes both of
+     * them draw the whole cluster, at two different x offsets, which
+     * is the double-drawn / jumping cluster.  A split cluster is
+     * drawn once, by the chunk containing its start, at its shaped
+     * position; the chunk after the cursor draws none of it.
      */
     int drawStart = (int)rangeStart;
     int drawEnd = (int)(rangeStart + rangeLength);
-
-    if (!fullIsSimple || hasCombining || hasEmoji) {
-        ShapedGlyphBuffer sbuf;
-        if (WaylandShaper_ShapeString(&fontPtr->shaper, fontPtr,
-                                      source, (int)numBytes, &sbuf)
-            && sbuf.glyphCount > 0) {
-            /* Expand range to cluster boundaries. */
-            ExpandRangeToClusterBoundaries(&sbuf, &drawStart, &drawEnd, (int)numBytes);
-        }
-    }
-
-    /* If the range was expanded, update the pointers. */
-    if (drawStart != (int)rangeStart || drawEnd != (int)(rangeStart + rangeLength)) {
-        rangePtr = source + drawStart;
-        rangeEnd = source + drawEnd;
-    }
 
     /*
      * Determine whether we need to add the width of preceding text to the
@@ -5929,7 +5908,19 @@ TkpDrawAngledCharsInContext(
      * shaping already provides absolute glyph positions from byte 0, so adding
      * the prefix width would incorrectly shift the rendering.
      */
-    bool needsPrefixOffset = hasCombining ||
+    /* A prefix offset is needed only on the fast simple path below,
+     * which draws the range as a standalone string at drawX: there
+     * the range's first glyph has to be placed after the prefix.
+     * On the complex path the glyphs are drawn at their absolute
+     * shaped positions (pen_x, from shaping the whole string), which
+     * already include the prefix -- adding the prefix width again
+     * shifts the whole chunk right by the prefix width.  That is
+     * exactly the jumping: it turns on whenever the chunk contains
+     * a combining mark (hasCombining) and off when it does not, as
+     * the cursor moves the mark across a chunk boundary.  So the
+     * condition is exactly the fast-path condition, nothing more.
+     */
+    bool needsPrefixOffset =
         (fullIsSimple && IsSimpleOnly(rangePtr, (int)(rangeEnd - rangePtr)) && !hasEmoji);
 
     double drawX = x;
@@ -6076,7 +6067,10 @@ TkpDrawAngledCharsInContext(
 
             int boe = bo + sbuf.glyphs[i].clusterLen;
 
-            if (boe <= drawStart || bo >= drawEnd) continue;
+            /* Cluster-start assignment: draw a glyph once, in the
+             * chunk its cluster starts in.  The overlap test
+             * (boe > drawStart) drew a split cluster in both chunks. */
+            if (bo < drawStart || bo >= drawEnd) continue;
 
             if (bo < 0 || boe <= 0) continue;
 

@@ -1580,6 +1580,52 @@ BidiRunLength(
 	prev = para;
     }
 
+    /*
+     * A chunk can start in the middle of a grapheme cluster: the
+     * insertion cursor, a tag boundary, or a selection edge splits the
+     * segment there, so the first cluster of this chunk is a dangling
+     * combining mark / joiner / variation selector whose base is in
+     * the previous chunk -- e.g. the U+0304 in a + U+0304, an Arabic
+     * harakat, a Thai tone mark, or the ZWJ in an emoji sequence.
+     * UAX #9 W1 resolves such a mark to the class of the preceding
+     * character, i.e. to the previous run, not to the strong character
+     * that happens to follow it in this chunk.  Classifying it as
+     * neutral (as BidiClusterClass does) lets BidiRunLength hand it
+     * to the following run, or strand it as its own neutral run:
+     * LayoutDLine then finalises the base chunk there, the mark is
+     * shaped on its own by the Wayland backend, and it jumps to a
+     * different x / reshapes every time the cursor moves across it.
+     * Consume the whole leading run of dangling marks here and return
+     * it as a run of the previous direction, so it stays in the
+     * previous base chunk and is shaped with its base.  The next
+     * chunk then starts at a real strong cluster and is classified
+     * on its own merits.
+     */
+    {
+	Tcl_Size markEnd = 0;
+	while (markEnd < n) {
+	    int mch;
+	    Tcl_Size mLen = Tcl_UtfToUniChar(s + markEnd, &mch);
+	    Tcl_Size mClusterEnd;
+	    if (mLen <= 0) {
+		break;
+	    }
+	    if (!mjb_codepoint_is_combining(mch) && mch != 0x200D
+		    && mch != 0xFE0E && mch != 0xFE0F) {
+		break;
+	    }
+	    if (BidiClusterClass(s, n, markEnd, &mClusterEnd) == BIDI_NEUTRAL
+		    || mClusterEnd <= markEnd) {
+		mClusterEnd = markEnd + mLen;
+	    }
+	    markEnd = mClusterEnd;
+	}
+	if (markEnd > 0) {
+	    *clsPtr = prev;
+	    return markEnd;
+	}
+    }
+
     /* Leading neutrals, then the first strong cluster. */
 
     while (pos < n) {
@@ -1777,6 +1823,52 @@ BidiRunLength(
     }
     if (prev == BIDI_NEUTRAL) {
 	prev = para;
+    }
+
+    /*
+     * A chunk can start in the middle of a grapheme cluster: the
+     * insertion cursor, a tag boundary, or a selection edge splits the
+     * segment there, so the first cluster of this chunk is a dangling
+     * combining mark / joiner / variation selector whose base is in
+     * the previous chunk -- e.g. the U+0304 in a + U+0304, an Arabic
+     * harakat, a Thai tone mark, or the ZWJ in an emoji sequence.
+     * UAX #9 W1 resolves such a mark to the class of the preceding
+     * character, i.e. to the previous run, not to the strong character
+     * that happens to follow it in this chunk.  Classifying it as
+     * neutral (as BidiClusterClass does) lets BidiRunLength hand it
+     * to the following run, or strand it as its own neutral run:
+     * LayoutDLine then finalises the base chunk there, the mark is
+     * shaped on its own by the Wayland backend, and it jumps to a
+     * different x / reshapes every time the cursor moves across it.
+     * Consume the whole leading run of dangling marks here and return
+     * it as a run of the previous direction, so it stays in the
+     * previous base chunk and is shaped with its base.  The next
+     * chunk then starts at a real strong cluster and is classified
+     * on its own merits.
+     */
+    {
+	Tcl_Size markEnd = 0;
+	while (markEnd < n) {
+	    int mch;
+	    Tcl_Size mLen = Tcl_UtfToUniChar(s + markEnd, &mch);
+	    Tcl_Size mClusterEnd;
+	    if (mLen <= 0) {
+		break;
+	    }
+	    if (!mjb_codepoint_is_combining(mch) && mch != 0x200D
+		    && mch != 0xFE0E && mch != 0xFE0F) {
+		break;
+	    }
+	    if (BidiClusterClass(s, n, markEnd, &mClusterEnd) == BIDI_NEUTRAL
+		    || mClusterEnd <= markEnd) {
+		mClusterEnd = markEnd + mLen;
+	    }
+	    markEnd = mClusterEnd;
+	}
+	if (markEnd > 0) {
+	    *clsPtr = prev;
+	    return markEnd;
+	}
     }
 
     /* Leading neutrals, then the first strong cluster. */
@@ -10733,30 +10825,20 @@ CharDisplayProc(
 	int len = ciPtr->numBytes - offsetBytes;
 	int xDisplacement = x - chunkPtr->x;
 
-#if defined(TK_USE_WAYLAND)
-	/*
-	* On Wayland/NanoVG, when a base-run is split across sibling CharInfo
-	* chunks (e.g., by a cursor), a boundary falling inside a grapheme cluster
-	* causes both siblings to reshape and expand to include the full cluster,
-	* resulting in double-drawn glyphs and visible darkening.
-	*
-	* Fix: Snap each chunk's range to cluster boundaries using
-	* TkWaylandClusterBoundaryAtOrBefore(), a deterministic lookup against
-	* the shared base-run shaping. The straddling cluster is assigned to
-	* whichever sibling's start falls on it, ensuring it is drawn exactly once.
-	*/
-	{
-	    int end = start + len;
-	    int snappedStart = TkWaylandClusterBoundaryAtOrBefore(
-		    sValuePtr->tkfont, string, numBytes, start);
-	    int snappedEnd = TkWaylandClusterBoundaryAtOrBefore(
-		    sValuePtr->tkfont, string, numBytes, end);
-
-	    start = snappedStart;
-	    len = snappedEnd - snappedStart;
-	}
-#endif /* TK_USE_WAYLAND */
-
+/*
+     * No snapping here.  CharDisplayProc hands the backend the whole
+     * base string plus this chunk's [start, start+len) range, and the
+     * backend must shape the whole string once and draw only the
+     * glyphs whose cluster falls in that range, at their shaped
+     * offsets from BaseOriginX.  Snapping the range to cluster
+     * boundaries in this function changes what the backend is asked
+     * to draw every time the cursor moves a chunk boundary across a
+     * cluster, and it cannot fix a backend that shapes only the
+     * range it is given: that backend will still reshape the
+     * straddling cluster on its own.  The double-draw / jumping for
+     * a split cluster has to be fixed where the shaping happens,
+     * in tkWaylandFont.c, not by rewriting the range here.
+     */
 	if ((len > 0) && (string[start + len - 1] == '\t')) {
 	    len--;
 	}
