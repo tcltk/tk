@@ -1587,36 +1587,66 @@ namespace eval ::tk::test::timing {
 	set dt(t0) [clock $dt(granularity)]
     }
 
-    proc dt.resolution {} {
-	# Use microseconds for all timings, even if "after" uses milliseconds
-	# for its argument, and hence for its granularity.
-	dt.reset microseconds
+    # timer_stats
+    #
+    #	Measures various statistics of timer invocations.
+    #
+    #	Uses microseconds for all timings, regardless of the unit used in
+    #	the timer command ("after" or "timer").
+    #
+    proc timer_stats {} {
+
 	set N 1000
 	set Nfloat $N.0
-	set timerScript {
+	set ::x 0; # wait variable exists
+
+	set ancillaryScript {
 	    set i 0
+	    set sum 0
 	    while {[incr i] <= %s + 10} {
-		set ::x 0
-		dt.reset
-		%s {set x 1}
-		vwait x
+		set t0 [clock microseconds]
+		%s {set x 1}; # timer command
+		set x 1; # mimic execution of timer script
+		set result [expr {[clock microseconds] - $t0}]
+		after cancel [lindex [after info] 0]
 		if {$i <= 10} {
 		    # discard
 		    continue
 		}
-		set result [dt.get]
+		lappend data $result
+		incr sum $result
+	    }
+	}
+
+	set timerScript {
+	    set i 0
+	    set sum 0
+	    while {[incr i] <= %s + 10} {
+		set t0 [clock microseconds]
+		%s {set x 1}
+		vwait x
+		set result [expr {[clock microseconds] - $t0}]
+		if {$i <= 10} {
+		    # discard
+		    continue
+		}
 		lappend data $result
 		incr sum $result
 		incr count($result)
 	    }
 	}
-	set timerCmds [list "after 1" 1100 "after 10" 11000 "after 100" 110000]
-	if {[info commands timer] ne ""} {
-	    lappend timerCmds "timer in 1 microseconds" 10 "timer in 10 microseconds" 100 "timer in 1000 microseconds" 1100 "timer in 10 milliseconds" 11000
+
+	if {[llength $::argv] == 1} {
+	    set timerCmds [list [lindex $::argv 0]]
+	} else {
+	    set timerCmds [list "after 1" "after 10" "after 100"]
+	    if {[info commands timer] ne ""} {
+		lappend timerCmds "timer in 1 microseconds" "timer in 10 microseconds" "timer in 100 microseconds" "timer in 1000 microseconds" "timer in 10 milliseconds"
+	    }
 	}
-	puts "Timer performance (N=$N), all values in microseconds:"; flush stdout
-	foreach {cmd limit} $timerCmds {
-	    unset -nocomplain count data mean result sum
+
+	puts "Timer statistics (N=$N), all values in microseconds:"
+	foreach cmd $timerCmds {
 	    if {[lindex $cmd 0] eq "after"} {
 		set delay [expr {1000*[lindex $cmd 1]}]
 	    } else {
@@ -1625,14 +1655,25 @@ namespace eval ::tk::test::timing {
 		    set delay [expr {1000*$delay}]
 		}
 	    }
-	    set script [format $timerScript $N $cmd]
-	    eval $script
-	    set sorted [lsort -integer $data]
+
+	    # Output info known in advance of computation
+	    puts "\n* Using \"$cmd\":"
+	    puts "\tdelay = $delay"
+	    flush stdout
+
+	    unset -nocomplain data mean
+	    eval [format $ancillaryScript $N $cmd]
+	    set ancillaryMean [expr {$sum / $Nfloat}]
+
+	    unset -nocomplain count data mean
+	    eval [format $timerScript $N $cmd]
+	    set sorted [lsort -real $data]
 
 	    set min [lindex $sorted 0]
 	    set max [lindex $sorted end]
 	    set mean [expr {$sum / $Nfloat}]
 
+	    # compute mode
 	    set maxCount 0
 	    foreach {x cnt} [array get count] {
 		if {$cnt > $maxCount} {
@@ -1642,25 +1683,26 @@ namespace eval ::tk::test::timing {
 	    }
 
 	    # compute stddev
-	    set sum 0
 	    set cumulDiffSquared 0
 	    foreach x $data {
-		set cumulDiffSquared [expr {$cumulDiffSquared + ($x -$mean)**2}]
+		set cumulDiffSquared [expr {$cumulDiffSquared + ($x - $mean)**2}]
 	    }
 	    set stddev [expr {sqrt($cumulDiffSquared / $Nfloat)}]
 
-	    # output
-	    puts "\n* Using \"$cmd\":"
-	    puts "\tdelay = $delay"
+	    # Correct for overhead and duration of ancillary computations
+	    # (invocation of the after/timer command + overhead). Note that this
+	    # correction does not apply to the stddev.
+	    foreach v {min max mean mode} {
+		set $v [expr {[set $v] - $ancillaryMean}]
+	    }
+
+	    # Output computed variables
 	    puts "\tmean = $mean"
 	    puts "\tstddev = $stddev"
 	    puts "\tmin = $min"
 	    puts "\tmax = $max"
 	    puts "\tmode = $mode"
-	    puts "\tgranularity indicator (test quantity) = [expr {($mode-$delay)/$stddev}]"
-	    if {($mode - $delay) > 10*$stddev} {
-		puts "\tPossible timer granularity: $mode microseconds"
-	    }
+	    puts "\tTentative significance indicator for timer granularity: (mode-delay)/stddev = [expr {($mode-$delay)/$stddev}]"
 	}
 	unset ::x
     }
