@@ -85,9 +85,14 @@ BREAK_FUNCTION(
 	    continue;
 	}
 	size_t pos = state.position;
-	if (u[pos] > 0xDF) {
-	    /* More than 2 bytes in the Utf-8 encoding.
-	     * A dictionary might be needed..*/
+	/* Make a quick check for whether we are at an encoded codepoint
+	 * which is at least as large as the first Thai codepoint.  If
+	 * so, then we may need to use a dictionary.
+	 */
+	if (u[pos] > 0xE0 || (u[pos] == 0xE0 && u[pos + 1] >= 0xB8)) {
+	    /* The codepoint is at least as large as the first Thai
+	     * codepoint 0xE00.  So a dictionary might be needed.
+	     */
 	    result &= ~TK_BREAKS_NO_DICT;
 	}
 	if (pos > 0 && pos < byteLen && u[pos - 1] == 0xC0 && u[pos] == 0x80) {
