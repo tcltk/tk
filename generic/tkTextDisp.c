@@ -9734,30 +9734,6 @@ ElideMeasureProc(
  *	a chunk: after an ASCII white space character (as before UAX #14,
  *	which has no break before a tab, for instance), or at a UAX #14 line
  *	break which is also a word boundary (with the dictionaries for Thai,
- *	Lao, Khmer and Myanmar). The breaks are computed with the text which
- *	follows the chunk, in its segment and in the next character segments,
- *	since the end of a segment (a tag boundary, for instance) is no break
- *	by itself. WORD_BREAK_CONTEXT is longer than the longest dictionary
- *	word.
- *
- * Results:
- *	The byte offset of the break in the chunk, or -1 if there is none.
- *
- * Side effects:
- *	None.
- *
- *--------------------------------------------------------------
- */
-
-/*
- *--------------------------------------------------------------
- *
- * WordBreakIndex --
- *
- *	Find the last word wrap opportunity in the first bytesThatFit bytes of
- *	a chunk: after an ASCII white space character (as before UAX #14,
- *	which has no break before a tab, for instance), or at a UAX #14 line
- *	break which is also a word boundary (with the dictionaries for Thai,
  *	Lao, Khmer and Myanmar).
  *
  *	The breaks are computed by running the dictionary forward-maximum
