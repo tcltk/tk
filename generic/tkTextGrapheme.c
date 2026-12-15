@@ -1053,18 +1053,38 @@ TkGraphemeLastWordWrap(
 	breaks = Tcl_Alloc(byteLen + 1);
     }
     memset(breaks, 0, byteLen + 1);
-    computeBreaks(buf, byteLen, breaks, true);
+    lineBreaksWithDict(buf, (size_t) byteLen, breaks);
     for (size_t i = bytesThatFit; i > 0; --i) {
 	/*
-	 * A break is only usable if the next line would not start
-	 * with a character that may not start a line.
+	 * Do not allow a wrap break at a character that may not start a line.
 	 */
 	if (i < byteLen &&
 	    TkGraphemeCannotStartLine(buf, (size_t) byteLen, (size_t) i)) {
 	    continue;
 	}
-	if (breaks[i].grapheme && (breaks[i].word || breaks[i].line)) {
+	/*
+	 * Allow a wrap break at the byte following an ASCII white space
+	 * character or a hyphen, even if UAX#14 does not classify it
+	 * as a line break.
+	 */
+
+	switch (buf[i - 1]) {
+	case ' ':
+	case '\t':
+	case '\n':
+	case '\v':
+	case '\f':
+	case '\r':
+	case '-':
 	    offset = i;
+	    break;
+	default:
+	    if (breaks[i].word && breaks[i].line) {
+		offset = i;
+	    }
+	    break;
+	}
+	if (offset != -1) {
 	    break;
 	}
     }
