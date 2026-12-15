@@ -85,13 +85,13 @@ BREAK_FUNCTION(
 	    continue;
 	}
 	size_t pos = state.position;
-	if (u[pos] & 0x80) {
-	    result &= ~TK_BREAKS_ALL_LATIN;
+	if (u[pos] <= 0xDF) {
+	    result &= ~TK_BREAKS_NO_DICT;
 	}
 	if (pos > 0 && pos < byteLen && u[pos - 1] == 0xC0 && u[pos] == 0x80) {
 	    continue;
 	}
-	if (bt == MJB_BT_ALLOWED) {
+	if (bt == MJB_BT_ALLOWED | MJB_BT_MANDATORY) {
 	    if (pos <= byteLen) {
 		breaks[pos].BIT = 1;
 	    }

@@ -150,7 +150,7 @@ safeStartOffset(
 /* flag bits set in the return value of BREAK_FUNCTION */
 
 #define TK_BREAKS_SUCCESS    1 
-#define TK_BREAKS_ALL_LATIN  2
+#define TK_BREAKS_NO_DICT  2
 
 
 #define TK_BREAK_TYPE TK_BREAK_GRAPHEME
@@ -551,7 +551,7 @@ computeBreaks(
 	mojibake_line_breaks_base(buf, byteLen, breaks);
     }
     size_t i = 0;
-    if (res & TK_BREAKS_ALL_LATIN) {
+    if (res & TK_BREAKS_NO_DICT) {
 	return 1;
     }
     while (i < byteLen) {
