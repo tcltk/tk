@@ -1064,7 +1064,13 @@ TkGraphemeLastWordWrap(
 	    continue;
 	}
 	switch (buf[i - 1]) {
-	case ' ': case '\t': case '\n': case '\v': case '\f': case '\r':
+	case ' ':
+	case '\t':
+	case '\n':
+	case '\v':
+	case '\f':
+	case '\r':
+	case '-':
 	    offset = i;
 	    break;
 	default:
