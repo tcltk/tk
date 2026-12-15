@@ -695,6 +695,19 @@ test notebook-10.1 {clicking a tab does not take the focus with -takefocus 0 [3d
     destroy .nb .e
 } -result {1 .e .e}
 
+test notebook-12.1 "destroy the notebook in a <Configure> binding of the selected pane" -setup {
+    pack [ttk::notebook .nb]
+    .nb add [frame .nb.f1 -width 100 -height 40] -text One
+    .nb add [frame .nb.f2 -width 100 -height 40] -text Two
+    update
+    bind .nb.f2 <Configure> {destroy .nb}
+} -body {
+    .nb select 1
+    winfo exists .nb
+} -cleanup {
+    destroy .nb
+} -result 0
+
 #
 # TESTFILE CLEANUP
 #

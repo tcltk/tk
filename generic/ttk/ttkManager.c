@@ -369,11 +369,21 @@ void Ttk_PlaceContent(
     Ttk_Manager *mgr, Tcl_Size index, int x, int y, int width, int height)
 {
     Ttk_Content *content = mgr->content[index];
-    Tk_MaintainGeometry(content->window,mgr->window,x,y,width,height);
+    Tk_Window window = content->window;
+    Tk_Window container = mgr->window;
+
     content->flags |= CONTENT_MAPPED;
-    if (Tk_IsMapped(mgr->window)) {
-	Tk_MapWindow(content->window);
+    /* Tk_MaintainGeometry() can run event bindings which destroy the
+     * windows and the manager, so do not use the manager after it.
+     */
+    Tcl_Preserve(window);
+    Tcl_Preserve(container);
+    Tk_MaintainGeometry(window, container, x, y, width, height);
+    if (Tk_IsMapped(container)) {
+	Tk_MapWindow(window);
     }
+    Tcl_Release(container);
+    Tcl_Release(window);
 }
 
 /* ++ Ttk_UnmapContent --

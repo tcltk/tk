@@ -1817,7 +1817,7 @@ Tk_MapWindow(
     TkWindow *winPtr = (TkWindow *) tkwin;
     XEvent event;
 
-    if (winPtr->flags & TK_MAPPED) {
+    if (winPtr->flags & (TK_MAPPED|TK_ALREADY_DEAD)) {
 	return;
     }
     if (winPtr->window == None) {

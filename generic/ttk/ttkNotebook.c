@@ -657,6 +657,11 @@ static void SelectTab(Notebook *nb, Tcl_Size index)
     nb->notebook.currentIndex = index;
 
     NotebookPlaceContent(nb, index);
+    /* Mapping the content window can run event bindings which destroy
+     * the notebook. */
+    if (nb->core.flags & WIDGET_DESTROYED) {
+	return;
+    }
     TtkRedisplayWidget(&nb->core);
 
     Tk_SendVirtualEvent(nb->core.tkwin, "NotebookTabChanged", NULL);
