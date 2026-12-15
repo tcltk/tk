@@ -85,7 +85,9 @@ BREAK_FUNCTION(
 	    continue;
 	}
 	size_t pos = state.position;
-	if (u[pos] <= 0xDF) {
+	if (u[pos] > 0xDF) {
+	    /* More than 2 bytes in the Utf-8 encoding.
+	     * A dictionary might be needed..*/
 	    result &= ~TK_BREAKS_NO_DICT;
 	}
 	if (pos > 0 && pos < byteLen && u[pos - 1] == 0xC0 && u[pos] == 0x80) {
