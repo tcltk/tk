@@ -93,7 +93,7 @@ BREAK_FUNCTION(
 	if (pos > 0 && pos < byteLen && u[pos - 1] == 0xC0 && u[pos] == 0x80) {
 	    continue;
 	}
-	if (bt == (MJB_BT_ALLOWED | MJB_BT_MANDATORY)) {
+	if (bt == MJB_BT_ALLOWED || bt == MJB_BT_MANDATORY) {
 	    if (pos <= byteLen) {
 		breaks[pos].BIT = 1;
 	    }

@@ -1053,7 +1053,7 @@ TkGraphemeLastWordWrap(
 	breaks = Tcl_Alloc(byteLen + 1);
     }
     memset(breaks, 0, byteLen + 1);
-    lineBreaksWithDict(buf, (size_t) byteLen, breaks);
+    computeBreaks(buf, byteLen, breaks, true);
     for (size_t i = bytesThatFit; i > 0; --i) {
 	/*
 	 * A break is only usable if the next line would not start
@@ -1063,23 +1063,8 @@ TkGraphemeLastWordWrap(
 	    TkGraphemeCannotStartLine(buf, (size_t) byteLen, (size_t) i)) {
 	    continue;
 	}
-	switch (buf[i - 1]) {
-	case ' ':
-	case '\t':
-	case '\n':
-	case '\v':
-	case '\f':
-	case '\r':
-	case '-':
+	if (breaks[i].grapheme && (breaks[i].word || breaks[i].line)) {
 	    offset = i;
-	    break;
-	default:
-	    if (breaks[i].grapheme && breaks[i].word && breaks[i].line) {
-		offset = i;
-	    }
-	    break;
-	}
-	if (offset != -1) {
 	    break;
 	}
     }
