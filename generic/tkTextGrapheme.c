@@ -904,9 +904,11 @@ TkGraphemeNextWordBreak(
 	if (local_breaks != stack_breaks) {
 	    Tcl_Free(local_breaks);
 	}
+#if 0
 	if (result == byteOffset) {
-	    fprintf(stderr, "Did not advance from %ld in %s\n", byteOffset, buf);
+	    fprintf(stderr, "Did not advance from %lld in %s\n", byteOffset, buf);
 	}
+#endif
 	return result;
     }
     size_t result;
