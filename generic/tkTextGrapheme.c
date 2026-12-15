@@ -546,12 +546,12 @@ computeBreaks(
     if (!buf || !breaks) {
 	return 0;
     }
-    int res = mojibake_grapheme_breaks(buf, byteLen, breaks);
+    int flags = mojibake_grapheme_breaks(buf, byteLen, breaks);
     if (includeLineBreaks) {
 	mojibake_line_breaks_base(buf, byteLen, breaks);
     }
     size_t i = 0;
-    if (res & TK_BREAKS_NO_DICT) {
+    if (flags & TK_BREAKS_NO_DICT) {
 	return 1;
     }
     while (i < byteLen) {
@@ -617,14 +617,15 @@ computeBreaks(
  *
  * Results:
  *
- *   Returns 1 on success. The wBreaks array is filled with break boundaries
- *   including dictionary-derived word boundaries.
+ *   Returns 1 on success.
  *
  * Side effects:
- *   May allocate temporary grapheme break array if gBreaks_tmp is NULL.
+ *    The wBreaks array is filled with break boundaries including
+ *    dictionary-derived word boundaries.
  * ---------------------------------------------------------------
  */
 
+#if 0 /* Currently not used. */
 static int
 wordBreaksWithDict(
     const char *buf,
@@ -633,6 +634,7 @@ wordBreaksWithDict(
 {
     return computeBreaks(buf, byteLen, breaks, false);
 }
+#endif
 
 /*
  * ---------------------------------------------------------------
