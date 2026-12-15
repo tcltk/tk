@@ -9749,28 +9749,110 @@ ElideMeasureProc(
  *--------------------------------------------------------------
  */
 
+/*
+ *--------------------------------------------------------------
+ *
+ * WordBreakIndex --
+ *
+ *	Find the last word wrap opportunity in the first bytesThatFit bytes of
+ *	a chunk: after an ASCII white space character (as before UAX #14,
+ *	which has no break before a tab, for instance), or at a UAX #14 line
+ *	break which is also a word boundary (with the dictionaries for Thai,
+ *	Lao, Khmer and Myanmar).
+ *
+ *	The breaks are computed by running the dictionary forward-maximum
+ *	matching over the whole character stretch that contains the chunk,
+ *	starting at the stretch start (the segment after the last non-text
+ *	segment, or the start of the line) -- NOT at the start of the chunk's
+ *	own segment. The chunk text follows in the same buffer, plus
+ *	WORD_BREAK_CONTEXT bytes of following text, since the end of a
+ *	segment (a tag boundary, for instance) is no break by itself.
+ *	WORD_BREAK_CONTEXT is longer than the longest dictionary word.
+ *
+ *	This matters because the insertion cursor splits one segment into
+ *	two: the chunk after the cursor is then a fragment that starts in
+ *	the middle of a word. Running the segmenter from the fragment start
+ *	re-segments the rest of the word, so the breaks it reports depend
+ *	on where the cursor is -- the text re-wraps as the cursor moves,
+ *	on every backend. Starting every call at the same stretch start
+ *	gives the same segmentation, and therefore the same breaks, for
+ *	every cursor position in the stretch.
+ *
+ * Results:
+ *	The byte offset of the break in the chunk, or -1 if there is none.
+ *
+ * Side effects:
+ *	None.
+ *
+ *--------------------------------------------------------------
+ */
+
 #define WORD_BREAK_CONTEXT 128
 
 static Tcl_Size
 WordBreakIndex(
+    TkTextLine *linePtr,	/* Line containing the chunk, or NULL. */
     TkTextSegment *segPtr,	/* Segment of the chunk. */
     Tcl_Size byteOffset,	/* Offset of the chunk in the segment. */
     Tcl_Size bytesThatFit)	/* Number of bytes of the chunk which fit. */
 {
     Tcl_Size want = bytesThatFit + WORD_BREAK_CONTEXT;
-    Tcl_Size len = segPtr->size - byteOffset;
-    Tcl_Size n, best = -1;
+    Tcl_Size prefixLen = 0, added = 0, n, cut;
     Tcl_DString text;
     const char *chars;
+    Tcl_Size best;
 
     Tcl_DStringInit(&text);
-    Tcl_DStringAppend(&text, segPtr->body.chars + byteOffset, len < want ? len : want);
-    if (len < want) {
+
+    if (linePtr != NULL) {
+	/*
+	 * Find the start of the character stretch containing segPtr: the
+	 * segment after the last non-text segment (mark, image, window)
+	 * before it, or the first segment of the line. Then copy the
+	 * stretch text before the chunk into the buffer as prefix. The
+	 * prefix is shaping/segmentation context only; it is subtracted
+	 * back out of the result below.
+	 */
+	TkTextSegment *s, *stretchStart = linePtr->segPtr;
+	bool found = false;
+
+	for (s = linePtr->segPtr; s != NULL; s = s->nextPtr) {
+	    if (s == segPtr) {
+		found = true;
+		break;
+	    }
+	    if (s->size > 0 && s->typePtr != &tkTextCharType) {
+		stretchStart = s->nextPtr;
+	    }
+	}
+	if (found) {
+	    for (s = stretchStart; s != NULL && s != segPtr; s = s->nextPtr) {
+		if (s->size == 0 || s->typePtr != &tkTextCharType) {
+		    continue;
+		}
+		Tcl_DStringAppend(&text, s->body.chars, s->size);
+	    }
+	    prefixLen = Tcl_DStringLength(&text);
+	}
+    }
+
+    /*
+     * Chunk remainder, then following character segments, up to
+     * bytesThatFit + WORD_BREAK_CONTEXT bytes from the chunk start.
+     */
+    {
+	Tcl_Size len = segPtr->size - byteOffset;
+	Tcl_Size take = len < want ? len : want;
+
+	Tcl_DStringAppend(&text, segPtr->body.chars + byteOffset, take);
+	added = take;
+    }
+    if (added < want) {
 	TkTextSegment *nextPtr;
 
-	for (nextPtr = segPtr->nextPtr; nextPtr && Tcl_DStringLength(&text) < want;
-		nextPtr = nextPtr->nextPtr) {
-	    Tcl_Size size = want - Tcl_DStringLength(&text);
+	for (nextPtr = segPtr->nextPtr;
+		nextPtr && added < want; nextPtr = nextPtr->nextPtr) {
+	    Tcl_Size size = want - added;
 
 	    if (nextPtr->size == 0) {
 		continue;
@@ -9779,26 +9861,30 @@ WordBreakIndex(
 		break;
 	    }
 	    Tcl_DStringAppend(&text, nextPtr->body.chars,
-			      nextPtr->size < size ? nextPtr->size : size);
+		    nextPtr->size < size ? nextPtr->size : size);
+	    added += nextPtr->size < size ? nextPtr->size : size;
 	}
     }
     n = Tcl_DStringLength(&text);
+    cut = prefixLen + bytesThatFit;
 
-    if (n == bytesThatFit) {
+    if (n == cut) {
 	/*
-	 * The chunk ends its segment, and no text follows (end of line,
+	 * The chunk ends its stretch, and no text follows (end of line,
 	 * image, window...): its end is a break.
 	 */
-
 	Tcl_DStringFree(&text);
 	return bytesThatFit;
     }
 
     chars = Tcl_DStringValue(&text);
-    
-    best = TkGraphemeLastWordWrap(chars, (size_t)n, (size_t)bytesThatFit);
+    best = TkGraphemeLastWordWrap(chars, (size_t)n, (size_t)cut);
     Tcl_DStringFree(&text);
-    return best;
+    if (best < 0 || best <= prefixLen) {
+	/* The last break is at or before the chunk: none inside it. */
+	return -1;
+    }
+    return best - prefixLen;
 }
 
 /*
@@ -9825,7 +9911,7 @@ WordBreakIndex(
 int
 TkTextCharLayoutProc(
     TCL_UNUSED(TkText *),	/* Text widget being layed out. */
-    TCL_UNUSED(TkTextIndex *),	/* Index of first character to lay out
+    TkTextIndex *indexPtr,	/* Index of first character to lay out
 				 * (corresponds to segPtr and offset). */
     TkTextSegment *segPtr,	/* Segment being layed out. */
     Tcl_Size byteOffset,	/* Byte offset within segment of first
@@ -9856,7 +9942,8 @@ TkTextCharLayoutProc(
     TkTextSegment *nextPtr;
     Tk_FontMetrics fm;
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
-    const char *line;
+    Tcl_DString measureString;
+    const char *measureLine;
     int lineOffset;
     BaseCharInfo *bciPtr;
     Tcl_DString *baseString;
@@ -9899,7 +9986,70 @@ TkTextCharLayoutProc(
     }
 
     lineOffset = Tcl_DStringLength(baseString);
-    line = Tcl_DStringAppend(baseString,p,maxBytes);
+    (void) Tcl_DStringAppend(baseString,p,maxBytes);
+
+    /*
+     * Shaping context for measurement. The font layer shapes the whole
+     * buffer it is handed, but only measures the [lineOffset,
+     * lineOffset+maxBytes) range of it (the explicit end argument in
+     * the CharChunkMeasureChars calls below). baseString at this point
+     * holds only the chunks laid out so far on this display line, so
+     * measuring against it alone shapes the pre-cursor chunk from a
+     * string truncated at the cursor: a Thai syllable cut by the cursor
+     * shapes differently truncated than whole, its advances change, and
+     * bytesThatFit -- hence the wrap -- moves with the cursor. Appending
+     * the rest of the logical line as context (it is context only; the
+     * explicit end keeps it out of the measured range) makes the shaping
+     * of every chunk independent of where the cursor split the segment.
+     * The context is capped: only the rest of the current syllable/word
+     * can affect this chunk's advances. It stops at a newline or at a
+     * non-text segment, which both break shaping runs anyway. Drawing
+     * still uses baseString, which is untouched by this.
+     */
+    Tcl_DStringInit(&measureString);
+    Tcl_DStringAppend(&measureString, Tcl_DStringValue(baseString), lineOffset);
+    Tcl_DStringAppend(&measureString, p, maxBytes);
+    {
+	Tcl_Size contextLeft = 512;
+	Tcl_Size rest = segPtr->size - byteOffset - maxBytes;
+
+	if (rest > 0) {
+	    Tcl_Size take = rest < contextLeft ? rest : contextLeft;
+	    const char *nl = memchr(p + maxBytes, '\n', (size_t) take);
+
+	    if (nl != NULL) {
+		take = (Tcl_Size) (nl - (p + maxBytes)) + 1;
+	    }
+	    Tcl_DStringAppend(&measureString, p + maxBytes, take);
+	    contextLeft -= take;
+	    if (nl != NULL) {
+		contextLeft = 0;
+	    }
+	}
+	for (nextPtr = segPtr->nextPtr; nextPtr != NULL && contextLeft > 0;
+		nextPtr = nextPtr->nextPtr) {
+	    Tcl_Size take;
+	    const char *nl;
+
+	    if (nextPtr->size == 0) {
+		continue;
+	    }
+	    if (nextPtr->typePtr != &tkTextCharType) {
+		break;
+	    }
+	    take = nextPtr->size < contextLeft ? nextPtr->size : contextLeft;
+	    nl = memchr(nextPtr->body.chars, '\n', (size_t) take);
+	    if (nl != NULL) {
+		take = (Tcl_Size) (nl - nextPtr->body.chars) + 1;
+	    }
+	    Tcl_DStringAppend(&measureString, nextPtr->body.chars, take);
+	    contextLeft -= take;
+	    if (nl != NULL) {
+		break;
+	    }
+	}
+    }
+    measureLine = Tcl_DStringValue(&measureString);
 
     chunkPtr->clientData = ciPtr;
     ciPtr->baseChunkPtr = tsdPtr->baseCharChunkPtr;
@@ -9908,8 +10058,9 @@ TkTextCharLayoutProc(
     ciPtr->numBytes = 0;
     ciPtr->isRtl = 0;
 
-    bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
-	    lineOffset + maxBytes, lineOffset, -1, chunkPtr->x, maxX,
+    bytesThatFit = CharChunkMeasureChars(chunkPtr, measureLine,
+	    Tcl_DStringLength(&measureString), lineOffset,
+	    lineOffset + maxBytes, chunkPtr->x, maxX,
 	    TK_ISOLATE_END, &nextX);
 #else /* !TK_LAYOUT_WITH_BASE_CHUNKS */
     bytesThatFit = CharChunkMeasureChars(chunkPtr, p, maxBytes, 0, -1,
@@ -9937,8 +10088,9 @@ TkTextCharLayoutProc(
 		&& clusterStart < (size_t) bytesThatFit) {
 	    bytesThatFit = (Tcl_Size) clusterStart;
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
-	    bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
-		    lineOffset + bytesThatFit, lineOffset, -1, chunkPtr->x,
+	    bytesThatFit = CharChunkMeasureChars(chunkPtr, measureLine,
+		    Tcl_DStringLength(&measureString), lineOffset,
+		    lineOffset + bytesThatFit, chunkPtr->x,
 		    -1, 0, &nextX);
 #else /* !TK_LAYOUT_WITH_BASE_CHUNKS */
 	    bytesThatFit = CharChunkMeasureChars(chunkPtr, p, bytesThatFit,
@@ -9971,8 +10123,9 @@ TkTextCharLayoutProc(
 		&& clusterEnd > (size_t) bytesThatFit) {
 	    bytesThatFit = (Tcl_Size) clusterEnd;
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
-	    bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
-		    lineOffset + bytesThatFit, lineOffset, -1, chunkPtr->x,
+	    bytesThatFit = CharChunkMeasureChars(chunkPtr, measureLine,
+		    Tcl_DStringLength(&measureString), lineOffset,
+		    lineOffset + bytesThatFit, chunkPtr->x,
 		    -1, 0, &nextX);
 #else /* !TK_LAYOUT_WITH_BASE_CHUNKS */
 	    bytesThatFit = CharChunkMeasureChars(chunkPtr, p, bytesThatFit,
@@ -10003,8 +10156,9 @@ TkTextCharLayoutProc(
 	    }
 
 #ifdef TK_LAYOUT_WITH_BASE_CHUNKS
-	    bytesThatFit = CharChunkMeasureChars(chunkPtr, line,
-		    lineOffset+chLen, lineOffset, -1, chunkPtr->x, -1, 0,
+	    bytesThatFit = CharChunkMeasureChars(chunkPtr, measureLine,
+		    Tcl_DStringLength(&measureString), lineOffset,
+		    lineOffset+chLen, chunkPtr->x, -1, 0,
 		    &nextX);
 #else /* !TK_LAYOUT_WITH_BASE_CHUNKS */
 	    bytesThatFit = CharChunkMeasureChars(chunkPtr, p, chLen, 0, -1,
@@ -10061,6 +10215,9 @@ TkTextCharLayoutProc(
 	    }
 	    Tcl_Free(ciPtr);
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
+#ifdef TK_LAYOUT_WITH_BASE_CHUNKS
+	    Tcl_DStringFree(&measureString);
+#endif
 	    return 0;
 	}
     }
@@ -10146,7 +10303,8 @@ TkTextCharLayoutProc(
 	     * Thai/Lao/Khmer/Myanmar is "complex context", which is breakable
 	     * pretty much anywhere absent dictionary input.
 	     */
-	    Tcl_Size best = WordBreakIndex(segPtr, byteOffset, bytesThatFit);
+	    Tcl_Size best = WordBreakIndex(indexPtr ? indexPtr->linePtr : NULL,
+		    segPtr, byteOffset, bytesThatFit);
 
 	    /* Also handle ASCII space / tab via UAX#14 already includes them,
 	     * but keep RTL forward scan for visual trailing separator */
@@ -10238,6 +10396,9 @@ TkTextCharLayoutProc(
 	    }
 	}
     }
+#ifdef TK_LAYOUT_WITH_BASE_CHUNKS
+    Tcl_DStringFree(&measureString);
+#endif
     return 1;
 }
 
