@@ -398,8 +398,8 @@ addFormattedText {
     @@demo menu		Menus and cascades (sub-menus)
     @@demo menubu	Menu-buttons
     @@demo ttkmenu	Themed menu buttons
-    @@new
     @@demo popup	Popup (context) menus
+    @@new
     @@demo toolbar	Themed toolbar
 
     @@subtitle	Common Dialogs
