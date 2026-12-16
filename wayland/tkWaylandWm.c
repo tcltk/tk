@@ -2140,7 +2140,7 @@ TkWmDeadWindow(
                 ev.xcrossing.focus = False;
                 ev.xcrossing.state = 0;
                 Tk_QueueWindowEvent(&ev, TCL_QUEUE_TAIL);
-                /* Note: no dispPtr->pointerWinPtr in Tk 9.1, so we don't set it. */
+                /* Note: no dispPtr->pointerWinPtr in Tk 9.2, so we don't set it. */
             }
         }
     }

@@ -125,7 +125,7 @@ TCL_INCLUDES		= @TCL_INCLUDES@
 # for this version of Tk:
 TCL_BIN_DIR		= @TCL_BIN_DIR@
 
-# The linker flags needed to link in the Tcl library (ex: -ltcl9.1)
+# The linker flags needed to link in the Tcl library (ex: -ltcl9.2)
 TCL_LIB_FLAG		= @TCL_LIB_FLAG@
 
 # Flag, 1: we're building a shared lib, 0 we're not
@@ -2168,7 +2168,7 @@ alldist: dist
 # This target creates the HTML folder for Tcl & Tk and places it
 # in DISTDIR/html.  It uses the tcltk-man2html.tcl tool from
 # the Tcl group's tool workspace.  It depends on the Tcl & Tk being
-# in directories called tcl9.1 & tk9.1 up two directories from the
+# in directories called tcl9.2 & tk9.2 up two directories from the
 # TOOL_DIR.
 #
 

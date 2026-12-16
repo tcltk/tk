@@ -1254,7 +1254,7 @@ TkWaylandInitialize(Tcl_Interp *interp)
     /*
      * The desktop identity (Wayland app_id) of the root window.
      * By design, every wish invocation without "-name" ("wish",
-     * "wish9.1", "wish foo.tcl") gets "tk", the basename of the
+     * "wish9.2", "wish foo.tcl") gets "tk", the basename of the
      * installed tk.desktop, so its taskbar grouping and .desktop
      * file matching (and therefore its Icon=) follow tk.desktop.
      * The application name itself (as returned by [tk appname])
@@ -2502,7 +2502,7 @@ TkpGetAppName(Tcl_Interp *interp, Tcl_DString *namePtr)
  *
  *	By design, the app_id is "tk" (the installed tk.desktop
  *	basename) for a wish invocation without "-name", also when
- *	it is a versioned binary such as "wish9.1" or runs a script.
+ *	it is a versioned binary such as "wish9.2" or runs a script.
  *	Otherwise the app_id is the application name, like res_name
  *	of WM_CLASS on X11. The application name itself is unchanged
  *	by the "tk" rule. See TkWaylandSyncAppId.  Toplevels created
@@ -2637,7 +2637,7 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
 	     * Keep the desktop identity (app_id) "tk" (see
 	     * TkWaylandInitialize) while the application has the
 	     * default name of the interpreter itself: the tail of
-	     * argv0, which is the executable (such as "wish9.1")
+	     * argv0, which is the executable (such as "wish9.2")
 	     * when no script is run and the script otherwise.  By
 	     * design, every such wish invocation is grouped and
 	     * matched as "tk", except one with "-name" (or a later

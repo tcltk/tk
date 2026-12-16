@@ -1787,7 +1787,7 @@ Tk_SendObjCmd(
     }
     if (code != TCL_OK) {
 	// XXXX
-	// With send wish9.1 {send {wish9.1 #2} puts hello}
+	// With send wish9.2 {send {wish9.2 #2} puts hello}
 	// we will end up here because the mq_send raised EINTR
 	// meaning that an interrupt occurred while sending the
 	// message.  It does not seem to mean that the message
