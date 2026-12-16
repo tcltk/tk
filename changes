@@ -8672,4 +8672,6 @@ Tk Cocoa 2.0: More drawing internals refinements (culler,walzer)
 
 2026-12-16 (bug) [4daf12] canvas postscript returned the error message instead of raising an error (storchaka)
 
+2026-12-16 (bug) [6cc800] numeric parameter errors depending on whether string vs double/int rep (nijtmans)
+
 - Released 8.6.19, Dec 18, 2026 - https://core.tcl-lang.org/tk/ for details

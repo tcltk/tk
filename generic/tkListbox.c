@@ -12,8 +12,8 @@
  * this file, and for a DISCLAIMER OF ALL WARRANTIES.
  */
 
-#include "default.h"
 #include "tkInt.h"
+#include "default.h"
 
 typedef struct {
     Tk_OptionTable listboxOptionTable;
@@ -111,7 +111,7 @@ typedef struct {
 				 * is offset to the left by this many pixels
 				 * (0 means no offset, positive means there is
 				 * an offset). This is x scrolling information
-                                 * is not linked to justification. */
+				 * is not linked to justification. */
 
     /*
      * Information about what's selected or active, if any.
@@ -482,7 +482,7 @@ Tk_ListboxObjCmd(
 	return TCL_ERROR;
     }
 
-    optionTables = Tcl_GetAssocData(interp, "ListboxOptionTables", NULL);
+    optionTables = (ListboxOptionTables *)Tcl_GetAssocData(interp, "ListboxOptionTables", NULL);
     if (optionTables == NULL) {
 	/*
 	 * We haven't created the option tables for this widget class yet. Do
@@ -490,7 +490,7 @@ Tk_ListboxObjCmd(
 	 * command, so future invocations will have access to it.
 	 */
 
-	optionTables = ckalloc(sizeof(ListboxOptionTables));
+	optionTables = (ListboxOptionTables *)ckalloc(sizeof(ListboxOptionTables));
 
 	/*
 	 * Set up an exit handler to free the optionTables struct.
@@ -515,7 +515,7 @@ Tk_ListboxObjCmd(
      * already (e.g. resource pointers).
      */
 
-    listPtr			 = ckalloc(sizeof(Listbox));
+    listPtr			 = (Listbox *)ckalloc(sizeof(Listbox));
     memset(listPtr, 0, sizeof(Listbox));
 
     listPtr->tkwin		 = tkwin;
@@ -526,9 +526,9 @@ Tk_ListboxObjCmd(
 	    ListboxCmdDeletedProc);
     listPtr->optionTable	 = optionTables->listboxOptionTable;
     listPtr->itemAttrOptionTable = optionTables->itemAttrOptionTable;
-    listPtr->selection		 = ckalloc(sizeof(Tcl_HashTable));
+    listPtr->selection		 = (Tcl_HashTable *)ckalloc(sizeof(Tcl_HashTable));
     Tcl_InitHashTable(listPtr->selection, TCL_ONE_WORD_KEYS);
-    listPtr->itemAttrTable	 = ckalloc(sizeof(Tcl_HashTable));
+    listPtr->itemAttrTable	 = (Tcl_HashTable *)ckalloc(sizeof(Tcl_HashTable));
     Tcl_InitHashTable(listPtr->itemAttrTable, TCL_ONE_WORD_KEYS);
     listPtr->relief		 = TK_RELIEF_RAISED;
     listPtr->textGC		 = NULL;
@@ -596,8 +596,9 @@ ListboxWidgetObjCmd(
     int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Arguments as Tcl_Obj's. */
 {
-    Listbox *listPtr = clientData;
-    int cmdIndex, index;
+    Listbox *listPtr = (Listbox *)clientData;
+    int cmdIndex;
+    int index;
     int result = TCL_OK;
     Tcl_Obj *objPtr;
 
@@ -671,7 +672,7 @@ ListboxWidgetObjCmd(
 	    break;
 	}
 
-	objPtr = Tk_GetOptionValue(interp, (char *) listPtr,
+	objPtr = Tk_GetOptionValue(interp, (char *)listPtr,
 		listPtr->optionTable, objv[2], listPtr->tkwin);
 	if (objPtr == NULL) {
 	    result = TCL_ERROR;
@@ -683,7 +684,7 @@ ListboxWidgetObjCmd(
 
     case COMMAND_CONFIGURE:
 	if (objc <= 3) {
-	    objPtr = Tk_GetOptionInfo(interp, (char *) listPtr,
+	    objPtr = Tk_GetOptionInfo(interp, (char *)listPtr,
 		    listPtr->optionTable,
 		    (objc == 3) ? objv[2] : NULL, listPtr->tkwin);
 	    if (objPtr == NULL) {
@@ -768,7 +769,7 @@ ListboxWidgetObjCmd(
     }
 
     case COMMAND_GET: {
-	int first, last, listLen;
+	int listLen, first, last;
 	Tcl_Obj **elemPtrs;
 
 	if (objc != 3 && objc != 4) {
@@ -1008,7 +1009,7 @@ ListboxWidgetObjCmd(
 	    if (diff <= listPtr->fullLines / 3) {
 		ChangeListboxView(listPtr, index);
 	    } else {
-		ChangeListboxView(listPtr, index - (listPtr->fullLines-1)/2);
+		ChangeListboxView(listPtr, index - (listPtr->fullLines - 1)/2);
 	    }
 	} else {
 	    diff = index - (listPtr->topIndex + listPtr->fullLines - 1);
@@ -1016,7 +1017,7 @@ ListboxWidgetObjCmd(
 		if (diff <= listPtr->fullLines / 3) {
 		    ChangeListboxView(listPtr, listPtr->topIndex + diff);
 		} else {
-		    ChangeListboxView(listPtr, index-(listPtr->fullLines-1)/2);
+		    ChangeListboxView(listPtr, index-(listPtr->fullLines - 1)/2);
 		}
 	    }
 	}
@@ -1151,7 +1152,8 @@ ListboxSelectionSubCmd(
     int objc,			/* Number of arguments in the objv array */
     Tcl_Obj *const objv[])	/* Array of arguments to the procedure */
 {
-    int selCmdIndex, first, last;
+    int selCmdIndex;
+    int first, last;
     int result = TCL_OK;
 
     if (objc != 4 && objc != 5) {
@@ -1246,7 +1248,7 @@ ListboxXviewSubCmd(
     double fraction;
 
     windowWidth = Tk_Width(listPtr->tkwin)
-	    - 2*(listPtr->inset + listPtr->selBorderWidth);
+	    - 2 * (listPtr->inset + listPtr->selBorderWidth);
     if (objc == 2) {
 	Tcl_Obj *results[2];
 
@@ -1352,7 +1354,7 @@ ListboxYviewSubCmd(
 	    break;
 	case TK_SCROLL_PAGES:
 	    if (listPtr->fullLines > 2) {
-		index = listPtr->topIndex + count*(listPtr->fullLines-2);
+		index = listPtr->topIndex + count*(listPtr->fullLines - 2);
 	    } else {
 		index = listPtr->topIndex + count;
 	    }
@@ -1398,7 +1400,7 @@ ListboxGetItemAttributes(
 
     entry = Tcl_CreateHashEntry(listPtr->itemAttrTable, KEY(index), &isNew);
     if (isNew) {
-	attrs = ckalloc(sizeof(ItemAttr));
+	attrs = (ItemAttr *)ckalloc(sizeof(ItemAttr));
 	attrs->border = NULL;
 	attrs->selBorder = NULL;
 	attrs->fgColor = NULL;
@@ -1486,7 +1488,7 @@ DestroyListbox(
 	Tk_FreeBitmap(Tk_Display(listPtr->tkwin), listPtr->gray);
     }
 
-    Tk_FreeConfigOptions((char *) listPtr, listPtr->optionTable,
+    Tk_FreeConfigOptions((char *)listPtr, listPtr->optionTable,
 	    listPtr->tkwin);
     Tcl_Release(listPtr->tkwin);
     listPtr->tkwin = NULL;
@@ -1829,7 +1831,8 @@ DisplayListbox(
     Tk_Window tkwin = listPtr->tkwin;
     Display *disp = listPtr->display;
     GC gc;
-    int i, limit, x, y, prevSelected, freeGC, stringLen;
+    int i, limit, x, y, prevSelected, freeGC;
+    int stringLen;
     Tk_FontMetrics fm;
     Tcl_Obj *curElement;
     Tcl_HashEntry *entry;
@@ -1936,7 +1939,7 @@ DisplayListbox(
 		 */
 
 		gc = listPtr->selTextGC;
-		width = Tk_Width(tkwin) - 2*listPtr->inset;
+		width = Tk_Width(tkwin) - 2 * listPtr->inset;
 		selectedBg = listPtr->selBorder;
 
 		/*
@@ -1945,7 +1948,7 @@ DisplayListbox(
 		 */
 
 		if (entry != NULL) {
-		    attrs = Tcl_GetHashValue(entry);
+		    attrs = (ItemAttr *)Tcl_GetHashValue(entry);
 
 		    /*
 		     * Default GC has the values from the widget at large.
@@ -2037,7 +2040,7 @@ DisplayListbox(
 		     */
 
 		    if (attrs->border != NULL) {
-			width = Tk_Width(tkwin) - 2*listPtr->inset;
+			width = Tk_Width(tkwin) - 2 * listPtr->inset;
 			Tk_Fill3DRectangle(tkwin, pixmap, attrs->border, x, y,
 				width, listPtr->lineHeight, 0, TK_RELIEF_FLAT);
 		    }
@@ -2062,24 +2065,24 @@ DisplayListbox(
 	 * Draw the actual text of this item.
 	 */
 
-        Tcl_ListObjIndex(listPtr->interp, listPtr->listObj, i, &curElement);
-        stringRep = Tcl_GetStringFromObj(curElement, &stringLen);
-        textWidth = Tk_TextWidth(listPtr->tkfont, stringRep, stringLen);
+	Tcl_ListObjIndex(listPtr->interp, listPtr->listObj, i, &curElement);
+	stringRep = Tcl_GetStringFromObj(curElement, &stringLen);
+	textWidth = Tk_TextWidth(listPtr->tkfont, stringRep, stringLen);
 
 	Tk_GetFontMetrics(listPtr->tkfont, &fm);
 	y += fm.ascent + listPtr->selBorderWidth;
 
-        if (listPtr->justify == TK_JUSTIFY_LEFT) {
-            x = (listPtr->inset + listPtr->selBorderWidth) - listPtr->xOffset;
-        } else if (listPtr->justify == TK_JUSTIFY_RIGHT) {
-            x = Tk_Width(tkwin) - (listPtr->inset + listPtr->selBorderWidth)
-                    - textWidth - listPtr->xOffset + GetMaxOffset(listPtr);
-        } else {
-            x = (Tk_Width(tkwin) - textWidth)/2
-                    - listPtr->xOffset + GetMaxOffset(listPtr)/2;
-        }
+	if (listPtr->justify == TK_JUSTIFY_LEFT) {
+	    x = (listPtr->inset + listPtr->selBorderWidth) - listPtr->xOffset;
+	} else if (listPtr->justify == TK_JUSTIFY_RIGHT) {
+	    x = Tk_Width(tkwin) - (listPtr->inset + listPtr->selBorderWidth)
+		    - textWidth - listPtr->xOffset + GetMaxOffset(listPtr);
+	} else {
+	    x = (Tk_Width(tkwin) - textWidth)/2
+		    - listPtr->xOffset + GetMaxOffset(listPtr)/2;
+	}
 
-        Tk_DrawChars(disp, pixmap, gc, listPtr->tkfont,
+	Tk_DrawChars(disp, pixmap, gc, listPtr->tkfont,
 		stringRep, stringLen, x, y);
 
 	/*
@@ -2102,7 +2105,7 @@ DisplayListbox(
 		x = listPtr->inset;
 		y = (i - listPtr->topIndex) * listPtr->lineHeight
 			+ listPtr->inset;
-		width = Tk_Width(tkwin) - 2*listPtr->inset;
+		width = Tk_Width(tkwin) - 2 * listPtr->inset;
 
 		TkDrawDottedRect(disp, pixmap, gc, x, y,
 			width, listPtr->lineHeight);
@@ -2130,8 +2133,8 @@ DisplayListbox(
 
     Tk_Draw3DRectangle(tkwin, pixmap, listPtr->normalBorder,
 	    listPtr->highlightWidth, listPtr->highlightWidth,
-	    Tk_Width(tkwin) - 2*listPtr->highlightWidth,
-	    Tk_Height(tkwin) - 2*listPtr->highlightWidth,
+	    Tk_Width(tkwin) - 2 * listPtr->highlightWidth,
+	    Tk_Height(tkwin) - 2 * listPtr->highlightWidth,
 	    listPtr->borderWidth, listPtr->relief);
     if (listPtr->highlightWidth > 0) {
 	GC fgGC, bgGC;
@@ -2187,7 +2190,8 @@ ListboxComputeGeometry(
 				 * Tk_UnsetGrid to update gridding for the
 				 * window. */
 {
-    int width, height, pixelWidth, pixelHeight, textLength, i, result;
+    int width, height, pixelWidth, pixelHeight, i, result;
+    int textLength;
     Tk_FontMetrics fm;
     Tcl_Obj *element;
     const char *text;
@@ -2218,7 +2222,7 @@ ListboxComputeGeometry(
     }
 
     Tk_GetFontMetrics(listPtr->tkfont, &fm);
-    listPtr->lineHeight = fm.linespace + 1 + 2*listPtr->selBorderWidth;
+    listPtr->lineHeight = fm.linespace + 1 + 2 * listPtr->selBorderWidth;
     width = listPtr->width;
     if (width <= 0) {
 	width = (listPtr->maxWidth + listPtr->xScrollUnit - 1)
@@ -2227,7 +2231,7 @@ ListboxComputeGeometry(
 	    width = 1;
 	}
     }
-    pixelWidth = width*listPtr->xScrollUnit + 2*listPtr->inset
+    pixelWidth = width*listPtr->xScrollUnit + 2 * listPtr->inset
 	    + 2*listPtr->selBorderWidth;
     height = listPtr->height;
     if (listPtr->height <= 0) {
@@ -2236,7 +2240,7 @@ ListboxComputeGeometry(
 	    height = 1;
 	}
     }
-    pixelHeight = height*listPtr->lineHeight + 2*listPtr->inset;
+    pixelHeight = height*listPtr->lineHeight + 2 * listPtr->inset;
     Tk_GeometryRequest(listPtr->tkwin, pixelWidth, pixelHeight);
     Tk_SetInternalBorder(listPtr->tkwin, listPtr->inset);
     if (updateGrid) {
@@ -2274,7 +2278,8 @@ ListboxInsertSubCmd(
     int objc,			/* Number of new elements to add. */
     Tcl_Obj *const objv[])	/* New elements (one per entry). */
 {
-    int i, oldMaxWidth, pixelWidth, result, length;
+    int oldMaxWidth, pixelWidth, result;
+    int i, length;
     Tcl_Obj *newListObj;
     const char *stringRep;
 
@@ -2388,7 +2393,8 @@ ListboxDeleteSubCmd(
     int first,			/* Index of first element to delete. */
     int last)			/* Index of last element to delete. */
 {
-    int count, i, widthChanged, length, result, pixelWidth;
+    int count, i, widthChanged, result, pixelWidth;
+    int length;
     Tcl_Obj *newListObj, *element;
     const char *stringRep;
     Tcl_HashEntry *entry;
@@ -2561,7 +2567,7 @@ ListboxEventProc(
     ClientData clientData,	/* Information about window. */
     XEvent *eventPtr)		/* Information about event. */
 {
-    Listbox *listPtr = clientData;
+    Listbox *listPtr = (Listbox *)clientData;
 
     if (eventPtr->type == Expose) {
 	EventuallyRedrawRange(listPtr,
@@ -2583,7 +2589,7 @@ ListboxEventProc(
     } else if (eventPtr->type == ConfigureNotify) {
 	int vertSpace;
 
-	vertSpace = Tk_Height(listPtr->tkwin) - 2*listPtr->inset;
+	vertSpace = Tk_Height(listPtr->tkwin) - 2 * listPtr->inset;
 	listPtr->fullLines = vertSpace / listPtr->lineHeight;
 	if ((listPtr->fullLines*listPtr->lineHeight) < vertSpace) {
 	    listPtr->partialLine = 1;
@@ -2636,7 +2642,7 @@ static void
 ListboxCmdDeletedProc(
     ClientData clientData)	/* Pointer to widget record for widget. */
 {
-    Listbox *listPtr = clientData;
+    Listbox *listPtr = (Listbox *)clientData;
 
     /*
      * This procedure could be invoked either because the window was destroyed
@@ -2680,7 +2686,7 @@ GetListboxIndex(
     int *indexPtr)		/* Where to store converted index. */
 {
     int result, index;
-    const char *stringRep;
+    char *stringRep;
 
     /*
      * First see if the index is one of the named indices.
@@ -2716,22 +2722,27 @@ GetListboxIndex(
     stringRep = Tcl_GetString(indexObj);
     if (stringRep[0] == '@') {
 
-        /*
-         * @x,y index
-         */
+	/*
+	 * @x,y index
+	 */
 
 	int y;
-	const char *start;
-	char *end;
+	char *start;
+	char *rest;
 
 	start = stringRep + 1;
-	y = strtol(start, &end, 0);
-	if ((start == end) || (*end != ',')) {
+	rest = strchr(start, ',');
+	if (!rest) {
 	    goto badIndex;
 	}
-	start = end+1;
-	y = strtol(start, &end, 0);
-	if ((start == end) || (*end != '\0')) {
+	*rest = '\0';
+	if (Tcl_GetInt(NULL, start, &y) != TCL_OK) {
+	    *rest = ',';
+	    goto badIndex;
+	}
+	*rest = ',';
+	start = rest+1;
+	if (Tcl_GetInt(NULL, start, &y) != TCL_OK) {
 	    goto badIndex;
 	}
 	*indexPtr = NearestListboxElement(listPtr, y);
@@ -3071,9 +3082,10 @@ ListboxFetchSelection(
 				 * not including terminating NULL
 				 * character. */
 {
-    Listbox *listPtr = clientData;
+    Listbox *listPtr = (Listbox *)clientData;
     Tcl_DString selection;
-    int length, count, needNewline, stringLen, i;
+    int count, needNewline, i;
+    int length, stringLen;
     Tcl_Obj *curElement;
     const char *stringRep;
     Tcl_HashEntry *entry;
@@ -3152,7 +3164,7 @@ ListboxLostSelection(
     if ((listPtr->exportSelection) && (!Tcl_IsSafe(listPtr->interp))
 	    && (listPtr->nElements > 0)) {
 	ListboxSelect(listPtr, 0, listPtr->nElements-1, 0);
-        GenerateListboxSelectEvent(listPtr);
+	GenerateListboxSelectEvent(listPtr);
     }
 }
 
@@ -3207,7 +3219,7 @@ EventuallyRedrawRange(
 				 * just bracket a range. */
 {
     /*
-     * We don't have to a redraw callback if one is already pending,
+     * We don't have to register a redraw callback if one is already pending,
      * or if the window doesn't exist, or if the window isn't mapped.
      */
 
