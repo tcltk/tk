@@ -434,7 +434,11 @@ Tk_MaintainGeometry(
 	 * take care of the rest.
 	 */
 
-	Tk_MoveResizeWindow(window, x, y, width, height);
+	if ((x != Tk_X(window)) || (y != Tk_Y(window))
+		|| (width != Tk_Width(window))
+		|| (height != Tk_Height(window))) {
+	    Tk_MoveResizeWindow(window, x, y, width, height);
+	}
 
 	/*
 	 * Map the window if the container is already mapped; otherwise, wait
