@@ -1930,14 +1930,30 @@ BidiLookaheadText(
 {
     TkTextSegment *nextSegPtr;
 
-    Tcl_DStringAppend(dsPtr, segPtr->body.chars + byteOffset, maxBytes);
+    /*
+     * Cap the lookahead at BIDI_RUN_WINDOW bytes from the chunk start:
+     * BidiParagraphClass and BidiRunLength both stop at the window, so
+     * text beyond it cannot change this chunk's run classification.
+     * Appending the whole remainder (maxBytes, up to the rest of an
+     * 81000-char segment in wrap_time.tcl) and then scanning it in
+     * BidiTextHasRtl made the fast-path gate O(remainder) per display
+     * line -- quadratic overall, and slower than the capped scans it
+     * replaced.  The following-segment walk is likewise capped at the
+     * window total, not at maxBytes + window.
+     */
+    {
+	Tcl_Size first = maxBytes < BIDI_RUN_WINDOW ? maxBytes : BIDI_RUN_WINDOW;
+
+	Tcl_DStringAppend(dsPtr, segPtr->body.chars + byteOffset, first);
+    }
     if (gotTab || (maxBytes > 0
 	    && segPtr->body.chars[byteOffset + maxBytes - 1] == '\n')
-	    || byteOffset + maxBytes < segPtr->size) {
+	    || byteOffset + maxBytes < segPtr->size
+	    || maxBytes >= BIDI_RUN_WINDOW) {
 	return;
     }
     for (nextSegPtr = segPtr->nextPtr; nextSegPtr != NULL
-	    && Tcl_DStringLength(dsPtr) < maxBytes + BIDI_RUN_WINDOW;
+	    && Tcl_DStringLength(dsPtr) < BIDI_RUN_WINDOW;
 	    nextSegPtr = nextSegPtr->nextPtr) {
 	const char *q, *e;
 
@@ -2755,7 +2771,8 @@ LayoutDLine(
 	    if (!elide && maxBytes > 0) {
 		const char *runText = segPtr->body.chars + byteOffset;
 
-		if (!BidiTextHasRtl(runText, maxBytes)) {
+		if (!BidiTextHasRtl(runText,
+			maxBytes < BIDI_RUN_WINDOW ? maxBytes : BIDI_RUN_WINDOW)) {
 		    /*
 		     * Fast path: no RTL in this chunk, so it cannot
 		     * contain a direction change.  Skip the
@@ -2769,7 +2786,8 @@ LayoutDLine(
 		     */
 
 		    if (tsdPtr->paraDirClass == BIDI_NEUTRAL
-			    && BidiHasStrongLetter(runText, maxBytes)) {
+			    && BidiHasStrongLetter(runText,
+				maxBytes < BIDI_RUN_WINDOW ? maxBytes : BIDI_RUN_WINDOW)) {
 			/*
 			 * First strong letter of the paragraph, and
 			 * there is no RTL in this chunk, so it is LTR.
@@ -10060,10 +10078,14 @@ WordBreakIndex(
      * itself is dictionary-script text.
      *
      * Mixed text (e.g. Thai + ASCII in one chunk) still takes
-     * the dictionary path below, unchanged.
+     * the dictionary path below, unchanged.  Note the scope is
+     * bytesThatFit, not the rest of the segment: scanning the
+     * remainder here would reintroduce the same O(remainder)
+     * per display line cost in the gate itself (wrap_time.tcl:
+     * 81000 chars, no newline).
      */
     if (!WordBreakNeedsDictionary(segPtr->body.chars + byteOffset,
-	    segPtr->size - byteOffset)) {
+	    bytesThatFit)) {
 	return WordBreakIndexNoDict(segPtr, byteOffset, bytesThatFit);
     }
 
@@ -10271,62 +10293,94 @@ TkTextCharLayoutProc(
      * non-text segment, which both break shaping runs anyway. Drawing
      * still uses baseString, which is untouched by this.
      */
-    Tcl_DStringInit(&measureString);
-    Tcl_DStringAppend(&measureString, Tcl_DStringValue(baseString), lineOffset);
-    Tcl_DStringAppend(&measureString, p, maxBytes);
+    /*
+     * Measure in a window, expanding it only if the whole window
+     * fits.  Handing the shaper the whole remainder of the segment
+     * (maxBytes, up to the rest of an 81000-char segment in
+     * wrap_time.tcl) makes it shape the whole remainder to find
+     * out that ~71 chars fit, once per display line -- O(N^2)
+     * overall, since the font layer shapes the whole buffer it
+     * is handed.  The window starts at 1024 chars, far more than
+     * fits on any display line at any sane font size, and doubles
+     * only while the whole window fits, so the common case shapes
+     * ~1024 chars per display line and the pathological case
+     * (thousands of zero-width chars that all fit) still gets
+     * the exact answer by expanding to maxBytes.
+     *
+     * The 512-byte shaping context after the window is kept:
+     * it is context only, out of the measured range, and it
+     * follows the window end (p + measBytes), not the segment
+     * end.
+     */
+    bytesThatFit = 0;
     {
-	Tcl_Size contextLeft = 512;
-	Tcl_Size rest = segPtr->size - byteOffset - maxBytes;
+	Tcl_Size measBytes = maxBytes < 1024 ? maxBytes : 1024;
 
-	if (rest > 0) {
-	    Tcl_Size take = rest < contextLeft ? rest : contextLeft;
-	    const char *nl = memchr(p + maxBytes, '\n', (size_t) take);
+	for (;;) {
+	    Tcl_DStringInit(&measureString);
+	    Tcl_DStringAppend(&measureString,
+			    Tcl_DStringValue(baseString), lineOffset);
+	    Tcl_DStringAppend(&measureString, p, measBytes);
+	    {
+		Tcl_Size contextLeft = 512;
+		Tcl_Size rest = segPtr->size - byteOffset - measBytes;
 
-	    if (nl != NULL) {
-		take = (Tcl_Size) (nl - (p + maxBytes)) + 1;
-	    }
-	    Tcl_DStringAppend(&measureString, p + maxBytes, take);
-	    contextLeft -= take;
-	    if (nl != NULL) {
-		contextLeft = 0;
-	    }
-	}
-	for (nextPtr = segPtr->nextPtr; nextPtr != NULL && contextLeft > 0;
-		nextPtr = nextPtr->nextPtr) {
-	    Tcl_Size take;
-	    const char *nl;
+		if (rest > 0) {
+		    Tcl_Size take = rest < contextLeft ? rest : contextLeft;
+		    const char *nl = memchr(p + measBytes, '\n', (size_t) take);
 
-	    if (nextPtr->size == 0) {
-		continue;
+		    if (nl != NULL) {
+			take = (Tcl_Size) (nl - (p + measBytes)) + 1;
+		    }
+		    Tcl_DStringAppend(&measureString, p + measBytes, take);
+		    contextLeft -= take;
+		    if (nl != NULL) {
+			contextLeft = 0;
+		    }
+		}
+		for (nextPtr = segPtr->nextPtr; nextPtr != NULL && contextLeft > 0;
+			nextPtr = nextPtr->nextPtr) {
+		    Tcl_Size take;
+		    const char *nl;
+
+		    if (nextPtr->size == 0) {
+			continue;
+		    }
+		    if (nextPtr->typePtr != &tkTextCharType) {
+			break;
+		    }
+		    take = nextPtr->size < contextLeft ? nextPtr->size : contextLeft;
+		    nl = memchr(nextPtr->body.chars, '\n', (size_t) take);
+		    if (nl != NULL) {
+			take = (Tcl_Size) (nl - nextPtr->body.chars) + 1;
+		    }
+		    Tcl_DStringAppend(&measureString, nextPtr->body.chars, take);
+		    contextLeft -= take;
+		    if (nl != NULL) {
+			break;
+		    }
+		}
 	    }
-	    if (nextPtr->typePtr != &tkTextCharType) {
+	    measureLine = Tcl_DStringValue(&measureString);
+
+	    chunkPtr->clientData = ciPtr;
+	    ciPtr->baseChunkPtr = tsdPtr->baseCharChunkPtr;
+	    ciPtr->baseOffset = lineOffset;
+	    ciPtr->chars = NULL;
+	    ciPtr->numBytes = 0;
+	    ciPtr->isRtl = 0;
+
+	    bytesThatFit = CharChunkMeasureChars(chunkPtr, measureLine,
+			Tcl_DStringLength(&measureString), lineOffset,
+			lineOffset + measBytes, chunkPtr->x, maxX,
+			TK_ISOLATE_END, &nextX);
+	    Tcl_DStringFree(&measureString);
+	    if (bytesThatFit < measBytes || measBytes >= maxBytes) {
 		break;
 	    }
-	    take = nextPtr->size < contextLeft ? nextPtr->size : contextLeft;
-	    nl = memchr(nextPtr->body.chars, '\n', (size_t) take);
-	    if (nl != NULL) {
-		take = (Tcl_Size) (nl - nextPtr->body.chars) + 1;
-	    }
-	    Tcl_DStringAppend(&measureString, nextPtr->body.chars, take);
-	    contextLeft -= take;
-	    if (nl != NULL) {
-		break;
-	    }
+	    measBytes = measBytes * 2 > maxBytes ? maxBytes : measBytes * 2;
 	}
     }
-    measureLine = Tcl_DStringValue(&measureString);
-
-    chunkPtr->clientData = ciPtr;
-    ciPtr->baseChunkPtr = tsdPtr->baseCharChunkPtr;
-    ciPtr->baseOffset = lineOffset;
-    ciPtr->chars = NULL;
-    ciPtr->numBytes = 0;
-    ciPtr->isRtl = 0;
-
-    bytesThatFit = CharChunkMeasureChars(chunkPtr, measureLine,
-	    Tcl_DStringLength(&measureString), lineOffset,
-	    lineOffset + maxBytes, chunkPtr->x, maxX,
-	    TK_ISOLATE_END, &nextX);
 #else /* !TK_LAYOUT_WITH_BASE_CHUNKS */
     bytesThatFit = CharChunkMeasureChars(chunkPtr, p, maxBytes, 0, -1,
 	    chunkPtr->x, maxX, TK_ISOLATE_END, &nextX);
