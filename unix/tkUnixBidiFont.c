@@ -3710,9 +3710,6 @@ TkDrawAngledChars(
     }
 
  done:
-    if (tsdPtr->clipRegion) {
-	XftDrawSetClip(ftDraw, NULL);
-    }
     XftDrawDestroy(ftDraw);
     if (pictureHandler != NULL) {
 	Tk_DeleteErrorHandler(pictureHandler);
