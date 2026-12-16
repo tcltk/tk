@@ -69,6 +69,14 @@ test canvPs-1.2 {test writing to a file, idempotency} -constraints {
     removeFile foo.ps
     removeFile bar.ps
 } -result ok
+test canvPs-1.3 {test writing to a file which cannot be opened} -setup {
+    set foo [makeFile {} foo.ps]
+} -body {
+    # A regular file cannot be used as a directory.
+    .c postscript -file [file join $foo bar.ps]
+} -cleanup {
+    removeFile foo.ps
+} -returnCodes error -match glob -result {couldn't open "*"*}
 
 
 test canvPs-2.1 {test writing to a channel} -constraints {
@@ -249,6 +257,181 @@ test canvPs-6.1 {postscript without prolog applies the -x offset - bug 969636} -
     list [regexp -line {^50 0 translate$} $ps] [regexp -line {^0 [0-9.]+ moveto$} $ps]
 } -cleanup {
     destroy .c
+} -result {1 1}
+
+#
+# COMMON TEST SETUP
+#
+# For tests canvPs-8.*
+#
+canvas .c -width 100 -height 100 -borderwidth 0 -highlightthickness 0
+pack .c
+.c create rectangle 10 10 50 50 -fill red
+.c create text 20 70 -text Hi -font {Helvetica 12}
+update
+
+test canvPs-8.1 {-colormode option} -body {
+    set res {}
+    foreach mode {color gray monochrome} {
+	regexp -line {^/CL \d def$} [.c postscript -colormode $mode] line
+	lappend res $line
+    }
+    set res
+} -cleanup {
+    unset -nocomplain res mode line
+} -result {{/CL 2 def} {/CL 1 def} {/CL 0 def}}
+test canvPs-8.2 {-colormode option: bad value} -body {
+    .c postscript -colormode xyz
+} -returnCodes error \
+	-result {bad color mode "xyz": must be monochrome, gray, or color}
+test canvPs-8.3 {-rotate option} -body {
+    list [regexp -line {^90 rotate$} [.c postscript]] \
+	    [regexp -line {^90 rotate$} [.c postscript -rotate 0]] \
+	    [regexp -line {^90 rotate$} [.c postscript -rotate 1]]
+} -result {0 0 1}
+test canvPs-8.4 {-rotate option: bad value} -body {
+    .c postscript -rotate xyz
+} -returnCodes error -result {expected boolean value but got "xyz"}
+test canvPs-8.5 {-pagex and -pagey options} -body {
+    list [regexp -line {^306.0 396.0 translate$} [.c postscript]] \
+	    [regexp -line {^72.0 144.0 translate$} \
+		[.c postscript -pagex 1i -pagey 2i]]
+} -result {1 1}
+test canvPs-8.6 {-pagex option: bad value} -body {
+    .c postscript -pagex xyz
+} -returnCodes error -result {bad distance "xyz"}
+test canvPs-8.7 {-pagey option: bad value} -body {
+    .c postscript -pagey xyz
+} -returnCodes error -result {bad distance "xyz"}
+test canvPs-8.8 {-pageanchor option} -body {
+    set res {}
+    foreach anchor {center sw ne} {
+	set ps [.c postscript -pageanchor $anchor]
+	lappend res [regexp -inline -line {^-?\d+ -?\d+ translate$} $ps]
+    }
+    set res
+} -cleanup {
+    unset -nocomplain res anchor ps
+} -result {{{-50 -50 translate}} {{0 0 translate}} {{-100 -100 translate}}}
+test canvPs-8.9 {-pageanchor option: bad value} -body {
+    .c postscript -pageanchor xyz
+} -returnCodes error \
+	-result {bad anchor "xyz": must be n, ne, e, se, s, sw, w, nw, or center}
+test canvPs-8.10 {-pagewidth option} -body {
+    regexp -inline -line {^.* scale$} [.c postscript -pagewidth 200]
+} -result {{2 2 scale}}
+test canvPs-8.11 {-pagewidth option: bad value} -body {
+    .c postscript -pagewidth xyz
+} -returnCodes error -result {bad distance "xyz"}
+test canvPs-8.12 {-pageheight option} -body {
+    regexp -inline -line {^.* scale$} [.c postscript -pageheight 400]
+} -result {{4 4 scale}}
+test canvPs-8.13 {-pageheight option: bad value} -body {
+    .c postscript -pageheight xyz
+} -returnCodes error -result {bad distance "xyz"}
+test canvPs-8.14 {-fontmap option} -setup {
+    set map(Helvetica\ 12) {Courier-Bold 14}
+} -body {
+    lsearch -all -inline [split [.c postscript -fontmap map] \n] *Courier*
+} -cleanup {
+    unset -nocomplain map
+} -result {{%%DocumentNeededResources: font Courier-Bold}\
+	{%%IncludeResource: font Courier-Bold}\
+	{/Courier-Bold findfont 14 scalefont ISOEncode setfont}}
+test canvPs-8.15 {-fontmap option: bad entry} -setup {
+    set map(Helvetica\ 12) Courier
+} -body {
+    .c postscript -fontmap map
+} -cleanup {
+    unset -nocomplain map
+} -returnCodes error -result {bad font map entry for "Helvetica 12": "Courier"}
+
+#
+# COMMON TEST CLEANUP
+#
+destroy .c
+
+test canvPs-9.1 {disabled rectangle uses -disabled* options} -setup {
+    pack [canvas .c]
+    update
+} -body {
+    .c create rectangle 10 10 50 50 -fill red -outline green -width 2 \
+	    -disabledfill blue -disabledoutline yellow -disabledwidth 7 \
+	    -state disabled
+    set ps [.c postscript -prolog 0]
+    list [regexp -line {^0.000 0.000 1.000 setrgbcolor} $ps] \
+	    [regexp -line {^1.000 1.000 0.000 setrgbcolor} $ps] \
+	    [regexp -line {^7 setlinewidth} $ps] \
+	    [regexp -line {^1.000 0.000 0.000 setrgbcolor} $ps]
+} -cleanup {
+    destroy .c
+    unset -nocomplain ps
+} -result {1 1 1 0}
+test canvPs-9.2 {disabled arc uses -disabled* options} -setup {
+    pack [canvas .c]
+    update
+} -body {
+    .c create arc 10 10 50 50 -fill red -outline green \
+	    -disabledfill blue -disabledoutline yellow -state disabled
+    set ps [.c postscript -prolog 0]
+    list [regexp -line {^0.000 0.000 1.000 setrgbcolor} $ps] \
+	    [regexp -line {^1.000 1.000 0.000 setrgbcolor} $ps] \
+	    [regexp -line {^1.000 0.000 0.000 setrgbcolor} $ps]
+} -cleanup {
+    destroy .c
+    unset -nocomplain ps
+} -result {1 1 0}
+test canvPs-9.3 {disabled polygon uses -disabled* options} -setup {
+    pack [canvas .c]
+    update
+} -body {
+    .c create polygon 10 10 50 50 10 50 -fill red -outline green \
+	    -disabledfill blue -disabledoutline yellow -state disabled
+    set ps [.c postscript -prolog 0]
+    list [regexp -line {^0.000 0.000 1.000 setrgbcolor} $ps] \
+	    [regexp -line {^1.000 1.000 0.000 setrgbcolor} $ps] \
+	    [regexp -line {^1.000 0.000 0.000 setrgbcolor} $ps]
+} -cleanup {
+    destroy .c
+    unset -nocomplain ps
+} -result {1 1 0}
+test canvPs-9.4 {disabled line uses -disabled* options} -setup {
+    pack [canvas .c]
+    update
+} -body {
+    .c create line 10 10 50 50 -fill red -width 2 \
+	    -disabledfill blue -disabledwidth 7 -state disabled
+    set ps [.c postscript -prolog 0]
+    list [regexp -line {^0.000 0.000 1.000 setrgbcolor} $ps] \
+	    [regexp -line {^7 setlinewidth} $ps] \
+	    [regexp -line {^1.000 0.000 0.000 setrgbcolor} $ps]
+} -cleanup {
+    destroy .c
+    unset -nocomplain ps
+} -result {1 1 0}
+test canvPs-9.5 {disabled text uses -disabledfill} -setup {
+    pack [canvas .c]
+    update
+} -body {
+    .c create text 20 20 -text Hi -fill red -disabledfill blue \
+	    -state disabled
+    set ps [.c postscript -prolog 0]
+    list [regexp -line {^0.000 0.000 1.000 setrgbcolor} $ps] \
+	    [regexp -line {^1.000 0.000 0.000 setrgbcolor} $ps]
+} -cleanup {
+    destroy .c
+    unset -nocomplain ps
+} -result {1 0}
+test canvPs-9.6 {line arrows, cap and join styles} -setup {
+    pack [canvas .c]
+    update
+} -body {
+    .c create line 10 10 50 50 90 10 -capstyle round -joinstyle bevel
+    set ps [.c postscript -prolog 0]
+    list [regexp -line {^1 setlinecap} $ps] [regexp -line {^2 setlinejoin} $ps]
+} -cleanup {
+    destroy .c
+    unset -nocomplain ps
 } -result {1 1}
 
 #
