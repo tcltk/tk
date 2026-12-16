@@ -8670,4 +8670,6 @@ Tk Cocoa 2.0: More drawing internals refinements (culler,walzer)
 
 2026-12-12 (bug) [259848] Implement stippling for Xft text drawing (chavez)
 
+2026-12-16 (bug) [4daf12] canvas postscript returned the error message instead of raising an error (storchaka)
+
 - Released 8.6.19, Dec 18, 2026 - https://core.tcl-lang.org/tk/ for details

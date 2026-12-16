@@ -157,7 +157,6 @@ static inline Tcl_Obj *	GetPostscriptBuffer(Tcl_Interp *interp);
  *--------------------------------------------------------------
  */
 
-    /* ARGSUSED */
 int
 TkCanvPostscriptCmd(
     TkCanvas *canvasPtr,	/* Information about canvas widget. */
@@ -238,7 +237,7 @@ TkCanvPostscriptCmd(
     psInfo.tkwin = tkwin;
     Tcl_InitHashTable(&psInfo.fontTable, TCL_STRING_KEYS);
     result = Tk_ConfigureWidget(interp, tkwin, configSpecs, argc-2, argv+2,
-	    (char *) &psInfo, TK_CONFIG_ARGV_ONLY);
+	    (char *)&psInfo, TK_CONFIG_ARGV_ONLY);
     if (result != TCL_OK) {
 	goto cleanup;
     }
@@ -255,24 +254,28 @@ TkCanvPostscriptCmd(
     if (psInfo.pageXString != NULL) {
 	if (GetPostscriptPoints(interp, psInfo.pageXString,
 		&psInfo.pageX) != TCL_OK) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
     }
     if (psInfo.pageYString != NULL) {
 	if (GetPostscriptPoints(interp, psInfo.pageYString,
 		&psInfo.pageY) != TCL_OK) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
     }
     if (psInfo.pageWidthString != NULL) {
 	if (GetPostscriptPoints(interp, psInfo.pageWidthString,
 		&psInfo.scale) != TCL_OK) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
 	psInfo.scale /= psInfo.width;
     } else if (psInfo.pageHeightString != NULL) {
 	if (GetPostscriptPoints(interp, psInfo.pageHeightString,
 		&psInfo.scale) != TCL_OK) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
 	psInfo.scale /= psInfo.height;
@@ -286,15 +289,13 @@ TkCanvPostscriptCmd(
     case TK_ANCHOR_SW:
 	deltaX = 0;
 	break;
-    case TK_ANCHOR_N:
-    case TK_ANCHOR_CENTER:
-    case TK_ANCHOR_S:
-	deltaX = -psInfo.width/2;
-	break;
     case TK_ANCHOR_NE:
     case TK_ANCHOR_E:
     case TK_ANCHOR_SE:
 	deltaX = -psInfo.width;
+	break;
+    default:
+	deltaX = -psInfo.width/2;
 	break;
     }
     switch (psInfo.pageAnchor) {
@@ -303,15 +304,13 @@ TkCanvPostscriptCmd(
     case TK_ANCHOR_NE:
 	deltaY = - psInfo.height;
 	break;
-    case TK_ANCHOR_W:
-    case TK_ANCHOR_CENTER:
-    case TK_ANCHOR_E:
-	deltaY = -psInfo.height/2;
-	break;
     case TK_ANCHOR_SW:
     case TK_ANCHOR_S:
     case TK_ANCHOR_SE:
 	deltaY = 0;
+	break;
+    default:
+	deltaY = -psInfo.height/2;
 	break;
     }
 
@@ -363,11 +362,13 @@ TkCanvPostscriptCmd(
 
 	p = Tcl_TranslateFileName(interp, psInfo.fileName, &buffer);
 	if (p == NULL) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
 	psInfo.chan = Tcl_OpenFileChannel(interp, p, "w", 0666);
 	Tcl_DStringFree(&buffer);
 	if (psInfo.chan == NULL) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
     }
@@ -1295,7 +1296,7 @@ TkPostscriptImage(
      */
 
     ncolors = visual->map_entries;
-    cdata.colors = ckalloc(sizeof(XColor) * ncolors);
+    cdata.colors = (XColor *)ckalloc(sizeof(XColor) * ncolors);
     cdata.ncolors = ncolors;
 
     if (visual->c_class == DirectColor || visual->c_class == TrueColor) {
