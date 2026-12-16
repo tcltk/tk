@@ -21,7 +21,6 @@
 #include <mojibake.h>
 #include <string.h>
 #include <stdlib.h>
-#include <ctype.h>
 
 /*
  * Functions exported by this module, other than the mojibake wrappers which
@@ -1068,14 +1067,16 @@ TkGraphemeLastWordWrap(
 	 */
 	if (breaks[i].word && breaks[i].line) {
 	    offset = i;
-	}
-	/*
-	 * Also allow a wrap break at the byte following an ASCII white space
-	 * character or a hyphen, even if UAX#14 does not classify it
-	 * as a line break.
-	 */
-	else if (isspace(u[i - 1]) || u[i - 1] == '-') {
-	    offset = i;
+	} else {
+	    /*
+	     * Also allow a wrap break at the byte following an ASCII white
+	     * space character or a hyphen, even if UAX#14 does not classify it
+	     * as a line break.
+	     */
+	    unsigned char c = u[-1];
+	    if (c == '-' || c == ' ' || (c >= '\t' && c <= '\r')) {
+		offset = i;
+	    }
 	}
 	if (offset > 0) {
 	    break;
