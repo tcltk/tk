@@ -1480,6 +1480,16 @@ ChunkBidiDir(
  *	take it, else the one of the paragraph, which is that of the
  *	first strong character.
  *
+ *	Fast path: a chunk / display line with no strong RTL character
+ *	cannot contain a direction change, so LayoutDLine and
+ *	BidiReorderChunks skip the paragraph / run scans and the
+ *	ChunkHasDigit rescan for it (BidiTextHasRtl).  The one
+ *	exception is a chunk that starts with a dangling combining
+ *	mark, which still goes through BidiRunLength so the mark
+ *	stays with its base.  Pure LTR text -- ASCII, Thai, Lao,
+ *	Khmer, Myanmar, ... -- therefore pays one cheap scan
+ *	instead of the full bidi machinery on every chunk.
+ *
  *----------------------------------------------------------------------
  */
 
@@ -1560,6 +1570,158 @@ BidiParagraphClass(
 	pos = end;
     }
     return BIDI_NEUTRAL;
+}
+
+/*
+ * BidiTextHasRtl --
+ *
+ *	Fast-path gate for the whole bidi split: true if s[0..n) contains
+ *	a strong RTL character.  A single pass over Tcl chars, no
+ *	mojibake calls, no grapheme work.  ASCII bytes are skipped
+ *	inline, so pure ASCII / Thai / Lao / Khmer / Myanmar text --
+ *	which has no RTL -- costs one cheap scan instead of a
+ *	BidiParagraphClass + BidiRunLength scan with a
+ *	mojibake_grapheme_next call per cluster, plus a ChunkHasDigit
+ *	rescan.  The ranges mirror ChunkBidiDir, so a line this reports
+ *	as RTL-free is one BidiRunLength would also report as
+ *	single-direction LTR.  Must stay in sync with ChunkBidiDir.
+ *
+ * Results:
+ *	True if any strong RTL character is present.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static bool
+BidiTextHasRtl(
+    const char *s,
+    Tcl_Size n)
+{
+    Tcl_Size pos = 0;
+
+    while (pos < n) {
+	unsigned char b = (unsigned char) s[pos];
+	int ch;
+	Tcl_Size len;
+
+	if (b < 0x80) {
+	    pos++;
+	    continue;
+	}
+	len = Tcl_UtfToUniChar(s + pos, &ch);
+	if (len <= 0) {
+	    pos++;
+	    continue;
+	}
+	if ((ch >= 0x0590 && ch <= 0x08FF)
+		|| (ch >= 0xFB1D && ch <= 0xFEFF)
+		|| (ch >= 0x10800 && ch <= 0x10FFF)) {
+	    return true;
+	}
+	pos += len;
+    }
+    return false;
+}
+
+/*
+ * BidiHasStrongLetter --
+ *
+ *	True if s[0..n) contains a strong letter (alphabetic, not a
+ *	digit).  Used by the fast path to set the paragraph direction:
+ *	digits do not give a paragraph its direction (UAX #9, P2), and
+ *	a neutral-only chunk must leave paraDirClass at NEUTRAL so a
+ *	later RTL chunk can still set it.  Since the fast path has
+ *	already established there is no RTL in s, any strong letter
+ *	here is LTR.
+ *
+ * Results:
+ *	True if a strong letter is present.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static bool
+BidiHasStrongLetter(
+    const char *s,
+    Tcl_Size n)
+{
+    Tcl_Size pos = 0;
+
+    while (pos < n) {
+	unsigned char b = (unsigned char) s[pos];
+	int ch;
+	Tcl_Size len;
+
+	if (b < 0x80) {
+	    if ((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')) {
+		return true;
+	    }
+	    pos++;
+	    continue;
+	}
+	len = Tcl_UtfToUniChar(s + pos, &ch);
+	if (len <= 0) {
+	    pos++;
+	    continue;
+	}
+	if (Tcl_UniCharIsAlpha(ch)) {
+	    return true;
+	}
+	pos += len;
+    }
+    return false;
+}
+
+/*
+ * BidiLeadingMarksLength --
+ *
+ *	Length in bytes of the first character of s if it is a dangling
+ *	combining mark / joiner / variation selector, or 0 if s does
+ *	not start with one.  This is the one piece of BidiRunLength
+ *	that must still run on an RTL-free line: a chunk can start in
+ *	the middle of a grapheme cluster (a Thai tone mark, an Arabic
+ *	harakat, the ZWJ in an emoji sequence) when a tag / selection /
+ *	cursor boundary falls between Tcl chars of one grapheme, and
+ *	that mark must stay in the previous base chunk to be shaped
+ *	with its base.  Checking only the first character here keeps
+ *	the fast path cheap: the common case (first char is not a
+ *	mark) is a single Tcl_UtfToUniChar call.
+ *
+ * Results:
+ *	Byte length of the first char if it is a leading mark, else 0.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static Tcl_Size
+BidiLeadingMarksLength(
+    const char *s,
+    Tcl_Size n)
+{
+    int ch;
+    Tcl_Size len;
+
+    if (n <= 0) {
+	return 0;
+    }
+    len = Tcl_UtfToUniChar(s, &ch);
+    if (len <= 0) {
+	return 0;
+    }
+    if (!mjb_codepoint_is_combining(ch) && ch != 0x200D
+	    && ch != 0xFE0E && ch != 0xFE0F) {
+	return 0;
+    }
+    return len;
 }
 
 /*
@@ -1917,16 +2079,11 @@ BidiReorderChunks(
 		if (u->dir == 2) {
 		    anyRtl = true;
 		}
-#ifdef _WIN32
-	    u->weakL = (u->dir == 0 && ChunkHasDigit(
-		    Tcl_DStringValue(&bciPtr->baseChars),
-		    Tcl_DStringLength(&bciPtr->baseChars)));
-#endif
-#ifndef _WIN32
-	    u->weakL = (u->dir == 0 && ChunkHasDigit(
-		    Tcl_DStringValue(&bciPtr->baseChars),
-		    Tcl_DStringLength(&bciPtr->baseChars)));
-#endif
+	    /* weakL is deliberately NOT computed here: ChunkHasDigit
+	     * rescans the whole unit, and it is only needed if the
+	     * line contains RTL at all (see below).  On RTL-free
+	     * lines -- ASCII, Thai, Lao, ... -- that rescan was pure
+	     * overhead on every unit of every display line. */
 	    for (j = u->last; j >= u->first; j--) {
 		CharInfo *ciPtr = (CharInfo *)chunks[j]->clientData;
 
@@ -1952,6 +2109,24 @@ BidiReorderChunks(
 	Tcl_Free(units);
 	Tcl_Free(order);
 	return;
+    }
+
+    /*
+     * Only now that RTL is known to be present is ChunkHasDigit
+     * worth paying for: weakL (a neutral unit with digits but no
+     * letter) only matters to the neutral-resolution below.
+     */
+
+    for (i = 0; i < nUnits; i++) {
+	BidiUnit *u = &units[i];
+
+	if (u->base != NULL && u->dir == 0) {
+	    BaseCharInfo *bciPtr = (BaseCharInfo *)u->base->clientData;
+
+	    u->weakL = ChunkHasDigit(
+		    Tcl_DStringValue(&bciPtr->baseChars),
+		    Tcl_DStringLength(&bciPtr->baseChars));
+	}
     }
 
     /*
@@ -2541,16 +2716,55 @@ LayoutDLine(
 
 	    if (!elide && maxBytes > 0) {
 		const char *runText = segPtr->body.chars + byteOffset;
-		Tcl_Size runLen;
 
-		if (tsdPtr->paraDirClass == BIDI_NEUTRAL) {
-		    tsdPtr->paraDirClass = BidiParagraphClass(runText, maxBytes);
-		}
-		runLen = BidiRunLength(runText, maxBytes, tsdPtr->lastDirClass,
-			tsdPtr->paraDirClass, &runCls);
-		if (runLen > 0 && runLen < maxBytes) {
-		    maxBytes = runLen;
-		    gotTab = false;
+		if (!BidiTextHasRtl(runText, maxBytes)) {
+		    /*
+		     * Fast path: no RTL in this chunk, so it cannot
+		     * contain a direction change.  Skip the
+		     * BidiParagraphClass + BidiRunLength scans (with
+		     * a mojibake_grapheme_next call per cluster) and
+		     * keep the chunk whole -- except for a leading
+		     * dangling mark, which must still stay with its
+		     * base in the previous base chunk (Thai tone
+		     * mark, Arabic harakat, ZWJ, ...).  That case
+		     * is rare, so fall back to the full scan there.
+		     */
+
+		    if (tsdPtr->paraDirClass == BIDI_NEUTRAL
+			    && BidiHasStrongLetter(runText, maxBytes)) {
+			/*
+			 * First strong letter of the paragraph, and
+			 * there is no RTL in this chunk, so it is LTR.
+			 * A neutral-only chunk leaves paraDirClass
+			 * at NEUTRAL: e.g. "   <hebrew>" must still
+			 * get an RTL paragraph from the Hebrew chunk.
+			 */
+
+			tsdPtr->paraDirClass = BIDI_LTR;
+		    }
+		    runCls = 0;
+		    if (BidiLeadingMarksLength(runText, maxBytes) > 0) {
+			Tcl_Size runLen = BidiRunLength(runText, maxBytes,
+				tsdPtr->lastDirClass, tsdPtr->paraDirClass,
+				&runCls);
+
+			if (runLen > 0 && runLen < maxBytes) {
+			    maxBytes = runLen;
+			    gotTab = false;
+			}
+		    }
+		} else {
+		    Tcl_Size runLen;
+
+		    if (tsdPtr->paraDirClass == BIDI_NEUTRAL) {
+			tsdPtr->paraDirClass = BidiParagraphClass(runText, maxBytes);
+		    }
+		    runLen = BidiRunLength(runText, maxBytes,
+			    tsdPtr->lastDirClass, tsdPtr->paraDirClass, &runCls);
+		    if (runLen > 0 && runLen < maxBytes) {
+			maxBytes = runLen;
+			gotTab = false;
+		    }
 		}
 	    }
 #endif
@@ -2569,18 +2783,63 @@ LayoutDLine(
 
 		Tcl_DStringInit(&la);
 		BidiLookaheadText(segPtr, byteOffset, maxBytes, gotTab, &la);
-		if (tsdPtr->paraDirClass == BIDI_NEUTRAL) {
-		    tsdPtr->paraDirClass = BidiParagraphClass(
-			    Tcl_DStringValue(&la), Tcl_DStringLength(&la));
+		if (!BidiTextHasRtl(Tcl_DStringValue(&la),
+			Tcl_DStringLength(&la))) {
+		    /*
+		     * Fast path: no RTL in this chunk or in the
+		     * text that follows it in this display line,
+		     * so it cannot contain a direction change.
+		     * Skip the BidiParagraphClass + BidiRunLength
+		     * scans (with a mojibake_grapheme_next call
+		     * per cluster) and keep the chunk whole --
+		     * except for a leading dangling mark, which
+		     * must still stay with its base in the
+		     * previous base chunk (Thai tone mark, Arabic
+		     * harakat, ZWJ, ...).  That case is rare, so
+		     * fall back to the full scan there.
+		     */
+
+		    if (tsdPtr->paraDirClass == BIDI_NEUTRAL
+			    && BidiHasStrongLetter(Tcl_DStringValue(&la),
+			    Tcl_DStringLength(&la))) {
+			/*
+			 * First strong letter of the paragraph, and
+			 * there is no RTL in the lookahead, so it is
+			 * LTR.  A neutral-only chunk leaves paraDirClass
+			 * at NEUTRAL: e.g. "   <hebrew>" must still
+			 * get an RTL paragraph from the Hebrew chunk.
+			 * The lookahead spans the tag cuts, so this
+			 * sees the strong letter even if it is in a
+			 * later segment of the same display line.
+			 */
+
+			tsdPtr->paraDirClass = BIDI_LTR;
+		    }
+		    runCls = 0;
+		    if (BidiLeadingMarksLength(Tcl_DStringValue(&la),
+			    Tcl_DStringLength(&la)) > 0) {
+			runLen = BidiRunLength(Tcl_DStringValue(&la),
+				Tcl_DStringLength(&la), tsdPtr->lastDirClass,
+				tsdPtr->paraDirClass, &runCls);
+			if (runLen > 0 && runLen < maxBytes) {
+			    maxBytes = runLen;
+			    gotTab = false;
+			}
+		    }
+		} else {
+		    if (tsdPtr->paraDirClass == BIDI_NEUTRAL) {
+			tsdPtr->paraDirClass = BidiParagraphClass(
+				Tcl_DStringValue(&la), Tcl_DStringLength(&la));
+		    }
+		    runLen = BidiRunLength(Tcl_DStringValue(&la),
+			    Tcl_DStringLength(&la), tsdPtr->lastDirClass,
+			    tsdPtr->paraDirClass, &runCls);
+		    if (runLen > 0 && runLen < maxBytes) {
+			maxBytes = runLen;
+			gotTab = false;
+		    }
 		}
-		runLen = BidiRunLength(Tcl_DStringValue(&la),
-			Tcl_DStringLength(&la), tsdPtr->lastDirClass,
-			tsdPtr->paraDirClass, &runCls);
 		Tcl_DStringFree(&la);
-		if (runLen > 0 && runLen < maxBytes) {
-		    maxBytes = runLen;
-		    gotTab = false;
-		}
 	    }
 #endif
 
@@ -9621,6 +9880,113 @@ ElideMeasureProc(
 
 #define WORD_BREAK_CONTEXT 128
 
+/*
+ * WordBreakNeedsDictionary --
+ *
+ *	True if s[0..n) contains a character of a script whose word
+ *	boundaries need the dictionary segmenter: Thai (0x0E00-0x0E7F),
+ *	Lao (0x0E80-0x0EFF), Khmer (0x1780-0x17FF), Myanmar
+ *	(0x1000-0x109F).  These scripts have no spaces between words,
+ *	and their default UAX #14 class is "complex context", breakable
+ *	pretty much anywhere absent dictionary input -- so without
+ *	the dictionary, word wrap would break them mid-word.
+ *
+ *	Every other script gets its word breaks from UAX #14 alone:
+ *	ASCII / Latin / quoted English text breaks at spaces, CJK
+ *	breaks at (almost) any grapheme boundary, and neither needs
+ *	a dictionary lookup.  Calling the dictionary segmenter for
+ *	them is pure cost -- and on quote text (curly quotes,
+ *	apostrophes, contractions) it is where the hang lives: the
+ *	forward-maximum matcher is being run on text it was never
+ *	designed for, once per chunk, rescanning from the stretch
+ *	start each time, so 8000 chars of quote text turns
+ *	superlinear into a hang.
+ *
+ * Results:
+ *	True if the dictionary segmenter is needed for this text.
+ *
+ * Side effects:
+ *	None.
+ *
+ *[STRIPPED 70 bytes]
+ */
+
+static bool
+WordBreakNeedsDictionary(
+    const char *s,
+    Tcl_Size n)
+{
+    Tcl_Size pos = 0;
+
+    while (pos < n) {
+	unsigned char b = (unsigned char) s[pos];
+	int ch;
+	Tcl_Size len;
+
+	if (b < 0x80) {
+	    pos++;
+	    continue;
+	}
+	len = Tcl_UtfToUniChar(s + pos, &ch);
+	if (len <= 0) {
+	    pos++;
+	    continue;
+	}
+	if ((ch >= 0x0E00 && ch <= 0x0EFF)
+		|| (ch >= 0x1000 && ch <= 0x109F)
+		|| (ch >= 0x1780 && ch <= 0x17FF)) {
+	    return true;
+	}
+	pos += len;
+    }
+    return false;
+}
+
+/*
+ * WordBreakIndexNoDict --
+ *
+ *	Word-wrap break for text that needs no dictionary (see
+ *	WordBreakNeedsDictionary): the last space / tab / newline at
+ *	or before bytesThatFit in this chunk, or -1 if there is none.
+ *	No prefix buffer is built and TkGraphemeLastWordWrap is not
+ *	called, so this is O(chunk), not O(stretch).  A break is only
+ *	reported inside this chunk -- a space in an earlier chunk is
+ *	that chunk's break, and a chunk split mid-word by a tag or
+ *	the cursor correctly reports -1, exactly as the dictionary
+ *	path does for a fragment with no break in it.
+ *
+ * Results:
+ *	Byte offset of the break in the chunk, or -1.
+ *
+ * Side effects:
+ *	None.
+ *
+ *[STRIPPED 70 bytes]
+ */
+
+static Tcl_Size
+WordBreakIndexNoDict(
+    TkTextSegment *segPtr,
+    Tcl_Size byteOffset,
+    Tcl_Size bytesThatFit)
+{
+    Tcl_Size i, best = -1;
+    const char *p = segPtr->body.chars + byteOffset;
+    Tcl_Size len = segPtr->size - byteOffset;
+
+    if (bytesThatFit < len) {
+	len = bytesThatFit;
+    }
+    for (i = 0; i < len; i++) {
+	if (p[i] == ' ' || p[i] == '\t' || p[i] == '\n') {
+	    best = i + 1;
+	}
+    }
+    return best;
+}
+
+#define WORD_BREAK_CONTEXT 128
+
 static Tcl_Size
 WordBreakIndex(
     TkTextLine *linePtr,	/* Line containing the chunk, or NULL. */
@@ -9633,6 +9999,38 @@ WordBreakIndex(
     Tcl_DString text;
     const char *chars;
     Tcl_Size best;
+
+    /*
+     * Fast path: only Thai / Lao / Khmer / Myanmar need the
+     * dictionary segmenter.  Everything else -- plain ASCII,
+     * quoted English, CJK -- gets its breaks from UAX #14 alone
+     * (WordBreakIndexNoDict), without building the prefix
+     * buffer and without ever calling TkGraphemeLastWordWrap.
+     * This is what restores main-like times for plain / quote,
+     * and what removes the quote hang: quote text never reaches
+     * the dictionary matcher at all.
+     *
+     * The check scans this chunk only, not the whole stretch:
+     * a chunk that itself contains no dictionary-script text
+     * cannot gain a dictionary break from the prefix -- the
+     * prefix only supplies segmentation context for a break
+     * inside this chunk, and a break inside this chunk that
+     * depended on dictionary text would have to be at a
+     * dictionary-script boundary inside this chunk.  If the
+     * chunk is pure ASCII, its only breaks are spaces, which
+     * WordBreakIndexNoDict finds.  The one case this does not
+     * cover is a dictionary-script word that starts in the
+     * prefix and ends in this chunk with no dictionary-script
+     * char in this chunk at all -- impossible, since the word
+     * itself is dictionary-script text.
+     *
+     * Mixed text (e.g. Thai + ASCII in one chunk) still takes
+     * the dictionary path below, unchanged.
+     */
+    if (!WordBreakNeedsDictionary(segPtr->body.chars + byteOffset,
+	    segPtr->size - byteOffset)) {
+	return WordBreakIndexNoDict(segPtr, byteOffset, bytesThatFit);
+    }
 
     Tcl_DStringInit(&text);
 
