@@ -1445,279 +1445,40 @@ ChunkBidiDir(
 }
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 
-#ifdef _WIN32
-/*
- *----------------------------------------------------------------------
- *
- * BidiClusterClass, BidiParagraphClass, BidiRunLength --
- *
- *	On Windows the font engine (Uniscribe) shapes and draws a whole base
- *	string in visual order, whereas the geometry of the text widget (the
- *	chunk extents which the "sel" background, the hit testing and the
- *	insertion cursor are computed from) is that of one direction: logical
- *	order, or mirrored for a string that starts with right-to-left text.
- *	For a string that mixes directions ("abc <hebrew> 123") the two do not
- *	agree: the geometry of the right-to-left part is a mirror image of
- *	what is drawn, and the highlight jumps about as the selection grows.
- *
- *	The cure is to never hand the font engine, and never describe the
- *	geometry of, a string with more than one direction: LayoutDLine ends
- *	the chunk, and the base chunk, wherever the (resolved) direction
- *	changes.  BidiReorderChunks then puts the runs in visual order, one
- *	unit per base chunk, exactly as it does for the chunks of a string
- *	with different styles.  Text with one direction (all of pure left to
- *	right and pure right to left text) is not split at all.
- *
- *	The direction of a run is resolved like UAX #9 does it: letters and
- *	digits are strong left to right, Hebrew and Arabic letters strong
- *	right to left; a combining mark or a joiner follows its grapheme
- *	cluster; neutrals between two runs of the same direction take it, else
- *	the one of the paragraph, which is that of the first strong character.
- *
- *----------------------------------------------------------------------
- */
-
-enum { BIDI_NEUTRAL = 0, BIDI_LTR = 1, BIDI_RTL = 2 };
-#define BIDI_RUN_WINDOW 1024
-
-static int
-BidiClusterClass(
-    const char *s,
-    Tcl_Size n,
-    Tcl_Size pos,
-    Tcl_Size *endPtr)
-{
-    unsigned char b = (unsigned char) s[pos];
-    int ch = 0;
-    Tcl_Size len;
-    size_t end;
-    mjb_character c;
-
-    if (b < 0x80 && (pos + 1 >= n || (unsigned char) s[pos + 1] < 0x80)) {
-	*endPtr = pos + 1;
-	return ((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
-		|| (b >= '0' && b <= '9')) ? BIDI_LTR : BIDI_NEUTRAL;
-    }
-    len = Tcl_UtfToUniChar(s + pos, &ch);
-    if (len <= 0) {
-	len = 1;
-    }
-    *endPtr = pos + len;
-    if (mojibake_grapheme_next(s, (size_t) n, (size_t) pos, &end)
-	    && end > (size_t) (pos + len) && end <= (size_t) n) {
-	*endPtr = (Tcl_Size) end;
-    }
-    if (ch < 0x80) {
-	return ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
-		|| (ch >= '0' && ch <= '9')) ? BIDI_LTR : BIDI_NEUTRAL;
-    }
-    if (mjb_codepoint_info((mjb_codepoint) ch, &c) == MJB_STATUS_OK) {
-	if (c.bidirectional == MJB_PR_BIDI_CLASS_L) {
-	    return BIDI_LTR;
-	}
-	if (c.bidirectional == MJB_PR_BIDI_CLASS_R
-		|| c.bidirectional == MJB_PR_BIDI_CLASS_AL) {
-	    return BIDI_RTL;
-	}
-    }
-    if (Tcl_UniCharIsAlpha(ch) || Tcl_UniCharIsDigit(ch)) {
-	return BIDI_LTR;
-    }
-    return BIDI_NEUTRAL;
-}
-
-/* Direction of the first strong letter in s[0..n), 0 if there is none. */
-
-static int
-BidiParagraphClass(
-    const char *s,
-    Tcl_Size n)
-{
-    Tcl_Size pos = 0, end;
-
-    while (pos < n && pos < BIDI_RUN_WINDOW) {
-	int c = BidiClusterClass(s, n, pos, &end);
-
-	if (c != BIDI_NEUTRAL) {
-	    const char *q = s + pos;
-	    int ch;
-
-	    /* Digits are strong here, but they do not give the paragraph its
-	     * direction (UAX #9, P2). */
-	    if (c == BIDI_LTR && Tcl_UtfToUniChar(q, &ch) > 0
-		    && Tcl_UniCharIsDigit(ch)) {
-		pos = end;
-		continue;
-	    }
-	    return c;
-	}
-	pos = end;
-    }
-    return BIDI_NEUTRAL;
-}
-
-/*
- * Returns the length in bytes of the run which starts at s, at a cluster
- * boundary, and stores its direction in *clsPtr.  prev is the direction of
- * the run laid out before it, para that of the paragraph (0 if not known).
- */
-
-static Tcl_Size
-BidiRunLength(
-    const char *s,
-    Tcl_Size n,
-    int prev,
-    int para,
-    int *clsPtr)
-{
-    Tcl_Size pos = 0, end, lead, uEnd;
-    int cls = BIDI_NEUTRAL, c;
-
-    if (para == BIDI_NEUTRAL) {
-	para = BIDI_LTR;
-    }
-    if (prev == BIDI_NEUTRAL) {
-	prev = para;
-    }
-
-    /*
-     * A chunk can start in the middle of a grapheme cluster: the
-     * insertion cursor, a tag boundary, or a selection edge splits the
-     * segment there, so the first cluster of this chunk is a dangling
-     * combining mark / joiner / variation selector whose base is in
-     * the previous chunk -- e.g. the U+0304 in a + U+0304, an Arabic
-     * harakat, a Thai tone mark, or the ZWJ in an emoji sequence.
-     * UAX #9 W1 resolves such a mark to the class of the preceding
-     * character, i.e. to the previous run, not to the strong character
-     * that happens to follow it in this chunk.  Classifying it as
-     * neutral (as BidiClusterClass does) lets BidiRunLength hand it
-     * to the following run, or strand it as its own neutral run:
-     * LayoutDLine then finalises the base chunk there, the mark is
-     * shaped on its own by the Wayland backend, and it jumps to a
-     * different x / reshapes every time the cursor moves across it.
-     * Consume the whole leading run of dangling marks here and return
-     * it as a run of the previous direction, so it stays in the
-     * previous base chunk and is shaped with its base.  The next
-     * chunk then starts at a real strong cluster and is classified
-     * on its own merits.
-     */
-    {
-	Tcl_Size markEnd = 0;
-	while (markEnd < n) {
-	    int mch;
-	    Tcl_Size mLen = Tcl_UtfToUniChar(s + markEnd, &mch);
-	    Tcl_Size mClusterEnd;
-	    if (mLen <= 0) {
-		break;
-	    }
-	    if (!mjb_codepoint_is_combining(mch) && mch != 0x200D
-		    && mch != 0xFE0E && mch != 0xFE0F) {
-		break;
-	    }
-	    if (BidiClusterClass(s, n, markEnd, &mClusterEnd) == BIDI_NEUTRAL
-		    || mClusterEnd <= markEnd) {
-		mClusterEnd = markEnd + mLen;
-	    }
-	    markEnd = mClusterEnd;
-	}
-	if (markEnd > 0) {
-	    *clsPtr = prev;
-	    return markEnd;
-	}
-    }
-
-    /* Leading neutrals, then the first strong cluster. */
-
-    while (pos < n) {
-	c = BidiClusterClass(s, n, pos, &end);
-	if (c != BIDI_NEUTRAL) {
-	    cls = c;
-	    break;
-	}
-	pos = end;
-	if (pos >= BIDI_RUN_WINDOW) {
-	    break;
-	}
-    }
-    if (cls == BIDI_NEUTRAL) {
-	*clsPtr = para;
-	return (pos > 0) ? pos : n;
-    }
-    lead = pos;
-    if (lead > 0 && prev != cls && para == prev) {
-	/* The neutrals take the direction of the previous run. */
-	*clsPtr = prev;
-	return lead;
-    }
-
-    uEnd = lead;
-    while (pos < n) {
-	c = BidiClusterClass(s, n, pos, &end);
-	if (c == BIDI_NEUTRAL) {
-	    pos = end;
-	} else if (c == cls) {
-	    pos = end;
-	    uEnd = end;
-	} else {
-	    /* Strong text of the other direction: the neutrals before it
-	     * take the paragraph direction. */
-	    *clsPtr = cls;
-	    return (para == cls) ? pos : uEnd;
-	}
-	if (pos >= BIDI_RUN_WINDOW) {
-	    break;
-	}
-    }
-    *clsPtr = cls;
-    if (pos >= n) {
-	return (para == cls) ? n : uEnd;
-    }
-    return pos;
-}
-
-static bool
-ChunkHasDigit(
-    const char *chars,
-    Tcl_Size numBytes)
-{
-    const char *p = chars, *end = chars + numBytes;
-
-    while (p < end) {
-	int ch;
-	Tcl_Size chLen = Tcl_UtfToUniChar(p, &ch);
-
-	if (chLen <= 0) {
-	    break;
-	}
-	if (Tcl_UniCharIsDigit(ch)) {
-	    return true;
-	}
-	p += chLen;
-    }
-    return false;
-}
-#endif /* _WIN32 */
-
-#if defined(TK_LAYOUT_WITH_BASE_CHUNKS) && !defined(_WIN32)
+#if defined(_WIN32) || defined(TK_LAYOUT_WITH_BASE_CHUNKS)
 /*
  *----------------------------------------------------------------------
  *
  * BidiClusterClass, BidiParagraphClass, BidiRunLength, ChunkHasDigit --
  *
- *	X11 and macOS counterparts of the helpers above, with identical
- *	logic (the Windows versions are deliberately left alone).
+ *	The font backends (Uniscribe on Windows, HarfBuzz/SheenBidi on
+ *	X11, CoreText on macOS) shape and draw a whole base string in
+ *	visual order, whereas the geometry of the text widget (the chunk
+ *	extents the "sel" background, hit testing and insertion cursor
+ *	are computed from) is that of one direction: logical order, or
+ *	mirrored for a string that starts with right-to-left text.  For
+ *	a string that mixes directions ("abc <hebrew> 123") the two do
+ *	not agree: the geometry of the right-to-left part is a mirror
+ *	image of what is drawn, the highlight jumps about as the
+ *	selection grows, and on X11/macOS the logical-prefix
+ *	measurements are not monotonic in x, so glyphs appear to change
+ *	order while the selection grows.
  *
- *	The font backends here (HarfBuzz/SheenBidi on X11, CoreText on macOS)
- *	shape and draw a whole base string in visual order, exactly as
- *	Uniscribe does.  For a string that mixes directions the logical
- *	prefix measurements that the geometry of the widget is built from
- *	(sel background, hit testing, cursor, bounding boxes) are then not
- *	monotonic in x, which shows as a jittering selection and as glyphs
- *	that appear to change order while the selection grows.  So never
- *	hand the backend, and never describe the geometry of, a string with
- *	more than one resolved direction: LayoutDLine ends the chunk and the
- *	base chunk where the direction changes, and BidiReorderChunks puts
- *	the resulting single-direction runs in visual order (UAX #9, L2).
+ *	The cure is to never hand the font engine, and never describe
+ *	the geometry of, a string with more than one resolved direction:
+ *	LayoutDLine ends the chunk, and the base chunk, wherever the
+ *	(resolved) direction changes.  BidiReorderChunks then puts the
+ *	runs in visual order (UAX #9, L2), one unit per base chunk,
+ *	exactly as it does for the chunks of a string with different
+ *	styles.  Text with one direction (all pure left-to-right and all
+ *	pure right-to-left text) is not split at all.
+ *
+ *	The direction of a run is resolved like UAX #9 does it: letters
+ *	and digits are strong left to right, Hebrew and Arabic letters
+ *	strong right to left; a combining mark or a joiner follows its
+ *	grapheme cluster; neutrals between two runs of the same direction
+ *	take it, else the one of the paragraph, which is that of the
+ *	first strong character.
  *
  *----------------------------------------------------------------------
  */
@@ -1837,14 +1598,14 @@ BidiRunLength(
      * that happens to follow it in this chunk.  Classifying it as
      * neutral (as BidiClusterClass does) lets BidiRunLength hand it
      * to the following run, or strand it as its own neutral run:
-     * LayoutDLine then finalises the base chunk there, the mark is
-     * shaped on its own by the Wayland backend, and it jumps to a
-     * different x / reshapes every time the cursor moves across it.
-     * Consume the whole leading run of dangling marks here and return
-     * it as a run of the previous direction, so it stays in the
-     * previous base chunk and is shaped with its base.  The next
-     * chunk then starts at a real strong cluster and is classified
-     * on its own merits.
+     * LayoutDLine then finalizes the base chunk there, the mark is
+     * shaped on its own by the backend, and it jumps to a different
+     * x / reshapes every time the cursor moves across it.  Consume
+     * the whole leading run of dangling marks here and return it as
+     * a run of the previous direction, so it stays in the previous
+     * base chunk and is shaped with its base.  The next chunk then
+     * starts at a real strong cluster and is classified on its own
+     * merits.
      */
     {
 	Tcl_Size markEnd = 0;
@@ -1942,6 +1703,7 @@ ChunkHasDigit(
     return false;
 }
 
+#ifndef _WIN32
 /*
  * BidiLookaheadText --
  *
@@ -1997,7 +1759,9 @@ BidiLookaheadText(
 	}
     }
 }
-#endif /* TK_LAYOUT_WITH_BASE_CHUNKS && !_WIN32 */
+#endif /* !_WIN32 */
+#endif /* _WIN32 || TK_LAYOUT_WITH_BASE_CHUNKS */
+
 
 /*
  *----------------------------------------------------------------------
@@ -2922,7 +2686,7 @@ LayoutDLine(
 	/*
 	 * We currently say we have some characters (and therefore something
 	 * from which to examine tag values for the first character of the
-	 * line) even if those characters are actually elided. This behaviour
+	 * line) even if those characters are actually elided. This behavior
 	 * is not well documented, and it might be more consistent to
 	 * completely ignore such elided characters and their tags. To do so
 	 * change this to:
@@ -5382,7 +5146,7 @@ TkTextFindDisplayLineEnd(
  *	This function does not, in itself, update any cached information about
  *	line heights. That should be done, where necessary, by its callers.
  *
- *	The behaviour of this function is _undefined_ if indexPtr is not
+ *	The behavior of this function is _undefined_ if indexPtr is not
  *	currently at the beginning of a display line or of an entirely elided
  *	logical line.
  *

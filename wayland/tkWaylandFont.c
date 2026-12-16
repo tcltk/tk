@@ -5895,19 +5895,6 @@ TkpDrawAngledCharsInContext(
     int drawStart = (int)rangeStart;
     int drawEnd = (int)(rangeStart + rangeLength);
 
-    /*
-     * Determine whether we need to add the width of preceding text to the
-     * X coordinate. When the substring is part of a larger string and we're
-     * rendering it in isolation, we need to know where it starts horizontally.
-     *
-     * This is needed when:
-     * - The substring has combining characters (which need precise positioning).
-     * - OR both the full string and substring are simple AND there's no emoji.
-     *
-     * When the full string is complex (e.g., contains bidirectional text),
-     * shaping already provides absolute glyph positions from byte 0, so adding
-     * the prefix width would incorrectly shift the rendering.
-     */
     /* A prefix offset is needed only on the fast simple path below,
      * which draws the range as a standalone string at drawX: there
      * the range's first glyph has to be placed after the prefix.
