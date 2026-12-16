@@ -1573,6 +1573,7 @@ BidiParagraphClass(
 }
 
 /*
+ *----------------------------------------------------------------------
  * BidiTextHasRtl --
  *
  *	Fast-path gate for the whole bidi split: true if s[0..n) contains
@@ -1627,6 +1628,7 @@ BidiTextHasRtl(
 }
 
 /*
+ *----------------------------------------------------------------------
  * BidiHasStrongLetter --
  *
  *	True if s[0..n) contains a strong letter (alphabetic, not a
@@ -1679,6 +1681,7 @@ BidiHasStrongLetter(
 }
 
 /*
+ *----------------------------------------------------------------------
  * BidiLeadingMarksLength --
  *
  *	Length in bytes of the first character of s if it is a dangling
@@ -1725,9 +1728,20 @@ BidiLeadingMarksLength(
 }
 
 /*
+ *----------------------------------------------------------------------
+ * BidiRunLength --
+ *
  * Returns the length in bytes of the run which starts at s, at a cluster
  * boundary, and stores its direction in *clsPtr.  prev is the direction of
  * the run laid out before it, para that of the paragraph (0 if not known).
+ *
+ * Results:
+ *	Byte length of run.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
  */
 
 static Tcl_Size
@@ -1843,6 +1857,21 @@ BidiRunLength(
     return pos;
 }
 
+/*
+ *----------------------------------------------------------------------
+ * ChunkHasDigit--
+ *
+ * Determines if a chunk has contains a digit.
+ *
+ * Results:
+ *	True if yes, otherwise false.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+ 
 static bool
 ChunkHasDigit(
     const char *chars,
@@ -1867,6 +1896,7 @@ ChunkHasDigit(
 
 #ifndef _WIN32
 /*
+ *----------------------------------------------------------------------
  * BidiLookaheadText --
  *
  *	Collect the text a run is classified from: the rest of this chunk
@@ -1880,6 +1910,14 @@ ChunkHasDigit(
  *	highlight that shimmers while dragging.  Classifying across the cut
  *	gives the same runs wherever the text is split.  A tab, a newline or
  *	any non-text segment ends the context.
+ *
+ * Results:
+ *	Classifies segment.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
  */
 
 static void
@@ -9908,7 +9946,6 @@ ElideMeasureProc(
  * Side effects:
  *	None.
  *
- *[STRIPPED 70 bytes]
  */
 
 static bool
@@ -9960,8 +9997,6 @@ WordBreakNeedsDictionary(
  *
  * Side effects:
  *	None.
- *
- *[STRIPPED 70 bytes]
  */
 
 static Tcl_Size
