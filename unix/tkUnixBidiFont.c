@@ -3415,7 +3415,7 @@ Tk_DrawCharsInContext(
 
 	if (values.fill_style == FillOpaqueStippled) {
 	    ftDraw2 = ftDraw;
-	    ftDraw = XftDrawCreate(display, None,
+	    ftDraw = XftDrawCreate(display, drawable,
 		    fontPtr->visual, fontPtr->colormap);
 	    if (!ftDraw) {
 		ftDraw = ftDraw2;
@@ -3730,7 +3730,7 @@ TkDrawAngledChars(
 
 	if (values.fill_style == FillOpaqueStippled) {
 	    ftDraw2 = ftDraw;
-	    ftDraw = XftDrawCreate(display, None,
+	    ftDraw = XftDrawCreate(display, drawable,
 		    fontPtr->visual, fontPtr->colormap);
 	    if (!ftDraw) {
 		ftDraw = ftDraw2;
