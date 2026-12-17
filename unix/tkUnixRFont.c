@@ -420,18 +420,14 @@ InitFont(
     ftFont = GetFont(fontPtr, 0, 0.0);
     if ((ftFont == NULL) || tsdPtr->errorFlag) {
 	Tk_DeleteErrorHandler(handler);
-	FinishedWithFont(fontPtr);
-	ckfree(fontPtr);
-	return NULL;
+	goto error;
     }
     fontPtr->font.fid = XLoadFont(Tk_Display(tkwin), "fixed");
     GetTkFontAttributes(tkwin, ftFont, &fontPtr->font.fa);
     GetTkFontMetrics(ftFont, &fontPtr->font.fm);
     Tk_DeleteErrorHandler(handler);
     if (tsdPtr->errorFlag) {
-	FinishedWithFont(fontPtr);
-	ckfree(fontPtr);
-	return NULL;
+	goto error;
     }
 
     /*
@@ -463,9 +459,7 @@ InitFont(
 	Tk_MeasureChars((Tk_Font) fPtr, "I", 1, -1, 0, &iWidth);
 	Tk_DeleteErrorHandler(handler);
 	if (tsdPtr->errorFlag) {
-	    FinishedWithFont(fontPtr);
-	    ckfree(fontPtr);
-	    return NULL;
+	    goto error;
 	}
 	fPtr->underlineHeight = iWidth / 3;
 	if (fPtr->underlineHeight == 0) {
@@ -481,6 +475,11 @@ InitFont(
     }
 
     return fontPtr;
+
+  error:
+    FinishedWithFont(fontPtr);
+    ckfree(fontPtr);
+    return NULL;
 }
 
 static void
