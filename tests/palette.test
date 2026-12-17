@@ -407,6 +407,15 @@ test palette-8.3 {tk_bisque: wrong number of arguments} -body {
 # one.  Each test leaves the palette as it found it, by the same route the
 # attribute itself offers.
 #
+# What the desktop asks for is not Tk's to choose, and these tests are not
+# about it, so the portal is not consulted while they run: "auto" then means
+# the palette Tk started with, whatever the desktop of whoever runs them.
+#
+
+variable stockPortalEnabled $::tk::portal::enabled
+set ::tk::portal::enabled 0
+unset -nocomplain ::tk::portal::appearance
+::tk::SetAppearance auto
 
 test palette-9.1 {SetAppearance: dark gives the application a dark palette} -constraints {notAqua notWin32} -body {
     wm attributes . -appearance dark
@@ -435,7 +444,9 @@ test palette-9.2 {SetAppearance: light gives it a light one} -constraints {notAq
 test palette-9.3 {SetAppearance: auto restores every colour} -constraints {notAqua notWin32} -body {
     # Not a colour at a time: the whole palette, classic and themed, must
     # come back as it was, including the colours Tk has compiled in rather
-    # than computed.
+    # than computed.  The starting point is the one the attribute itself
+    # gives, the tests before this one having cleared the option database.
+    wm attributes . -appearance auto
     set before [list [::tk::CapturePalette] \
 	    [lsort [array get ::ttk::theme::default::colors]]]
     wm attributes . -appearance dark
@@ -504,11 +515,83 @@ test palette-9.8 {the appearance leaves alone what the user claimed above it} -c
     option clear
 } -result "#2e3436 #2e3436"
 
+test palette-9.9 {the appearance gives the colours the user did not ask for} \
+	-constraints {notAqua notWin32} -setup {
+    # A desktop which asks for a dark scheme, as the portal would answer.
+    set ::tk::portal::appearance {colorScheme dark accentColor {} \
+	    contrast normal reducedMotion 0}
+} -body {
+    # The colours which are derived follow the appearance rather than the
+    # one colour the user chose: an entry of the user's governs the option
+    # it names and no other, as on the other platforms, where a window
+    # falls back on a colour of the system's for each option separately.
+    option add *background #abcdef userDefault
+    ::tk::SetAppearance auto
+    frame .f
+    set result [join [list [.f cget -bg] \
+	    [option get .f troughColor TroughColor]]]
+    destroy .f
+    set result
+} -cleanup {
+    unset -nocomplain ::tk::portal::appearance
+    wm attributes . -appearance auto
+    option clear
+} -result "#abcdef #363636"
+
+#
+# The events which tell an application that the desktop has changed its
+# mind.  What the desktop says is not reachable from here, so the change is
+# announced as the portal watch announces it.
+#
+
+test palette-10.1 {the appearance events reach every toplevel} -constraints {notAqua notWin32} -setup {
+    toplevel .t
+    update
+    set seen {}
+} -body {
+    foreach w {. .t} {
+	bind $w <<AppearanceChanged>> [list lappend seen $w %d]
+    }
+    ::tk::DesktopAppearanceChanged
+    update
+    lsort -stride 2 $seen
+} -cleanup {
+    foreach w {. .t} {
+	bind $w <<AppearanceChanged>> {}
+    }
+    destroy .t
+    wm attributes . -appearance auto
+    option clear
+    unset seen
+} -result [list . [expr {[winfo isdark .] ? "dark" : "light"}] \
+	.t [expr {[winfo isdark .] ? "dark" : "light"}]]
+
+test palette-10.2 {the light and dark events follow the appearance} -constraints {notAqua notWin32} -setup {
+    set seen {}
+} -body {
+    bind . <<DarkAppearance>> {lappend seen dark}
+    bind . <<LightAppearance>> {lappend seen light}
+    wm attributes . -appearance dark
+    ::tk::DesktopAppearanceChanged
+    wm attributes . -appearance light
+    ::tk::DesktopAppearanceChanged
+    update
+    set seen
+} -cleanup {
+    bind . <<DarkAppearance>> {}
+    bind . <<LightAppearance>> {}
+    wm attributes . -appearance auto
+    option clear
+    unset seen
+} -result {dark light}
+
 #
 # TESTFILE CLEANUP
 #
 
-unset -nocomplain stockColors stockBackground saved
+set ::tk::portal::enabled $stockPortalEnabled
+unset -nocomplain ::tk::portal::appearance
+unset -nocomplain stockColors stockBackground saved stockPortalEnabled
 rename restorePalette {}
 rename seedFrom {}
 option clear

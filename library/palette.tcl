@@ -421,8 +421,17 @@ proc ::tk::SetAppearance {appearance} {
     variable SavedPalette
     variable SavedTtkColors
 
-    if {$appearance eq "auto" && ![info exists SavedPalette]} {
-	# Nothing has been applied, so there is nothing to go back to.
+    # What the desktop asks for, which only "auto" follows.
+    set desktop {colorScheme {} accentColor {}}
+    if {$appearance eq "auto" && [tk windowingsystem] in {x11 wayland}} {
+	set desktop [::tk::portal::Appearance]
+    }
+    set scheme [dict get $desktop colorScheme]
+
+    if {$appearance eq "auto" && $scheme eq ""
+	    && ![info exists SavedPalette]} {
+	# The desktop asks for nothing and nothing has been applied, so there
+	# is nothing to go back to.
 	set ::tk::appearance $appearance
 	return
     }
@@ -443,25 +452,41 @@ proc ::tk::SetAppearance {appearance} {
     # palette follows another, all of them being written at the one
     # priority.
 
-    if {$appearance eq "auto"} {
+    if {$appearance eq "auto" && $scheme eq ""} {
 	tk_setPalette -priority widgetDefault {*}$SavedPalette
 	array set ::ttk::theme::default::colors $SavedTtkColors
     } else {
+	if {$appearance ne "auto"} {
+	    set scheme $appearance
+	}
+
 	# The light background is the one Tk has always had; the rest is
-	# computed from it, except the selection colours, which are supplied.
-	# An accent goes with a light frame and a dark one alike, and the
-	# classic widgets and the themed ones have each had their own.
-	set background [dict get {light #d9d9d9 dark #3c3c3c} $appearance]
-	tk_setPalette -priority widgetDefault background $background \
+	# computed from it, except the selection colours.  An accent goes
+	# with a light frame and a dark one alike, so the palette keeps
+	# its own unless the desktop has one to offer.
+	set palette [dict create background \
+		[dict get {light #d9d9d9 dark #3c3c3c} $scheme] \
 		selectBackground [dict get $SavedPalette selectBackground] \
-		selectForeground [dict get $SavedPalette selectForeground]
+		selectForeground [dict get $SavedPalette selectForeground]]
+	set accent [dict filter $SavedTtkColors \
+		key -selectbg -selectfg -indicator -pressedindicator]
+	set accentColor [dict get $desktop accentColor]
+	if {$accentColor ne ""} {
+	    set accentForeground [ContrastColor $accentColor]
+	    dict set palette selectBackground $accentColor
+	    dict set palette selectForeground $accentForeground
+	    set accent [dict create -selectbg $accentColor \
+		    -selectfg $accentForeground -indicator $accentColor \
+		    -pressedindicator [Lighten $accentColor]]
+	}
+
+	tk_setPalette -priority widgetDefault {*}$palette
 	if {$themed} {
 	    # tk_setPalette reaches three of the theme's thirteen colours, so
 	    # compute the rest from the ones the option database now holds,
-	    # imposing the theme's own accent over the classic shade which
+	    # imposing the accent over the shade of the background which
 	    # tk_setPalette has just written there.
-	    ::ttk::theme::default::seedColors [dict filter $SavedTtkColors \
-		    key -selectbg -selectfg -indicator -pressedindicator]
+	    ::ttk::theme::default::seedColors $accent
 	}
     }
     if {$themed} {
@@ -470,5 +495,60 @@ proc ::tk::SetAppearance {appearance} {
     }
 
     set ::tk::appearance $appearance
+    return
+}
+
+# ::tk::Appearance --
+# Implements [tk appearance], which reports the appearance the desktop asks
+# applications to use and changes nothing.  On X11 and Wayland the desktop
+# is asked through the XDG desktop portal; see TIP 767.
+#
+# Arguments:
+# setting -	One of the settings, or nothing for all of them.
+
+proc ::tk::Appearance {{setting ""}} {
+    if {[tk windowingsystem] in {x11 wayland}} {
+	set appearance [::tk::portal::Appearance]
+    } else {
+	# The systems which give a window an appearance of their own do not
+	# answer for these settings yet: no preference, as on X11 and Wayland
+	# without a desktop portal.
+	set appearance {colorScheme {} accentColor {} contrast normal reducedMotion 0}
+    }
+    if {$setting eq ""} {
+	return $appearance
+    }
+    if {![dict exists $appearance $setting]} {
+	return -code error -errorcode [list TK LOOKUP SETTING $setting] \
+		"bad setting \"$setting\": must be colorScheme, accentColor,\
+		contrast, or reducedMotion"
+    }
+    return [dict get $appearance $setting]
+}
+
+# ::tk::DesktopAppearanceChanged --
+# Called when the desktop has changed the appearance it asks for.  The
+# palette follows where the application has left the appearance to the
+# desktop, and the events of TIP 750 are sent whether it has or not, so that
+# an application which colours itself can follow too.
+#
+# Arguments:
+# None.
+
+proc ::tk::DesktopAppearanceChanged {} {
+    if {![info exists ::tk::appearance] || $::tk::appearance eq "auto"} {
+	SetAppearance auto
+    }
+
+    # The appearance the application now has, which is what the other
+    # platforms report in the data of <<AppearanceChanged>>.
+    set appearance [expr {[winfo isdark .] ? "dark" : "light"}]
+    foreach w [linsert [winfo children .] 0 .] {
+	if {[winfo toplevel $w] ne $w} {
+	    continue
+	}
+	event generate $w <<AppearanceChanged>> -data $appearance
+	event generate $w <<[string totitle $appearance]Appearance>>
+    }
     return
 }
