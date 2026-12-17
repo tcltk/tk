@@ -1011,7 +1011,7 @@ if {$::ttk::library ne ""} {
 # Follow the appearance the desktop asks for, now that both the classic
 # widgets and the themed ones are there to be coloured.  Where the desktop
 # asks for nothing, or cannot be asked, this does nothing at all.
-if {[tk windowingsystem] eq "x11"} {
+if {[tk windowingsystem] in {x11 wayland}} {
     # Not here but once the application is up: applying a palette makes a
     # window of its own, and making one while Tk is still initialising
     # disturbs what the application does next.

@@ -57,12 +57,12 @@ chosen none.
 .
 A boolean.
 .PP
-On X11 the desktop is asked through the XDG desktop portal.  Where it
-answers for a setting, its answer is reported; where it does not, and where
-there is no portal to ask, the setting takes the value above which expresses
-no preference.  On Windows and macOS the settings these systems report are
-returned and the rest are left out, so a \fIsetting\fR which is not among
-them is an error.
+On X11 and Wayland the desktop is asked through the XDG desktop portal.
+Where it answers for a setting, its answer is reported; where it does not,
+and where there is no portal to ask, the setting takes the value above which
+expresses no preference.  On Windows and macOS the settings these systems
+report are returned and the rest are left out, so a \fIsetting\fR which is
+not among them is an error.
 .RE
 .\" METHOD: appname
 .TP

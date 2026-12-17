@@ -515,8 +515,8 @@ test palette-9.8 {the appearance leaves alone what the user claimed above it} -c
     option clear
 } -result "#2e3436 #2e3436"
 
-test palette-8.9 {the appearance gives the colours the user did not ask for} \
-	-constraints x11 -setup {
+test palette-9.9 {the appearance gives the colours the user did not ask for} \
+	-constraints {notAqua notWin32} -setup {
     # A desktop which asks for a dark scheme, as the portal would answer.
     set ::tk::portal::appearance {colorScheme dark accentColor {} \
 	    contrast normal reducedMotion 0}
@@ -544,7 +544,7 @@ test palette-8.9 {the appearance gives the colours the user did not ask for} \
 # announced as the portal watch announces it.
 #
 
-test palette-9.1 {the appearance events reach every toplevel} -constraints x11 -setup {
+test palette-10.1 {the appearance events reach every toplevel} -constraints {notAqua notWin32} -setup {
     toplevel .t
     update
     set seen {}
@@ -566,7 +566,7 @@ test palette-9.1 {the appearance events reach every toplevel} -constraints x11 -
 } -result [list . [expr {[winfo isdark .] ? "dark" : "light"}] \
 	.t [expr {[winfo isdark .] ? "dark" : "light"}]]
 
-test palette-9.2 {the light and dark events follow the appearance} -constraints x11 -setup {
+test palette-10.2 {the light and dark events follow the appearance} -constraints {notAqua notWin32} -setup {
     set seen {}
 } -body {
     bind . <<DarkAppearance>> {lappend seen dark}
