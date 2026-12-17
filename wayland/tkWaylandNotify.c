@@ -57,6 +57,7 @@
 #include "tkMenu.h"
 #include "tkWaylandInt.h"
 #include "tkWaylandWm.h"
+#include "tkWaylandDecor.h"
 #include <xkbcommon/xkbcommon.h>
 #include <GLFW/glfw3.h>
 
@@ -989,7 +990,13 @@ TkWaylandFramebufferSizeCallback(
 		 * A new color attachment holds raw GPU memory.  Fill it with
 		 * the background so a newly exposed strip is never garbage ...
 		 */
+		/* Alpha 0 under CSD so the shadow margin stays transparent;
+	     * the expose below repaints the content area. */
+	    if (TkWaylandShadowMargin(winPtr) > 0) {
+		glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	    } else {
 		glClearColor(0.831f, 0.815f, 0.784f, 1.0f);
+	    }
 		glClear(GL_COLOR_BUFFER_BIT);
 
 		/*
@@ -1037,6 +1044,7 @@ TkWaylandFramebufferSizeCallback(
      * state mid-resize.
      */
 
+    TkWaylandDecorResize(winPtr);
     TkWaylandMenubarResize(winPtr);
 
     /*
@@ -1148,6 +1156,7 @@ TkWaylandWindowFocusCallback(
     event.xfocus.detail      = NotifyAncestor;
 
     Tk_QueueWindowEvent(&event, TCL_QUEUE_TAIL);
+    TkWaylandDecorSetFocused(winPtr, focused);
     TkGenerateActivateEvents(winPtr, focused);
     if (infoPtr->flags & TKWL_NEVER_FOCUSED) {
 	DEBUG_LOG("FocusCallback: generating Expose for %s",
@@ -1249,6 +1258,7 @@ TkWaylandWindowMaximizeCallback(
         wmPtr->attributes.zoomed = maximized;
         wmPtr->reqState.zoomed = maximized;
     }
+    TkWaylandDecorSetMaximized(winPtr, maximized);
 
     /* Note: No X event needed for maximize state changes. */
 }
@@ -1374,6 +1384,9 @@ TkWaylandCursorPosCallback(
      * menuStack[] entries, and the menubar itself is never pushed onto
      * that stack).
      */
+    if (TkWaylandDecorHandleMotion(winPtr, (int)xpos, (int)ypos)) {
+        return;
+    }
     TkWaylandMenubarHandleMotion(winPtr, (int)xpos, (int)ypos);
 
     /*
@@ -1452,6 +1465,10 @@ TkWaylandMouseButtonCallback(
      * delivered as an ordinary click to whatever widget is underneath the
      * menubar, and no cascade would ever post.
      */
+    if (TkWaylandDecorHandleButton(winPtr, (int)xpos, (int)ypos,
+            button, action)) {
+        return;
+    }
     if (action == GLFW_PRESS &&
         TkWaylandMenubarHandleClick(winPtr, (int)xpos, (int)ypos, 1)) {
         return;

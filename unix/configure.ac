@@ -421,22 +421,10 @@ Please install GLFW development package with Wayland support:
   - Arch:            sudo pacman -S glfw-wayland])
         fi
 
-        #--------------------------------------------------------------------
-        # Check for libdecor (client-side decorations) – hard requirement
-        #--------------------------------------------------------------------
-        AC_MSG_CHECKING([for libdecor-0 >= 0.1.0])
-        if pkg-config --exists "libdecor-0 >= 0.1.0"; then
-            AC_MSG_RESULT([yes])
-            LIBDECOR_CFLAGS="$(pkg-config --cflags libdecor-0)"
-            LIBDECOR_LIBS="$(pkg-config --libs libdecor-0)"
-            found_libdecor=yes
-            AC_DEFINE([HAVE_LIBDECOR], [1], [Define if libdecor-0 is available for client-side decorations on Wayland])
-        else
-            AC_MSG_RESULT([no])
-            AC_MSG_ERROR([libdecor-0 >= 0.1.0 is required when building the Wayland backend.
-Please install the libdecor development package (usually libdecor-0-dev on Debian/Ubuntu or libdecor-devel on Fedora).
-Without client-side decorations most Wayland compositors will show broken or missing window decorations.])
-        fi
+        # Client-side decorations are drawn by Tk itself
+        # (wayland/tkWaylandDecor.c) on compositors that do not offer
+        # server-side decorations; libdecor is no longer required.
+        # LIBDECOR_CFLAGS/LIBS stay defined (empty) for Makefile.in.
 
         # OpenGL ES support (required for NanoVG rendering)
         AC_MSG_CHECKING([for OpenGL ES 3.0 (glesv2)])
@@ -581,7 +569,6 @@ Please install the ATK and at-spi2-atk development packages:
            && test "$found_wayland_egl" = yes \
            && test "$found_xkbcommon" = yes \
            && test "$found_glfw" = yes \
-           && test "$found_libdecor" = yes \
            && test "$found_gles" = yes \
            && test "$found_fontconfig" = yes \
            && test "$found_sdbus" = yes \
@@ -590,14 +577,14 @@ Please install the ATK and at-spi2-atk development packages:
 
             TK_USE_WAYLAND=1
 
-            WAYLAND_CFLAGS="$WAYLAND_CLIENT_CFLAGS $WAYLAND_EGL_CFLAGS $XKBCOMMON_CFLAGS $GLFW_CFLAGS $LIBDECOR_CFLAGS $GLES_CFLAGS $FONTCONFIG_CFLAGS $SDBUSD_CFLAGS $HB_CFLAGS $ATK_CFLAGS"
-            WAYLAND_LIBS="$WAYLAND_CLIENT_LIBS $WAYLAND_EGL_LIBS $LIBDECOR_LIBS $HB_LIBS $ATK_LIBS"
+            WAYLAND_CFLAGS="$WAYLAND_CLIENT_CFLAGS $WAYLAND_EGL_CFLAGS $XKBCOMMON_CFLAGS $GLFW_CFLAGS $GLES_CFLAGS $FONTCONFIG_CFLAGS $SDBUSD_CFLAGS $HB_CFLAGS $ATK_CFLAGS"
+            WAYLAND_LIBS="$WAYLAND_CLIENT_LIBS $WAYLAND_EGL_LIBS $HB_LIBS $ATK_LIBS"
             # NOTE: libspeechd is NOT added here.  It is added to LIBS
             # after the accessibility check below, only if enabled.
             AC_DEFINE([TK_USE_WAYLAND], [1], [Define if building with Wayland backend])
             TK_WINDOWINGSYSTEM=WAYLAND
 
-            AS_IF([test "$enable_accessibility" = "yes"], [AC_MSG_NOTICE([Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + ATK + native clipboard])], [AC_MSG_NOTICE([Wayland backend enabled with GLFW + libdecor + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + native clipboard (accessibility disabled)])])
+            AS_IF([test "$enable_accessibility" = "yes"], [AC_MSG_NOTICE([Wayland backend enabled with GLFW + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + ATK + native clipboard])], [AC_MSG_NOTICE([Wayland backend enabled with GLFW + OpenGL ES + fontconfig + sd-bus + wayland-egl + HarfBuzz + native clipboard (accessibility disabled)])])
         else
             AC_MSG_ERROR([Wayland backend requested but one or more required components missing.
 
@@ -607,7 +594,6 @@ Required (all mandatory when --enable-wayland is used):
   - wayland-egl >= 1.18
   - xkbcommon >= 0.5.0
   - glfw3 >= 3.4 with Wayland support
-  - libdecor-0 >= 0.1.0
   - glesv2 (OpenGL ES 3.0)
   - fontconfig >= 2.12
   - libsystemd (sd-bus)
@@ -618,7 +604,7 @@ Required (all mandatory when --enable-wayland is used):
 On Debian/Ubuntu:
   sudo apt install wayland-protocols libwayland-dev \
     libxkbcommon-dev libglfw3-dev libgles2-mesa-dev \
-    libdecor-0-dev libfontconfig-dev libsystemd-dev \
+    libfontconfig-dev libsystemd-dev \
     libharfbuzz-dev libatk1.0-dev libatk-bridge2.0-dev \
     libwayland-egl1
 ])

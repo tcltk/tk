@@ -23,6 +23,7 @@
 #include "tkPort.h"
 #include "tkWaylandWm.h"
 #include "tkWaylandInt.h"
+#include "tkWaylandDecor.h"
 #include "tkMenu.h"
 #include <GLFW/glfw3.h>
 #include <GLES2/gl2.h>
@@ -2655,7 +2656,8 @@ Tk_GetRootCoords(
                 continue;
             }
 	    /* The toplevel is below its menubar in the GLFW window. */
-	    y += TkWaylandMenubarOffset(winPtr);
+	    x += TkWaylandChromeOffsetX(winPtr);
+    y += TkWaylandChromeOffset(winPtr);
             break;
         }
 
@@ -2694,7 +2696,8 @@ Tk_CoordsToWindow(
     int       x = rootX, y = rootY;
 
     /* The toplevel is below its menubar in the GLFW window. */
-    y -= TkWaylandMenubarOffset(winPtr);
+    x -= TkWaylandChromeOffsetX(winPtr);
+    y -= TkWaylandChromeOffset(winPtr);
 
     while (winPtr != NULL) {
         nextPtr = NULL;
@@ -5921,8 +5924,14 @@ TkWaylandGetContentSize(
     int *heightPtr)
 {
     glfwGetWindowSize(glfwWindow, widthPtr, heightPtr);
+    if (*widthPtr > 0) {
+	*widthPtr -= TkWaylandChromeExtraWidth(TkWaylandGetTkWindow(glfwWindow));
+	if (*widthPtr < 1) {
+	    *widthPtr = 1;
+	}
+    }
     if (*heightPtr > 0) {
-	*heightPtr -= TkWaylandMenubarOffset(TkWaylandGetTkWindow(glfwWindow));
+	*heightPtr -= TkWaylandChromeExtraHeight(TkWaylandGetTkWindow(glfwWindow));
 	if (*heightPtr < 1) {
 	    *heightPtr = 1;
 	}
@@ -5994,8 +6003,9 @@ TkWaylandSetContentSize(
 	wmPtr->configHeight = height;
 	wmPtr->settingSize++;
     }
-    glfwSetWindowSize(glfwWindow, width,
-	    height + TkWaylandMenubarOffset(winPtr));
+    glfwSetWindowSize(glfwWindow,
+	    width + TkWaylandChromeExtraWidth(winPtr),
+	    height + TkWaylandChromeExtraHeight(winPtr));
     if (wmPtr != NULL) {
 	wmPtr->settingSize--;
     }
@@ -6597,8 +6607,8 @@ ApplyPendingGeometry(
 
 	    if (glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) {
 		TkWaylandPresentWindow(glfwWindow);
-		TkWaylandWaitForWindowSize(glfwWindow, tw,
-			th + TkWaylandMenubarOffset(winPtr));
+		TkWaylandWaitForWindowSize(glfwWindow, tw + TkWaylandChromeExtraWidth(winPtr),
+			th + TkWaylandChromeExtraHeight(winPtr));
 		TkWaylandGetContentSize(glfwWindow, &newW, &newH);
 		/*
 		 * glfwSetWindowSize is asynchronous.  If the compositor has not
@@ -6862,10 +6872,11 @@ UpdateSizeHints(TkWindow *winPtr)
     }
 
     /* The limits are for the toplevel, without the menubar above it. */
-    glfwSetWindowSizeLimits(glfwWindow, minW,
-	 minH + TkWaylandMenubarOffset(winPtr),
-	 (maxW > 0) ? maxW : GLFW_DONT_CARE,
-	 (maxH > 0) ? maxH + TkWaylandMenubarOffset(winPtr) : GLFW_DONT_CARE);
+    glfwSetWindowSizeLimits(glfwWindow,
+	 minW + TkWaylandChromeExtraWidth(winPtr),
+	 minH + TkWaylandChromeExtraHeight(winPtr),
+	 (maxW > 0) ? maxW + TkWaylandChromeExtraWidth(winPtr) : GLFW_DONT_CARE,
+	 (maxH > 0) ? maxH + TkWaylandChromeExtraHeight(winPtr) : GLFW_DONT_CARE);
 
     if (wmPtr->sizeHintsFlags & WM_PAspect) {
         glfwSetWindowAspectRatio(glfwWindow,
@@ -6897,6 +6908,7 @@ UpdateTitle(TkWindow *winPtr)
     GLFWwindow *glfwWin = TkWaylandGetGLFWwindow(winPtr);
     if (glfwWin)
         glfwSetWindowTitle(glfwWin, title);
+    TkWaylandDecorRedraw(winPtr);
 }
 
 /*
@@ -8337,7 +8349,11 @@ XChangeWindowAttributes(
 
     if (valuemask & CWOverrideRedirect) {
         glfwSetWindowAttrib(gw, GLFW_DECORATED,
-            attributes->override_redirect ? GLFW_FALSE : GLFW_TRUE);
+            (attributes->override_redirect || !tkWaylandServerDecorations)
+                ? GLFW_FALSE : GLFW_TRUE);
+        /* Geometry changes by decorHeight; resize through the normal
+         * path so the compositor configure is accounted for. */
+        TkWaylandDecorResize(TkWaylandTkWindowFromDrawable((Drawable) window));
     }
 
     /*

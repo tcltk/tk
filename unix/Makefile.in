@@ -371,10 +371,10 @@ FONTCONFIG_LIBS		= @FONTCONFIG_LIBS@
 # BIDI_CFLAGS and HB_CFLAGS/HB_LIBS are included here so every Wayland
 # translation unit picks up the SheenBidi and HarfBuzz include paths.
 WAYLAND_CFLAGS		= $(WAYLAND_CLIENT_CFLAGS) $(WAYLAND_EGL_CFLAGS) $(XKBCOMMON_CFLAGS) $(GLFW_CFLAGS) \
-			  $(GLES_CFLAGS) $(LIBDECOR_CFLAGS) $(SDBUSD_CFLAGS) \
+			  $(GLES_CFLAGS) $(SDBUSD_CFLAGS) \
 			  $(FONTCONFIG_CFLAGS) $(BIDI_CFLAGS) $(HB_CFLAGS)
 WAYLAND_LIBS		= $(WAYLAND_CLIENT_LIBS) $(WAYLAND_EGL_LIBS) $(XKBCOMMON_LIBS) $(GLFW_LIBS) \
-			  $(GLES_LIBS) $(LIBDECOR_LIBS) $(SDBUSD_LIBS) \
+			  $(GLES_LIBS) $(SDBUSD_LIBS) \
 			  $(FONTCONFIG_LIBS) $(HB_LIBS)
 # NOTE: libspeechd is NOT listed here. It is added by configure to LIBS
 # (below, via @LIBS@) only when accessibility is enabled, so it never
@@ -429,7 +429,7 @@ CC_SWITCHES_NO_STUBS = -I${UNIX_DIR} -I${GENERIC_DIR} -I${BMAP_DIR} \
 	${PROTO_FLAGS} ${SECURITY_FLAGS} ${MEM_DEBUG_FLAGS} ${KEYSYM_FLAGS} \
 	${NO_DEPRECATED_FLAGS} ${CUPS_CFLAGS} ${ATK_CFLAGS} \
 	${WAYLAND_CLIENT_CFLAGS} ${WAYLAND_EGL_CFLAGS} ${XKBCOMMON_CFLAGS} ${GLFW_CFLAGS} ${GLES_CFLAGS} \
-	${LIBDECOR_CFLAGS} ${SDBUSD_CFLAGS} ${FONTCONFIG_CFLAGS} \
+	${SDBUSD_CFLAGS} ${FONTCONFIG_CFLAGS} \
 	@EXTRA_CC_SWITCHES@ $(XRENDER_CFLAGS) $(BIDI_CFLAGS) \
 	$(SPEECHD_CFLAGS) $(HB_CFLAGS)
 CC_SWITCHES = $(CC_SWITCHES_NO_STUBS) @TCL_STUB_FLAGS@
@@ -440,7 +440,7 @@ DEPEND_SWITCHES = -I${UNIX_DIR} -I${GENERIC_DIR} -I${BMAP_DIR} \
 	${CFLAGS} ${TCL_INCLUDES} ${@TK_WINDOWINGSYSTEM@_INCLUDES} ${AC_FLAGS} ${PROTO_FLAGS} ${SECURITY_FLAGS} \
 	${MEM_DEBUG_FLAGS} ${KEYSYM_FLAGS} ${CUPS_CFLAGS} ${ATK_CFLAGS} \
 	${WAYLAND_CLIENT_CFLAGS} ${WAYLAND_EGL_CFLAGS} ${XKBCOMMON_CFLAGS} ${GLFW_CFLAGS} ${GLES_CFLAGS} \
-	${LIBDECOR_CFLAGS} ${SDBUSD_CFLAGS} ${FONTCONFIG_CFLAGS} \
+	${SDBUSD_CFLAGS} ${FONTCONFIG_CFLAGS} \
 	@EXTRA_CC_SWITCHES@ $(XRENDER_CFLAGS) $(BIDI_CFLAGS) \
 	$(SPEECHD_CFLAGS) $(HB_CFLAGS)
 
@@ -518,7 +518,8 @@ AQUA_TKTEST_OBJS = tkMacOSXTest.o
 WAYLAND_OBJS            = \
     nanovg.o  SheenBidi.o xdg-shell-protocol.o xdg-output-protocol.o tkWaylandInit.o tkWayland.o  \
     tkWayland3D.o tkWaylandAccessibility.o tkWaylandButton.o tkWaylandColor.o \
-    tkWaylandConfig.o tkWaylandClipboard.o tkWaylandCursor.o tkWaylandDraw.o \
+    tkWaylandConfig.o tkWaylandClipboard.o tkWaylandCursor.o tkWaylandDecor.o \
+    tkWaylandDraw.o \
     tkWaylandEmbed.o tkWaylandFocus.o tkWaylandFont.o tkWaylandGC.o \
     tkWaylandImage.o tkWaylandKey.o tkWaylandMenu.o tkWaylandMenubu.o \
     tkWaylandMouseEvent.o tkWaylandNotify.o tkWaylandPopup.o tkWaylandScale.o \
@@ -675,7 +676,7 @@ WAYLAND_SRCS = \
 	$(WAYLAND_DIR)/nanovg.c $(WAYLAND_DIR)/tkWaylandInit.c $(WAYLAND_DIR)/tkWayland.c \
     $(WAYLAND_DIR)/tkWayland3D.c  $(WAYLAND_DIR)/tkWaylandAccessibility.c $(WAYLAND_DIR)/tkWaylandButton.c \
     $(WAYLAND_DIR)/tkWaylandClipboard.c $(WAYLAND_DIR)/tkWaylandColor.c $(WAYLAND_DIR)/tkWaylandConfig.c \
-    $(WAYLAND_DIR)/tkWaylandCursor.c $(WAYLAND_DIR)/tkWaylandDraw.c \
+    $(WAYLAND_DIR)/tkWaylandCursor.c $(WAYLAND_DIR)/tkWaylandDecor.c $(WAYLAND_DIR)/tkWaylandDraw.c \
     $(WAYLAND_DIR)/tkWaylandFocus.c $(WAYLAND_DIR)/tkWaylandFont.c \
     $(WAYLAND_DIR)/tkWaylandGC.c $(WAYLAND_DIR)/tkWaylandImage.c \
     $(WAYLAND_DIR)/tkWaylandKey.c $(WAYLAND_DIR)/tkWaylandMenu.c $(WAYLAND_DIR)/tkWaylandMenubu.c \
@@ -688,6 +689,7 @@ WAYLAND_SRCS = \
 
 WAYLAND_PRIVATE_HDRS = \
     $(WAYLAND_DIR)/tkWaylandInt.h \
+    $(WAYLAND_DIR)/tkWaylandDecor.h \
     $(WAYLAND_DIR)/tkWaylandDefault.h \
     $(WAYLAND_DIR)/tkWaylandInt.h \
     $(WAYLAND_DIR)/tkWaylandPort.h \
@@ -1640,6 +1642,9 @@ tkWaylandConfig.o: $(WAYLAND_DIR)/tkWaylandConfig.c
 
 tkWaylandCursor.o: $(WAYLAND_DIR)/tkWaylandCursor.c
 	$(CC) -c $(CC_SWITCHES) $(WAYLAND_DIR)/tkWaylandCursor.c
+
+tkWaylandDecor.o: $(WAYLAND_DIR)/tkWaylandDecor.c
+	$(CC) -c $(CC_SWITCHES) $(WAYLAND_DIR)/tkWaylandDecor.c
 
 tkWaylandDraw.o: $(WAYLAND_DIR)/tkWaylandDraw.c
 	$(CC) -c $(CC_SWITCHES) $(WAYLAND_DIR)/tkWaylandDraw.c

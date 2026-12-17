@@ -26,6 +26,7 @@
 
 #include "tkInt.h"
 #include "tkWaylandInt.h"
+#include "tkWaylandDecor.h"
 #include <GLFW/glfw3.h>
 #define GLFW_EXPOSE_NATIVE_EGL
 #include <GLFW/glfw3native.h>
@@ -1236,6 +1237,14 @@ TkWaylandInitialize(Tcl_Interp *interp)
 
     glfwSetErrorCallback(TkWaylandErrorCallback);
 
+    /* Init hints must precede glfwInit().  libdecor is disabled, not
+     * yet removed from the build: SSD where offered, our own CSD
+     * (tkWaylandDecor.c) where it is not. */
+    glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_WAYLAND);
+#ifdef GLFW_WAYLAND_LIBDECOR
+    glfwInitHint(GLFW_WAYLAND_LIBDECOR, GLFW_WAYLAND_DISABLE_LIBDECOR);
+#endif
+
     if (!glfwInit()) {
         DEBUG_LOG("TkWaylandInitialize: glfwInit() failed");
         return TCL_ERROR;
@@ -1245,7 +1254,6 @@ TkWaylandInitialize(Tcl_Interp *interp)
      * Do not force EGL here.
      * GLFW on Wayland will choose EGL automatically.
      */
-    glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_WAYLAND);
     glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
@@ -1275,6 +1283,8 @@ TkWaylandInitialize(Tcl_Interp *interp)
 		return TCL_ERROR;
 	}
 
+	TkWaylandDecorProbe();
+
 	if (!TkWaylandClipboardEarlyInit()) {
 		DEBUG_LOG("TkWaylandInitialize: clipboard early-init not ready");
 		/* non-fatal: lazy path retries on first clipboard op */
@@ -1291,6 +1301,8 @@ TkWaylandInitialize(Tcl_Interp *interp)
     glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_TRUE);
     glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE);
     glfwWindowHint(GLFW_SCALE_FRAMEBUFFER, GLFW_TRUE);
+    glfwWindowHint(GLFW_DECORATED, tkWaylandServerDecorations ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, tkWaylandServerDecorations ? GLFW_FALSE : GLFW_TRUE);
     if (waylandAppId) {
         glfwWindowHintString(GLFW_WAYLAND_APP_ID, waylandAppId);
     }
@@ -1540,6 +1552,8 @@ TkWaylandCreateWindow(
             glfwWindowHint(GLFW_FOCUS_ON_SHOW,         GLFW_TRUE);
             glfwWindowHint(GLFW_AUTO_ICONIFY,          GLFW_FALSE);
             glfwWindowHint(GLFW_SCALE_FRAMEBUFFER,     GLFW_TRUE);
+            glfwWindowHint(GLFW_DECORATED, tkWaylandServerDecorations ? GLFW_TRUE : GLFW_FALSE);
+            glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, tkWaylandServerDecorations ? GLFW_FALSE : GLFW_TRUE);
             TkWaylandSyncAppId(winPtr->mainPtr->interp);
             if (waylandAppId) {
                 glfwWindowHintString(GLFW_WAYLAND_APP_ID, waylandAppId);
@@ -1577,6 +1591,8 @@ TkWaylandCreateWindow(
         glfwWindowHint(GLFW_FOCUS_ON_SHOW,         GLFW_TRUE);
         glfwWindowHint(GLFW_AUTO_ICONIFY,          GLFW_FALSE);
         glfwWindowHint(GLFW_SCALE_FRAMEBUFFER,     GLFW_TRUE);
+            glfwWindowHint(GLFW_DECORATED, tkWaylandServerDecorations ? GLFW_TRUE : GLFW_FALSE);
+            glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, tkWaylandServerDecorations ? GLFW_FALSE : GLFW_TRUE);
         TkWaylandSyncAppId(winPtr->mainPtr->interp);
         if (waylandAppId) {
             glfwWindowHintString(GLFW_WAYLAND_APP_ID, waylandAppId);
@@ -1872,7 +1888,8 @@ TkWaylandBeginDraw(
         return TCL_ERROR;
     }
     /* The toplevel is below its menubar in the GLFW window. */
-    y += TkWaylandMenubarOffset(winPtr);
+    x += TkWaylandChromeOffsetX(winPtr);
+    y += TkWaylandChromeOffset(winPtr);
     DEBUG_LOG("BeginDraw: %s in toplevel %s with offset (%d, %d)",
 	    Tk_PathName(childPtr), Tk_PathName(winPtr), (int)x, (int)y);
 
@@ -1967,7 +1984,7 @@ TkWaylandBeginDraw(
                 && openFrame.scale == scale
                 && openFrame.width == Tk_Width(winPtr)
                 && openFrame.height == Tk_Height(winPtr)
-                        + TkWaylandMenubarOffset(winPtr)) {
+                        + TkWaylandChromeOffset(winPtr)) {
             dcPtr->vg = infoPtr->vg;
             dcPtr->drawable = drawable;
             dcPtr->glfwWindow = glfwWindow;
@@ -1981,8 +1998,9 @@ TkWaylandBeginDraw(
         TkWaylandFlushOpenFrame();
     }
     infoPtr->flags |= TKWL_IS_DRAWING;
-    nvgBeginFrame(dcPtr->vg, Tk_Width(winPtr),
-            Tk_Height(winPtr) + TkWaylandMenubarOffset(winPtr), scale);
+    nvgBeginFrame(dcPtr->vg,
+            Tk_Width(winPtr) + TkWaylandChromeExtraWidth(winPtr),
+            Tk_Height(winPtr) + TkWaylandChromeExtraHeight(winPtr), scale);
     TkWaylandApplyGC(dcPtr->vg, gc);
     nvgTranslate(dcPtr->vg, x, y);
     /*
@@ -2009,8 +2027,8 @@ TkWaylandBeginDraw(
     openFrame.interp = (winPtr->mainPtr != NULL)
             ? winPtr->mainPtr->interp : NULL;
     openFrame.scale = scale;
-    openFrame.width = Tk_Width(winPtr);
-    openFrame.height = Tk_Height(winPtr) + TkWaylandMenubarOffset(winPtr);
+    openFrame.width = Tk_Width(winPtr) + TkWaylandChromeExtraWidth(winPtr);
+    openFrame.height = Tk_Height(winPtr) + TkWaylandChromeExtraHeight(winPtr);
     openFrame.draws = 1;
     dcPtr->winPtr = childPtr;
     return TCL_OK;
