@@ -104,6 +104,13 @@ static int		CreateNamedSystemFont(Tcl_Interp *interp,
 
 @implementation TKNSString
 
+- (instancetype)initWithTclObj:(Tcl_Obj *)objPtr
+{
+    Tcl_Size len;
+    const char *bytes = Tcl_GetStringFromObj(objPtr, &len);
+    return [self initWithTclUtfBytes:bytes length:len];
+}
+
 - (instancetype)initWithTclUtfBytes:(const void *)bytes
 		       length:(NSUInteger)len
 {
@@ -857,28 +864,25 @@ Tk_MeasureChars(
 }
 
 /* Wrappers from tkTextGrapheme.c. */
-extern int mojibake_grapheme_breaks(const char *buf, size_t byteLen,
-	unsigned char *breaks);
-
+extern int mojibake_grapheme_prev(const char *buf, size_t byteLen,
+				   size_t byteOffset, size_t *prevOffset);
+extern int mojibake_grapheme_next(const char *buf, size_t byteLen,
+				   size_t byteOffset, size_t *nextOffset);
 /*
  * ----------------------------------------------------------------------
  *
  * SnapToGraphemeBreak --
  *
- *	Largest grapheme break <= candidate, in Tcl byte offsets, or the
- *	first break > 0 if candidate lands inside the first cluster.
- *	Never returns a split cluster.
- *
- *	If the temporary break table cannot be allocated or the grapheme
- *	break computation fails, the function fails open and returns the
- *	(possibly mid-cluster) candidate offset unchanged.
+ *	Return the argest grapheme break <= candidate, in Tcl byte offsets.
+ *      If the grapheme break computation fails, the (possibly mid-cluster)
+ *      candidate offset is returned unchanged.
  *
  * Results:
  *	Returns a byte offset in [0, rangeLength] that lies on a grapheme
  *	cluster boundary, or the adjusted candidate on failure.
  *
  * Side effects:
- *	None; a temporary break table is allocated and freed.
+ *	None.
  *
  * ----------------------------------------------------------------------
  */
@@ -890,42 +894,24 @@ SnapToGraphemeBreak(
     Tcl_Size rangeLength,
     Tcl_Size candidateBytes)
 {
-    unsigned char *breaks;
-    Tcl_Size snapped, i;
-
+    size_t snapped;
     if (candidateBytes <= 0 || rangeLength <= 0) {
 	return 0;
     }
     if (candidateBytes > rangeLength) {
 	candidateBytes = rangeLength;
     }
-    breaks = (unsigned char *) Tcl_Alloc((size_t) rangeLength + 1);
-    if (breaks == NULL) {
-	return candidateBytes;
-    }
-    if (!mojibake_grapheme_breaks(source + rangeStart,
-	    (size_t) rangeLength, breaks)) {
-	Tcl_Free((char *) breaks);
-	return candidateBytes;
-    }
-    snapped = 0;
-    for (i = 0; i <= rangeLength; i++) {
-	if (breaks[i] && i <= candidateBytes) {
-	    snapped = i;
-	} else if (i > candidateBytes) {
-	    break;
+    /*
+     * If mojibake_grapheme_prev is passed a positive offset it returns a
+     * strictly smaller value.  We want an offset <= candidateBytes.
+     */
+    if (mojibake_grapheme_prev(source + rangeStart, rangeLength,
+			       1 + candidateBytes, &snapped)) {
+	{
+	    return snapped;
 	}
     }
-    if (snapped == 0) {
-	for (i = 1; i <= rangeLength; i++) {
-	    if (breaks[i]) {
-		snapped = i;
-		break;
-	    }
-	}
-    }
-    Tcl_Free((char *) breaks);
-    return snapped;
+    return candidateBytes;
 }
 
 /*
@@ -1114,14 +1100,12 @@ Tk_MeasureCharsInContext(
 
     }
     /*
-     * Snap to a mojibake grapheme break. CTTypesetterSuggestLineBreak /
-     * SuggestClusterBreak use CoreText's break definition, which can
-     * end inside a mojibake cluster (ZWJ emoji, flags, base +
-     * combining marks). fit is Tcl bytes from rangeStart; snap it
-     * via the wrapper, which converts C0 80 (Tcl NUL) to strict
-     * UTF-8 before calling mojibake and remaps breaks back to
-     * Tcl offsets. Then re-derive index and re-measure the
-     * snapped prefix so width and byte count agree.
+     * Snap to a mojibake grapheme break using mojibake_grapheme_prev.
+     * CTTypesetterSuggestLineBreak / SuggestClusterBreak do not follow UAX
+     * #29 rules and may suggest breaks which are not at the first byte of an
+     * extended grapheme cluster.
+     * The value of fit is the number of Tcl bytes
+     * from rangeStart to the break.
      */
     {
 	Tcl_Size curFit = (TclUtfAtIndex(source, index) - source) - rangeStart;
@@ -1365,6 +1349,14 @@ TkpDrawAngledCharsInContext(
 
 	/* Full-context line covering the entire source string. */
 	full = CTTypesetterCreateLine(typesetter, CFRangeMake(0, fullLength));
+
+	/*
+	 * CoreText hangs the whitespace at the end of a right-to-left line
+	 * out of it, left of its origin, while Tk measures it as part of the
+	 * string: draw the line from the left side of its bounds.
+	 */
+
+	textX -= CTLineGetBoundsWithOptions(full, 0).origin.x;
 
 	/*
 	 * Compute the pixel x-offset of the start of our range within the

@@ -73,17 +73,17 @@ remains at \fB1.0\fR. This setting may not be honored on Wayland.
 \fB\-appearance\fR
 .
 Specifies whether the window is rendered in "dark mode".  Allowed values are
-\fBauto\fR, \fBlight\fR and \fBdark\fR, and may be abbreviated.  On macOS, if
-the setting is \fBauto\fR then the appearance of the window is controlled by
-the System Settings.  On Windows \fBauto\fR is equivalent to \fBlight\fR.
+\fBauto\fR, \fBlight\fR and \fBdark\fR, and may be abbreviated.  If the
+setting is \fBauto\fR then the appearance of the window is controlled by
+the System Settings.
 .RS
 .PP
-On X11 the system gives a window no appearance of its own, so the appearance
-of a window is the colour it is painted: \fBlight\fR and \fBdark\fR apply a
-palette, as \fBtk_setPalette\fR does, and the colours which go with the
-selection are left alone.  The option database which a palette is written to
-has no per-window scope, so on X11 this attribute belongs to the
-application: setting it on any window sets the appearance of them all.
+On X11 and Wayland the system gives a window no appearance of its own, so the
+appearance of a window is the colour it is painted: \fBlight\fR and \fBdark\fR
+apply a palette, as \fBtk_setPalette\fR does, and the colours which go with
+the selection are left alone.  The option database which a palette is written
+to has no per-window scope, so on X11 and Wayland this attribute belongs to
+the application: setting it on any window sets the appearance of them all.
 .PP
 \fBauto\fR is the default, and follows the desktop: the colour scheme it asks
 for through the XDG desktop portal, and the accent colour it offers, which
@@ -636,6 +636,7 @@ most modern window managers support.  A \fBwm iconbitmap\fR may exist
 simultaneously.  It is recommended to use not more than 2 icons, placing
 the larger icon first. This command also sets the panel icon for the
 application if the window manager or desktop environment supports it.
+It overrides the icon from the .desktop file installed with Tk, if any.
 .PP
 On Macintosh, the first image called is loaded into an OS-native icon
 format, and becomes the application icon in dialogs, the Dock, and
@@ -645,7 +646,14 @@ parameters as support for multiple sizes/resolutions on macOS is outside Tk's
 scope. Developers should use the largest icon they can support
 (preferably 512 pixels) to ensure smooth rendering on the Mac.
 .PP
-On Wayland, this command has no effect. Custom icons can specificed in the XDG-protocol .deskstop file.
+On Wayland, this command has no effect. The icon comes from
+the .desktop file matched against the window's app_id. For wish
+invocations without -name, the app_id is "tk", so the window matches
+the tk.desktop file installed with Tk, if it is installed in a
+directory searched by the desktop. An application that wants its own
+icon and taskbar grouping must be started with -name (see wish(1))
+or change its name with \fBtk appname\fR (see tk(n)) and ship its own
+.desktop file with a matching StartupWMClass.
 .RE
 .\" METHOD: iconposition
 .TP
@@ -677,7 +685,7 @@ an icon window;  this is needed in order to allow window managers to
 .QW own
 those events.
 Note that not all window managers support the notion of an icon window, and
-the concept is entirely meaningless on non-X11 platforms.
+the concept is entirely meaningless on non-X11 platforms including Wayland.
 .\" METHOD: manage
 .TP
 \fBwm manage \fIwidget\fR

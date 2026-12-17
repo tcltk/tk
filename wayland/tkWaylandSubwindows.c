@@ -226,13 +226,14 @@ void createClipShaders(TkWindow *winPtr) {
  *----------------------------------------------------------------------
  */
 
+MODULE_SCOPE void tkWaylandInvalidateClipRectsForTree(TkWindow *winPtr);
+
 MODULE_SCOPE void
 tkWaylandInvalidateClipRects(TkWindow *winPtr)
 {
     if (!winPtr) return;
-    if (winPtr->privatePtr) {
-        winPtr->privatePtr->clipDirty = 1;
-    }
+    /* Descendants are clipped to winPtr, so their masks are stale too. */
+    tkWaylandInvalidateClipRectsForTree(winPtr);
     TkWindow *parent = winPtr->parentPtr;
     while (parent) {
         if (parent->privatePtr) {
@@ -308,10 +309,26 @@ getBounds(
 {
     TkWindow *winPtr2 = winPtr;
     float x = 0, y = 0;
-    while (!Tk_IsTopLevel(winPtr2)) {
+    /*
+     * NULL-safe walk: the caller may hand us a window whose
+     * ancestor chain no longer reaches a toplevel -- e.g. the
+     * batched frame in tkWaylandInit.c flushes the clip mask of
+     * a previous widget, and that widget may have been destroyed
+     * between its EndDraw and this flush.  Walking past a NULL
+     * parent dereferences NULL in Tk_IsTopLevel and segfaults
+     * (this was the getBounds crash).  Stop at NULL and treat
+     * the menubar offset as 0: the mask is then drawn for the
+     * window's own bounds, which is the best we can do for a
+     * window that is going away.
+     */
+    while (winPtr2 != NULL && !Tk_IsTopLevel(winPtr2)) {
         x += winPtr2->changes.x;
 	y += winPtr2->changes.y;
 	winPtr2 = winPtr2->parentPtr;
+    }
+    /* The toplevel is below its menubar in the GLFW window. */
+    if (winPtr2 != NULL) {
+        y += TkWaylandMenubarOffset(winPtr2);
     }
     return (clipRect) {
         .x = scale * x,
@@ -381,6 +398,40 @@ void intersectRectWithRect(
 /*
  *----------------------------------------------------------------------
  *
+ * getVisibleBounds --
+ *
+ *	Like getBounds, but clipped to every ancestor up to the toplevel,
+ *	which is the part of the window that can actually appear on screen.
+ *
+ * Results:
+ *	The clipped rectangle; its width or height is 0 if nothing shows.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static clipRect
+getVisibleBounds(
+    TkWindow *winPtr,
+    float scale)
+{
+    clipRect rect = getBounds(winPtr, scale);
+    TkWindow *p;
+
+    for (p = winPtr; p != NULL && !Tk_IsTopLevel(p) && p->parentPtr != NULL;
+	    p = p->parentPtr) {
+	intersectRectWithRect(&rect, getBounds(p->parentPtr, scale));
+    }
+    rect.w = fmaxf(rect.w, 0);
+    rect.h = fmaxf(rect.h, 0);
+    return rect;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * addClipRect --
  *
  *	Adds a clipping rectangle for a subwindow to the buffer of the
@@ -409,7 +460,7 @@ addClipRect(
     if (data->clipRectCount >= data->clipRectBufferSize - 1) {
 	DEBUG_LOG("    Reallocating clipRects for %s", Tk_PathName(winPtr));
         data->clipRectBufferSize *= 2;
-        data->clipRectBuffer = ckrealloc(data->clipRectBuffer,
+        data->clipRectBuffer = (clipRect *)Tcl_Realloc(data->clipRectBuffer,
 	    data->clipRectBufferSize * sizeof(clipRect));
     }
     /*
@@ -418,7 +469,8 @@ addClipRect(
      * can use Tk coordinates with origin at the upper left corner.
      */
     int n = data->clipRectCount;
-    data->clipRectBuffer[data->clipRectCount++] = getBounds(subwinPtr, scale);
+    data->clipRectBuffer[data->clipRectCount++] =
+	    getVisibleBounds(subwinPtr, scale);
     DEBUG_LOG("    Adding clipRect for %s in %s: %.0fx%.0f+%.0f+%.0f",
 	   Tk_PathName(subwinPtr), Tk_PathName(winPtr),
 	   data->clipRectBuffer[n].w, data->clipRectBuffer[n].h,
@@ -449,7 +501,7 @@ addClipRect(
         }
         if (!keepExisting) {
             subwinPtr->privatePtr->container = Tk_WindowId(winPtr);
-            subwinPtr->privatePtr->containerRect = data->clipRectBuffer[n];
+            subwinPtr->privatePtr->containerRect = getBounds(subwinPtr, scale);
         }
     }
 }
@@ -603,6 +655,40 @@ appendVerticesForRect(
 }
 
 /*
+ * Is the window viewable: it and all its ancestors up to the toplevel are
+ * mapped?  A mapped window with an unmapped ancestor (such as an embedded
+ * window of an unmapped text widget) is not drawn, so other windows are
+ * not clipped around it.
+ */
+
+static int
+WindowIsViewable(
+    TkWindow *winPtr)
+{
+    for (; winPtr != NULL && !Tk_IsTopLevel(winPtr);
+	    winPtr = winPtr->parentPtr) {
+	if (!Tk_IsMapped(winPtr)) {
+	    return 0;
+	}
+    }
+    return 1;
+}
+
+
+/*
+ * Is the window input-only (TKWP_INPUT_ONLY): not drawn, so other windows
+ * are not clipped around it?
+ */
+
+static inline int
+IsInputOnly(
+    TkWindow *winPtr)
+{
+    return winPtr->privatePtr != NULL
+	    && (winPtr->privatePtr->flags & TKWP_INPUT_ONLY);
+}
+
+/*
  *----------------------------------------------------------------------
  *
  * updateClipRects --
@@ -639,10 +725,14 @@ void updateClipRects(
     clipRect extraRect = winPtr->privatePtr->boundsRect;
     if (extraRect.w > 0 && extraRect.h > 0) {
         TkWindow *winPtr2 = winPtr;
-        while (!Tk_IsTopLevel(winPtr2)) {
+        while (winPtr2 != NULL && !Tk_IsTopLevel(winPtr2)) {
             extraRect.x += winPtr2->changes.x;
             extraRect.y += winPtr2->changes.y;
             winPtr2 = winPtr2->parentPtr;
+        }
+        /* The toplevel is below its menubar in the GLFW window. */
+        if (winPtr2 != NULL) {
+            extraRect.y += TkWaylandMenubarOffset(winPtr2);
         }
         extraRect.x *= scale;
         extraRect.y *= scale;
@@ -653,10 +743,19 @@ void updateClipRects(
 
     /*
      * If the window is a non-toplevel child, clip to the bounds of its
-     * logical Tk parent.
+     * logical Tk parent.  A window which lies entirely outside its parent
+     * (such as an embedded window of a text widget on a line which is only
+     * partially visible) is not drawn at all, as on X11.
      */
+    int outsideParent = 0;
     if (!Tk_IsTopLevel(winPtr) && winPtr->parentPtr != NULL) {
-        clipRect parentBounds = getBounds(winPtr->parentPtr, scale);
+        TkWindow *parentPtr = winPtr->parentPtr;
+        clipRect parentBounds = getVisibleBounds(parentPtr, scale);
+        if (Tk_IsMapped(parentPtr) && Tk_Width(parentPtr) > 1
+                && Tk_Height(parentPtr) > 1 && bounds.w > 0 && bounds.h > 0
+                && disjoint(bounds, parentBounds)) {
+            outsideParent = 1;
+        }
         intersectRectWithRect(&effectiveBounds, parentBounds);
     }
 
@@ -683,7 +782,10 @@ void updateClipRects(
     bounds = effectiveBounds;
     DEBUG_LOG("effectiveBounds for %s: %.0fx%.0f+%.0f+%.0f (fb %dx%d)",
         Tk_PathName(winPtr), bounds.w, bounds.h, bounds.x, bounds.y, fbWidth, fbHeight);
-    if (bounds.w <= 0 || bounds.h <= 0) {
+    if (outsideParent) {
+	/* Clip everything away. */
+	bounds = (clipRect) {.x = 0, .y = 0, .w = 0, .h = 0};
+    } else if (bounds.w <= 0 || bounds.h <= 0) {
         DEBUG_LOG("COLLAPSED effectiveBounds for %s: %.0fx%.0f+%.0f+%.0f - using full bounds fallback",
             Tk_PathName(winPtr), effectiveBounds.w, effectiveBounds.h, effectiveBounds.x, effectiveBounds.y);
         bounds = getBounds(winPtr, scale);
@@ -692,12 +794,12 @@ void updateClipRects(
     for (TkWindow *childPtr = winPtr->childList;
 	 childPtr != NULL;
 	 childPtr = childPtr->nextPtr) {
-	if (!Tk_IsMapped(childPtr)) {
+	if (!Tk_IsMapped(childPtr) || IsInputOnly(childPtr)) {
 	     DEBUG_LOG("    UpdateClipRects: Not clipping unmapped child %s",
 		 Tk_PathName(childPtr));
 	     continue;
 	    }
-	if (!disjoint(bounds, getBounds(childPtr, scale))) {
+	if (!disjoint(bounds, getVisibleBounds(childPtr, scale))) {
 	    addClipRect(childPtr, winPtr, scale);
 	} else {
 	     DEBUG_LOG("    UpdateClipRects: Not clipping disjoint child %s",
@@ -761,9 +863,10 @@ void updateClipRects(
                     }
                     if (isAncestor) continue;
                 }
-                if (!Tk_IsMapped(cur) || Tk_IsTopLevel(cur)) continue;
+                if (Tk_IsTopLevel(cur) || !WindowIsViewable(cur)
+                        || IsInputOnly(cur)) continue;
                 {
-                    clipRect cb = getBounds(cur, scale);
+                    clipRect cb = getVisibleBounds(cur, scale);
                     if (cb.x >= bounds.x && cb.y >= bounds.y
                             && cb.x + cb.w <= bounds.x + bounds.w
                             && cb.y + cb.h <= bounds.y + bounds.h
@@ -781,8 +884,8 @@ void updateClipRects(
 	     sibPtr != NULL;
 	     sibPtr = sibPtr->nextPtr) {
 	    if (!Tk_IsTopLevel(sibPtr) &&
-		Tk_IsMapped(sibPtr) &&
-		!disjoint(bounds, getBounds(sibPtr, scale))) {
+		Tk_IsMapped(sibPtr) && !IsInputOnly(sibPtr) &&
+		!disjoint(bounds, getVisibleBounds(sibPtr, scale))) {
 	        addClipRect(sibPtr, winPtr, scale);
 	    }
 	}

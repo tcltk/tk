@@ -293,11 +293,11 @@ test wm-attributes-1.2.8 {-appearance, setting and querying} -setup {
     wm attributes . -appearance auto
     option clear
 } -result {dark light auto}
-test wm-attributes-1.2.9.1 {-appearance, the application's on X11} -constraints x11 \
-	-setup {
+test wm-attributes-1.2.9.1 {-appearance, the application's on X11 and Wayland} \
+	-constraints {notAqua notWin32} -setup {
     catch {destroy .t}
 } -body {
-    # On X11 a palette is written to the option database, which has no
+    # On X11 and Wayland a palette is written to the option database, which has no
     # per-window scope, so there is one appearance for the application.
     toplevel .t
     wm attributes .t -appearance dark

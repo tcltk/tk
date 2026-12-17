@@ -138,7 +138,7 @@ If the user selects a file, both \fBtk_getOpenFile\fR and
 user cancels the operation, both commands return the empty string.
 .SH "PLATFORM NOTES"
 .TP
-\fBX11\fR
+\fBX11 and Wayland\fR
 .
 If the \fBtk_strictMotif\fR variable is set, a Motif-style dialog
 implemented in Tk is shown.  Otherwise, if the desktop provides a file

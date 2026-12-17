@@ -67,7 +67,7 @@ Specifies a string to display as the title of the dialog box. If this
 option is not specified, then a default title will be displayed.
 .SH "PLATFORM NOTES"
 .TP
-\fBX11\fR
+\fBX11 and Wayland\fR
 .
 If the desktop provides a directory chooser through the XDG desktop portal
 (as KDE Plasma and GNOME do), the desktop's own dialog is shown; otherwise

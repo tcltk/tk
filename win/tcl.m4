@@ -950,10 +950,10 @@ AC_DEFUN([SC_CONFIG_CFLAGS], [
 #------------------------------------------------------------------------
 
 AC_DEFUN([SC_WITH_TCL], [
-    if test -d ../../tcl9.1$1/win;  then
-	TCL_BIN_DEFAULT=../../tcl9.1$1/win
+    if test -d ../../tcl9.2$1/win;  then
+	TCL_BIN_DEFAULT=../../tcl9.2$1/win
     else
-	TCL_BIN_DEFAULT=../../tcl9.1/win
+	TCL_BIN_DEFAULT=../../tcl9.2/win
     fi
 
     AC_ARG_WITH(tcl, [  --with-tcl=DIR          use Tcl 9.x binaries from DIR],

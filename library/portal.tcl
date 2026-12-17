@@ -1,8 +1,8 @@
 # portal.tcl --
 #
-#	Uses the XDG desktop portal (org.freedesktop.portal.*) on X11 to show
-#	the desktop's own file chooser and print dialog and to post
-#	notifications.  The D-Bus part is in unix/tkUnixPortal.c.
+#	Uses the XDG desktop portal (org.freedesktop.portal.*) on X11 and
+#	Wayland to show the desktop's own file chooser and print dialog and
+#	to post notifications.  The D-Bus part is in unix/tkUnixPortal.c.
 #
 # Copyright © 2026 Serhiy Storchaka
 #

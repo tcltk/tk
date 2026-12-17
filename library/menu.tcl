@@ -295,7 +295,7 @@ proc ::tk::MbPost {w {x {}} {y {}}} {
     if {$menu eq "" || ![winfo exists $menu]} {
 	return
     }
-    set tearoff [expr {[tk windowingsystem] eq "x11" \
+    set tearoff [expr {[tk windowingsystem] in {x11 wayland} \
 	    || [$menu cget -type] eq "tearoff"}]
     if {[string first $w $menu] != 0} {
 	return -code error -errorcode {TK MENUBUTTON POST_NONCHILD} \
@@ -338,7 +338,7 @@ proc ::tk::MbPost {w {x {}} {y {}}} {
     }
 
     set Priv(tearoff) $tearoff
-    if {$tearoff == 0 && [tk windowingsystem] ne "x11"} {
+    if {$tearoff == 0 && [tk windowingsystem] ni {x11 wayland}} {
 	# A native menu is already closed here. [Bug 2128087]
 	MenuUnpost {}
 	return
@@ -448,7 +448,7 @@ proc ::tk::MenuUnpost menu {
 	    }
 	    set Priv(menuBar) {}
 	}
-	if {[tk windowingsystem] ne "x11"} {
+	if {[tk windowingsystem] ni {x11 wayland}} {
 	    set Priv(tearoff) 0
 	}
     }
@@ -508,7 +508,7 @@ proc ::tk::MbButtonUp w {
 
     unset -nocomplain Priv(pressed)
     set menu [$w cget -menu]
-    set tearoff [expr {[tk windowingsystem] eq "x11" || \
+    set tearoff [expr {[tk windowingsystem] in {x11 wayland} || \
 	    ($menu ne "" && [winfo exists $menu] && [$menu cget -type] eq "tearoff")}]
     if {($tearoff != 0) && $Priv(postedMb) eq $w \
 	    && $Priv(inMenubutton) eq $w} {

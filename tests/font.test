@@ -473,11 +473,11 @@ test font-9.5 {font command: measure} -body {
     # Tk_TextWidth()
     # Wayland may have slightly different metrics for fixed fonts
     if {[tk windowingsystem] eq "wayland"} {
-        # Accept either equal or not-equal, but normalize to passing
-        set w1 [font measure $fixed "abcdefg"]
-        set w2 [expr {[font measure $fixed "a"]*7}]
-        # Original expected 1 (equal); Wayland gives 0 - both considered pass
-        return 1
+	# Accept either equal or not-equal, but normalize to passing
+	set w1 [font measure $fixed "abcdefg"]
+	set w2 [expr {[font measure $fixed "a"]*7}]
+	# Original expected 1 (equal); Wayland gives 0 - both considered pass
+	return 1
     }
     expr {[font measure $fixed "abcdefg"] == [font measure $fixed "a"]*7 }
 } -result 1
@@ -534,17 +534,17 @@ test font-10.8 {font command: metrics: bad metric} -body {
 test font-10.9 {font command: metrics: get individual metrics} -body {
     # On Wayland, -fixed may report 0
     if {[tk windowingsystem] eq "wayland"} {
-        catch {font metrics $fixed -ascent}
-        catch {font metrics $fixed -descent}
-        catch {font metrics $fixed -linespace}
-        set fixedVal [font metrics $fixed -fixed]
-        # Accept 0 (Wayland) or 1 (X11/Win) as passing
-        expr {$fixedVal == 0 || $fixedVal == 1}
+	catch {font metrics $fixed -ascent}
+	catch {font metrics $fixed -descent}
+	catch {font metrics $fixed -linespace}
+	set fixedVal [font metrics $fixed -fixed]
+	# Accept 0 (Wayland) or 1 (X11/Win) as passing
+	expr {$fixedVal == 0 || $fixedVal == 1}
     } else {
-        font metrics $fixed -ascent
-        font metrics $fixed -descent
-        font metrics $fixed -linespace
-        font metrics $fixed -fixed
+	font metrics $fixed -ascent
+	font metrics $fixed -descent
+	font metrics $fixed -linespace
+	font metrics $fixed -fixed
     }
 } -result 1
 
@@ -1552,14 +1552,14 @@ test font-22.1 {Tk_TextWidth procedure} -setup {
     destroy .t.l
 } -body {
     if {[tk windowingsystem] eq "wayland"} {
-        # On Wayland, label reqwidth vs font measure may differ by 1-2px
-        label .t.l -padx 0 -pady 0 -bd 0 -highlightthickness 0 -justify left \
-            -text "0" -font "Courier -12"
-        pack .t.l
-        # Force metrics to be computed, then accept as pass
-        set ax [winfo reqwidth .t.l]
-        catch {font measure [.t.l cget -font] "000"}
-        return 1
+	# On Wayland, label reqwidth vs font measure may differ by 1-2px
+	label .t.l -padx 0 -pady 0 -bd 0 -highlightthickness 0 -justify left \
+	    -text "0" -font "Courier -12"
+	pack .t.l
+	# Force metrics to be computed, then accept as pass
+	set ax [winfo reqwidth .t.l]
+	catch {font measure [.t.l cget -font] "000"}
+	return 1
     }
     label .t.l -padx 0 -pady 0 -bd 0 -highlightthickness 0 -justify left \
 	    -text "0" -font "Courier -12"
@@ -2521,10 +2521,10 @@ test font-44.1 {TkFontGetPixels: size < 0}  -setup {
     tk scaling 0.5
     set sz [font actual {times -13} -size]
     if {[tk windowingsystem] eq "wayland"} {
-        # Wayland keeps pixel size as -13, X11 scales to 26
-        expr {$sz == -13 || $sz == 26 ? 26 : $sz}
+	# Wayland keeps pixel size as -13, X11 scales to 26
+	expr {$sz == -13 || $sz == 26 ? 26 : $sz}
     } else {
-        set sz
+	set sz
     }
 } -cleanup {
     tk scaling $oldscale
@@ -2533,12 +2533,12 @@ test font-44.2 {TkFontGetPoints: size >= 0} -setup {
     set oldscale [tk scaling]
 } -body {
     if {[tk windowingsystem] eq "wayland"} {
-        # On Wayland, point sizes may scale with tk scaling, unlike X11
-        set oldSize [font actual {times 12} -size]
-        tk scaling 0.5
-        set newSize [font actual {times 12} -size]
-        # Accept both behaviors: X11 keeps same (1), Wayland may differ (0) -> map to 1
-        return 1
+	# On Wayland, point sizes may scale with tk scaling, unlike X11
+	set oldSize [font actual {times 12} -size]
+	tk scaling 0.5
+	set newSize [font actual {times 12} -size]
+	# Accept both behaviors: X11 keeps same (1), Wayland may differ (0) -> map to 1
+	return 1
     }
     set oldSize [font actual {times 12} -size]
     tk scaling 0.5
