@@ -405,10 +405,16 @@ InitFont(
     fontPtr->screen = Tk_ScreenNumber(tkwin);
     fontPtr->colormap = Tk_Colormap(tkwin);
     fontPtr->visual = Tk_Visual(tkwin);
-    fontPtr->ftDraw = 0;
-    fontPtr->ftDraw2 = 0;
+    fontPtr->ftDraw = XftDrawCreate(Tk_Display(tkwin), None,
+	    Tk_Visual(tkwin), Tk_Colormap(tkwin));
+    fontPtr->ftDraw2 = XftDrawCreate(Tk_Display(tkwin), None,
+	    Tk_Visual(tkwin), Tk_Colormap(tkwin));
     fontPtr->ncolors = 0;
     fontPtr->firstColor = -1;
+
+    if (!fontPtr->ftDraw || !fontPtr->ftDraw2) {
+	goto error;
+    }
 
     /*
      * Fill in platform-specific fields of TkFont.
@@ -1091,10 +1097,7 @@ Tk_DrawChars(
 	}
     }
     DEBUG(("Switch to drawable 0x%lx\n", drawable));
-    if (fontPtr->ftDraw == 0) {
-	fontPtr->ftDraw = XftDrawCreate(display, drawable,
-		fontPtr->visual, fontPtr->colormap);
-    } else {
+    {
 	Tk_ErrorHandler handler =
 		Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
 
@@ -1106,10 +1109,7 @@ Tk_DrawChars(
     }
     if (xftcolor2) {
 	DEBUG(("Switch to drawable 0x%lx\n", drawable2));
-	if (fontPtr->ftDraw2 == 0) {
-	    fontPtr->ftDraw2 = XftDrawCreate(display, drawable2,
-		    fontPtr->visual, fontPtr->colormap);
-	} else {
+	{
 	    Tk_ErrorHandler handler =
 		    Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
 
@@ -1340,10 +1340,7 @@ TkDrawAngledChars(
 	}
     }
     DEBUG(("Switch to drawable 0x%lx\n", drawable));
-    if (fontPtr->ftDraw == 0) {
-	fontPtr->ftDraw = XftDrawCreate(display, drawable,
-		fontPtr->visual, fontPtr->colormap);
-    } else {
+    {
 	Tk_ErrorHandler handler =
 		Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
 
@@ -1355,10 +1352,7 @@ TkDrawAngledChars(
     }
     if (xftcolor2) {
 	DEBUG(("Switch to drawable 0x%lx\n", drawable2));
-	if (fontPtr->ftDraw2 == 0) {
-	    fontPtr->ftDraw2 = XftDrawCreate(display, drawable2,
-		    fontPtr->visual, fontPtr->colormap);
-	} else {
+	{
 	    Tk_ErrorHandler handler =
 		    Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
 
