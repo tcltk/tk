@@ -1090,8 +1090,8 @@ Tk_DrawChars(
 	    Tk_FreePixmap(display, tiledStipple);
 	}
     }
+    DEBUG(("Switch to drawable 0x%lx\n", drawable));
     if (fontPtr->ftDraw == 0) {
-	DEBUG(("Switch to drawable 0x%lx\n", drawable));
 	fontPtr->ftDraw = XftDrawCreate(display, drawable,
 		fontPtr->visual, fontPtr->colormap);
     } else {
@@ -1105,8 +1105,8 @@ Tk_DrawChars(
 	XftDrawSetClip(fontPtr->ftDraw, tsdPtr->clipRegion);
     }
     if (xftcolor2) {
+	DEBUG(("Switch to drawable 0x%lx\n", drawable2));
 	if (fontPtr->ftDraw2 == 0) {
-	    DEBUG(("Switch to drawable 0x%lx\n", drawable2));
 	    fontPtr->ftDraw2 = XftDrawCreate(display, drawable2,
 		    fontPtr->visual, fontPtr->colormap);
 	} else {
@@ -1339,8 +1339,8 @@ TkDrawAngledChars(
 	    Tk_FreePixmap(display, tiledStipple);
 	}
     }
+    DEBUG(("Switch to drawable 0x%lx\n", drawable));
     if (fontPtr->ftDraw == 0) {
-	DEBUG(("Switch to drawable 0x%lx\n", drawable));
 	fontPtr->ftDraw = XftDrawCreate(display, drawable,
 		fontPtr->visual, fontPtr->colormap);
     } else {
@@ -1354,8 +1354,8 @@ TkDrawAngledChars(
 	XftDrawSetClip(fontPtr->ftDraw, tsdPtr->clipRegion);
     }
     if (xftcolor2) {
+	DEBUG(("Switch to drawable 0x%lx\n", drawable2));
 	if (fontPtr->ftDraw2 == 0) {
-	    DEBUG(("Switch to drawable 0x%lx\n", drawable2));
 	    fontPtr->ftDraw2 = XftDrawCreate(display, drawable2,
 		    fontPtr->visual, fontPtr->colormap);
 	} else {
