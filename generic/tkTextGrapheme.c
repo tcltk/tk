@@ -789,10 +789,7 @@ TkGraphemeCannotStartLine(
     if (cp >= 0x0EC8 && cp <= 0x0ECD) return 1;
     if (cp >= 0x17C6 && cp <= 0x17D3) return 1;
     if (cp == 0x17DD) return 1;
-    if (cp >= 0x102D && cp <= 0x1030) return 1;
-    if (cp >= 0x1032 && cp <= 0x1037) return 1;
-    if (cp >= 0x1039 && cp <= 0x103A) return 1;
-    if (cp >= 0x103D && cp <= 0x103E) return 1;
+    if (cp >= 0x102B && cp <= 0x103E) return 1; /* Myanmar dependent signs */
     return 0;
 }
 
@@ -1073,7 +1070,7 @@ TkGraphemeLastWordWrap(
 	     * space character or a hyphen, even if UAX#14 does not classify it
 	     * as a line break.
 	     */
-	    unsigned char c = u[-1];
+	    unsigned char c = u[i - 1];
 	    if (c == '-' || c == ' ' || (c >= '\t' && c <= '\r')) {
 		offset = i;
 	    }

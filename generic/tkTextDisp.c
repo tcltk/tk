@@ -1728,6 +1728,24 @@ BidiLeadingMarksLength(
 }
 
 /*
+ * BidiEndsStretch --
+ *
+ *	True if a chunk of direction runCls cannot join a base chunk of
+ *	direction baseCls. Zero means that no direction was determined, which
+ *	is the case for text without any RTL: such a stretch is LTR. Comparing
+ *	it literally ended the stretch before a combining mark whenever the
+ *	insertion cursor split a cluster, so the mark was shaped on its own.
+ */
+
+static bool
+BidiEndsStretch(
+    int baseCls,
+    int runCls)
+{
+    return runCls != 0 && runCls != (baseCls != 0 ? baseCls : BIDI_LTR);
+}
+
+/*
  *----------------------------------------------------------------------
  * BidiRunLength --
  *
@@ -2906,7 +2924,7 @@ LayoutDLine(
 		 * so keep full stretch on Windows when FG same. */
 		if (!IsSameFGStyle(
 			    tsdPtr->baseCharChunkPtr->stylePtr, chunkPtr->stylePtr)
-			|| (runCls != 0 && tsdPtr->baseDirClass != runCls)) {
+			|| BidiEndsStretch(tsdPtr->baseDirClass, runCls)) {
 		    FinalizeBaseChunk(NULL);
 		}
 #else
@@ -2916,7 +2934,7 @@ LayoutDLine(
 
 		if ((expectedX != x) || !IsSameFGStyle(
 			    tsdPtr->baseCharChunkPtr->stylePtr, chunkPtr->stylePtr)
-			|| (runCls != 0 && tsdPtr->baseDirClass != runCls)) {
+			|| BidiEndsStretch(tsdPtr->baseDirClass, runCls)) {
 		    FinalizeBaseChunk(NULL);
 		}
 #endif
