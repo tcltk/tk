@@ -10149,33 +10149,6 @@ WordBreakIndex(
 		}
 		Tcl_DStringAppend(&text, s->body.chars, s->size);
 	    }
-	    /*
-	     * The stretch text before the chunk also includes the part
-	     * of this same segment before byteOffset.  Omitting it
-	     * restarted the dictionary segmenter at the chunk start:
-	     * a selection/tag split in the middle of a segment (e.g. a
-	     * long spaceless Myanmar stretch) changed the forward-maximum
-	     * matching phase, so TkGraphemeLastWordWrap() returned a
-	     * different last break for the same logical line and the
-	     * whole paragraph re-wrapped every time the selection edge
-	     * moved.  Including the intra-segment prefix makes the
-	     * segmentation -- and therefore the break -- independent of
-	     * where the chunk was split.  prefixLen is the stretch-start
-	     * to chunk-start distance, and cut below is still
-	     * prefixLen + bytesThatFit, so the returned offset stays
-	     * relative to the chunk start.
-	     */
-	    if (byteOffset > 0) {
-		Tcl_DStringAppend(&text, segPtr->body.chars, byteOffset);
-	    }
-	    prefixLen = Tcl_DStringLength(&text);
-	} else if (byteOffset > 0) {
-	    /*
-	     * No line/stretch context: still do not restart the
-	     * segmenter at the chunk.  The segment start is the best
-	     * available stretch start.
-	     */
-	    Tcl_DStringAppend(&text, segPtr->body.chars, byteOffset);
 	    prefixLen = Tcl_DStringLength(&text);
 	}
     }
@@ -11349,42 +11322,9 @@ CharMeasureProc(
 				 * chunkPtr->x. */
 {
     int endX;
+#ifdef TK_LAYOUT_WITH_BASE_CHUNKS
     CharInfo *ciPtr = (CharInfo *)chunkPtr->clientData;
-    /*
-     * Bytes of this chunk to measure.  The historical numBytes-1
-     * excluded the trailing newline of the display line, but it
-     * cuts the last byte off every other chunk too: measuring
-     * one byte of a 2-byte e-acute decodes as a different,
-     * narrower character (U+00C3), so a click inside the e-acute
-     * reports the byte after it (1.1 instead of 1.0), and the
-     * same truncation splits a Myanmar character, so a click or
-     * drag in Myanmar text lands mid-character and the selection
-     * edge splits a syllable across two base chunks.  Strip
-     * exactly one byte, and only when the chunk really ends in
-     * a newline (one byte, never part of a cluster).
-     */
-    Tcl_Size end = chunkPtr->numBytes;
-    if (end > 0) {
-        const char *chars = NULL;
-#ifdef TK_LAYOUT_WITH_BASE_CHUNKS
-        if (ciPtr != NULL && ciPtr->baseChunkPtr != NULL
-                && ciPtr->baseChunkPtr->clientData != NULL) {
-            chars = Tcl_DStringValue(&((BaseCharInfo *)
-                    ciPtr->baseChunkPtr->clientData)->baseChars)
-                    + ciPtr->baseOffset;
-        } else if (ciPtr != NULL) {
-            chars = ciPtr->chars;
-        }
-#else
-        if (ciPtr != NULL) {
-            chars = ciPtr->chars;
-        }
-#endif
-        if (chars != NULL && chars[end - 1] == '\n') {
-            end--;
-        }
-    }
-#ifdef TK_LAYOUT_WITH_BASE_CHUNKS
+
     if (ciPtr->isRtl) {
 	/*
 	 * The font draws an RTL string with its first logical byte at the
@@ -11404,7 +11344,7 @@ CharMeasureProc(
 		bciPtr->unitWidth : chunkPtr->width;
 	int mirroredX = 2 * origin + unitWidth - x;
 	Tcl_Size n = CharChunkMeasureChars(chunkPtr, NULL, 0, 0,
-		end, chunkPtr->x, mirroredX, 0, &endX);
+		chunkPtr->numBytes-1, chunkPtr->x, mirroredX, 0, &endX);
 
 	if (n > 0 && bciPtr != NULL) {
 	    /*
@@ -11455,7 +11395,7 @@ CharMeasureProc(
     }
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 
-    return CharChunkMeasureChars(chunkPtr, NULL, 0, 0, end,
+    return CharChunkMeasureChars(chunkPtr, NULL, 0, 0, chunkPtr->numBytes-1,
 				 chunkPtr->x, x, 0, &endX); /* CHAR OFFSET */
 }
 
