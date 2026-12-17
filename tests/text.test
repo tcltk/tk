@@ -7909,10 +7909,10 @@ test text-42.1 {<<PrevWord>> stops at a one-character word before the cursor} -s
 } -result {2.3 2.0 1.4 1.2 1.0 {2.3 2.4}}
 # Known failure on Aqua: tcl_startOfPreviousWord treats end+1 as
 # end, so PrevWord from just after a one-character word skips it.
-test text-42.2 {<<PrevWord>> stops at a one-character word before the cursor, -locale tcl8} -constraints notAqua -setup {
+test text-42.2 {<<PrevWord>> stops at a one-character word before the cursor, -locale tcl8} -setup {
     text .t -locale tcl8
     set res {}
-} -constraints tcl905 -body {
+} -constraints {tcl905 notAqua} -body {
     .t insert end "a b c\nxy z"
     .t mark set insert end-1c
     for {set i 0} {$i < 5} {incr i} {
