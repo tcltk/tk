@@ -219,8 +219,7 @@ static glfwTkInfo* createGlfwTkInfo(
     glfwTkInfoList = infoPtr;
 
     infoPtr->vg = nvgCreateGLES3(NVG_ANTIALIAS
-				  | NVG_STENCIL_STROKES
-				  | NVG_DEBUG);
+				  | NVG_STENCIL_STROKES);
     if (!infoPtr->vg) {
         DEBUG_LOG("createGlfwTkInfo: nvgCreateGLES3() failed");
         glfwDestroyWindow(glfwWindow);
