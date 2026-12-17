@@ -297,6 +297,7 @@ typedef struct {
 
 typedef enum {
     WMATT_ALPHA,
+    WMATT_APPEARANCE,
     WMATT_FULLSCREEN,
     WMATT_TOPMOST,
     WMATT_TYPE,

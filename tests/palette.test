@@ -150,6 +150,42 @@ test palette-6.2 {tk_setPalette: an explicit colour is not derived} -setup {
     option clear
 } -result #123456
 
+test palette-5.3 {tk_setPalette: -priority leaves the user the say} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    # Below the priority a user's X resources have, a colour the database
+    # already answers for is kept and the palette supplies the rest.
+    option add *background #2e3436 userDefault
+    tk_setPalette -priority widgetDefault #d9d9d9
+    join [list [option get . background Background] \
+	    [option get . troughColor TroughColor]]
+} -cleanup {
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result "#2e3436 #c4c4c4"
+
+test palette-5.4 {tk_setPalette: a palette does not undo a higher one} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    # An entry is not replaced by one of lower priority, so this is not the
+    # way back to an earlier palette.
+    tk_setPalette #3c3c3c
+    tk_setPalette -priority widgetDefault #d9d9d9
+    frame .f
+    set result [.f cget -background]
+    destroy .f
+    set result
+} -cleanup {
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result #3c3c3c
+
+test palette-5.5 {tk_setPalette: -priority without a priority} -returnCodes error -body {
+    tk_setPalette -priority
+} -result {no priority given}
+
 #
 # Deriving the colours which no X resource supplied: ticket [807b2f8916].
 #
@@ -365,6 +401,108 @@ test palette-8.2 {tk_bisque: the colours of the palette} -setup {
 test palette-8.3 {tk_bisque: wrong number of arguments} -body {
     tk_bisque foo
 } -returnCodes error -result {wrong # args: should be "tk_bisque"}
+
+#
+# The appearance attribute, which applies a palette rather than computing
+# one.  Each test leaves the palette as it found it, by the same route the
+# attribute itself offers.
+#
+
+test palette-9.1 {SetAppearance: dark gives the application a dark palette} -constraints {notAqua notWin32} -body {
+    wm attributes . -appearance dark
+    frame .f
+    set result [list [winfo isdark .f] \
+	    [expr {$::ttk::theme::default::colors(-frame) ne "#d9d9d9"}]]
+    destroy .f
+    set result
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result {1 1}
+
+test palette-9.2 {SetAppearance: light gives it a light one} -constraints {notAqua notWin32} -body {
+    wm attributes . -appearance dark
+    wm attributes . -appearance light
+    frame .f
+    set result [winfo isdark .f]
+    destroy .f
+    set result
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result 0
+
+test palette-9.3 {SetAppearance: auto restores every colour} -constraints {notAqua notWin32} -body {
+    # Not a colour at a time: the whole palette, classic and themed, must
+    # come back as it was, including the colours Tk has compiled in rather
+    # than computed.
+    set before [list [::tk::CapturePalette] \
+	    [lsort [array get ::ttk::theme::default::colors]]]
+    wm attributes . -appearance dark
+    wm attributes . -appearance auto
+    set after [list [::tk::CapturePalette] \
+	    [lsort [array get ::ttk::theme::default::colors]]]
+    expr {$before eq $after}
+} -cleanup {
+    option clear
+} -result 1
+
+test palette-9.4 {SetAppearance: the accent survives a change of background} -constraints {notAqua notWin32} -body {
+    # The selection colour goes with a dark frame as well as a light one,
+    # and the classic widgets and the themed ones have each had their own.
+    set themed $::ttk::theme::default::colors(-selectbg)
+    entry .e
+    set classic [.e cget -selectbackground]
+    destroy .e
+    wm attributes . -appearance dark
+    entry .e
+    set result [list [expr {$::ttk::theme::default::colors(-selectbg) eq $themed}] \
+	    [expr {[.e cget -selectbackground] eq $classic}]]
+    destroy .e
+    set result
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result {1 1}
+
+test palette-9.5 {SetAppearance: the value may be abbreviated} -constraints {notAqua notWin32} -body {
+    wm attributes . -appearance d
+    wm attributes . -appearance
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result dark
+
+test palette-9.7 {the appearance keeps what the user asked for} -constraints {notAqua notWin32} -body {
+    # The option database is consulted before a window falls back on what
+    # the appearance would give it, as it is on the other platforms, so a
+    # colour the user chose is kept whoever asks for another.
+    option add *background #2e3436 userDefault
+    frame .before
+    wm attributes . -appearance light
+    frame .after
+    set result [join [list [.before cget -bg] [.after cget -bg]]]
+    destroy .before .after
+    set result
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result "#2e3436 #2e3436"
+
+test palette-9.8 {the appearance leaves alone what the user claimed above it} -constraints {notAqua notWin32} -body {
+    # A colour asked for above the priority the palette is written at is the
+    # user's, and the windows made before and after it must agree on it.
+    option add *background #2e3436 interactive
+    frame .before
+    wm attributes . -appearance light
+    frame .after
+    set result [join [list [.before cget -bg] [.after cget -bg]]]
+    destroy .before .after
+    set result
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result "#2e3436 #2e3436"
 
 #
 # TESTFILE CLEANUP

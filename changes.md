@@ -20,3 +20,4 @@ to the userbase.
 # 9.1 Features and Interfaces
  - New Wayland port, besides X11, macOS and Windows.
  - [Native dialogs and notifications on X11 and Wayland through the XDG desktop portal](https://core.tcl-lang.org/tips/doc/trunk/tip/763.md)
+ - [Dark appearance for Tk on X11 and Wayland](https://core.tcl-lang.org/tips/doc/trunk/tip/766.md)
