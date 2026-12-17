@@ -38,7 +38,17 @@ If \fInewName\fR is not specified, this command returns the name
 of the application (the name that may be used in \fBsend\fR
 commands to communicate with the application).
 If \fInewName\fR is specified, then the name of the application
-is changed to \fInewName\fR.
+is changed to \fInewName\fR. The application name is also the
+application identity used for taskbar grouping and .desktop file
+matching: on X11 it is the res_name of WM_CLASS for toplevels
+created after the change, and on Wayland it is the app_id of
+toplevels created after the change. Toplevels created before the
+change keep their previous identity. A wish invocation started
+without -name is identified as "tk" until its name is changed
+with this command or it was started with -name (see wish(1)).
+An application that wants its own icon and taskbar grouping
+must set its own name and ship its own .desktop file with a
+matching StartupWMClass; a .desktop file alone is not enough.
 If the given name is already in use, then a suffix of the form
 .QW "\fB #2\fR"
 or
@@ -51,7 +61,7 @@ capitals are assumed to be classes;  as a result, Tk may not
 be able to find some options for the application.
 If sends have been disabled by deleting the \fBsend\fR command,
 this command will reenable them and recreate the \fBsend\fR
-command. On Wayland, setting tk appname also sets the Wayland app_id, which is used by compositors for various things, including matching custom icons in a .desktop file.
+command.
 .\" METHOD: attribtable
 .TP
 \fBtk attribtable \fItableName\fR
@@ -176,7 +186,7 @@ state is returned.  This is turned on by default for the main display.
 \fBtk windowingsystem\fR
 .
 Returns the current Tk windowing system, one of
-\fBx11\fR (X11-based), \fBwin32\fR (MS Windows),
+\fBx11\fR (X11-based), \fBwin32\fR (MS Windows), \fBwayland\fR (Wayland),
 or \fBaqua\fR (macOS Aqua).
 .SH "SEE ALSO"
 attribtable(n), busy(n), fontchooser(n), print(n), send(n), sysnotify(n),
