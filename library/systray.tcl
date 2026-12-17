@@ -589,11 +589,15 @@ proc ::tk::sysnotify::sysnotify {title message} {
 	    }
 	}
 	"wayland" {
-		if {[info commands ::tk::sysnotify::_sysnotify] eq ""} {
-		_notifywindow $title $message
-		} else {
+	    if {[info commands ::tk::sysnotify::_sysnotify] ne ""} {
 		_sysnotify $title $message
-		}
+	    } elseif {[info commands ::tk::portal::_call] ne ""
+		    && [::tk::portal::Available Notification]
+		    && ![catch {::tk::portal::Notify $title $message}]} {
+		# Shown by the desktop through the portal.
+	    } else {
+		_notifywindow $title $message
+	    }
 	}
 	"aqua" {
 	    _sysnotify $title $message

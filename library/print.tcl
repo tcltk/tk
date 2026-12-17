@@ -1420,17 +1420,15 @@ proc ::tk::print {w} {
 	    tailcall ::tk::print::_print $w
 	}
 	"Canvas,x11" -
-	"Text,x11" {
+	"Text,x11" -
+	"Canvas,wayland" -
+	"Text,wayland" {
 	    if {$::tk_useNativeDialogs
 		    && [info commands ::tk::portal::_call] ne ""
 		    && [::tk::portal::Available Print]
 		    && [::tk::portal::Print $w] >= 0} {
 		return
 	    }
-	    tailcall ::tk::print::_print $w
-	}
-	"Canvas,wayland" -
-	"Text,wayland" {
 	    tailcall ::tk::print::_print $w
 	}
 	"Canvas,aqua" {

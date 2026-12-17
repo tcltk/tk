@@ -380,7 +380,7 @@ if {![llength [info commands tk_chooseColor]]} {
 # one where the application asked for Motif look and feel, and the dialog
 # implemented in Tk otherwise.  The dialog of the platform is a command of
 # its own, ::tk::NativeGetOpenFile and the like on Windows and macOS, and
-# the XDG desktop portal on X11.
+# the XDG desktop portal on X11 and Wayland.
 
 proc ::tk_getOpenFile {args} {
     if {$::tk_useNativeDialogs} {

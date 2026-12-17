@@ -528,7 +528,7 @@ WAYLAND_OBJS            = \
 
 # Re-use some unix files (the ones that are backend-agnostic)
 WAYLAND_UNIX_OBJS       = \
-    tkUnixPrint.o  tkUnixSysNotify.o
+    tkUnixPortal.o tkUnixPrint.o tkUnixSysNotify.o
 
 OBJS =  $(GENERIC_OBJS) $(WIDG_OBJS) $(CANV_OBJS) $(IMAGE_OBJS) $(TEXT_OBJS) \
 	$(STUB_OBJS) $(TTK_OBJS) \

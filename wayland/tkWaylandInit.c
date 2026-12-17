@@ -2455,6 +2455,7 @@ TkpInit(Tcl_Interp *interp)
     Tk_WaylandSetupTkNotifier();
     Tktray_Init(interp);
     SysNotify_Init(interp);
+    Portal_Init(interp);
     Cups_Init(interp);
     Icu_Init(interp);
     TkWaylandAccessibility_Init(interp);

@@ -943,7 +943,8 @@ CallCmd(
  *	Returns the portal identifier ("x11:XID") of the toplevel containing
  *	tkwin, so that a dialog is made transient for it.  The XID is that of
  *	the wrapper window, which carries the window manager properties.
- *	Returns "" if there is no such mapped toplevel.
+ *	Returns "" if there is no such mapped toplevel, and always on Wayland,
+ *	where the identifier would need the xdg-foreign protocol.
  *
  *----------------------------------------------------------------------
  */
@@ -954,6 +955,11 @@ GetParentHandle(
     char *buf,
     size_t size)
 {
+#ifdef TK_USE_WAYLAND
+    (void)tkwin;
+    (void)size;
+    buf[0] = '\0';
+#else
     TkWindow *winPtr = (TkWindow *)tkwin;
 
     buf[0] = '\0';
@@ -967,6 +973,7 @@ GetParentHandle(
 	    snprintf(buf, size, "x11:%lx", (unsigned long)wrapperPtr->window);
 	}
     }
+#endif
 }
 
 /*
