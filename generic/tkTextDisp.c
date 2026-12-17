@@ -10027,6 +10027,36 @@ WordBreakIndexNoDict(
     const char *p = segPtr->body.chars + byteOffset;
     Tcl_Size len = segPtr->size - byteOffset;
 
+    /*
+     * End-of-stretch: if this chunk consumes the rest of its segment
+     * and nothing text follows -- the next non-empty segment is a
+     * mark, image, or window, or there is no next segment at all --
+     * then the end of this chunk IS a break, exactly as the
+     * dictionary path reports it (its n == cut case).  Without
+     * this, the last space inside the chunk wins: e.g. in
+     * textDisp-24.22 the chunk "Sample text xxxxxxx yyyyyyy"
+     * ends at an embedded window, but NoDict returned the space
+     * after "xxxxxxx", so LayoutDLine broke there and "yyyyyyy"
+     * spilled onto the window's line (bbox 1.28 at x=82 instead
+     * of x=33).  When text does follow, the word continues and
+     * the last space below is the right answer, as before.
+     */
+    if (byteOffset + bytesThatFit >= segPtr->size) {
+	TkTextSegment *nextPtr;
+	bool nextIsText = false;
+
+	for (nextPtr = segPtr->nextPtr; nextPtr != NULL;
+		nextPtr = nextPtr->nextPtr) {
+	    if (nextPtr->size != 0) {
+		nextIsText = (nextPtr->typePtr == &tkTextCharType);
+		break;
+	    }
+	}
+	if (!nextIsText) {
+	    return bytesThatFit;
+	}
+    }
+
     if (bytesThatFit < len) {
 	len = bytesThatFit;
     }
@@ -10374,10 +10404,21 @@ TkTextCharLayoutProc(
 			Tcl_DStringLength(&measureString), lineOffset,
 			lineOffset + measBytes, chunkPtr->x, maxX,
 			TK_ISOLATE_END, &nextX);
-	    Tcl_DStringFree(&measureString);
 	    if (bytesThatFit < measBytes || measBytes >= maxBytes) {
 		break;
+		/*
+		 * Do NOT free measureString here: the grapheme snap and
+		 * the nothing-fits path below still use measureLine and
+		 * Tcl_DStringLength(&measureString).  Freeing it first
+		 * made those paths measure a freed string (length 0),
+		 * so a cluster that fit nothing -- e.g. a ZWJ emoji at
+		 * width 2 -- measured 0 bytes, the layout proc returned
+		 * 0, the display line advanced 0 bytes, and the caller
+		 * looped on the same line forever.  The free at the end
+		 * of this function is the one that frees it.
+		 */
 	    }
+	    Tcl_DStringFree(&measureString);
 	    measBytes = measBytes * 2 > maxBytes ? maxBytes : measBytes * 2;
 	}
     }
