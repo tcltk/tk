@@ -10446,6 +10446,16 @@ TkTextCharLayoutProc(
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 
     /*
+     * A font engine may round the measured range up to the end of a shaping
+     * cluster which the insertion cursor or a tag boundary splits. Without
+     * this limit the chunk is taken for a partial one and the line ends.
+     */
+
+    if (bytesThatFit > maxBytes) {
+	bytesThatFit = maxBytes;
+    }
+
+    /*
      * mojibake integration: CharChunkMeasureChars() and the shaping
      * backend it drives (HarfBuzz/SheenBidi/CoreText/Uniscribe) measure
      * and break in codepoint / shaping-run units, which are not
@@ -11413,8 +11423,23 @@ CharMeasureProc(
     }
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 
-    return CharChunkMeasureChars(chunkPtr, NULL, 0, 0, chunkPtr->numBytes-1,
-				 chunkPtr->x, x, 0, &endX); /* CHAR OFFSET */
+    {
+	Tcl_Size n = CharChunkMeasureChars(chunkPtr, NULL, 0, 0,
+		chunkPtr->numBytes-1, chunkPtr->x, x, 0, &endX);
+
+	/*
+	 * The last byte was left out, but a font engine may round the range
+	 * up to a whole cluster. The answer must still be inside the chunk.
+	 */
+
+	if (n >= chunkPtr->numBytes) {
+	    const char *chars =
+		    ((CharInfo *) chunkPtr->clientData)->chars;
+
+	    n = Tcl_UtfPrev(chars + chunkPtr->numBytes, chars) - chars;
+	}
+	return n; /* CHAR OFFSET */
+    }
 }
 
 /*
