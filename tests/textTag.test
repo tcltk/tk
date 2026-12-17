@@ -332,6 +332,49 @@ test textTag-1.37 {configuration options} -body {
 } -cleanup {
     .t tag configure x -underlinefg [lindex [.t tag configure x -underlinefg] 3]
 } -returnCodes error -result {unknown color name "stupid"}
+test textTag-1.40 {tag configuration options} -body {
+    .t tag configure x -elide yes
+    .t tag cget x -elide
+} -cleanup {
+    .t tag configure x -elide [lindex [.t tag configure x -elide] 3]
+} -result 1
+test textTag-1.41 {configuration options} -body {
+    .t tag configure x -elide stupid
+} -cleanup {
+    .t tag configure x -elide [lindex [.t tag configure x -elide] 3]
+} -returnCodes error -result {expected boolean value or "" but got "stupid"}
+test textTag-1.42 {tag configuration options} -body {
+    .t tag configure x -tabstyle wordprocessor
+    .t tag cget x -tabstyle
+} -cleanup {
+    .t tag configure x -tabstyle [lindex [.t tag configure x -tabstyle] 3]
+} -result {wordprocessor}
+test textTag-1.43 {configuration options} -body {
+    .t tag configure x -tabstyle stupid
+} -cleanup {
+    .t tag configure x -tabstyle [lindex [.t tag configure x -tabstyle] 3]
+} -returnCodes error -result {bad tabstyle "stupid": must be\
+	tabular, wordprocessor, or ""}
+test textTag-1.44 {tag configuration options} -body {
+    .t tag configure x -wrap word
+    .t tag cget x -wrap
+} -cleanup {
+    .t tag configure x -wrap [lindex [.t tag configure x -wrap] 3]
+} -result {word}
+test textTag-1.45 {configuration options} -body {
+    .t tag configure x -wrap stupid
+} -cleanup {
+    .t tag configure x -wrap [lindex [.t tag configure x -wrap] 3]
+} -returnCodes error -result {bad wrap "stupid": must be\
+	char, none, word, or ""}
+test textTag-1.46 {configuration options, -elide} -body {
+    .t tag configure x -elide 1
+    .t tag add x 2.0 2.5
+    list [.t count -chars 2.0 3.0] [.t count -displaychars 2.0 3.0]
+} -cleanup {
+    .t tag remove x 1.0 end
+    .t tag configure x -elide {}
+} -result {14 9}
 
 
 test textTag-2.1 {TkTextTagCmd - "add" option} -body {

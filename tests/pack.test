@@ -995,6 +995,13 @@ test pack-9.10 {window ordering} -setup {
     pack .pack.a .pack.c .pack.d .pack.b -after .pack.a
     pack content .pack
 } -result {.pack.a .pack.c .pack.d .pack.b}
+test pack-9.11 {window ordering, the deprecated "slaves"} -setup {
+    pack forget .pack.a .pack.b .pack.c .pack.d
+} -body {
+    pack .pack.a .pack.b .pack.c .pack.d -side top
+    pack .pack.a -after .pack.b
+    pack slaves .pack
+} -result {.pack.b .pack.a .pack.c .pack.d}
 
 test pack-10.1 {retaining/clearing configuration state} -setup {
     pack forget .pack.a .pack.b .pack.c .pack.d

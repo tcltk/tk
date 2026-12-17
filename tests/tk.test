@@ -227,6 +227,25 @@ test tk-8.1 {Test for ticket [1cc44617e2], see if TCL_LL_MODIFIER works as expec
     testprintf -21474836480
 } -result {-21474836480 18446744052234715136}
 
+test tk-10.1 {tk print: no arguments} -body {
+    tk print
+} -returnCodes error -result {wrong # args: should be "tk print w"}
+test tk-10.2 {tk print: too many arguments} -body {
+    tk print . .
+} -returnCodes error -result {wrong # args: should be "tk print w"}
+test tk-10.3 {tk print: window which does not exist} -body {
+    tk print .nonexistent
+} -returnCodes error -result {bad window path name ".nonexistent"}
+test tk-10.4 {tk print: unsupported class} -setup {
+    frame .f
+} -body {
+    list [catch {tk print .f} msg] $msg $::errorCode
+} -cleanup {
+    destroy .f
+    unset -nocomplain msg
+} -result {1 {widgets of class Frame are not supported on this platform}\
+	{TK PRINT CLASS_UNSUPPORTED}}
+
 #
 # TESTFILE CLEANUP
 #

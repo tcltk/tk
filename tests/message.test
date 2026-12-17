@@ -419,6 +419,17 @@ test message-1.39 {configuration options, fallback to default} -setup {
     destroy .m
 } -result {{} {} 0 0 0}
 
+test message-1.40 {configuration option: "takefocus"} -setup {
+    message .m -borderwidth 2 -highlightthickness 2 -font {Helvetica -12 bold}
+    pack .m
+    update
+} -body {
+    .m configure -takefocus "any string"
+    .m cget -takefocus
+} -cleanup {
+    destroy .m
+} -result {any string}
+
 
 test message-2.1 {Tk_MessageObjCmd procedure} -body {
     message
