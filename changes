@@ -8674,4 +8674,6 @@ Tk Cocoa 2.0: More drawing internals refinements (culler,walzer)
 
 2026-12-16 (bug) [6cc800] numeric parameter errors depending on whether string vs double/int rep (nijtmans)
 
+2026-12-17 (bug) [9ab6e3] disallow "wm forget ." (emiliano)
+
 - Released 8.6.19, Dec 18, 2026 - https://core.tcl-lang.org/tk/ for details
