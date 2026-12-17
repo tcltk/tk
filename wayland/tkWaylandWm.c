@@ -7877,7 +7877,8 @@ XResizeWindow(
 	  Tk_Width(winPtr->parentPtr), Tk_Height(winPtr->parentPtr));
     }
     DEBUG_LOG("XResizeWindow: Exposing content %s", Tk_PathName(winPtr));
-    TkWaylandQueueExposeEvent(winPtr, 0, 0,
+    /* As on X11, newly uncovered parts of descendants need redrawing too. */
+    TkWaylandExposeOverlapping(winPtr, 0, 0, NULL, 0, 0,
 	Tk_Width(winPtr), Tk_Height(winPtr));
     InvalidateClipAfterGeometryChange(winPtr);
     MarkSubtreeNeedsDisplay(winPtr);
@@ -7984,7 +7985,8 @@ XMoveResizeWindow(
 	  Tk_Width(winPtr->parentPtr), Tk_Height(winPtr->parentPtr));
     }
     DEBUG_LOG("XMoveResizeWindow: Exposing content %s", Tk_PathName(winPtr));
-    TkWaylandQueueExposeEvent(winPtr, 0, 0,
+    /* As on X11, newly uncovered parts of descendants need redrawing too. */
+    TkWaylandExposeOverlapping(winPtr, 0, 0, NULL, 0, 0,
 	Tk_Width(winPtr), Tk_Height(winPtr));
     InvalidateClipAfterGeometryChange(winPtr);
     MarkSubtreeNeedsDisplay(winPtr);
