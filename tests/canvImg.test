@@ -55,6 +55,75 @@ test canvImg-1.5 {options for image items} -constraints testImageType -setup {
     .c delete all
 	image delete foo
 } -result {-tags {} {} {} {i1 foo}}
+test canvImg-1.6 {options for image items} -constraints testImageType -setup {
+    image create test foo
+    .c delete all
+} -body {
+    .c create image 50 50 -activeimage foo -tags i1
+    list [.c itemconfigure i1 -activeimage] [.c itemcget i1 -activeimage]
+} -cleanup {
+    .c delete all
+    image delete foo
+} -result {{-activeimage {} {} {} foo} foo}
+test canvImg-1.7 {options for image items} -body {
+    .c create image 50 50 -activeimage unknown -tags i1
+} -cleanup {
+    .c delete all
+} -returnCodes error -result {image "unknown" doesn't exist}
+test canvImg-1.8 {options for image items} -constraints testImageType -setup {
+    image create test foo
+    .c delete all
+} -body {
+    .c create image 50 50 -disabledimage foo -tags i1
+    list [.c itemconfigure i1 -disabledimage] [.c itemcget i1 -disabledimage]
+} -cleanup {
+    .c delete all
+    image delete foo
+} -result {{-disabledimage {} {} {} foo} foo}
+test canvImg-1.9 {options for image items} -body {
+    .c create image 50 50 -disabledimage unknown -tags i1
+} -cleanup {
+    .c delete all
+} -returnCodes error -result {image "unknown" doesn't exist}
+test canvImg-1.10 {options for image items} -constraints testImageType -setup {
+    image create test foo
+    image create test bar
+    .c delete all
+} -body {
+    .c create image 50 50 -image foo -disabledimage bar -tags i1
+    .c itemconfigure i1 -activeimage bar
+    .c itemconfigure i1 -activeimage {} -disabledimage {}
+    list [.c itemcget i1 -activeimage] [.c itemcget i1 -disabledimage]
+} -cleanup {
+    .c delete all
+    image delete foo bar
+} -result {{} {}}
+test canvImg-1.11 {disabled image item shows -disabledimage} -constraints {
+    testImageType
+} -setup {
+    .c delete all
+    image create test foo -variable x
+    image create test bar -variable y
+    bar changed 0 0 0 0 80 60
+} -body {
+    .c create image 50 100 -image foo -disabledimage bar -state disabled \
+	    -anchor nw
+    set x {}
+    set y {}
+    set timer [after 500 {lappend y "timed out"}]
+    update idletasks
+    update
+    # On MacOS we need to wait for the test image display procedure to run.
+    while {"timed out" ni $y && [lindex $y end 1] ne "display"} {
+	vwait y
+    }
+    after cancel $timer
+    list [lsearch -inline -index 1 $x display] [lindex $y end]
+} -cleanup {
+    .c delete all
+    image delete foo bar
+    unset -nocomplain x y timer
+} -result {{} {bar display 0 0 80 60}}
 
 test canvImg-2.1 {CreateImage procedure} -body {
     .c create image 40

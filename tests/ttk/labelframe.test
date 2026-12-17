@@ -128,4 +128,59 @@ test labelframe-6.1 "Stacking order" -body {
     destroy .t
 } -result [list .t.x1 .t.lf .t.lb .t.x2]
 
+test labelframe-8.1 "-labelanchor option" -body {
+    ttk::labelframe .lf
+    set res [.lf cget -labelanchor]
+    foreach anchor {nw n ne en e es se s sw ws w wn} {
+	.lf configure -labelanchor $anchor
+	lappend res [.lf cget -labelanchor]
+    }
+    set res
+} -cleanup {
+    destroy .lf
+    unset -nocomplain res anchor
+} -result {nw nw n ne en e es se s sw ws w wn}
+test labelframe-8.2 "-labelanchor option: bad value" -body {
+    ttk::labelframe .lf -labelanchor center
+} -returnCodes error -result {Bad label anchor specification center}
+test labelframe-8.3 "-labelanchor option: label position" -setup {
+    ttk::labelframe .lf -width 200 -height 100
+    ttk::label .lf.l -text Label
+    ttk::frame .lf.f
+    .lf configure -labelwidget .lf.l
+    pack propagate .lf 0
+    pack .lf.f -fill both -expand 1
+    pack .lf
+} -body {
+    set res {}
+    foreach anchor {nw n ne en e es se s sw ws w wn} {
+	.lf configure -labelanchor $anchor
+	update
+	# The label's side is the side where the content area is farthest
+	# from the edge of the frame.
+	set w [winfo x .lf.f]
+	set n [winfo y .lf.f]
+	set e [expr {[winfo width .lf] - $w - [winfo width .lf.f]}]
+	set s [expr {[winfo height .lf] - $n - [winfo height .lf.f]}]
+	set pos [lindex [lsort -integer -stride 2 -index 1 -decreasing \
+		[list n $n s $s w $w e $e]] 0]
+	# Position of the label along the side: the third of the side which
+	# contains the center of the label.
+	if {$pos in {n s}} {
+	    set c [expr {3 * (2 * [winfo x .lf.l] + [winfo width .lf.l])}]
+	    set l [winfo width .lf]
+	    append pos [expr {$c < 2 * $l ? "w" : $c > 4 * $l ? "e" : ""}]
+	} else {
+	    set c [expr {3 * (2 * [winfo y .lf.l] + [winfo height .lf.l])}]
+	    set l [winfo height .lf]
+	    append pos [expr {$c < 2 * $l ? "n" : $c > 4 * $l ? "s" : ""}]
+	}
+	lappend res $pos
+    }
+    set res
+} -cleanup {
+    destroy .lf
+    unset -nocomplain res anchor n s w e pos c l
+} -result {nw n ne en e es se s sw ws w wn}
+
 tcltest::cleanupTests

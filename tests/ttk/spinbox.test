@@ -472,6 +472,52 @@ test spinbox-12.1 {auto-repeat stops when the command grabs} -setup {
     unset -nocomplain count done x y w h
 } -result 1
 
+test spinbox-13.1 "bbox command" -setup {
+    ttk::spinbox .sb
+    pack .sb
+    .sb insert end abc
+    update
+} -body {
+    lassign [.sb bbox 0] x0 y0 w0 h0
+    lassign [.sb bbox 1] x1 y1 w1 h1
+    list [expr {$w0 > 0 && $h0 > 0}] [expr {$x1 == $x0 + $w0}] \
+	[expr {$y1 == $y0}]
+} -cleanup {
+    destroy .sb
+    unset -nocomplain x0 y0 w0 h0 x1 y1 w1 h1
+} -result {1 1 1}
+test spinbox-13.2 "selection command" -setup {
+    ttk::spinbox .sb
+    .sb insert end abcdef
+} -body {
+    set res [.sb selection present]
+    .sb selection range 1 3
+    lappend res [.sb selection present] [selection get] \
+	[.sb index sel.first] [.sb index sel.last]
+    .sb selection clear
+    lappend res [.sb selection present]
+} -cleanup {
+    destroy .sb
+    unset -nocomplain res
+} -result {0 1 bc 1 3 0}
+test spinbox-13.3 "xview command" -setup {
+    ttk::spinbox .sb -width 10
+    pack .sb
+    .sb insert end [string repeat abcdefghij 10]
+    update
+} -body {
+    set res [lindex [.sb xview] 0]
+    .sb xview moveto 0.5
+    lappend res [lindex [.sb xview] 0]
+    .sb xview 0
+    lappend res [lindex [.sb xview] 0] [.sb index @0]
+    .sb xview scroll 5 units
+    lappend res [.sb index @0]
+} -cleanup {
+    destroy .sb
+    unset -nocomplain res
+} -result {0.0 0.5 0.0 0 5}
+
 tcltest::cleanupTests
 
 # Local variables:

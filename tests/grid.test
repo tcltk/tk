@@ -568,6 +568,15 @@ test grid-9.11 {content} -body {
 } -cleanup {
     grid_reset 9.11
 } -result {{0{.0-x .0}} {1{.1-x .1}} {2{.2-x .2}} 3{} 0{.0} {1{.1 .0-x}} {2{.2 .1-x}} 3{.2-x}}
+test grid-9.12 {content: the deprecated "slaves" is the same} -body {
+    foreach i {0 1 2} {
+	label .$i -text $i
+	grid .$i -row $i -column $i
+    }
+    list [grid slaves .] [grid slaves . -row 1] [grid slaves . -column 2]
+} -cleanup {
+    grid_reset 9.12
+} -result {{.2 .1 .0} .1 .2}
 
 # column/row configure
 test grid-10.1 {column/row configure} -body {

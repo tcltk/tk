@@ -330,4 +330,59 @@ test paned-unmapped-1 {Sash positions are kept while unmapped [b086bb1d61]} -set
     ttk::style configure Toolbutton -relief {}
 } -result 150
 
+test panedwindow-8.1 "panes command" -setup {
+    ttk::panedwindow .pw
+    ttk::label .pw.a
+    ttk::label .pw.b
+} -body {
+    set res [list [.pw panes]]
+    .pw add .pw.a
+    .pw add .pw.b
+    lappend res [.pw panes]
+    .pw forget .pw.a
+    lappend res [.pw panes]
+} -cleanup {
+    destroy .pw
+    unset -nocomplain res
+} -result {{} {.pw.a .pw.b} .pw.b}
+test panedwindow-8.2 "panes command: wrong # args" -setup {
+    ttk::panedwindow .pw
+} -body {
+    .pw panes x
+} -cleanup {
+    destroy .pw
+} -returnCodes error -result {wrong # args: should be ".pw panes "}
+
+test panedwindow-9.1 "identify sash" -setup {
+    ttk::panedwindow .pw -orient horizontal
+    .pw add [ttk::frame .pw.a -width 100 -height 100]
+    .pw add [ttk::frame .pw.b -width 100 -height 100]
+    pack .pw
+    update
+} -body {
+    set x [expr {[.pw sashpos 0] + 1}]
+    list [.pw identify $x 50] [.pw identify sash $x 50] \
+	[expr {[.pw identify element $x 50] ne ""}] \
+	[.pw identify 10 50] [.pw identify sash 10 50]
+} -cleanup {
+    destroy .pw
+    unset -nocomplain x
+} -result {0 0 1 {} {}}
+test panedwindow-9.2 "identify: bad arguments" -setup {
+    ttk::panedwindow .pw
+} -body {
+    set res {}
+    foreach args {1 {sash 1 2 3} {bogus 1 2} {sash a 1}} {
+	catch {.pw identify {*}$args} msg
+	lappend res $msg
+    }
+    join $res \n
+} -cleanup {
+    destroy .pw
+    unset -nocomplain res args msg
+} -result {wrong # args: should be ".pw identify ?what? x y"
+wrong # args: should be ".pw identify ?what? x y"
+bad option "bogus": must be element or sash
+expected integer but got "a"}
+
 tcltest::cleanupTests

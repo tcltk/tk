@@ -507,6 +507,99 @@ test winfo-14.4 {"winfo ismapped" command, new toplevel is mapped at idle time} 
     destroy .t
 } -result 1
 
+
+test winfo-16.1 {"winfo screencells" command} -body {
+    winfo screencells
+} -returnCodes error -result {wrong # args:\
+	should be "winfo screencells window"}
+test winfo-16.2 {"winfo screencells" command} -body {
+    winfo screencells gorp
+} -returnCodes error -result {bad window path name "gorp"}
+test winfo-16.3 {"winfo screencells" command} -body {
+    # The main window uses the default visual of the screen.
+    expr {[winfo screencells .] == [winfo cells .]}
+} -result 1
+
+
+test winfo-17.1 {"winfo screenvisual" command} -body {
+    winfo screenvisual
+} -returnCodes error -result {wrong # args:\
+	should be "winfo screenvisual window"}
+test winfo-17.2 {"winfo screenvisual" command} -body {
+    winfo screenvisual gorp
+} -returnCodes error -result {bad window path name "gorp"}
+test winfo-17.3 {"winfo screenvisual" command} -body {
+    expr {[winfo screenvisual .] in {directcolor grayscale pseudocolor
+	    staticcolor staticgray truecolor}}
+} -result 1
+test winfo-17.4 {"winfo screenvisual" command} -body {
+    # The main window uses the default visual of the screen.
+    expr {[winfo screenvisual .] eq [winfo visual .]}
+} -result 1
+
+
+test winfo-18.1 {"winfo vrootwidth" command} -body {
+    winfo vrootwidth
+} -returnCodes error -result {wrong # args:\
+	should be "winfo vrootwidth window"}
+test winfo-18.2 {"winfo vrootwidth" command} -body {
+    winfo vrootwidth gorp
+} -returnCodes error -result {bad window path name "gorp"}
+test winfo-18.3 {"winfo vrootwidth" command} -body {
+    set x [winfo vrootwidth .]
+    list [string is integer -strict $x] [expr {$x > 0}]
+} -result {1 1}
+test winfo-18.4 {"winfo vrootheight" command} -body {
+    winfo vrootheight
+} -returnCodes error -result {wrong # args:\
+	should be "winfo vrootheight window"}
+test winfo-18.5 {"winfo vrootheight" command} -body {
+    winfo vrootheight gorp
+} -returnCodes error -result {bad window path name "gorp"}
+test winfo-18.6 {"winfo vrootheight" command} -body {
+    set x [winfo vrootheight .]
+    list [string is integer -strict $x] [expr {$x > 0}]
+} -result {1 1}
+test winfo-18.7 {"winfo vrootx" command} -body {
+    winfo vrootx
+} -returnCodes error -result {wrong # args: should be "winfo vrootx window"}
+test winfo-18.8 {"winfo vrootx" command} -body {
+    string is integer -strict [winfo vrootx .]
+} -result 1
+test winfo-18.9 {"winfo vrooty" command} -body {
+    winfo vrooty
+} -returnCodes error -result {wrong # args: should be "winfo vrooty window"}
+test winfo-18.10 {"winfo vrooty" command} -body {
+    string is integer -strict [winfo vrooty .]
+} -result 1
+
+
+test winfo-19.1 {"winfo fpixels" command} -body {
+    winfo fpixels .
+} -returnCodes error -result {wrong # args:\
+	should be "winfo fpixels window number"}
+test winfo-19.2 {"winfo fpixels" command} -body {
+    winfo fpixels gorp 1
+} -returnCodes error -result {bad window path name "gorp"}
+test winfo-19.3 {"winfo fpixels" command} -body {
+    winfo fpixels . abc
+} -returnCodes error -result {bad screen distance "abc"}
+test winfo-19.4 {"winfo fpixels" command} -body {
+    # Unlike "winfo pixels", the result is not rounded.  It is computed
+    # through millimeters, so it can differ from 2.5 in the last digits.
+    list [expr {abs([winfo fpixels . 2.5] - 2.5) < 1e-9}] \
+	    [winfo pixels . 2.5]
+} -result {1 3}
+test winfo-19.5 {"winfo fpixels" command} -body {
+    list [expr {[winfo fpixels . 1i] == [winfo fpixels . 72p]}] \
+	    [expr {[winfo fpixels . 1c] == [winfo fpixels . 10m]}] \
+	    [expr {abs([winfo fpixels . 1i] - 2.54 * [winfo fpixels . 1c])
+		< 1e-9}]
+} -result {1 1 1}
+test winfo-19.6 {"winfo fpixels" command} -body {
+    expr {abs([winfo fpixels . 72p] - 72 * [tk scaling]) < 1e-9}
+} -result 1
+
 deleteWindows
 # cleanup
 cleanupTests

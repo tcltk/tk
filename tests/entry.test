@@ -629,6 +629,16 @@ test entry-1.58 {configuration option: "xscrollcommand" for entry} -setup {
 } -result {Some command}
 
 
+test entry-1.61 {configuration option: "vcmd" for entry} -setup {
+    pack [entry .e]
+} -body {
+    .e configure -vcmd "a command"
+    list [lindex [.e configure -vcmd] 0] [.e cget -vcmd] \
+	    [.e cget -validatecommand]
+} -cleanup {
+    destroy .e
+} -result {-validatecommand {a command} {a command}}
+
 
 test entry-2.1 {Tk_EntryCmd procedure} -body {
     entry

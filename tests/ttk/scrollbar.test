@@ -71,6 +71,50 @@ test scrollbar-1.3 "Change orientation" -body {
     expr {$h < $w}
 } -result 1
 
+test scrollbar-12.1 "delta and fraction commands" -setup {
+    ttk::scrollbar .s -orient horizontal
+    place .s -x 0 -y 0 -width 200
+    update
+    .s set 0.2 0.4
+} -body {
+    set d [.s delta 10 0]
+    list [expr {$d > 0}] [.s delta 0 10] \
+	[expr {abs([.s fraction 110 5] - [.s fraction 100 5] - $d) < 1e-9}] \
+	[expr {[.s fraction 0 5] < [.s fraction 100 5]}] \
+	[expr {[.s fraction 100 5] < [.s fraction 200 5]}]
+} -cleanup {
+    destroy .s
+    unset -nocomplain d
+} -result {1 0.0 1 1 1}
+test scrollbar-12.2 "delta and fraction commands: vertical scrollbar" -setup {
+    ttk::scrollbar .s -orient vertical
+    place .s -x 0 -y 0 -height 200
+    update
+    .s set 0.2 0.4
+} -body {
+    set d [.s delta 0 10]
+    list [expr {$d > 0}] [.s delta 10 0] \
+	[expr {abs([.s fraction 5 110] - [.s fraction 5 100] - $d) < 1e-9}]
+} -cleanup {
+    destroy .s
+    unset -nocomplain d
+} -result {1 0.0 1}
+test scrollbar-12.3 "delta command: wrong # args" -setup {
+    ttk::scrollbar .s
+} -body {
+    .s delta 0
+} -cleanup {
+    destroy .s
+} -returnCodes error -result {wrong # args: should be ".s delta dx dy"}
+test scrollbar-12.4 "fraction command: bad value" -setup {
+    ttk::scrollbar .s
+} -body {
+    .s fraction a b
+} -cleanup {
+    destroy .s
+} -returnCodes error -result {expected floating-point number but got "a"}
+
+
 #
 # Scale tests:
 #

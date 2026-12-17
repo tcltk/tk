@@ -473,6 +473,91 @@ test focusTcl-5.11 {tkFocusOK procedure, -takefocus "", check for bindings} -bod
     bind Frame <Key> {}
 } -result {.a .b}
 
+test focusTcl-6.1 {tk_focusFollowsMouse procedure, <Enter>} -setup {
+    set old [bind all <Enter>]
+    setup1 .
+    focus -force .a
+    update
+} -body {
+    tk_focusFollowsMouse
+    event generate .b.y <Enter> -detail NotifyAncestor
+    set result [focus]
+    event generate .c <Enter> -detail NotifyNonlinear
+    lappend result [focus]
+} -cleanup {
+    bind all <Enter> $old
+    cleanup1 .
+} -result {.b.y .c}
+
+test focusTcl-6.2 {tk_focusFollowsMouse procedure, other details} -setup {
+    set old [bind all <Enter>]
+    setup1 .
+    focus -force .a
+    update
+} -body {
+    tk_focusFollowsMouse
+    event generate .b.y <Enter> -detail NotifyVirtual
+    focus
+} -cleanup {
+    bind all <Enter> $old
+    cleanup1 .
+} -result {.a}
+
+test focusTcl-6.3 {tk_focusFollowsMouse procedure, old binding} -setup {
+    set old [bind all <Enter>]
+    set x {}
+    setup1 .
+    focus -force .a
+    update
+} -body {
+    bind all <Enter> {lappend x %W}
+    tk_focusFollowsMouse
+    event generate .c <Enter> -detail NotifyAncestor
+    list $x [focus]
+} -cleanup {
+    bind all <Enter> $old
+    cleanup1 .
+} -result {.c .c}
+
+test focusTcl-7.1 {tk_menuSetFocus procedure} -constraints x11 -setup {
+    setup1 .
+    focus -force .a
+    update
+    set ::tk::Priv(focus) {}
+    menu .m
+    .m add command -label x
+    .m post 0 0
+    update
+} -body {
+    tk_menuSetFocus .m
+    list [focus] $::tk::Priv(focus)
+} -cleanup {
+    set ::tk::Priv(focus) {}
+    .m unpost
+    destroy .m
+    cleanup1 .
+} -result {.m .a}
+
+test focusTcl-7.2 {tk_menuSetFocus procedure, focus already saved} \
+	-constraints x11 -setup {
+    setup1 .
+    focus -force .a
+    update
+    set ::tk::Priv(focus) .b
+    menu .m
+    .m add command -label x
+    .m post 0 0
+    update
+} -body {
+    tk_menuSetFocus .m
+    list [focus] $::tk::Priv(focus)
+} -cleanup {
+    set ::tk::Priv(focus) {}
+    .m unpost
+    destroy .m
+    cleanup1 .
+} -result {.m .b}
+
 
 . configure -takefocus 0 -highlightthickness 0
 option clear

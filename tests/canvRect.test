@@ -54,6 +54,150 @@ test canvRect-1.9 {configuration options: good value for -width} -body {
 test canvRect-1.10 {configuration options: bad value for -width} -body {
     .c itemconfigure test -width abc
 } -returnCodes error -result {bad screen distance "abc"}
+test canvRect-1.11 {configuration options: good value for -activedash} -body {
+    .c itemconfigure test -activedash {4 4}
+    list [.c itemcget test -activedash] \
+	    [lindex [.c itemconfigure test -activedash] 4]
+} -result {{4 4} {4 4}}
+test canvRect-1.12 {configuration options: bad value for -activedash} -body {
+    .c itemconfigure test -activedash xyz
+} -returnCodes error \
+	-result {expected integer in the range 1..255 but got "xyz"}
+test canvRect-1.13 {configuration options: good value for -activefill} -body {
+    .c itemconfigure test -activefill #00ff00
+    list [.c itemcget test -activefill] \
+	    [lindex [.c itemconfigure test -activefill] 4]
+} -result {{#00ff00} #00ff00}
+test canvRect-1.14 {configuration options: bad value for -activefill} -body {
+    .c itemconfigure test -activefill xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvRect-1.15 {configuration options: good value for -activeoutline} \
+	-body {
+    .c itemconfigure test -activeoutline #00ff00
+    list [.c itemcget test -activeoutline] \
+	    [lindex [.c itemconfigure test -activeoutline] 4]
+} -result {{#00ff00} #00ff00}
+test canvRect-1.16 {configuration options: bad value for -activeoutline} \
+	-body {
+    .c itemconfigure test -activeoutline xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvRect-1.17 {configuration options: good value for\
+	-activeoutlinestipple} -body {
+    .c itemconfigure test -activeoutlinestipple gray25
+    list [.c itemcget test -activeoutlinestipple] \
+	    [lindex [.c itemconfigure test -activeoutlinestipple] 4]
+} -result {gray25 gray25}
+test canvRect-1.18 {configuration options: bad value for\
+	-activeoutlinestipple} -body {
+    .c itemconfigure test -activeoutlinestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvRect-1.19 {configuration options: good value for -activestipple} \
+	-body {
+    .c itemconfigure test -activestipple gray25
+    list [.c itemcget test -activestipple] \
+	    [lindex [.c itemconfigure test -activestipple] 4]
+} -result {gray25 gray25}
+test canvRect-1.20 {configuration options: bad value for -activestipple} \
+	-body {
+    .c itemconfigure test -activestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvRect-1.21 {configuration options: good value for -activewidth} -body {
+    .c itemconfigure test -activewidth 3.0
+    list [.c itemcget test -activewidth] \
+	    [lindex [.c itemconfigure test -activewidth] 4]
+} -result {3.0 3.0}
+test canvRect-1.22 {configuration options: bad value for -activewidth} -body {
+    .c itemconfigure test -activewidth abc
+} -returnCodes error -result {bad screen distance "abc"}
+test canvRect-1.23 {configuration options: good value for -dashoffset} -body {
+    .c itemconfigure test -dashoffset 2
+    list [.c itemcget test -dashoffset] \
+	    [lindex [.c itemconfigure test -dashoffset] 4]
+} -result {2 2}
+test canvRect-1.24 {configuration options: bad value for -dashoffset} -body {
+    .c itemconfigure test -dashoffset xyz
+} -returnCodes error -result {bad screen distance "xyz"}
+test canvRect-1.25 {configuration options: good value for -disableddash} \
+	-body {
+    .c itemconfigure test -disableddash {4 4}
+    list [.c itemcget test -disableddash] \
+	    [lindex [.c itemconfigure test -disableddash] 4]
+} -result {{4 4} {4 4}}
+test canvRect-1.26 {configuration options: bad value for -disableddash} -body {
+    .c itemconfigure test -disableddash xyz
+} -returnCodes error \
+	-result {expected integer in the range 1..255 but got "xyz"}
+test canvRect-1.27 {configuration options: good value for -disabledfill} \
+	-body {
+    .c itemconfigure test -disabledfill #00ff00
+    list [.c itemcget test -disabledfill] \
+	    [lindex [.c itemconfigure test -disabledfill] 4]
+} -result {{#00ff00} #00ff00}
+test canvRect-1.28 {configuration options: bad value for -disabledfill} -body {
+    .c itemconfigure test -disabledfill xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvRect-1.29 {configuration options: good value for -disabledoutline} \
+	-body {
+    .c itemconfigure test -disabledoutline #00ff00
+    list [.c itemcget test -disabledoutline] \
+	    [lindex [.c itemconfigure test -disabledoutline] 4]
+} -result {{#00ff00} #00ff00}
+test canvRect-1.30 {configuration options: bad value for -disabledoutline} \
+	-body {
+    .c itemconfigure test -disabledoutline xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvRect-1.31 {configuration options: good value for\
+	-disabledoutlinestipple} -body {
+    .c itemconfigure test -disabledoutlinestipple gray25
+    list [.c itemcget test -disabledoutlinestipple] \
+	    [lindex [.c itemconfigure test -disabledoutlinestipple] 4]
+} -result {gray25 gray25}
+test canvRect-1.32 {configuration options: bad value for\
+	-disabledoutlinestipple} -body {
+    .c itemconfigure test -disabledoutlinestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvRect-1.33 {configuration options: good value for -disabledstipple} \
+	-body {
+    .c itemconfigure test -disabledstipple gray25
+    list [.c itemcget test -disabledstipple] \
+	    [lindex [.c itemconfigure test -disabledstipple] 4]
+} -result {gray25 gray25}
+test canvRect-1.34 {configuration options: bad value for -disabledstipple} \
+	-body {
+    .c itemconfigure test -disabledstipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvRect-1.35 {configuration options: good value for -disabledwidth} \
+	-body {
+    .c itemconfigure test -disabledwidth 3.0
+    list [.c itemcget test -disabledwidth] \
+	    [lindex [.c itemconfigure test -disabledwidth] 4]
+} -result {3.0 3.0}
+test canvRect-1.36 {configuration options: bad value for -disabledwidth} \
+	-body {
+    .c itemconfigure test -disabledwidth abc
+} -returnCodes error -result {bad screen distance "abc"}
+test canvRect-1.37 {configuration options: good value for -offset} -body {
+    .c itemconfigure test -offset 2,3
+    list [.c itemcget test -offset] \
+	    [lindex [.c itemconfigure test -offset] 4]
+} -result {2,3 2,3}
+test canvRect-1.38 {configuration options: bad value for -offset} -body {
+    .c itemconfigure test -offset xyz
+} -returnCodes error \
+	-result {bad offset "xyz": expected "x,y", "#x,y", n, ne, e, se, s,\
+	sw, w, nw, or center}
+test canvRect-1.39 {configuration options: good value for -outlineoffset} \
+	-body {
+    .c itemconfigure test -outlineoffset 2,3
+    list [.c itemcget test -outlineoffset] \
+	    [lindex [.c itemconfigure test -outlineoffset] 4]
+} -result {2,3 2,3}
+test canvRect-1.40 {configuration options: bad value for -outlineoffset} \
+	-body {
+    .c itemconfigure test -outlineoffset xyz
+} -returnCodes error \
+	-result {bad offset "xyz": expected "x,y", "#x,y", n, ne, e, se, s,\
+	sw, w, nw, or center}
 .c delete withtag all
 
 
