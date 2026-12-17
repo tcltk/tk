@@ -292,11 +292,15 @@ TkpDisplayButton(void *clientData)
     int imageXOffset = 0, imageYOffset = 0;
     int padX, padY, bd, hl;
 
+    /*
+     * Clear this before any early return: if it stays set, no later Expose
+     * or configure can ever schedule another redraw.
+     */
+    butPtr->flags &= ~REDRAW_PENDING;
+
     if (!tkwin || !Tk_IsMapped(tkwin)) {
         return;
     }
-
-    butPtr->flags &= ~REDRAW_PENDING;
 
     /* Background fill. */
     if (butPtr->state == STATE_ACTIVE && !Tk_StrictMotif(butPtr->tkwin)) {

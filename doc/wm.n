@@ -73,9 +73,9 @@ remains at \fB1.0\fR. This setting may not be honored on Wayland.
 \fB\-appearance\fR
 .
 Specifies whether the window is rendered in "dark mode".  Allowed values are
-\fBauto\fR, \fBlight\fR and \fBdark\fR, and may be abbreviated.  On macOS, if
-the setting is \fBauto\fR then the appearance of the window is controlled by
-the System Settings.  On Windows \fBauto\fR is equivalent to \fBlight\fR.
+\fBauto\fR, \fBlight\fR and \fBdark\fR, and may be abbreviated.  If the
+setting is \fBauto\fR then the appearance of the window is controlled by
+the System Settings.
 .RS
 .PP
 On X11 the system gives a window no appearance of its own, so the appearance

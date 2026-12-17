@@ -125,7 +125,7 @@ TCL_INCLUDES		= @TCL_INCLUDES@
 # for this version of Tk:
 TCL_BIN_DIR		= @TCL_BIN_DIR@
 
-# The linker flags needed to link in the Tcl library (ex: -ltcl9.1)
+# The linker flags needed to link in the Tcl library (ex: -ltcl9.2)
 TCL_LIB_FLAG		= @TCL_LIB_FLAG@
 
 # Flag, 1: we're building a shared lib, 0 we're not
@@ -498,7 +498,7 @@ X11_OBJS = tkUnix.o tkUnixAccessibility.o tkUnix3d.o tkUnixButton.o\
 	tkUnixFocus.o  $(FONT_OBJS) tkUnixInit.o tkUnixKey.o tkUnixMenu.o \
 	tkUnixMenubu.o tkUnixScale.o tkUnixScrlbr.o tkUnixSelect.o \
 	tkUnixSend.o tkUnixSysNotify.o tkUnixSysTray.o tkUnixWm.o tkUnixXId.o \
-	tkUnixPrint.o
+	tkUnixPortal.o tkUnixPrint.o
 
 AQUA_OBJS = tkMacOSXAccessibility.o tkMacOSXBitmap.o tkMacOSXButton.o tkMacOSXClipboard.o \
 	tkMacOSXColor.o tkMacOSXConfig.o tkMacOSXCursor.o tkMacOSXDebug.o \
@@ -528,7 +528,7 @@ WAYLAND_OBJS            = \
 
 # Re-use some unix files (the ones that are backend-agnostic)
 WAYLAND_UNIX_OBJS       = \
-    tkUnixPrint.o  tkUnixSysNotify.o
+    tkUnixPortal.o tkUnixPrint.o tkUnixSysNotify.o
 
 OBJS =  $(GENERIC_OBJS) $(WIDG_OBJS) $(CANV_OBJS) $(IMAGE_OBJS) $(TEXT_OBJS) \
 	$(STUB_OBJS) $(TTK_OBJS) \
@@ -639,7 +639,7 @@ X11_SRCS = \
 	$(UNIX_DIR)/tkUnixSelect.c $(UNIX_DIR)/tkUnixSend.c \
 	$(UNIX_DIR)/tkUnixSysNotify.c $(UNIX_DIR)/tkUnixSysTray.c \
 	$(UNIX_DIR)/tkUnixWm.c $(UNIX_DIR)/tkUnixXId.c \
-	$(UNIX_DIR)/tkUnixPrint.c \
+	$(UNIX_DIR)/tkUnixPortal.c $(UNIX_DIR)/tkUnixPrint.c \
 	$(UNIX_DIR)/tkUnixFont.c \
 	$(UNIX_DIR)/tkUnixRFont.c \
 	$(UNIX_DIR)/tkUnixBidiFont.c \
@@ -1575,6 +1575,9 @@ tkUnixMenu.o: $(UNIX_DIR)/tkUnixMenu.c
 tkUnixMenubu.o: $(UNIX_DIR)/tkUnixMenubu.c
 	$(CC) -c $(CC_SWITCHES) $(UNIX_DIR)/tkUnixMenubu.c
 
+tkUnixPortal.o: $(UNIX_DIR)/tkUnixPortal.c
+	$(CC) -c $(CC_SWITCHES) $(UNIX_DIR)/tkUnixPortal.c
+
 tkUnixPrint.o: $(UNIX_DIR)/tkUnixPrint.c
 	$(CC) -c $(CC_SWITCHES) $(CUPS_CFLAGS) $(UNIX_DIR)/tkUnixPrint.c
 
@@ -2168,7 +2171,7 @@ alldist: dist
 # This target creates the HTML folder for Tcl & Tk and places it
 # in DISTDIR/html.  It uses the tcltk-man2html.tcl tool from
 # the Tcl group's tool workspace.  It depends on the Tcl & Tk being
-# in directories called tcl9.1 & tk9.1 up two directories from the
+# in directories called tcl9.2 & tk9.2 up two directories from the
 # TOOL_DIR.
 #
 

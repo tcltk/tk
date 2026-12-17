@@ -368,12 +368,47 @@ test palette-7.14 {seedColors: the inactive selection follows a selection given 
 } -result 1
 
 #
+# tk_bisque sets the old "bisque" palette.
+#
+
+test palette-8.1 {tk_bisque: the windows take the bisque colours} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    frame .f
+    tk_bisque
+    frame .g
+    list [.f cget -background] [.g cget -background] \
+	    [. cget -background]
+} -cleanup {
+    destroy .f .g
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result {{#ffe4c4} #ffe4c4 #ffe4c4}
+
+test palette-8.2 {tk_bisque: the colours of the palette} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    tk_bisque
+    list $::tk::Palette(activeBackground) $::tk::Palette(selectBackground) \
+	    $::tk::Palette(troughColor) $::tk::Palette(foreground)
+} -cleanup {
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result {{#e6ceb1} #e6ceb1 #cdb79e black}
+
+test palette-8.3 {tk_bisque: wrong number of arguments} -body {
+    tk_bisque foo
+} -returnCodes error -result {wrong # args: should be "tk_bisque"}
+
+#
 # The appearance attribute, which applies a palette rather than computing
 # one.  Each test leaves the palette as it found it, by the same route the
 # attribute itself offers.
 #
 
-test palette-8.1 {SetAppearance: dark gives the application a dark palette} -constraints x11 -body {
+test palette-9.1 {SetAppearance: dark gives the application a dark palette} -constraints x11 -body {
     wm attributes . -appearance dark
     frame .f
     set result [list [winfo isdark .f] \
@@ -385,7 +420,7 @@ test palette-8.1 {SetAppearance: dark gives the application a dark palette} -con
     option clear
 } -result {1 1}
 
-test palette-8.2 {SetAppearance: light gives it a light one} -constraints x11 -body {
+test palette-9.2 {SetAppearance: light gives it a light one} -constraints x11 -body {
     wm attributes . -appearance dark
     wm attributes . -appearance light
     frame .f
@@ -397,7 +432,7 @@ test palette-8.2 {SetAppearance: light gives it a light one} -constraints x11 -b
     option clear
 } -result 0
 
-test palette-8.3 {SetAppearance: auto restores every colour} -constraints x11 -body {
+test palette-9.3 {SetAppearance: auto restores every colour} -constraints x11 -body {
     # Not a colour at a time: the whole palette, classic and themed, must
     # come back as it was, including the colours Tk has compiled in rather
     # than computed.
@@ -412,7 +447,7 @@ test palette-8.3 {SetAppearance: auto restores every colour} -constraints x11 -b
     option clear
 } -result 1
 
-test palette-8.4 {SetAppearance: the accent survives a change of background} -constraints x11 -body {
+test palette-9.4 {SetAppearance: the accent survives a change of background} -constraints x11 -body {
     # The selection colour goes with a dark frame as well as a light one,
     # and the classic widgets and the themed ones have each had their own.
     set themed $::ttk::theme::default::colors(-selectbg)
@@ -430,7 +465,7 @@ test palette-8.4 {SetAppearance: the accent survives a change of background} -co
     option clear
 } -result {1 1}
 
-test palette-8.5 {SetAppearance: the value may be abbreviated} -constraints x11 -body {
+test palette-9.5 {SetAppearance: the value may be abbreviated} -constraints x11 -body {
     wm attributes . -appearance d
     wm attributes . -appearance
 } -cleanup {
@@ -438,7 +473,7 @@ test palette-8.5 {SetAppearance: the value may be abbreviated} -constraints x11 
     option clear
 } -result dark
 
-test palette-8.7 {the appearance keeps what the user asked for} -constraints x11 -body {
+test palette-9.7 {the appearance keeps what the user asked for} -constraints x11 -body {
     # The option database is consulted before a window falls back on what
     # the appearance would give it, as it is on the other platforms, so a
     # colour the user chose is kept whoever asks for another.
@@ -454,7 +489,7 @@ test palette-8.7 {the appearance keeps what the user asked for} -constraints x11
     option clear
 } -result "#2e3436 #2e3436"
 
-test palette-8.8 {the appearance leaves alone what the user claimed above it} -constraints x11 -body {
+test palette-9.8 {the appearance leaves alone what the user claimed above it} -constraints x11 -body {
     # A colour asked for above the priority the palette is written at is the
     # user's, and the windows made before and after it must agree on it.
     option add *background #2e3436 interactive
