@@ -35,6 +35,12 @@
 #undef XDestroyImage
 #endif
 
+/*
+ * Deferred image deletion lives in tkWaylandInit.c; also declare it in
+ * tkWaylandInt.h.
+ */
+MODULE_SCOPE void       TkWaylandDeferImageDelete(NVGcontext *vg, int id);
+
 /* Forward declarations for XImage function pointers. */
 static int              DestroyImage(XImage *imagePtr);
 static unsigned long    ImageGetPixel(XImage *image, int x, int y);
@@ -342,7 +348,10 @@ _XInitImageFuncPtrs(
  *      Returns 0 on success, TCL_ERROR on failure.
  *
  * Side effects:
- *      Draws the target image block onto the drawable surface.
+ *      Draws the target image block onto the drawable surface. The
+ *      temporary NanoVG texture is released through
+ *      TkWaylandDeferImageDelete(), after the frame that draws it has
+ *      been ended or cancelled.
  *
  *----------------------------------------------------------------------
  */
@@ -451,16 +460,24 @@ TkpPutRGBAImage(
 
     /*
      * As in XCopyPlane: nvgFill() only queues the draw, it doesn't
-     * touch the GPU. The texture must stay alive until the frame is
-     * flushed (nvgEndFrame()) and NanoVG actually issues the
-     * textured draw call. EndDraw no longer flushes -- drawing
-     * stays queued across EndDraw -- so delete only after an
-     * explicit TkWaylandFlushOpenFrame(), or the queued draw
-     * references a deleted texture.
+     * touch the GPU. The texture must stay alive until the frame has
+     * been ended (nvgEndFrame()) or cancelled. TkWaylandFlushOpenFrame()
+     * has early returns that do neither, so deleting here could free a
+     * texture a queued draw still references (drawn black). Defer the
+     * deletion; it happens right after the frame is ended or cancelled.
      */
+    /*
+     * Defer BEFORE EndDraw/Flush: DrainPendingImages() runs inside
+     * those calls, right after nvgEndFrame()/nvgCancelFrame().
+     * Deferring afterwards left the entry pending into the next
+     * redraw, where an unrelated drain (e.g. a pixmap EndDraw)
+     * could delete the texture -- possibly a reused NanoVG image
+     * id -- while a queued window frame still referenced it,
+     * drawing the image black.
+     */
+    TkWaylandDeferImageDelete(dc.vg, imageId);
     TkWaylandEndDraw(&dc);
     TkWaylandFlushOpenFrame();
-    nvgDeleteImage(dc.vg, imageId);
 
     return 0;
 }
@@ -893,6 +910,9 @@ TkWaylandStippleDensity(
  *
  * Side effects:
  *      Draws the bitmap using NanoVG with foreground/background colors.
+ *      The temporary NanoVG texture is released through
+ *      TkWaylandDeferImageDelete(), after the frame that draws it has
+ *      been ended or cancelled.
  *
  *----------------------------------------------------------------------
  */
@@ -1034,12 +1054,22 @@ XCopyPlane(
      * texture bind and draw happen later, inside nvgEndFrame(), which
      * TkWaylandEndDraw() no longer calls: EndDraw only balances the
      * per-draw save, and drawing stays queued until
-     * TkWaylandFlushOpenFrame(). Deleting the image before that
-     * point destroys the GL texture before NanoVG ever issues the draw.
+     * TkWaylandFlushOpenFrame(). That flush can return without ending
+     * or cancelling the frame, so the image is deleted by
+     * TkWaylandDeferImageDelete() once the frame really is over.
      */
+    /*
+     * Defer BEFORE EndDraw/Flush: DrainPendingImages() runs inside
+     * those calls, right after nvgEndFrame()/nvgCancelFrame().
+     * Deferring afterwards left the entry pending into the next
+     * redraw, where an unrelated drain (e.g. a pixmap EndDraw)
+     * could delete the texture -- possibly a reused NanoVG image
+     * id -- while a queued window frame still referenced it,
+     * drawing the image black.
+     */
+    TkWaylandDeferImageDelete(dc.vg, imageId);
     TkWaylandEndDraw(&dc);
     TkWaylandFlushOpenFrame();
-    nvgDeleteImage(dc.vg, imageId);
 
     return Success;
 }
