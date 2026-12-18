@@ -465,8 +465,7 @@ TkpPutRGBAImage(
      * has early returns that do neither, so deleting here could free a
      * texture a queued draw still references (drawn black). Defer the
      * deletion; it happens right after the frame is ended or cancelled.
-     */
-    /*
+	 *
      * Defer BEFORE EndDraw/Flush: DrainPendingImages() runs inside
      * those calls, right after nvgEndFrame()/nvgCancelFrame().
      * Deferring afterwards left the entry pending into the next
@@ -1057,8 +1056,7 @@ XCopyPlane(
      * TkWaylandFlushOpenFrame(). That flush can return without ending
      * or cancelling the frame, so the image is deleted by
      * TkWaylandDeferImageDelete() once the frame really is over.
-     */
-    /*
+     * 
      * Defer BEFORE EndDraw/Flush: DrainPendingImages() runs inside
      * those calls, right after nvgEndFrame()/nvgCancelFrame().
      * Deferring afterwards left the entry pending into the next
