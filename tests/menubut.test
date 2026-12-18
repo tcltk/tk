@@ -338,6 +338,16 @@ test menubutton-1.58 {configuration options} -body {
 test menubutton-1.59 {configuration options} -body {
     .mb configure -wraplength 6x
 } -returnCodes error -result {expected screen distance but got "6x"}
+test menubutton-1.60 {configuration options} -body {
+    .mb configure -compound left
+    .mb cget -compound
+} -cleanup {
+    .mb configure -compound [lindex [.mb configure -compound] 3]
+} -result {left}
+test menubutton-1.61 {configuration options} -body {
+    .mb configure -compound bogus
+} -returnCodes error -result {bad compound "bogus": must be\
+	bottom, center, left, none, right, or top}
 
 #
 # COMMON TEST SETUP
@@ -1073,6 +1083,56 @@ test menubutton-14.2 {menu destroyed while it is posted - bug a4c72a04e3} -setup
 } -cleanup {
     destroy .t
 } -result {0 {}}
+
+test menubutton-15.1 {tk_optionMenu procedure} -setup {
+    unset -nocomplain ::optVar
+} -body {
+    set m [tk_optionMenu .mb ::optVar one two three]
+    list $m [winfo class .mb] [.mb cget -textvariable] $::optVar \
+	    [.mb cget -indicatoron] [.mb cget -direction] \
+	    [$m cget -tearoff] [$m index end]
+} -cleanup {
+    destroy .mb
+    unset -nocomplain ::optVar m
+} -result {.mb.menu Menubutton ::optVar one 1 flush 0 2}
+test menubutton-15.2 {tk_optionMenu procedure, entries} -setup {
+    unset -nocomplain ::optVar
+} -body {
+    set m [tk_optionMenu .mb ::optVar one two three]
+    set result {}
+    foreach i {0 1 2} {
+	lappend result [$m type $i] [$m entrycget $i -label] \
+		[$m entrycget $i -variable]
+    }
+    set result
+} -cleanup {
+    destroy .mb
+    unset -nocomplain ::optVar m result i
+} -result {radiobutton one ::optVar radiobutton two ::optVar\
+	radiobutton three ::optVar}
+test menubutton-15.3 {tk_optionMenu procedure, existing value is kept} -setup {
+    set ::optVar two
+} -body {
+    tk_optionMenu .mb ::optVar one two three
+    list $::optVar [.mb cget -text]
+} -cleanup {
+    destroy .mb
+    unset -nocomplain ::optVar
+} -result {two two}
+test menubutton-15.4 {tk_optionMenu procedure, selecting an entry} -setup {
+    unset -nocomplain ::optVar
+} -body {
+    set m [tk_optionMenu .mb ::optVar one two three]
+    $m invoke 2
+    list $::optVar [.mb cget -text]
+} -cleanup {
+    destroy .mb
+    unset -nocomplain ::optVar m
+} -result {three three}
+test menubutton-15.5 {tk_optionMenu procedure, wrong # args} -body {
+    tk_optionMenu .mb ::optVar
+} -returnCodes error -result {wrong # args: should be\
+	"tk_optionMenu w varName firstValue ?arg ...?"}
 
 #
 # TESTFILE CLEANUP

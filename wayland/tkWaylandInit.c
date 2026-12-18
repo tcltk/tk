@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <systemd/sd-bus.h>
 
 /*
  * TKWL_EARLY_EXPOSE_QUEUED is set the first time TkWaylandBeginDraw queues
@@ -219,8 +220,7 @@ static glfwTkInfo* createGlfwTkInfo(
     glfwTkInfoList = infoPtr;
 
     infoPtr->vg = nvgCreateGLES3(NVG_ANTIALIAS
-				  | NVG_STENCIL_STROKES
-				  | NVG_DEBUG);
+				  | NVG_STENCIL_STROKES);
     if (!infoPtr->vg) {
         DEBUG_LOG("createGlfwTkInfo: nvgCreateGLES3() failed");
         glfwDestroyWindow(glfwWindow);
@@ -402,10 +402,417 @@ IsUnmappedEmptyRoot(TkWindow *winPtr)
     return top->mainPtr && top == top->mainPtr->winPtr;
 }
 
+
 /*
- * ----------------------------------------------------------------------
+ * Batched NanoVG frame state --
+ *
+ * Batches NanoVG drawing across consecutive BeginDraw/EndDraw pairs for the
+ * same widget (matching toplevel, clip window, scale, and size), instead of
+ * opening a new frame per call. BeginDraw saves state and translates;
+ * EndDraw restores. The clip mask is drawn once at flush time rather than
+ * per frame.
+ *
+ * A frame flushes when the widget, toplevel, drawable, scale, or size
+ * changes. Batching intentionally stops at widget boundaries because the
+ * clip mask clears the whole depth buffer, so one held-open frame can only
+ * carry one widget's mask. Additional flush points: renderFBO (present),
+ * Tk_ClipDrawableToRect, and a safety check in EndDraw. Callers that read
+ * back the FBO, resize/recreate it, or lose the GL context must call
+ * TkWaylandFlushOpenFrame() first. Pixmap draws use a separate FBO and keep
+ * their per-call frame; a pixmap BeginDraw flushes any open window frame
+ * first.
+ */
+
+typedef struct TkWaylandOpenFrame {
+    GLFWwindow *glfwWindow;
+    TkWindow *toplevelPtr;
+    TkWindow *clipWinPtr;
+    void *clipPrivatePtr;
+    NVGcontext *vg;
+    Tcl_Interp *interp;
+    float scale;
+    int width;
+    int height;
+    int draws;
+} TkWaylandOpenFrame;
+
+/*
+ * One open frame per thread, not one per process: Tk may run several
+ * interpreters on one thread and several threads each with its own
+ * interpreter, and a single static openFrame let one interpreter's
+ * BeginDraw fold into, flush, or cancel another's frame. Tcl_GetThreadData
+ * gives each thread its own slot; the interp field below separates
+ * interpreters sharing a thread. Access only through OPEN_FRAME().
+ */
+static Tcl_ThreadDataKey openFrameKey;
+#define OPEN_FRAME() \
+    ((*(TkWaylandOpenFrame *) Tcl_GetThreadData(&openFrameKey, \
+            sizeof(TkWaylandOpenFrame))))
+/* Shorthand kept for the existing sites; all of them mean this thread's frame. */
+#define openFrame OPEN_FRAME()
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandWindowIsInTree --
+ *
+ *      Is target still a live window in the tree rooted at root?
+ *      Walks childList/nextPtr starting at root, comparing pointer
+ *      values only. It NEVER dereferences target: target may be a
+ *      dangling pointer to a window freed since BeginDraw stored it,
+ *      and even reading target->flags would segfault (that was the
+ *      crash in the previous version of this guard, which walked
+ *      target's parentPtr chain). Every pointer this function
+ *      dereferences is reachable from the live root, so it is live.
+ *
+ * Results:
+ *      1 if target is found in the tree rooted at root, 0 otherwise.
+ *
+ * Side effects:
+ *      None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static int
+TkWaylandWindowIsInTree(
+    TkWindow *root,
+    TkWindow *target)
+{
+    TkWindow *child;
+
+    if (root == NULL || target == NULL) {
+        return 0;
+    }
+    if (root == target) {
+        return 1;
+    }
+
+    for (child = root->childList; child != NULL; child = child->nextPtr) {
+        if (TkWaylandWindowIsInTree(child, target)) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandCancelOpenFrame --
+ *
+ *      Cancel the open frame without drawing its clip mask. Used when
+ *      the frame's window is going away: drawing the mask would touch
+ *      a window that is dead, half-built, or a different window that
+ *      reused the same address.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      Clears TKWL_IS_DRAWING on the frame's GLFW info and resets
+ *      the open-frame state.
+ *
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE void
+TkWaylandCancelOpenFrame(void)
+{
+    glfwTkInfo *infoPtr;
+    if (openFrame.glfwWindow == NULL || openFrame.vg == NULL) {
+        return;
+    }
+    infoPtr = getGlfwTkInfo(openFrame.glfwWindow);
+    if (infoPtr != NULL) {
+        infoPtr->flags &= ~TKWL_IS_DRAWING;
+    }
+    nvgCancelFrame(openFrame.vg);
+    openFrame.glfwWindow = NULL;
+    openFrame.vg = NULL;
+    openFrame.toplevelPtr = NULL;
+    openFrame.clipWinPtr = NULL;
+    openFrame.clipPrivatePtr = NULL;
+    openFrame.interp = NULL;
+    openFrame.draws = 0;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandCancelOpenFrameForWindow --
+ *
+ *      If winPtr is the open frame's clip window or its toplevel,
+ *      cancel the frame. Call this from every window-destroy path
+ *      (toplevel via TkWaylandDestroyWindow, child windows via
+ *      TkWaylandWindowDestroyed() called from TkpDestroyWindow in
+ *      tkWaylandWindow.c) BEFORE the
+ *      TkWindow is freed or unlinked, while winPtr is still live.
+ *      Equality is enough here: this runs at destroy time, not at
+ *      flush time, so the pointer cannot yet have been reused.
+ *      Cancelling on any destroy of an ancestor is also correct,
+ *      because destroying an ancestor frees the clip window too;
+ *      callers that destroy a subtree should pass the subtree root.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May cancel the open frame.
+ *
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE void
+TkWaylandCancelOpenFrameForWindow(
+    TkWindow *winPtr)
+{
+    TkWindow *ancestor;
+
+    if (winPtr == NULL || openFrame.glfwWindow == NULL) {
+        return;
+    }
+    if (openFrame.clipWinPtr == winPtr
+            || openFrame.toplevelPtr == winPtr) {
+        TkWaylandCancelOpenFrame();
+        return;
+    }
+    /*
+     * Destroying an ancestor frees the clip window too. The clip
+     * window is still live at destroy time (this hook runs before
+     * Tk frees it), so walking its parent chain is safe here --
+     * unlike at flush time, where the stored pointer may dangle.
+     */
+    for (ancestor = openFrame.clipWinPtr; ancestor != NULL;
+            ancestor = ancestor->parentPtr) {
+        if (ancestor == winPtr) {
+            TkWaylandCancelOpenFrame();
+            return;
+        }
+    }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandWindowDestroyed --
+ *
+ *      Destroy-time hook for child windows. Call this from
+ *      TkpDestroyWindow() in tkWaylandWindow.c (the one-line
+ *      wiring is shown below) BEFORE Tk frees or unlinks winPtr:
+ *
+ *          TkWaylandWindowDestroyed(winPtr);
+ *
+ *      Toplevels keep their existing TkWaylandDestroyWindow()
+ *      path, which calls TkWaylandCancelOpenFrameForWindow()
+ *      directly; this entry point exists so child destroys --
+ *      which have no GLFW window and never reach that path --
+ *      cancel the frame too. Without it, a destroyed child's
+ *      address can be reused by an already-mapped window before
+ *      the flush, and the old widget's draws are clipped to
+ *      the new window (Serhiy's issue 1).
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May cancel the open frame.
+ *
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE void
+TkWaylandWindowDestroyed(
+    TkWindow *winPtr)
+{
+    TkWaylandCancelOpenFrameForWindow(winPtr);
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandFlushOpenFrame --
+ *
+ *      Flushes any frame held open by the batched NanoVG draw path.
+ *      Validates the stored toplevel and clip window, then draws the
+ *      clip mask once and ends the frame. If anything has gone stale
+ *      (dead toplevel, destroyed clip window, unmapped root, invalid
+ *      FBO), the frame is cancelled instead.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May draw the clip mask, end the NanoVG frame, clear the open
+ *      frame state, and clear TKWL_IS_DRAWING. Leaves no framebuffer
+ *      bound.
+ *
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE void
+TkWaylandFlushOpenFrame(void)
+{
+    glfwTkInfo *infoPtr;
+    GLFWwindow *glfwWindow;
+    TkWindow *toplevelPtr, *clipWinPtr;
+    NVGcontext *vg;
+    int fbWidth, fbHeight, status;
+
+    if (openFrame.glfwWindow == NULL || openFrame.vg == NULL) {
+        return;
+    }
+
+    glfwWindow = openFrame.glfwWindow;
+    toplevelPtr = openFrame.toplevelPtr;
+    clipWinPtr = openFrame.clipWinPtr;
+    vg = openFrame.vg;
+    infoPtr = getGlfwTkInfo(glfwWindow);
+
+    /*
+     * Validate the toplevel without trusting the stored pointer:
+     * the GLFW window's own TkWindow must still be this toplevel.
+     * Only after that match is it safe to dereference toplevelPtr.
+     */
+    if (!isGlfwWindowValid(glfwWindow)
+            || toplevelPtr == NULL
+            || infoPtr == NULL
+            || infoPtr->winPtr != toplevelPtr
+            || (toplevelPtr->flags & TK_ALREADY_DEAD)
+            || !toplevelPtr->privatePtr
+            || !toplevelPtr->privatePtr->glfwWindow) {
+        nvgCancelFrame(vg);
+        if (infoPtr != NULL) {
+            infoPtr->flags &= ~TKWL_IS_DRAWING;
+        }
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
+    }
+
+    if (!(infoPtr->flags & TKWL_IS_DRAWING)) {
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
+    }
+
+    /*
+     * The clip window is a raw pointer stored at BeginDraw time,
+     * and the flush runs later -- in the next widget's BeginDraw,
+     * in a present, or in a direct FBO read. Generic Tk code runs
+     * in between and can destroy that widget while its toplevel
+     * lives on. Before batching, the mask was drawn immediately
+     * inside EndDraw, while the widget was guaranteed alive; now
+     * it is not.
+     *
+     * DO NOT validate it by reading clipWinPtr->flags or walking
+     * its parentPtr chain: if the window was freed, the pointer
+     * is dangling and even that read segfaults -- that was the
+     * crash in the previous version of this guard. Instead,
+     * prove it is still live by finding the same pointer value
+     * in the toplevel's live window tree
+     * (TkWaylandWindowIsInTree), which dereferences only live
+     * windows reachable from the toplevel. If it is not found,
+     * the queued draws belong to a widget that is going away:
+     * cancel the frame instead of handing a stale window to
+     * tkWaylandDrawClipMask/getBounds.
+     */
+    if (!TkWaylandWindowIsInTree(toplevelPtr, clipWinPtr)) {
+        nvgCancelFrame(vg);
+        infoPtr->flags &= ~TKWL_IS_DRAWING;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
+    }
+
+    /*
+     * IsInTree only proves the pointer value is in the live tree.
+     * It does NOT prove this is the same window BeginDraw saw:
+     * button.test destroys .l and creates a new .l at the same
+     * address, so the new window passes IsInTree while it is still
+     * half-built (privatePtr == NULL, not yet mapped/created).
+     * The mask path (tkWaylandDrawClipMask/getBounds) dereferences
+     * clipWinPtr->privatePtr, so a half-built window segfaults
+     * here. The privatePtr snapshot proves it is the SAME window
+     * BeginDraw saw: a new window reusing the clip window's address
+     * gets a fresh privatePtr, so a mismatch means the old widget's
+     * draws would be clipped to the new window -- even when the new
+     * window is already mapped. This is the backstop for a destroy
+     * path that missed TkWaylandWindowDestroyed(); it is not
+     * airtight on its own (a freed privatePtr can itself be reused
+     * at the same address), which is why the destroy-time cancel
+     * above is the real fix.
+     *
+     * Because IsInTree just proved the pointer is live, dereferencing
+     * it now is safe -- unlike before the check.
+     */
+    if ((void *) clipWinPtr->privatePtr != openFrame.clipPrivatePtr
+            || (clipWinPtr->flags & TK_ALREADY_DEAD)
+            || clipWinPtr->privatePtr == NULL
+            || !Tk_IsMapped(clipWinPtr)) {
+        nvgCancelFrame(vg);
+        infoPtr->flags &= ~TKWL_IS_DRAWING;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
+    }
+
+    if (IsUnmappedEmptyRoot(toplevelPtr)) {
+        nvgCancelFrame(vg);
+        infoPtr->flags &= ~TKWL_IS_DRAWING;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
+    }
+
+    glfwMakeContextCurrent(glfwWindow);
+    glfwGetFramebufferSize(glfwWindow, &fbWidth, &fbHeight);
+    if (fbWidth <= 0 || fbHeight <= 0) {
+        nvgCancelFrame(vg);
+        infoPtr->flags &= ~TKWL_IS_DRAWING;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        return;
+    }
+
+    nvgluBindFramebuffer(toplevelPtr->privatePtr->fb);
+    glViewport(0, 0, fbWidth, fbHeight);
+
+    status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        DEBUG_LOG("FlushOpenFrame: FBO incomplete (status=0x%x)", status);
+    }
+
+    tkWaylandDrawClipMask(clipWinPtr, glfwWindow);
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+
+    infoPtr->flags &= ~TKWL_IS_DRAWING;
+    nvgEndFrame(vg);
+    nvgluBindFramebuffer(NULL);
+
+    /*
+     * Balance nvgBeginFrame's own nvgSave; per-draw saves are
+     * balanced by EndDraw.
+     */
+    nvgRestore(vg);
+
+    openFrame.glfwWindow = NULL;
+    openFrame.vg = NULL;
+    openFrame.toplevelPtr = NULL;
+    openFrame.clipWinPtr = NULL;
+    openFrame.clipPrivatePtr = NULL;
+    openFrame.interp = NULL;
+    openFrame.draws = 0;
+}
+
+/*
+ *----------------------------------------------------------------------
  *
  * renderFBO --
+
  *
  *      This static function is called to draw the current contents of the
  *      backing store framebuffer of a glfwWindow on the screen.  It uses the
@@ -438,7 +845,10 @@ static int renderFBO(
     NVGLUframebuffer *fb = infoPtr->winPtr->privatePtr->fb;
     if (!fb || fb->fbo==0) return 1;
     if (IsUnmappedEmptyRoot(infoPtr->winPtr)) return 1;
-    int fbW,fbH; glfwMakeContextCurrent(glfwWindow); glfwGetFramebufferSize(glfwWindow,&fbW,&fbH);
+    int fbW,fbH;
+    /* Present is a flush point: queued drawing is not in the FBO until nvgEndFrame. */
+    TkWaylandFlushOpenFrame();
+    glfwMakeContextCurrent(glfwWindow); glfwGetFramebufferSize(glfwWindow,&fbW,&fbH);
     if (fbW<=0||fbH<=0) return 1;
     glFlush();
     glBindFramebuffer(GL_READ_FRAMEBUFFER, fb->fbo);
@@ -560,6 +970,8 @@ Tk_ClipDrawableToRect(
 	    glfwInfoPtr->flags &= ~TKWL_NEEDS_DISPLAY;
 	}
     }
+    /* A bounds/clip change mid-frame would make the mask drawn at flush time apply to geometry queued under the old mask. Flush first. */
+    TkWaylandFlushOpenFrame();
     winPtr->privatePtr->boundsRect = (clipRect) {
 	.x = x, .y = y, .w = width, .h = height};
     winPtr->privatePtr->clipDirty = 1;
@@ -606,7 +1018,8 @@ TkWaylandPresentWindow(
  *	wl_subsurface popup (see the comment on override-redirect toplevels
  *	in tkWaylandWm.c).  The backing store is that of the toplevel's
  *	hidden GLFW window, and is read in that window's GL context, which
- *	owns the framebuffer object.
+ *	owns the framebuffer object.  This is a direct FBO read, so it
+ *	flushes any open frame first (see TkWaylandFlushOpenFrame).
  *
  * Results:
  *	None.
@@ -646,6 +1059,12 @@ PresentOverridePopup(
     if (pixels == NULL) {
 	return;
     }
+    /*
+     * Direct FBO read: queued drawing is not in the backing store
+     * until TkWaylandFlushOpenFrame() ends the frame. Read before
+     * flushing and the popup shows the previous frame's pixels.
+     */
+    TkWaylandFlushOpenFrame();
     glFlush();
     glBindFramebuffer(GL_FRAMEBUFFER, fb->fbo);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -789,6 +1208,173 @@ TkWaylandErrorCallback(int error, const char *desc)
 /*
  *----------------------------------------------------------------------
  *
+ * TkWaylandPortalRead --
+ *
+ *      Read one setting from the XDG desktop portal Settings
+ *      interface over a transient session-bus connection.  On
+ *      success the reply message is returned positioned inside the
+ *      inner variant, ready for sd_bus_message_read() of the value;
+ *      the caller unrefs reply and bus.  Returns 1 on success.
+ *
+ * Results:
+ *      1 if the setting was read, 0 otherwise (no portal, no such
+ *      setting, no session bus).  Failure is never fatal: callers
+ *      simply keep the default appearance.
+ *
+ * Side effects:
+ *      Opens and (via the caller) closes a D-Bus connection.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static int
+TkWaylandPortalRead(const char *namespace, const char *key,
+        sd_bus **busPtr, sd_bus_message **replyPtr)
+{
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus *bus = NULL;
+    sd_bus_message *reply = NULL;
+    int r;
+
+    *busPtr = NULL;
+    *replyPtr = NULL;
+    if (sd_bus_open_user(&bus) < 0) {
+        DEBUG_LOG("sd_bus_open_user failed");
+        return 0;
+    }
+    r = sd_bus_call_method(bus, "org.freedesktop.portal.Desktop",
+            "/org/freedesktop/portal/desktop",
+            "org.freedesktop.portal.Settings", "Read", &error, &reply,
+            "ss", namespace, key);
+    if (r < 0) {
+        DEBUG_LOG("portal Read %s/%s failed: %s", namespace, key,
+                error.message ? error.message : "(no message)");
+    }
+    sd_bus_error_free(&error);
+    if (r < 0) {
+        sd_bus_unref(bus);
+        return 0;
+    }
+    /* Reply is a variant containing a variant containing the value. */
+    if (sd_bus_message_enter_container(reply, 'v', NULL) < 0
+            || sd_bus_message_enter_container(reply, 'v', NULL) < 0) {
+        DEBUG_LOG("portal Read %s/%s: unexpected reply signature %s",
+                namespace, key, sd_bus_message_get_signature(reply, 1));
+        sd_bus_message_unref(reply);
+        sd_bus_unref(bus);
+        return 0;
+    }
+    *busPtr = bus;
+    *replyPtr = reply;
+    return 1;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandPropagateColorScheme --
+ *
+ *      Bridge the desktop color scheme to the libdecor GTK plugin.
+ *      That plugin is a GTK 3 client, and GTK 3 never learned about
+ *      the portal color scheme, so on a dark desktop its titlebar
+ *      stays light (the same reason Geany stays light).  If the
+ *      portal reports prefer-dark and the user has not chosen a GTK
+ *      theme themselves, set GTK_THEME to the dark variant of the
+ *      configured GTK theme before glfwInit() loads libdecor.
+ *
+ *      This is evaluated once, at startup: changing the desktop
+ *      color scheme afterwards takes effect on the next start of
+ *      the application, as with other GTK 3 applications.  The
+ *      plugin cannot be rethemed under live windows.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May set GTK_THEME in the process environment.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+TkWaylandPropagateColorScheme(void)
+{
+    sd_bus *bus = NULL;
+    sd_bus_message *reply = NULL;
+    uint32_t scheme = 0;
+    char theme[256];
+
+    DEBUG_LOG("entered, GTK_THEME=%s", getenv("GTK_THEME") ? getenv("GTK_THEME") : "(unset)");
+    if (getenv("GTK_THEME") != NULL) {
+        return;                 /* The user knows best. */
+    }
+    if (!TkWaylandPortalRead("org.freedesktop.appearance",
+            "color-scheme", &bus, &reply)) {
+        return;
+    }
+    if (sd_bus_message_read(reply, "u", &scheme) < 0) {
+        scheme = 0;
+    }
+    sd_bus_message_unref(reply);
+    sd_bus_unref(bus);
+    bus = NULL;
+    reply = NULL;
+    DEBUG_LOG("portal color-scheme = %u", scheme);
+    if (scheme != 1) {
+        return;                 /* 1 is prefer-dark; 0/2 need nothing. */
+    }
+
+    /*
+     * Dark variant of the configured GTK theme, Adwaita if none is
+     * configured.  A theme name already carrying a variant ("X:dark")
+     * or already a dark theme ("X-dark") is left alone by not
+     * setting GTK_THEME at all.
+     */
+    strcpy(theme, "Adwaita");
+    if (TkWaylandPortalRead("org.gnome.desktop.interface", "gtk-theme",
+            &bus, &reply)) {
+        const char *name = NULL;
+
+        if (sd_bus_message_read(reply, "s", &name) >= 0
+                && name != NULL && *name != '\0'
+                && strlen(name) < sizeof(theme) - 6) {
+            strcpy(theme, name);
+        }
+        sd_bus_message_unref(reply);
+        sd_bus_unref(bus);
+    }
+    if (strchr(theme, ':') != NULL
+            || (strlen(theme) > 5
+                && strcmp(theme + strlen(theme) - 5, "-dark") == 0)) {
+        return;
+    }
+    strcat(theme, ":dark");
+    DEBUG_LOG("setting GTK_THEME=%s", theme);
+    setenv("GTK_THEME", theme, 0);
+    DEBUG_LOG("TkWaylandPropagateColorScheme: GTK_THEME=%s", theme);
+}
+
+
+/*
+ * Run the color-scheme bridge at load time, before main().  Setting
+ * GTK_THEME in TkWaylandInitialize is too late: accessibility/ATK
+ * initialization has by then loaded GTK and frozen its settings, so
+ * the libdecor plugin sees the light theme regardless.  The call in
+ * TkWaylandInitialize remains as a no-op fallback (it sees GTK_THEME
+ * already set and returns).
+ */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((constructor))
+#endif
+static void
+TkWaylandColorSchemeConstructor(void)
+{
+    TkWaylandPropagateColorScheme();
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * TkWaylandInitialize --
  *
  *  Initializes the GLFW library, and the Wayland protocols.
@@ -818,6 +1404,9 @@ TkWaylandInitialize(Tcl_Interp *interp)
 
     glfwSetErrorCallback(TkWaylandErrorCallback);
 
+    /* Before glfwInit(): libdecor and its GTK plugin load there. */
+    TkWaylandPropagateColorScheme();
+
     if (!glfwInit()) {
         DEBUG_LOG("TkWaylandInitialize: glfwInit() failed");
         return TCL_ERROR;
@@ -835,7 +1424,7 @@ TkWaylandInitialize(Tcl_Interp *interp)
     /*
      * The desktop identity (Wayland app_id) of the root window.
      * By design, every wish invocation without "-name" ("wish",
-     * "wish9.1", "wish foo.tcl") gets "tk", the basename of the
+     * "wish9.2", "wish foo.tcl") gets "tk", the basename of the
      * installed tk.desktop, so its taskbar grouping and .desktop
      * file matching (and therefore its Icon=) follow tk.desktop.
      * The application name itself (as returned by [tk appname])
@@ -1330,6 +1919,14 @@ TkWaylandDestroyWindow(GLFWwindow *glfwWindow)
     if (shutdownInProgress) {
 	return;
     }
+    /* Cancel any open frame for this toplevel BEFORE its info/GL
+     * objects go away; flushing it would draw into a dead window. */
+    {
+        glfwTkInfo *infoPtr = getGlfwTkInfo(glfwWindow);
+        if (infoPtr != NULL && infoPtr->winPtr != NULL) {
+            TkWaylandCancelOpenFrameForWindow(infoPtr->winPtr);
+        }
+    }
     /* Drop cursor-module references before the handle goes stale. */
     TkWaylandCursorForgetWindow(glfwWindow);
     destroyGlfwTkInfo(glfwWindow);
@@ -1385,6 +1982,8 @@ TkWaylandBeginDraw(
 	glfwTkInfo *infoPtr = getGlfwTkInfo(pixmap->glfwWindow);
 	if (!infoPtr) return TCL_ERROR;
 	DEBUG_LOG("BeginDraw: received pixmap %p", pixmap);
+	/* Pixmaps use a different FBO: flush any open window frame. */
+	TkWaylandFlushOpenFrame();
 
 	dcPtr->vg = infoPtr->vg;
 	dcPtr->drawable = drawable;
@@ -1427,7 +2026,7 @@ TkWaylandBeginDraw(
     TkWindow *childPtr = TkWaylandTkWindowFromDrawable(drawable);
     TkWindow *winPtr = childPtr;
     float x = 0, y = 0;
-    while (!Tk_IsTopLevel(winPtr)) {
+    while (winPtr != NULL && !Tk_IsTopLevel(winPtr)) {
 	/*
 	 * Nothing is drawn in a window which is not viewable (it or one of
 	 * its ancestors is unmapped), as on X11.  For example, a text widget
@@ -1439,6 +2038,9 @@ TkWaylandBeginDraw(
         x += winPtr->changes.x;
 	y += winPtr->changes.y;
 	winPtr = winPtr->parentPtr;
+    }
+    if (winPtr == NULL) {
+        return TCL_ERROR;
     }
     /* The toplevel is below its menubar in the GLFW window. */
     y += TkWaylandMenubarOffset(winPtr);
@@ -1521,28 +2123,67 @@ TkWaylandBeginDraw(
 	Tk_PathName(childPtr), Tk_PathName(winPtr),
 	Tk_Width(winPtr), Tk_Height(winPtr), scale);
 
-    /* We must not nest nvgBeginFrame/nvgEndFrame blocks! */
-    if (infoPtr->flags & TKWL_IS_DRAWING) {
-	Tcl_Panic("Nested call to nvgBeginFrame");
+    /*
+     * Batched frame: fold into the open frame if it is for this
+     * exact widget (same toplevel, clip window, scale, size).
+     * Anything else flushes first: the depth-buffer mask is
+     * per-widget and must never be shared across widgets.
+     */
+    if (openFrame.glfwWindow != NULL && openFrame.vg != NULL
+            && (infoPtr->flags & TKWL_IS_DRAWING)) {
+        if (openFrame.glfwWindow == glfwWindow
+                && openFrame.toplevelPtr == winPtr
+                && openFrame.clipWinPtr == childPtr
+                && openFrame.clipPrivatePtr == (void *) childPtr->privatePtr
+                && openFrame.scale == scale
+                && openFrame.width == Tk_Width(winPtr)
+                && openFrame.height == Tk_Height(winPtr)
+                        + TkWaylandMenubarOffset(winPtr)) {
+            dcPtr->vg = infoPtr->vg;
+            dcPtr->drawable = drawable;
+            dcPtr->glfwWindow = glfwWindow;
+            dcPtr->winPtr = childPtr;
+            nvgSave(dcPtr->vg);
+            TkWaylandApplyGC(dcPtr->vg, gc);
+            nvgTranslate(dcPtr->vg, x, y);
+            openFrame.draws++;
+            return TCL_OK;
+        }
+        TkWaylandFlushOpenFrame();
     }
     infoPtr->flags |= TKWL_IS_DRAWING;
-
     nvgBeginFrame(dcPtr->vg, Tk_Width(winPtr),
-	    Tk_Height(winPtr) + TkWaylandMenubarOffset(winPtr), scale);
-
-    /*
-     * Initialize the NVGcontext with data from our gc.  (This must be
-     * done *after* calling nvgBeginFrame.)
-     */
-
+            Tk_Height(winPtr) + TkWaylandMenubarOffset(winPtr), scale);
     TkWaylandApplyGC(dcPtr->vg, gc);
-
-    /*
-     * Translate to the widget origin.
-     */
-
     nvgTranslate(dcPtr->vg, x, y);
-
+    /*
+     * One nvgSave per BeginDraw, balanced by one nvgRestore per
+     * EndDraw. nvgBeginFrame's own save is balanced in
+     * TkWaylandFlushOpenFrame. Without this, EndDraw's restore
+     * would pop BeginFrame's save and corrupt the next folded draw.
+     */
+    nvgSave(dcPtr->vg);
+    /*
+     * Same thread, different interpreter: the previous frame belongs
+     * to another interp and must not absorb this draw.
+     */
+    if (openFrame.glfwWindow != NULL && openFrame.interp != NULL
+            && winPtr->mainPtr != NULL
+            && openFrame.interp != winPtr->mainPtr->interp) {
+        TkWaylandFlushOpenFrame();
+    }
+    openFrame.glfwWindow = glfwWindow;
+    openFrame.vg = dcPtr->vg;
+    openFrame.toplevelPtr = winPtr;
+    openFrame.clipWinPtr = childPtr;
+    openFrame.clipPrivatePtr = (void *) childPtr->privatePtr;
+    openFrame.interp = (winPtr->mainPtr != NULL)
+            ? winPtr->mainPtr->interp : NULL;
+    openFrame.scale = scale;
+    openFrame.width = Tk_Width(winPtr);
+    openFrame.height = Tk_Height(winPtr) + TkWaylandMenubarOffset(winPtr);
+    openFrame.draws = 1;
+    dcPtr->winPtr = childPtr;
     return TCL_OK;
 }
 
@@ -1584,10 +2225,10 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
     /* Drawable is window. */
     TkWindow *winPtr = TkWaylandTkWindowFromDrawable(dcPtr->drawable);
     DEBUG_LOG("EndDraw for drawable %lx (%s)", dcPtr->drawable,
-	    Tk_PathName(winPtr));
+            Tk_PathName(winPtr));
     TkWindow *toplevelPtr = winPtr;
     while (!Tk_IsTopLevel(toplevelPtr)) {
-	toplevelPtr = toplevelPtr->parentPtr;
+        toplevelPtr = toplevelPtr->parentPtr;
     }
     if (!toplevelPtr->privatePtr || !toplevelPtr->privatePtr->glfwWindow) return;
     if (toplevelPtr->flags & TK_ALREADY_DEAD) return;
@@ -1596,94 +2237,35 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
     glfwTkInfo *infoPtr = getGlfwTkInfo(glfwWindow);
     if (!infoPtr) return;
     if (!(infoPtr->flags & TKWL_IS_DRAWING)) return;
+    if (openFrame.glfwWindow != glfwWindow) {
+        /* Frame was flushed mid-draw (e.g. by a present or a
+         * clip change): balance this BeginDraw's nvgSave. */
+        nvgRestore(dcPtr->vg);
+        return;
+    }
     if (IsUnmappedEmptyRoot(toplevelPtr)) {
         nvgCancelFrame(infoPtr->vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
         return;
     }
-
     /*
-     * All nvg drawing since the call to nvgBeginFrame happens when we call
-     * nvgEndFrame.  The drawing commands have just been queued.  Now they
-     * actually get executed.  I think the viewport size should be the same as
-     * the framebuffer size and the FBO size (the latter equality being
-     * enforced in the FramebufferSizeCallback. But that size may be a
-     * multiple of the window size, and the multiplier should be the pixel
-     * ratio.
+     * Deferred flush: balance this BeginDraw's nvgSave, but do
+     * NOT draw the clip mask or call nvgEndFrame here. Drawing
+     * stays queued; the next BeginDraw for the same widget folds
+     * into the same frame, and the mask is drawn exactly once
+     * when the frame is flushed.
      */
-
-    /* Make our GL context current and set the viewport. */
-    glfwMakeContextCurrent(glfwWindow);
-    int fbWidth, fbHeight;
-    glfwGetFramebufferSize(glfwWindow, &fbWidth, &fbHeight);
-    DEBUG_LOG("Framebuffer size is now %d x %d", fbWidth, fbHeight);
-    /* Bind our backing store framebuffer. */
-    nvgluBindFramebuffer(toplevelPtr->privatePtr->fb);
-
-    DEBUG_LOG("EndDraw: setting viewport to %dx%d", fbWidth, fbHeight);
-    glViewport(0, 0, fbWidth, fbHeight);
-
-    /* Check FBO completeness (for now). */
-    int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    if (status != GL_FRAMEBUFFER_COMPLETE) {
-
-        DEBUG_LOG("FBO is incomplete! (status=0x%x)", status);
-    }
-
-    /*
-     * Draw the clip mask into the depth buffer.  This must use childPtr
-     * (the widget actually being drawn), not winPtr (the enclosing
-     * toplevel) -- each TkWindow owns its own clip mask built from its
-     * own overlapping children/siblings.  Passing the toplevel here
-     * caused every direct child of the toplevel to be masked out of its
-     * own draw, since the toplevel's clip mask includes all of its
-     * mapped children.
-     */
-
-    tkWaylandDrawClipMask(winPtr, glfwWindow);
-
-    /*
-     * Enable clipping using the depth buffer with depth test GL_LEQUAL.  The
-     * call to drawClipMask just set the depth of each fragment inside a
-     * clipping rectangle to 0.25.  A fragment provided to the nanoVG fragment
-     * shader has depth 0.5. Since 0.5 > 0.25 the nvg fragment shader discards
-     * fragments inside of any clip rectangle.  Since 0.5 == 0.5 the nvg
-     * pixels are drawn outside of all of the clip rectangles.
-     */
-
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);
-
-    /* We must not nest nvgBeginFrame/nvgEndFrame blocks! */
-    if ((infoPtr->flags & TKWL_IS_DRAWING) == 0) {
-	Tcl_Panic("EndFrame without BeginFrame");
-    }
-    infoPtr->flags &= ~TKWL_IS_DRAWING;
-    /* Run all queued nanoVG drawing commands. */
-    nvgEndFrame(dcPtr->vg);
-
-    nvgluBindFramebuffer(NULL);
-    DEBUG_LOG("Drew %s in toplevel %s",
-	    Tk_PathName(winPtr), Tk_PathName(toplevelPtr));
-
-
-    /*
-     * nvgBeginFrame calls nvgSave, but nvgEndFrame does not
-     * call nvgRestore.  Maybe it is not important to balance
-     * those, but we call nvgRestore here just in case.
-     */
-
     nvgRestore(dcPtr->vg);
-
-    /*
-     * Mark the toplevel as needing display unless the dontSwap flag was set
-     * by Tk_ClipDrawableToRect.  This triggers a call to glfwSwapBuffers.
-     */
-
+    /* Safety valve: bound one frame's queued vertex buffer. */
+    if (openFrame.draws >= 512) {
+        TkWaylandFlushOpenFrame();
+    }
     if (!(infoPtr->flags & TKWL_DONT_SWAP)) {
         infoPtr->flags |= TKWL_NEEDS_DISPLAY;
     } else {
-	DEBUG_LOG("dontSwap was set - waiting");
+        DEBUG_LOG("dontSwap was set - waiting");
     }
 }
 
@@ -2044,6 +2626,7 @@ TkpInit(Tcl_Interp *interp)
     Tk_WaylandSetupTkNotifier();
     Tktray_Init(interp);
     SysNotify_Init(interp);
+    Portal_Init(interp);
     Cups_Init(interp);
     Icu_Init(interp);
     TkWaylandAccessibility_Init(interp);
@@ -2090,7 +2673,7 @@ TkpGetAppName(Tcl_Interp *interp, Tcl_DString *namePtr)
  *
  *	By design, the app_id is "tk" (the installed tk.desktop
  *	basename) for a wish invocation without "-name", also when
- *	it is a versioned binary such as "wish9.1" or runs a script.
+ *	it is a versioned binary such as "wish9.2" or runs a script.
  *	Otherwise the app_id is the application name, like res_name
  *	of WM_CLASS on X11. The application name itself is unchanged
  *	by the "tk" rule. See TkWaylandSyncAppId.  Toplevels created
@@ -2225,7 +2808,7 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
 	     * Keep the desktop identity (app_id) "tk" (see
 	     * TkWaylandInitialize) while the application has the
 	     * default name of the interpreter itself: the tail of
-	     * argv0, which is the executable (such as "wish9.1")
+	     * argv0, which is the executable (such as "wish9.2")
 	     * when no script is run and the script otherwise.  By
 	     * design, every such wish invocation is grouped and
 	     * matched as "tk", except one with "-name" (or a later

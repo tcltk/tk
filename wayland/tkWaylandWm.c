@@ -31,6 +31,7 @@
 #include <stdio.h>
 
 MODULE_SCOPE void TkWaylandWaitForWindowSize(GLFWwindow *, int, int);
+MODULE_SCOPE void TkWaylandWindowDestroyed(TkWindow *winPtr);
 MODULE_SCOPE void TkWaylandWaitForWindowVisible(GLFWwindow *);
 
 /*
@@ -101,10 +102,19 @@ static WmInfo *firstWmPtr = NULL;
 /* The positions of the top and bottom windows in the stacking order. */
 static double stackTop = 0.0, stackBottom = 0.0;
 
-/* Wm attribute names. */
+/*
+ * Wm attribute names, in the order of the WmAttribute enum in
+ * tkWaylandInt.h: Tcl_GetIndexFromObjStruct() returns the position in this
+ * table, which WmAttributesCmd() uses as a WmAttribute.  The order is the
+ * same as on X11 and macOS.
+ */
 const char *const WmAttributeNames[] = {
-    "-alpha", "-fullscreen", "-topmost", "-type",
-    "-zoomed", NULL
+    "-alpha", "-appearance", "-fullscreen", "-topmost",
+    "-type", "-zoomed", NULL
+};
+
+static const char *const WmAppearanceNames[] = {
+    "light", "dark", "auto", NULL
 };
 
 /*
@@ -2139,7 +2149,7 @@ TkWmDeadWindow(
                 ev.xcrossing.focus = False;
                 ev.xcrossing.state = 0;
                 Tk_QueueWindowEvent(&ev, TCL_QUEUE_TAIL);
-                /* Note: no dispPtr->pointerWinPtr in Tk 9.1, so we don't set it. */
+                /* Note: no dispPtr->pointerWinPtr in Tk 9.2, so we don't set it. */
             }
         }
     }
@@ -3442,10 +3452,29 @@ WmAspectCmd(
  *	Standard Tcl result.
  *
  * Side effects:
- *	Updates window attributes (alpha, topmost, zoomed, fullscreen).
+ *	Updates window attributes (alpha, appearance, topmost, zoomed,
+ *	fullscreen).
  *
  *----------------------------------------------------------------------
  */
+static Tcl_Obj *
+GetAppearance(
+    TkWindow *winPtr)
+{
+    /*
+     * The value last set, which is the default until one is set.  It is the
+     * application's, not this window's.
+     */
+
+    Tcl_Obj *appearance = Tcl_GetVar2Ex(winPtr->mainPtr->interp,
+	    "::tk::appearance", NULL, TCL_GLOBAL_ONLY);
+
+    if (appearance == NULL) {
+	appearance = Tcl_NewStringObj("auto", TCL_INDEX_NONE);
+    }
+    return appearance;
+}
+
 static int
 WmAttributesCmd(
     TCL_UNUSED(Tk_Window),
@@ -3464,6 +3493,9 @@ WmAttributesCmd(
         /* The same attributes in the same order as on X11. */
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-alpha", -1));
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewDoubleObj(wmPtr->attributes.alpha));
+
+        Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-appearance", -1));
+        Tcl_ListObjAppendElement(NULL, result, GetAppearance(winPtr));
 
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewStringObj("-fullscreen", -1));
         Tcl_ListObjAppendElement(NULL, result, Tcl_NewIntObj(wmPtr->attributes.fullscreen));
@@ -3492,6 +3524,9 @@ WmAttributesCmd(
         switch ((WmAttribute)attribute) {
             case WMATT_ALPHA:
                 Tcl_SetObjResult(interp, Tcl_NewDoubleObj(wmPtr->attributes.alpha));
+                break;
+            case WMATT_APPEARANCE:
+                Tcl_SetObjResult(interp, GetAppearance(winPtr));
                 break;
             case WMATT_TOPMOST:
                 Tcl_SetObjResult(interp, Tcl_NewIntObj(wmPtr->attributes.topmost));
@@ -3538,6 +3573,34 @@ WmAttributesCmd(
 
                 if (glfwWindow) {
                     glfwSetWindowOpacity(glfwWindow, (float)d);
+                }
+                break;
+            }
+
+            case WMATT_APPEARANCE: {
+                int index, code;
+                Tcl_Obj *cmd;
+
+                if (Tcl_GetIndexFromObjStruct(interp, objv[i+1],
+                        WmAppearanceNames, sizeof(char *), "appearancename",
+                        0, &index) != TCL_OK) {
+                    return TCL_ERROR;
+                }
+
+                /*
+                 * As on X11, a window has no appearance of its own: it is
+                 * the colour it is painted.  Setting it is a matter of
+                 * palette, which belongs in the script library, and applies
+                 * to the whole application.
+                 */
+
+                cmd = Tcl_ObjPrintf("::tk::SetAppearance %s",
+                        WmAppearanceNames[index]);
+                Tcl_IncrRefCount(cmd);
+                code = Tcl_EvalObjEx(interp, cmd, TCL_EVAL_GLOBAL);
+                Tcl_DecrRefCount(cmd);
+                if (code != TCL_OK) {
+                    return TCL_ERROR;
                 }
                 break;
             }
@@ -7500,6 +7563,16 @@ ExposeVacatedArea(
  *	Destroy a window. The GLFW surface is torn down elsewhere; here we
  *	only clean up the generic pointer module's per-window state.
  *
+ *	This is also the destroy hook for the batched NanoVG frame:
+ *	generic Tk calls XDestroyWindow() for every window (Window
+ *	XIDs are TkWindow pointers in this port), including child
+ *	windows, which have no GLFW window and never reach
+ *	TkWaylandDestroyWindow(). Cancelling here -- before
+ *	ExposeVacatedArea() queues exposes for the vacated area --
+ *	is what stops a destroyed child's address being reused by
+ *	an already-mapped window before the flush, with the old
+ *	widget's draws clipped to the new window.
+ *
  * Results:
  *	Success.
  *
@@ -7518,6 +7591,17 @@ XDestroyWindow(
     /* Window XIDs are TkWindow pointers in this port. */
     if (window != None) {
 	TkWindow *winPtr = (TkWindow *)window;
+
+	/*
+	 * Cancel any batched NanoVG frame holding this window (or
+	 * a descendant of it) while winPtr is still live. Must run
+	 * before ExposeVacatedArea(): that queues exposes that can
+	 * draw into the frame, and after the flush the window is
+	 * gone. Toplevels also go through
+	 * TkWaylandDestroyWindow(); a second cancel there is a
+	 * no-op.
+	 */
+	TkWaylandWindowDestroyed(winPtr);
 
 	/*
 	 * Repaint whatever the window was covering; otherwise its pixels
@@ -8584,10 +8668,41 @@ XGetWindowAttributes(
 
 int
 TkpWindowIsDark(
-    TCL_UNUSED(Tk_Window),
+    Tk_Window tkwin,
     bool *isdark)
 {
+    TkWindow *winPtr = (TkWindow *) tkwin;
+    unsigned long pixel;
+    unsigned int red, green, blue;
+
     *isdark = false;
+
+    /*
+     * As on X11, report whether the background this window has been given is
+     * a dark one.  A window backed by a pixmap has no such colour, and is
+     * left as not dark.
+     */
+
+    if (winPtr->atts.background_pixmap != None) {
+	return TCL_OK;
+    }
+
+    /*
+     * There is no colormap to query: a pixel is 0x00RRGGBB.  Scale each
+     * component to the 16 bits of an XColor.
+     */
+
+    pixel = winPtr->atts.background_pixel;
+    red = ((pixel >> 16) & 0xFF) * 257;
+    green = ((pixel >> 8) & 0xFF) * 257;
+    blue = (pixel & 0xFF) * 257;
+
+    /*
+     * The weighting tk_setPalette uses to choose between a black and a white
+     * foreground.
+     */
+
+    *isdark = (red + 1.5*green + 0.5*blue) <= 100000.0;
     return TCL_OK;
 }
 

@@ -6453,6 +6453,20 @@ test text-22.250 {TextSearchCmd, backwards search all matching at start of line}
 } -cleanup {
     destroy .t
 } -result {1.1 1.0 1.0}
+test text-22.251 {TextSearchCmd, -hidden is the same as -elide} -setup {
+    pack [text .t]
+    set res {}
+} -body {
+    .t insert 1.0 "a\nb\nc"
+    .t tag configure e -elide 1
+    .t tag add e 1.0 2.0
+    lappend res [.t search a 1.0]
+    lappend res [.t search -hidden a 1.0]
+    lappend res [.t search -hidden -backwards a end]
+    lappend res [.t search -hidden -regexp {^a} 1.0]
+} -cleanup {
+    destroy .t
+} -result {{} 1.0 1.0 1.0}
 
 test text-23.1 {TkTextGetTabs procedure} -setup {
     text .t -highlightthickness 0 -bd 0 -relief flat -padx 0 -width 150

@@ -432,6 +432,110 @@ test clipboard-8.1 {another client takes the clipboard from Tk on Wayland - bug 
     unset -nocomplain i
 } -result {from another client}
 
+##############################################################################
+
+test clipboard-9.1 {tk_textCopy procedure} -setup {
+    text .t
+    .t insert end "hello world"
+    clipboard clear
+} -body {
+    .t tag add sel 1.0 1.5
+    tk_textCopy .t
+    list [clipboard get] [.t get 1.0 end-1c]
+} -cleanup {
+    destroy .t
+    clipboard clear
+} -result {hello {hello world}}
+test clipboard-9.2 {tk_textCopy procedure, no selection} -setup {
+    text .t
+    .t insert end "hello world"
+    clipboard clear
+} -body {
+    clipboard append "old"
+    tk_textCopy .t
+    clipboard get
+} -cleanup {
+    destroy .t
+    clipboard clear
+} -result {old}
+test clipboard-9.3 {tk_textCut procedure} -setup {
+    text .t
+    .t insert end "hello world"
+    clipboard clear
+} -body {
+    .t tag add sel 1.0 1.5
+    tk_textCut .t
+    list [clipboard get] [.t get 1.0 end-1c]
+} -cleanup {
+    destroy .t
+    clipboard clear
+} -result {hello { world}}
+test clipboard-9.4 {tk_textCut procedure, no selection} -setup {
+    text .t
+    .t insert end "hello world"
+    clipboard clear
+} -body {
+    clipboard append "old"
+    tk_textCut .t
+    list [clipboard get] [.t get 1.0 end-1c]
+} -cleanup {
+    destroy .t
+    clipboard clear
+} -result {old {hello world}}
+test clipboard-9.5 {tk_textCut procedure, a separate undo step} -setup {
+    text .t -undo 1
+    .t insert end "hello world"
+    clipboard clear
+} -body {
+    .t insert end "!"
+    .t tag add sel 1.0 1.6
+    tk_textCut .t
+    .t edit undo
+    .t get 1.0 end-1c
+} -cleanup {
+    destroy .t
+    clipboard clear
+} -result {hello world!}
+test clipboard-9.6 {tk_textPaste procedure} -setup {
+    text .t
+    .t insert end "hello world"
+    clipboard clear
+} -body {
+    clipboard append ","
+    .t mark set insert 1.5
+    tk_textPaste .t
+    .t get 1.0 end-1c
+} -cleanup {
+    destroy .t
+    clipboard clear
+} -result {hello, world}
+test clipboard-9.7 {tk_textPaste procedure, selection kept} -constraints {
+    x11
+} -setup {
+    text .t
+    .t insert end "hello world"
+    clipboard clear
+} -body {
+    clipboard append "!"
+    .t tag add sel 1.0 1.5
+    .t mark set insert end
+    tk_textPaste .t
+    .t get 1.0 end-1c
+} -cleanup {
+    destroy .t
+    clipboard clear
+} -result {hello world!}
+test clipboard-9.8 {tk_textPaste procedure, empty clipboard} -setup {
+    text .t
+    .t insert end "hello world"
+    clipboard clear
+} -body {
+    tk_textPaste .t
+    .t get 1.0 end-1c
+} -cleanup {
+    destroy .t
+} -result {hello world}
+
 #
 # TESTFILE CLEANUP
 #
