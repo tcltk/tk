@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <systemd/sd-bus.h>
 
 /*
  * TKWL_EARLY_EXPOSE_QUEUED is set the first time TkWaylandBeginDraw queues
@@ -1204,6 +1205,181 @@ TkWaylandErrorCallback(int error, const char *desc)
 }
 
 
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandPortalRead --
+ *
+ *      Read one setting from the XDG desktop portal Settings
+ *      interface over a transient session-bus connection.  On
+ *      success the reply message is returned positioned inside the
+ *      inner variant, ready for sd_bus_message_read() of the value;
+ *      the caller unrefs reply and bus.  Returns 1 on success.
+ *
+ * Results:
+ *      1 if the setting was read, 0 otherwise (no portal, no such
+ *      setting, no session bus).  Failure is never fatal: callers
+ *      simply keep the default appearance.
+ *
+ * Side effects:
+ *      Opens and (via the caller) closes a D-Bus connection.
+ *
+ *----------------------------------------------------------------------
+ */
+
+#define CS_LOG(...) do { \
+    if (getenv("TK_WAYLAND_DEBUG_COLORSCHEME") != NULL) { \
+        fprintf(stderr, "colorscheme: " __VA_ARGS__); \
+        fputc('\n', stderr); \
+    } \
+} while (0)
+
+static int
+TkWaylandPortalRead(const char *namespace, const char *key,
+        sd_bus **busPtr, sd_bus_message **replyPtr)
+{
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus *bus = NULL;
+    sd_bus_message *reply = NULL;
+    int r;
+
+    *busPtr = NULL;
+    *replyPtr = NULL;
+    if (sd_bus_open_user(&bus) < 0) {
+        CS_LOG("sd_bus_open_user failed");
+        return 0;
+    }
+    r = sd_bus_call_method(bus, "org.freedesktop.portal.Desktop",
+            "/org/freedesktop/portal/desktop",
+            "org.freedesktop.portal.Settings", "Read", &error, &reply,
+            "ss", namespace, key);
+    if (r < 0) {
+        CS_LOG("portal Read %s/%s failed: %s", namespace, key,
+                error.message ? error.message : "(no message)");
+    }
+    sd_bus_error_free(&error);
+    if (r < 0) {
+        sd_bus_unref(bus);
+        return 0;
+    }
+    /* Reply is a variant containing a variant containing the value. */
+    if (sd_bus_message_enter_container(reply, 'v', NULL) < 0
+            || sd_bus_message_enter_container(reply, 'v', NULL) < 0) {
+        CS_LOG("portal Read %s/%s: unexpected reply signature %s",
+                namespace, key, sd_bus_message_get_signature(reply, 1));
+        sd_bus_message_unref(reply);
+        sd_bus_unref(bus);
+        return 0;
+    }
+    *busPtr = bus;
+    *replyPtr = reply;
+    return 1;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandPropagateColorScheme --
+ *
+ *      Bridge the desktop color scheme to the libdecor GTK plugin.
+ *      That plugin is a GTK 3 client, and GTK 3 never learned about
+ *      the portal color scheme, so on a dark desktop its titlebar
+ *      stays light (the same reason Geany stays light).  If the
+ *      portal reports prefer-dark and the user has not chosen a GTK
+ *      theme themselves, set GTK_THEME to the dark variant of the
+ *      configured GTK theme before glfwInit() loads libdecor.
+ *
+ *      This is evaluated once, at startup: changing the desktop
+ *      color scheme afterwards takes effect on the next start of
+ *      the application, as with other GTK 3 applications.  The
+ *      plugin cannot be rethemed under live windows.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May set GTK_THEME in the process environment.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+TkWaylandPropagateColorScheme(void)
+{
+    sd_bus *bus = NULL;
+    sd_bus_message *reply = NULL;
+    uint32_t scheme = 0;
+    char theme[256];
+
+    CS_LOG("entered, GTK_THEME=%s", getenv("GTK_THEME") ? getenv("GTK_THEME") : "(unset)");
+    if (getenv("GTK_THEME") != NULL) {
+        return;                 /* The user knows best. */
+    }
+    if (!TkWaylandPortalRead("org.freedesktop.appearance",
+            "color-scheme", &bus, &reply)) {
+        return;
+    }
+    if (sd_bus_message_read(reply, "u", &scheme) < 0) {
+        scheme = 0;
+    }
+    sd_bus_message_unref(reply);
+    sd_bus_unref(bus);
+    bus = NULL;
+    reply = NULL;
+    CS_LOG("portal color-scheme = %u", scheme);
+    if (scheme != 1) {
+        return;                 /* 1 is prefer-dark; 0/2 need nothing. */
+    }
+
+    /*
+     * Dark variant of the configured GTK theme, Adwaita if none is
+     * configured.  A theme name already carrying a variant ("X:dark")
+     * or already a dark theme ("X-dark") is left alone by not
+     * setting GTK_THEME at all.
+     */
+    strcpy(theme, "Adwaita");
+    if (TkWaylandPortalRead("org.gnome.desktop.interface", "gtk-theme",
+            &bus, &reply)) {
+        const char *name = NULL;
+
+        if (sd_bus_message_read(reply, "s", &name) >= 0
+                && name != NULL && *name != '\0'
+                && strlen(name) < sizeof(theme) - 6) {
+            strcpy(theme, name);
+        }
+        sd_bus_message_unref(reply);
+        sd_bus_unref(bus);
+    }
+    if (strchr(theme, ':') != NULL
+            || (strlen(theme) > 5
+                && strcmp(theme + strlen(theme) - 5, "-dark") == 0)) {
+        return;
+    }
+    strcat(theme, ":dark");
+    CS_LOG("setting GTK_THEME=%s", theme);
+    setenv("GTK_THEME", theme, 0);
+    DEBUG_LOG("TkWaylandPropagateColorScheme: GTK_THEME=%s", theme);
+}
+
+
+/*
+ * Run the color-scheme bridge at load time, before main().  Setting
+ * GTK_THEME in TkWaylandInitialize is too late: accessibility/ATK
+ * initialization has by then loaded GTK and frozen its settings, so
+ * the libdecor plugin sees the light theme regardless.  The call in
+ * TkWaylandInitialize remains as a no-op fallback (it sees GTK_THEME
+ * already set and returns).
+ */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((constructor))
+#endif
+static void
+TkWaylandColorSchemeConstructor(void)
+{
+    TkWaylandPropagateColorScheme();
+}
+
 /*
  *----------------------------------------------------------------------
  *
@@ -1235,6 +1411,9 @@ TkWaylandInitialize(Tcl_Interp *interp)
     if (GlfwIsInitialized) return TCL_OK;
 
     glfwSetErrorCallback(TkWaylandErrorCallback);
+
+    /* Before glfwInit(): libdecor and its GTK plugin load there. */
+    TkWaylandPropagateColorScheme();
 
     if (!glfwInit()) {
         DEBUG_LOG("TkWaylandInitialize: glfwInit() failed");
