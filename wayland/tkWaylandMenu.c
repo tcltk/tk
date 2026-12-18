@@ -173,14 +173,6 @@ typedef struct {
     int contentH;    /* Full menu totalHeight before clamping */
     int viewportH;   /* Visible height after clamping */
     int scrollOffset;/* Pixel offset into content */
-    /*
-     * Passive popup (tooltip): visible, but not an interactive menu
-     * session.  Never captures the pointer or keyboard, never dismisses
-     * on outside clicks; widgets underneath keep receiving normal
-     * Motion/Enter/Leave/Button events.  A passive entry is only ever
-     * menuStack[0] and is never combined with an interactive menu.
-     */
-    int passive;
 } MenuStackEntry;
 
 static MenuStackEntry menuStack[TK_WAYLAND_MENU_STACK_MAX];
@@ -203,19 +195,10 @@ static TkWindow *menuKeyboardNavOwnerWinPtr = NULL;
  */
 static int pendingRootIsMenubar = 0;
 
-/*
- * Same idea as pendingRootIsMenubar: set by TkpPostMenu immediately
- * before a root TkWaylandPostMenuAtAnchor call, and consumed (read and
- * cleared) at the top of that function.
- */
-static int pendingRootIsPassive = 0;
-
 /* Menu stack management. */
 static void MenuStackWindowEventProc(void *clientData, XEvent *eventPtr);
 static void MenuStackPop(int toDepth);
 static int MenuStackFindLevel(TkMenu *menuPtr);
-static int MenuIsPassive(TkMenu *menuPtr);
-static int MenuInteractiveDepth(void);
 
 /* Scrolling support */
 static int MenuScrollBy(int level, int delta);
@@ -2937,7 +2920,6 @@ TkpPostMenu(
     }
 
     pendingRootIsMenubar = 0;
-    pendingRootIsPassive = MenuIsPassive(menuPtr);
     return TkWaylandPostMenuAtAnchor(interp, menuPtr,
         x, y, 1, 1, popupW, popupH, 1, gw);
 }
@@ -3106,66 +3088,6 @@ MenuStackPop(
 	    }
         }
     }
-}
-
-/*
- *---------------------------------------------------------------------------
- *
- * MenuIsPassive --
- *
- *     Decide whether a menu being posted is a passive popup (a tooltip)
- *     rather than an interactive menu.  Currently keyed off the menu's
- *     Tk path name (tooltip.tcl uses ".__tooltip_menu__"); this is the
- *     single place to change if a real marker is added later (for
- *     example a stored wm attribute or a menu option).
- *
- * Results:
- *     1 if passive, 0 otherwise.
- *
- * Side effects:
- *     None.
- *
- *---------------------------------------------------------------------------
- */
-
-static int
-MenuIsPassive(
-    TkMenu *menuPtr)
-{
-    const char *name;
-
-    if (!menuPtr || !menuPtr->tkwin) {
-        return 0;
-    }
-    name = Tk_PathName(menuPtr->tkwin);
-    return name && strncmp(name, ".__tooltip", 10) == 0;
-}
-
-/*
- *---------------------------------------------------------------------------
- *
- * MenuInteractiveDepth --
- *
- *     Depth of the menu stack as seen by input routing: a lone passive
- *     popup counts as 0, so pointer and keyboard handling treat "no menu
- *     is active" and let events reach the widgets underneath.
- *
- * Results:
- *     Returns the depth of the menu stack.
- *
- * Side effects:
- *     None.
- *
- *---------------------------------------------------------------------------
- */
-
-static int
-MenuInteractiveDepth(void)
-{
-    if (menuStackDepth == 1 && menuStack[0].passive) {
-        return 0;
-    }
-    return menuStackDepth;
 }
 
 /*
@@ -3452,7 +3374,7 @@ TkWaylandMenuDismissAll(void)
     DEBUG_LOG("TkWaylandMenuDismissAll called");
 
     if (menuStackDepth > 0) {
-	if (menuStack[0].menuPtr && !menuStack[0].passive) {
+	if (menuStack[0].menuPtr) {
 	    interp = menuStack[0].menuPtr->interp;
 	}
         MenuStackPop(0);
@@ -3761,10 +3683,6 @@ TkWaylandPostMenuAtAnchor(
 {
     int postX, postY;
     GLFWwindow *gw = explicitGw;
-    int passive = (isRoot && pendingRootIsPassive);
-
-    pendingRootIsPassive = 0;
-
     if (!interp || !menuPtr || !menuPtr->tkwin) {
         if (interp) {
             Tcl_SetObjResult(interp, Tcl_NewStringObj(
@@ -3826,20 +3744,7 @@ TkWaylandPostMenuAtAnchor(
         (void*)menuPtr, (void*)gw, anchorX, anchorY, anchorW, anchorH, popupW, popupH,
         postX, postY, isRoot);
 
-    if (passive) {
-        /*
-         * A passive popup must never displace or compete with a real
-         * menu session (an open menu, or F10/Alt keyboard navigation):
-         * quietly skip it.  Otherwise it just replaces any previous
-         * passive popup.  Deliberately not TkWaylandMenuDismissAll():
-         * that would also end a keyboard-nav session's focus handoff.
-         */
-        if (menuKeyboardNavOwnerWinPtr ||
-                (menuStackDepth > 0 && !menuStack[0].passive)) {
-            return TCL_OK;
-        }
-        MenuStackPop(0);
-    } else if (isRoot) {
+    if (isRoot) {
         TkWaylandMenuDismissAll();
     }
 
@@ -3882,7 +3787,6 @@ TkWaylandPostMenuAtAnchor(
     entry->viewportH = popupH;    /* Visible height after clamping. */
     entry->scrollOffset = 0;      /* Always post scrolled to the top. */
     entry->glfwWindow = gw;  /* Store the GLFW window for cascade children. */
-    entry->passive = passive;
     if (isRoot) {
         entry->rootIsMenubar = pendingRootIsMenubar;
     } else {
@@ -4765,7 +4669,7 @@ MenuMouseClick(
                  * net effect, the checkbutton never visibly changes.
                  */
                 TkInvokeMenu(menuPtr->interp, menuPtr, i);
-                TkEventuallyRedrawMenu(menuPtr, NULL);
+                TkWaylandMenuDismissAll();
                 break;
 
             case RADIO_BUTTON_ENTRY:
@@ -4779,7 +4683,7 @@ MenuMouseClick(
                  * siblings) here duplicates and fights that logic.
                  */
                 TkInvokeMenu(menuPtr->interp, menuPtr, i);
-                TkEventuallyRedrawMenu(menuPtr, NULL);
+                TkWaylandMenuDismissAll();
                 break;
             }
             return;
@@ -5048,7 +4952,7 @@ TkWaylandSetupMenuCallbacks(
 MODULE_SCOPE int
 TkWaylandMenuPopupActive(void)
 {
-    return MenuInteractiveDepth() > 0;
+    return menuStackDepth > 0;
 }
 
 /*
@@ -5657,7 +5561,7 @@ TkWaylandMenuOpenCascade(
 MODULE_SCOPE int
 TkWaylandMenuGetDepth(void)
 {
-    return MenuInteractiveDepth();
+    return menuStackDepth;
 }
 
 /*
@@ -5940,7 +5844,7 @@ TkWaylandActivateMenuEntry(
 MODULE_SCOPE int
 TkWaylandMenuActive(void)
 {
-    return MenuInteractiveDepth() > 0;
+    return menuStackDepth > 0;
 }
 
 /*
@@ -5961,7 +5865,7 @@ TkWaylandMenuActive(void)
 MODULE_SCOPE Tk_Window
 TkWaylandMenuGetTopmostWindow(void)
 {
-    if (MenuInteractiveDepth() > 0) {
+    if (menuStackDepth > 0) {
         return (Tk_Window)menuStack[menuStackDepth - 1].menuPtr->tkwin;
     }
     return NULL;
