@@ -892,6 +892,251 @@ test ttk::label-1.10 {configuration option: "textangle" for ttk::label: default 
     destroy .l
 } -result {}
 
+# Returns the names of all elements in a layout specification.
+proc layoutElements {layout} {
+    set res {}
+    for {set i 0} {$i < [llength $layout]} {incr i} {
+	set name [lindex $layout $i]
+	if {![string match -* $name]} {
+	    lappend res $name
+	    continue
+	}
+	incr i
+	if {$name eq "-children"} {
+	    lappend res {*}[layoutElements [lindex $layout $i]]
+	}
+    }
+    return $res
+}
+# Returns 1 if the element name returned by "identify" is in the layout of
+# the widget.
+proc inLayout {w element} {
+    foreach name [layoutElements [ttk::style layout [$w style]]] {
+	if {$name eq $element || [string match *.$element $name]} {
+	    return 1
+	}
+    }
+    return 0
+}
+
+test ttk-18.1 "identify: element in the middle of the widget" -body {
+    set res {}
+    foreach class {button checkbutton combobox entry frame label
+	    labelframe menubutton progressbar radiobutton scale scrollbar
+	    separator sizegrip spinbox toggleswitch} {
+	ttk::$class .w
+	if {$class in {frame labelframe}} {
+	    .w configure -width 50 -height 50
+	}
+	pack .w
+	update
+	set x [expr {[winfo width .w] / 2}]
+	set y [expr {[winfo height .w] / 2}]
+	set element [.w identify $x $y]
+	if {![inLayout .w $element]} {
+	    lappend res $class $element
+	}
+	destroy .w
+    }
+    set res
+} -cleanup {
+    destroy .w
+    unset -nocomplain res class x y element
+} -result {}
+test ttk-18.2 "identify element is the same as identify" -setup {
+    ttk::button .w -text Button
+    pack .w
+    update
+} -body {
+    set x [expr {[winfo width .w] / 2}]
+    set y [expr {[winfo height .w] / 2}]
+    expr {[.w identify element $x $y] eq [.w identify $x $y]}
+} -cleanup {
+    destroy .w
+    unset -nocomplain x y
+} -result 1
+test ttk-18.3 "identify: no element outside of the widget" -setup {
+    ttk::button .w -text Button
+    pack .w
+    update
+} -body {
+    list [.w identify -5 -5] [.w identify element -5 -5]
+} -cleanup {
+    destroy .w
+} -result {{} {}}
+test ttk-18.4 "identify: bad arguments" -setup {
+    ttk::button .w
+} -body {
+    set res {}
+    foreach args {{} 1 {element 1 2 3} {bogus 1 2} {a 1} {1 b}} {
+	catch {.w identify {*}$args} msg
+	lappend res $msg
+    }
+    join $res \n
+} -cleanup {
+    destroy .w
+    unset -nocomplain res args msg
+} -result {wrong # args: should be ".w identify ?what? x y"
+wrong # args: should be ".w identify ?what? x y"
+wrong # args: should be ".w identify ?what? x y"
+bad option "bogus": must be element
+expected integer but got "a"
+expected integer but got "b"}
+rename inLayout {}
+rename layoutElements {}
+
+test ttk-19.1 "style map: set and query" -body {
+    ttk::style map Map.TButton -foreground {active red disabled gray}
+    list [ttk::style map Map.TButton -foreground] \
+	[ttk::style map Map.TButton]
+} -result {{active red disabled gray} {-foreground {active red disabled gray}}}
+test ttk-19.2 "style map: several options" -body {
+    ttk::style map Map.TButton -background {pressed blue}
+    ttk::style map Map.TButton
+} -result {-foreground {active red disabled gray} -background {pressed blue}}
+test ttk-19.3 "style map: lookup uses the map" -body {
+    list [ttk::style lookup Map.TButton -foreground active] \
+	[ttk::style lookup Map.TButton -foreground disabled] \
+	[ttk::style lookup Map.TButton -background pressed]
+} -result {red gray blue}
+test ttk-19.4 "style map: widget uses the map" -setup {
+    ttk::button .w -style Map.TButton
+} -body {
+    .w state active
+    ttk::style lookup [.w style] -foreground [.w state]
+} -cleanup {
+    destroy .w
+} -result red
+test ttk-19.5 "style map: bad state name" -body {
+    ttk::style map Map.TButton -foreground {bogus red}
+} -returnCodes error -result {Invalid state name bogus}
+test ttk-19.6 "style map: odd number of elements" -body {
+    ttk::style map Map.TButton -foreground active
+} -returnCodes error -result {State map must have an even number of elements}
+test ttk-19.7 "style map: reset" -body {
+    ttk::style map Map.TButton -foreground {} -background {}
+    list [ttk::style map Map.TButton -foreground] \
+	[ttk::style lookup Map.TButton -foreground active] \
+	[ttk::style lookup Map.TButton -foreground {}]
+} -result [list {} [ttk::style lookup TButton -foreground] \
+	[ttk::style lookup TButton -foreground]]
+
+test ttk-20.1 "style element options" -setup {
+    set oldTheme [ttk::style theme use]
+    ttk::style theme use default
+} -body {
+    lsort [ttk::style element options border]
+} -cleanup {
+    ttk::style theme use $oldTheme
+} -result {-background -borderwidth -relief}
+test ttk-20.2 "style element options: qualified element name" -setup {
+    set oldTheme [ttk::style theme use]
+    ttk::style theme use default
+} -body {
+    lsort [ttk::style element options Button.border]
+} -cleanup {
+    ttk::style theme use $oldTheme
+    unset oldTheme
+} -result {-background -borderwidth -relief}
+test ttk-20.3 "style element options: no such element" -body {
+    ttk::style element options nosuchelement
+} -result {}
+test ttk-20.4 "style element options: wrong # args" -body {
+    ttk::style element options
+} -returnCodes error -result \
+    [wrong#args ttk::style element options element]
+
+test ttk-21.1 "-menu option of ttk::menubutton" -body {
+    ttk::menubutton .mb
+    menu .mb.m
+    set res [list [.mb cget -menu]]
+    .mb configure -menu .mb.m
+    lappend res [.mb cget -menu]
+} -cleanup {
+    destroy .mb
+    unset -nocomplain res
+} -result {{} .mb.m}
+test ttk-21.2 "-direction option of ttk::menubutton" -body {
+    ttk::menubutton .mb
+    set res [.mb cget -direction]
+    foreach dir {above below flush left right} {
+	.mb configure -direction $dir
+	lappend res [.mb cget -direction]
+    }
+    set res
+} -cleanup {
+    destroy .mb
+    unset -nocomplain res dir
+} -result {below above below flush left right}
+test ttk-21.3 "-direction option of ttk::menubutton: bad value" -body {
+    ttk::menubutton .mb -direction bogus
+} -returnCodes error -result \
+    {bad direction "bogus": must be above, below, flush, left, or right}
+test ttk-21.4 "-direction option of ttk::menubutton: menu position" -setup {
+    toplevel .top
+    wm geometry .top +200+300
+    ttk::menubutton .top.mb -text Menu
+    menu .top.mb.m -tearoff 0
+    .top.mb.m add command -label Item
+    .top.mb configure -menu .top.mb.m
+    pack .top.mb -padx 100 -pady 100
+    update
+} -constraints notAqua -body {
+    set mx [winfo rootx .top.mb]
+    set my [winfo rooty .top.mb]
+    set res {}
+    foreach dir {above below left right} {
+	.top.mb configure -direction $dir
+	lassign [ttk::menubutton::PostPosition .top.mb .top.mb.m] x y
+	lappend res $dir [expr {$x - $mx}] [expr {$y - $my}]
+    }
+    lassign $res - ax ay - bx by - lx ly - rx ry
+    list [expr {$ax == 0 && $ay < 0}] \
+	[expr {$bx == 0 && $by == [winfo height .top.mb]}] \
+	[expr {$lx < 0 && $ly == 0}] \
+	[expr {$rx == [winfo width .top.mb] && $ry == 0}]
+} -cleanup {
+    destroy .top
+    unset -nocomplain mx my res dir x y ax ay bx by lx ly rx ry
+} -result {1 1 1 1}
+
+test ttk-22.1 "-width and -height options of ttk::frame" -body {
+    ttk::frame .fr
+    set res [list [.fr cget -width] [.fr cget -height]]
+    .fr configure -width 100 -height 50
+    lappend res [winfo reqwidth .fr] [winfo reqheight .fr]
+} -cleanup {
+    destroy .fr
+    unset -nocomplain res
+} -result {0 0 100 50}
+test ttk-22.2 "-width option of ttk::frame: bad value" -body {
+    ttk::frame .fr -width bogus
+} -returnCodes error -result {expected screen distance but got "bogus"}
+test ttk-22.3 "-padding option of ttk::frame" -body {
+    ttk::frame .fr
+    set res [list [.fr cget -padding]]
+    .fr configure -padding {1 2 3 4}
+    lappend res [.fr cget -padding]
+} -cleanup {
+    destroy .fr
+    unset -nocomplain res
+} -result {{} {1 2 3 4}}
+test ttk-22.4 "-padding option of ttk::frame: bad value" -body {
+    ttk::frame .fr -padding bogus
+} -returnCodes error -result {expected screen distance but got "bogus"}
+test ttk-22.5 "-padding option of ttk::frame: content position" -setup {
+    ttk::frame .fr -padding {1 2 3 4}
+    pack .fr
+    pack [ttk::label .fr.l -text Label]
+    update
+} -body {
+    list [winfo x .fr.l] [winfo y .fr.l] \
+	[expr {[winfo width .fr] - [winfo width .fr.l]}] \
+	[expr {[winfo height .fr] - [winfo height .fr.l]}]
+} -cleanup {
+    destroy .fr
+} -result {1 2 4 6}
+
 #
 # TESTFILE CLEANUP
 #

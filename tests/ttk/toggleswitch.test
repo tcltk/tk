@@ -205,6 +205,42 @@ test toggleswitch-3.3 "changing the variable doesn't trigger the cmd" -body {
     destroy .sw
 } -result ON
 
+test toggleswitch-4.1 "xcoord command" -setup {
+    ttk::toggleswitch .sw
+    pack .sw
+    update
+} -body {
+    set min [.sw get min]
+    set max [.sw get max]
+    list [expr {[.sw xcoord $min] < [.sw xcoord $max]}] \
+	[expr {[.sw xcoord] == [.sw xcoord [.sw get]]}] \
+	[expr {[.sw get [.sw xcoord $min]] == $min}] \
+	[expr {[.sw get [.sw xcoord $max]] == $max}]
+} -cleanup {
+    destroy .sw
+    unset -nocomplain min max
+} -result {1 1 1 1}
+test toggleswitch-4.2 "xcoord command follows the switch state" -setup {
+    ttk::toggleswitch .sw
+    pack .sw
+    update
+} -body {
+    set x [.sw xcoord]
+    .sw switchstate 1
+    list [expr {[.sw xcoord] > $x}] \
+	[expr {[.sw xcoord] == [.sw xcoord [.sw get max]]}]
+} -cleanup {
+    destroy .sw
+    unset -nocomplain x
+} -result {1 1}
+test toggleswitch-4.3 "xcoord command: wrong # args" -setup {
+    ttk::toggleswitch .sw
+} -body {
+    .sw xcoord 1 2
+} -cleanup {
+    destroy .sw
+} -returnCodes error -result {wrong # args: should be ".sw xcoord ?value?"}
+
 #
 # TESTFILE CLEANUP
 #

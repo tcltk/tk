@@ -60,6 +60,7 @@ proc grid_reset {{test ?} {top .}} {
 
 grid_reset 0.0
 wm geometry . {}
+removeTitleBar .
 
 #
 # TESTS
@@ -607,6 +608,15 @@ test grid-9.11 {content} -body {
 } -cleanup {
     grid_reset 9.11
 } -result {{0{.0-x .0}} {1{.1-x .1}} {2{.2-x .2}} 3{} 0{.0} {1{.1 .0-x}} {2{.2 .1-x}} 3{.2-x}}
+test grid-9.12 {content: the deprecated "slaves" is the same} -body {
+    foreach i {0 1 2} {
+	label .$i -text $i
+	grid .$i -row $i -column $i
+    }
+    list [grid slaves .] [grid slaves . -row 1] [grid slaves . -column 2]
+} -cleanup {
+    grid_reset 9.12
+} -result {{.2 .1 .0} .1 .2}
 
 # column/row configure
 test grid-10.1 {column/row configure} -body {
@@ -1875,6 +1885,7 @@ test grid-17.1 {forget and pending idle handlers} -body {
 test grid-18.1 {test respect for internalborder} -body {
     toplevel .pack
     wm geometry .pack 480x200
+    removeTitleBar .pack
     frame .pack.l -width 15 -height 10
     labelframe .pack.lf -labelwidget .pack.l
     pack .pack.lf -fill both -expand 1
@@ -2243,6 +2254,7 @@ test grid-25.2 {grid -in half-dead window unmanages content - bug 3020550} -setu
 # TESTFILE CLEANUP
 #
 
+wm overrideredirect . 0
 cleanupTests
 
 # Local Variables:

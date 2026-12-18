@@ -480,6 +480,16 @@ test place-11.2 {PlaceObjCmd, content command} -setup {
 } -cleanup {
     destroy .foo .bar
 } -result [list .bar]
+test place-11.3 {PlaceObjCmd, the deprecated "slaves" command} -setup {
+    destroy .foo .bar
+} -body {
+    frame .foo
+    frame .bar
+    place .bar -in .foo
+    place slaves .foo
+} -cleanup {
+    destroy .foo .bar
+} -result [list .bar]
 
 
 test place-12.1 {PlaceObjCmd, forget command} -setup {
@@ -502,6 +512,7 @@ test place-13.1 {test respect for internalborder} -setup {
 } -body {
     toplevel .pack
     wm geometry .pack 200x200
+    removeTitleBar .pack
     frame .pack.l -width 15 -height 10
     labelframe .pack.lf -labelwidget .pack.l
     pack .pack.lf -fill both -expand 1

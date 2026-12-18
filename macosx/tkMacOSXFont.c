@@ -104,6 +104,13 @@ static int		CreateNamedSystemFont(Tcl_Interp *interp,
 
 @implementation TKNSString
 
+- (instancetype)initWithTclObj:(Tcl_Obj *)objPtr
+{
+    Tcl_Size len;
+    const char *bytes = Tcl_GetStringFromObj(objPtr, &len);
+    return [self initWithTclUtfBytes:bytes length:len];
+}
+
 - (instancetype)initWithTclUtfBytes:(const void *)bytes
 		       length:(NSUInteger)len
 {
@@ -419,92 +426,21 @@ CreateNamedSystemFont(
 
 #pragma mark -
 
-#pragma mark Grapheme Cluster indexing
-
 /*
- *----------------------------------------------------------------------
+ * Grapheme cluster indexing is NOT implemented here.
  *
- * TkStartEndOfClusterCmd --
- *
- *      This function is invoked to process the tk::(start|end)OfCluster commands.
- *
- * Results:
- *      A standard Tcl result.
- *
- * Side effects:
- *      None
- *
- *----------------------------------------------------------------------
+ * ::tk::startOfCluster / ::tk::endOfCluster are implemented once,
+ * in tkIcu.c on top of mojibake (Tk-internal). The previous
+ * CoreText implementation (rangeOfComposedCharacterSequenceAtIndex:)
+ * was deleted: it disagreed with mojibake on ZWJ sequences, flags,
+ * and other UAX #29 cases, and it is no longer registered anywhere.
+ * This file keeps only font handling, measuring, and shaping.
+ * Measure paths snap through TkMojibakeSnapBreak in tkTextGrapheme.c.
  */
-
-int
-TkStartEndOfClusterCmd(
-    void *clientData,           /* != NULL means 'end' */
-    Tcl_Interp *interp,         /* Current interpreter. */
-    Tcl_Size objc,              /* Number of arguments. */
-    Tcl_Obj *const objv[])      /* Argument objects. */
-{
-    TKNSString *S;
-    const char *stringArg;
-    Tcl_Size len, idx;
-
-    if ((size_t)(objc - 3) > 1) {
-	Tcl_WrongNumArgs(interp, 1 , objv, "str start ?locale?");
-	return TCL_ERROR;
-    }
-    stringArg = Tcl_GetStringFromObj(objv[1], &len);
-    if (stringArg == NULL) {
-	return TCL_ERROR;
-    }
-    Tcl_Size ulen = Tcl_GetCharLength(objv[1]);
-    S = [[TKNSString alloc] initWithTclUtfBytes:stringArg length:len];
-    len = [S length];
-    if (TkGetIntForIndex(objv[2], ulen - 1, 0, &idx) != TCL_OK) {
-	Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-		"bad index \"%s\": must be integer?[+-]integer?, end?[+-]integer?, or \"\"",
-		Tcl_GetString(objv[2])));
-	Tcl_SetErrorCode(interp, "TK", "VALUE", "INDEX", (char *)NULL);
-	[S release];
-	return TCL_ERROR;
-    }
-    if (idx >= ulen) {
-	idx = len;
-    } else if (idx > 0 && len != ulen) {
-	/* The string contains codepoints > \uFFFF. Determine UTF-16 index */
-	Tcl_Size newIdx = 0;
-	for (Tcl_Size i = 0; i < idx; i++) {
-	    newIdx += 1 + (((newIdx < len-1) && ([S characterAtIndex:newIdx]&0xFC00) == 0xD800) && (([S characterAtIndex:newIdx+1]&0xFC00) == 0xDC00));
-	}
-	idx = newIdx;
-    }
-    if (clientData ? idx + 1 <= len : idx >= 0) {
-	if (idx < 0) {
-	    idx = 0;
-	} else if (idx >= len) {
-	    idx = len;
-	} else {
-	    NSRange range = [S rangeOfComposedCharacterSequenceAtIndex:idx];
-	    idx = range.location;
-	    if (clientData) {
-		idx += range.length;
-	    }
-	    if (idx > 0 && len != ulen) {
-		/* The string contains codepoints > \uFFFF. Determine UTF-32 index */
-		Tcl_Size newIdx = 1;
-		for (Tcl_Size i = 1; i < idx; i++) {
-		    if ((([S characterAtIndex:i-1]&0xFC00) != 0xD800) || (([S characterAtIndex:i]&0xFC00) != 0xDC00)) newIdx++;
-		}
-		idx = newIdx;
-	    }
-	}
-	Tcl_SetObjResult(interp, TkNewIndexObj(idx));
-    }
-    [S release];
-    return TCL_OK;
-}
 
 #pragma mark -
 #pragma mark Font handling:
+
 
 /*
  *-------------------------------------------------------------------------
@@ -927,6 +863,57 @@ Tk_MeasureChars(
 	    maxLength, flags, lengthPtr);
 }
 
+/* Wrappers from tkTextGrapheme.c. */
+extern int mojibake_grapheme_prev(const char *buf, size_t byteLen,
+				   size_t byteOffset, size_t *prevOffset);
+extern int mojibake_grapheme_next(const char *buf, size_t byteLen,
+				   size_t byteOffset, size_t *nextOffset);
+/*
+ * ----------------------------------------------------------------------
+ *
+ * SnapToGraphemeBreak --
+ *
+ *	Return the argest grapheme break <= candidate, in Tcl byte offsets.
+ *      If the grapheme break computation fails, the (possibly mid-cluster)
+ *      candidate offset is returned unchanged.
+ *
+ * Results:
+ *	Returns a byte offset in [0, rangeLength] that lies on a grapheme
+ *	cluster boundary, or the adjusted candidate on failure.
+ *
+ * Side effects:
+ *	None.
+ *
+ * ----------------------------------------------------------------------
+ */
+
+static Tcl_Size
+SnapToGraphemeBreak(
+    const char *source,
+    Tcl_Size rangeStart,
+    Tcl_Size rangeLength,
+    Tcl_Size candidateBytes)
+{
+    size_t snapped;
+    if (candidateBytes <= 0 || rangeLength <= 0) {
+	return 0;
+    }
+    if (candidateBytes > rangeLength) {
+	candidateBytes = rangeLength;
+    }
+    /*
+     * If mojibake_grapheme_prev is passed a positive offset it returns a
+     * strictly smaller value.  We want an offset <= candidateBytes.
+     */
+    if (mojibake_grapheme_prev(source + rangeStart, rangeLength,
+			       1 + candidateBytes, &snapped)) {
+	{
+	    return snapped;
+	}
+    }
+    return candidateBytes;
+}
+
 /*
  *---------------------------------------------------------------------------
  *
@@ -1112,6 +1099,30 @@ Tk_MeasureCharsInContext(
 	}
 
     }
+    /*
+     * Snap to a mojibake grapheme break using mojibake_grapheme_prev.
+     * CTTypesetterSuggestLineBreak / SuggestClusterBreak do not follow UAX
+     * #29 rules and may suggest breaks which are not at the first byte of an
+     * extended grapheme cluster.
+     * The value of fit is the number of Tcl bytes
+     * from rangeStart to the break.
+     */
+    {
+	Tcl_Size curFit = (TclUtfAtIndex(source, index) - source) - rangeStart;
+	Tcl_Size snappedFit = SnapToGraphemeBreak(source, rangeStart,
+		rangeLength, curFit);
+	if (snappedFit != curFit) {
+	    CFIndex snappedCharCount = TclNumUtfChars(source + rangeStart, snappedFit);
+	    CFIndex snappedIndex = start + snappedCharCount;
+	    CFRange snappedRange = {0, snappedIndex};
+	    CTLineRef snappedLine = CTTypesetterCreateLine(typesetter, snappedRange);
+	    CGFloat snappedWidth = CTLineGetTypographicBounds(snappedLine, NULL, NULL, NULL);
+	    CFRelease(snappedLine);
+	    /* snappedWidth is absolute (includes pre-range offset). */
+	    width = snappedWidth;
+	    index = snappedIndex;
+	}
+    }
     CFRelease(typesetter);
     [attributedString release];
     [string release];
@@ -1290,11 +1301,10 @@ TkpDrawAngledCharsInContext(
     }
 
     context = drawingContext.context;
-    TkSetMacColor2(gc->foreground, &fg, TkMacOSXInDarkMode((Tk_Window)macWin->winPtr));
+    fg = drawingContext.color;
     attributes = [fontPtr->nsAttributes mutableCopy];
     if (fg) {
 	[attributes setObject:(id)fg forKey:(id)kCTForegroundColorAttributeName];
-	CGColorRelease(fg);
     }
     nsFont = [attributes objectForKey:NSFontAttributeName];
     [nsFont setInContext:GET_NSCONTEXT(context, NO)];
@@ -1339,6 +1349,14 @@ TkpDrawAngledCharsInContext(
 
 	/* Full-context line covering the entire source string. */
 	full = CTTypesetterCreateLine(typesetter, CFRangeMake(0, fullLength));
+
+	/*
+	 * CoreText hangs the whitespace at the end of a right-to-left line
+	 * out of it, left of its origin, while Tk measures it as part of the
+	 * string: draw the line from the left side of its bounds.
+	 */
+
+	textX -= CTLineGetBoundsWithOptions(full, 0).origin.x;
 
 	/*
 	 * Compute the pixel x-offset of the start of our range within the

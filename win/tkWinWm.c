@@ -2513,7 +2513,7 @@ TkpWmSetFullScreen(
 
 	    focusWinPtr = TkGetFocusWin(winPtr);
 	    if (focusWinPtr) {
-		TkSetFocusWin(focusWinPtr, 1);
+		TkSetFocusWin(focusWinPtr, true);
 	    }
 	}
     }
@@ -4273,9 +4273,8 @@ WmIconbadgeCmd(
     Tk_PhotoGetSize(photo, &width, &height);
     Tk_PhotoGetImage(photo, &block);
 
-    overlayicon = CreateIcoFromPhoto(width, height, block);
+    overlayicon = CreateIcoFromPhoto(interp, photoname, width, height, block);
     if (overlayicon == NULL) {
-	Tcl_SetObjResult(interp, Tcl_NewStringObj("Failed to create badge icon", TCL_INDEX_NONE));
 	return TCL_ERROR;
     }
 
@@ -4696,13 +4695,9 @@ WmIconphotoCmd(
 	Tk_PhotoGetSize(photo, &width, &height);
 	Tk_PhotoGetImage(photo, &block);
 
-	hIcon = CreateIcoFromPhoto(width, height, block);
+	hIcon = CreateIcoFromPhoto(interp, Tcl_GetString(objv[i]), width, height, block);
 	if (hIcon == NULL) {
 	    FreeIconBlock(lpIR);
-	    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-		    "failed to create an iconphoto with image \"%s\"",
-		    Tcl_GetString(objv[i])));
-	    Tcl_SetErrorCode(interp, "TK", "WM", "ICONPHOTO", "ICON", (char *)NULL);
 	    return TCL_ERROR;
 	}
 	lpIR->IconImages[i-startObj].Width = width;
@@ -8998,7 +8993,7 @@ TkpWinToplevelDeiconify(
 
     TkWmRestackToplevel(winPtr, Above, NULL);
     if (!(Tk_Attributes((Tk_Window) winPtr)->override_redirect)) {
-	TkSetFocusWin(winPtr, 1);
+	TkSetFocusWin(winPtr, true);
     }
 }
 
