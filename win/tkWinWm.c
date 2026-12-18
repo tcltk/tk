@@ -362,7 +362,7 @@ TCL_DECLARE_MUTEX(winWmMutex)
 static UINT TaskbarButtonCreatedMessageId = WM_NULL;
 
 /* Reference to taskbarlist API for overlay icons. */
-ITaskbarList3 *ptbl;
+static ITaskbarList3 *ptbl = NULL;
 
 /*
  * Forward declarations for functions defined in this file:
@@ -2261,10 +2261,8 @@ UpdateWrapper(
     hr = CoInitialize(0);
     if (SUCCEEDED(hr)) {
 	hr = CoCreateInstance(&CLSID_TaskbarList, NULL,
-		CLSCTX_INPROC_SERVER, &IID_ITaskbarList3, (void **) &ptbl);
+		CLSCTX_INPROC_SERVER, &IID_ITaskbarList3, (void **)&ptbl);
 	if (FAILED(hr)) {
-	    printf("Unable to initialize ITaskbarList3 API");
-	    ptbl->lpVtbl->Release(NULL);
 	    ptbl = NULL;
 	}
     }
@@ -4028,7 +4026,7 @@ WmIconbadgeCmd(
     char *badgestring = NULL;
     char photoname[4096];
     LPCWSTR string;
-    HRESULT hr;
+    HRESULT hr = E_NOTIMPL;
     Tk_Window badgewindow;
     WmInfo *wmPtr;
 
@@ -4060,7 +4058,9 @@ WmIconbadgeCmd(
      */
 
     if (strcmp("", badgestring) == 0) {
-	ptbl->lpVtbl->SetOverlayIcon(ptbl, hwnd, NULL, NULL);
+	if (ptbl && ptbl->lpVtbl) {
+	    ptbl->lpVtbl->SetOverlayIcon(ptbl, hwnd, NULL, NULL);
+	}
 	return TCL_OK;
     }
 
@@ -4086,6 +4086,8 @@ WmIconbadgeCmd(
 
     overlayicon = CreateIcoFromPhoto(interp, photoname, width, height, block);
     if (overlayicon == NULL) {
+	Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+		"can't create icon from \"%s\"", badgestring));
 	return TCL_ERROR;
     }
 
@@ -4094,12 +4096,14 @@ WmIconbadgeCmd(
      */
 
     string = L"Alert";
-    hr = ptbl->lpVtbl->SetOverlayIcon(ptbl, hwnd, overlayicon, string);
+    if (ptbl && ptbl->lpVtbl) {
+	hr = ptbl->lpVtbl->SetOverlayIcon(ptbl, hwnd, overlayicon, string);
+    }
+    DestroyIcon(overlayicon);
     if (hr != S_OK) {
 	Tcl_SetObjResult(interp, Tcl_NewStringObj("Failed to create badge icon", TCL_INDEX_NONE));
 	return TCL_ERROR;
     }
-    DestroyIcon(overlayicon);
 
     return TCL_OK;
 }
