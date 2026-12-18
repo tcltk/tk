@@ -1205,7 +1205,6 @@ TkWaylandErrorCallback(int error, const char *desc)
 }
 
 
-
 /*
  *----------------------------------------------------------------------
  *
@@ -1228,13 +1227,6 @@ TkWaylandErrorCallback(int error, const char *desc)
  *----------------------------------------------------------------------
  */
 
-#define CS_LOG(...) do { \
-    if (getenv("TK_WAYLAND_DEBUG_COLORSCHEME") != NULL) { \
-        fprintf(stderr, "colorscheme: " __VA_ARGS__); \
-        fputc('\n', stderr); \
-    } \
-} while (0)
-
 static int
 TkWaylandPortalRead(const char *namespace, const char *key,
         sd_bus **busPtr, sd_bus_message **replyPtr)
@@ -1247,7 +1239,7 @@ TkWaylandPortalRead(const char *namespace, const char *key,
     *busPtr = NULL;
     *replyPtr = NULL;
     if (sd_bus_open_user(&bus) < 0) {
-        CS_LOG("sd_bus_open_user failed");
+        DEBUG_LOG("sd_bus_open_user failed");
         return 0;
     }
     r = sd_bus_call_method(bus, "org.freedesktop.portal.Desktop",
@@ -1255,7 +1247,7 @@ TkWaylandPortalRead(const char *namespace, const char *key,
             "org.freedesktop.portal.Settings", "Read", &error, &reply,
             "ss", namespace, key);
     if (r < 0) {
-        CS_LOG("portal Read %s/%s failed: %s", namespace, key,
+        DEBUG_LOG("portal Read %s/%s failed: %s", namespace, key,
                 error.message ? error.message : "(no message)");
     }
     sd_bus_error_free(&error);
@@ -1266,7 +1258,7 @@ TkWaylandPortalRead(const char *namespace, const char *key,
     /* Reply is a variant containing a variant containing the value. */
     if (sd_bus_message_enter_container(reply, 'v', NULL) < 0
             || sd_bus_message_enter_container(reply, 'v', NULL) < 0) {
-        CS_LOG("portal Read %s/%s: unexpected reply signature %s",
+        DEBUG_LOG("portal Read %s/%s: unexpected reply signature %s",
                 namespace, key, sd_bus_message_get_signature(reply, 1));
         sd_bus_message_unref(reply);
         sd_bus_unref(bus);
@@ -1312,7 +1304,7 @@ TkWaylandPropagateColorScheme(void)
     uint32_t scheme = 0;
     char theme[256];
 
-    CS_LOG("entered, GTK_THEME=%s", getenv("GTK_THEME") ? getenv("GTK_THEME") : "(unset)");
+    DEBUG_LOG("entered, GTK_THEME=%s", getenv("GTK_THEME") ? getenv("GTK_THEME") : "(unset)");
     if (getenv("GTK_THEME") != NULL) {
         return;                 /* The user knows best. */
     }
@@ -1327,7 +1319,7 @@ TkWaylandPropagateColorScheme(void)
     sd_bus_unref(bus);
     bus = NULL;
     reply = NULL;
-    CS_LOG("portal color-scheme = %u", scheme);
+    DEBUG_LOG("portal color-scheme = %u", scheme);
     if (scheme != 1) {
         return;                 /* 1 is prefer-dark; 0/2 need nothing. */
     }
@@ -1357,7 +1349,7 @@ TkWaylandPropagateColorScheme(void)
         return;
     }
     strcat(theme, ":dark");
-    CS_LOG("setting GTK_THEME=%s", theme);
+    DEBUG_LOG("setting GTK_THEME=%s", theme);
     setenv("GTK_THEME", theme, 0);
     DEBUG_LOG("TkWaylandPropagateColorScheme: GTK_THEME=%s", theme);
 }
