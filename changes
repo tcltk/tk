@@ -8676,4 +8676,6 @@ Tk Cocoa 2.0: More drawing internals refinements (culler,walzer)
 
 2026-12-17 (bug) [9ab6e3] disallow "wm forget ." (emiliano)
 
+2026-12-18 (bug) [1ab7a5] Aqua use-after-free (culler)
+
 - Released 8.6.19, Dec 18, 2026 - https://core.tcl-lang.org/tk/ for details
