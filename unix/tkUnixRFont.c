@@ -478,7 +478,7 @@ InitFont(
 
   error:
     FinishedWithFont(fontPtr);
-    Tcl_Free(fontPtr);
+    ckfree(fontPtr);
     return NULL;
 }
 
