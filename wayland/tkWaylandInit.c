@@ -855,6 +855,14 @@ TkWaylandFlushOpenFrame(void)
     }
 
     if (!(infoPtr->flags & TKWL_IS_DRAWING)) {
+	/*
+	 * A queued frame whose flag was cleared elsewhere must
+	 * still be cancelled here; dropping openFrame left its
+	 * draws to be discarded by the next nvgBeginFrame and
+	 * its textures for a later drain to delete.
+	 */
+	nvgCancelFrame(vg);
+	DrainPendingImages(vg);
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
         return;
@@ -2187,6 +2195,16 @@ TkWaylandBeginDraw(
 	 */
 	float pixmapScale;
 	glfwGetWindowContentScale(pixmap->glfwWindow, &pixmapScale, NULL);
+	/*
+	 * Mark the frame active, as the window path does. Without
+	 * this, TkWaylandGetNVGContextForMeasure() -- called for
+	 * text measurement during e.g. a button redraw into this
+	 * pixmap -- sees no frame in progress, nests
+	 * nvgBeginFrame/nvgEndFrame inside this one, and drains
+	 * pending images, deleting textures this frame has queued
+	 * but not yet drawn (image rendered black).
+	 */
+	infoPtr->flags |= TKWL_IS_DRAWING;
 	nvgBeginFrame(dcPtr->vg, pixmap->width, pixmap->height, pixmapScale);
 	TkWaylandApplyGC(dcPtr->vg, gc);
 	return TCL_OK;
@@ -2391,6 +2409,12 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
 	DrainPendingImages(dcPtr->vg);
 	nvgluBindFramebuffer(NULL);
 	nvgRestore(dcPtr->vg);
+	{
+	    glfwTkInfo *infoPtr = getGlfwTkInfo(pixmap->glfwWindow);
+	    if (infoPtr != NULL) {
+		infoPtr->flags &= ~TKWL_IS_DRAWING;
+	    }
+	}
 	return;
     }
     /* Drawable is window. */
