@@ -27,6 +27,28 @@ proc ::tk_setPalette {args} {
 	return
     }
 
+    # The priority of the entries the palette leaves in the option database.
+    # The default is the one a user's X resources have, so that a palette
+    # asked for by the application outranks them, having been asked for.  A
+    # caller which would rather the user kept the say gives a lower one.
+
+    # The entries of a widget's own class are what govern it, so they are
+    # the ones which go at the priority the caller asked for; the entries
+    # which name no class are a fallback for the widgets Tk did not walk,
+    # and go below them unless the caller has lowered both.
+
+    set priority userDefault
+    set fallbackPriority widgetDefault
+    if {[lindex $args 0] eq "-priority"} {
+	if {[llength $args] < 3} {
+	    return -code error -errorcode {TK SET_PALETTE PRIORITY} \
+		"no priority given"
+	}
+	set priority [lindex $args 1]
+	set fallbackPriority $priority
+	set args [lrange $args 2 end]
+    }
+
     # Create an array that has the complete new palette.  If some colors
     # aren't specified, compute them from other colors that are specified.
 
@@ -106,7 +128,7 @@ proc ::tk_setPalette {args} {
     # of widgets that we don't currently know about, so we'll
     # walk the whole hierarchy just in case.
 
-    eval [tk::RecolorTree . new]
+    eval [tk::RecolorTree . new $priority]
 
     destroy .___tk_set_palette
 
@@ -114,7 +136,7 @@ proc ::tk_setPalette {args} {
     # same colors.
 
     foreach option [array names new] {
-	option add *$option $new($option) widgetDefault
+	option add *$option $new($option) $fallbackPriority
     }
 
     # Save the options in the variable ::tk::Palette, for use the
@@ -122,7 +144,8 @@ proc ::tk_setPalette {args} {
 
     array set ::tk::Palette [array get new]
 
-    if {[tk windowingsystem] ne "x11" || [ttk::style theme use] ne "default"} {
+    if {[tk windowingsystem] ni {x11 wayland}
+	    || [ttk::style theme use] ne "default"} {
 	return
     }
 
@@ -161,9 +184,19 @@ proc ::tk_setPalette {args} {
 #                       A list of commands which can be run to update
 #                       the defaults database when exec'ed.
 
-proc ::tk::RecolorTree {w colors} {
+proc ::tk::RecolorTree {w colors {priority userDefault}} {
     upvar $colors c
     set result {}
+
+    # The priority as a number, to compare with the one the database
+    # reports for an entry.
+    if {[string is integer -strict $priority]} {
+	set level $priority
+    } else {
+	set level [dict get {
+	    widgetDefault 20 startupFile 40 userDefault 60 interactive 80
+	} $priority]
+    }
     set prototype .___tk_set_palette.[string tolower [winfo class $w]]
     if {![winfo exists $prototype]} {
 	unset prototype
@@ -174,6 +207,14 @@ proc ::tk::RecolorTree {w colors} {
 	     [string index $dbOption 0]]]
 	# Make sure this option is valid for this window.
 	if {![catch {$w configure $option} value]} {
+	    # Leave the window alone where the colour it wears was asked for
+	    # at a priority above the one this palette is written at: the
+	    # entry which governs it outranks the palette.  At the same
+	    # priority the palette wins, having been added later.
+	    set claimed [option priority $w $dbOption $class]
+	    if {$claimed ne "" && $claimed > $level} {
+		continue
+	    }
 	    # Retrieve a default value for this option.  First check
 	    # the option database. If it is not in the database use
 	    # the value for the temporary prototype widget.
@@ -197,13 +238,13 @@ proc ::tk::RecolorTree {w colors} {
 		# give it the one the new palette has for it, and change the
 		# option database so that the windows made later get it too.
 		append result ";\noption add [list \
-		    *[winfo class $w].$dbOption $c($dbOption) 60]"
+		    *[winfo class $w].$dbOption $c($dbOption) $priority]"
 		$w configure $option $c($dbOption)
 	    }
 	}
     }
     foreach child [winfo children $w] {
-	append result ";\n[::tk::RecolorTree $child c]"
+	append result ";\n[::tk::RecolorTree $child c $priority]"
     }
     return $result
 }
@@ -315,4 +356,199 @@ proc ::tk_bisque {} {
 	    insertBackground black \
 	    selectBackground #e6ceb1 selectForeground black \
 	    troughColor #cdb79e
+}
+
+# ::tk::CapturePalette --
+# Returns the palette in effect, in the form tk_setPalette accepts: the
+# colour each palette option now defaults to.  The values are read from one
+# widget of each kind, as tk_setPalette reads them, so that a colour Tk has
+# compiled in is reported as exactly that and not as something derived from
+# the background.
+#
+# Arguments:
+# None.
+
+proc ::tk::CapturePalette {} {
+    set probe [toplevel .___tk_capture_palette]
+    wm withdraw $probe
+    set widgets {}
+    foreach class {
+	frame label button entry listbox text checkbutton scale scrollbar
+	spinbox menu
+    } {
+	lappend widgets [$class $probe.$class]
+    }
+
+    set palette {}
+    foreach option {
+	activeBackground activeForeground background buttonBackground
+	disabledForeground foreground highlightBackground highlightColor
+	insertBackground selectBackground selectColor selectForeground
+	troughColor
+    } {
+	foreach w $widgets {
+	    if {![catch {$w cget -[string tolower $option]} color]
+		    && $color ne ""} {
+		lappend palette $option $color
+		break
+	    }
+	}
+    }
+
+    destroy $probe
+    return $palette
+}
+
+# ::tk::SetAppearance --
+# Applies the palette which [wm attributes $window -appearance] asks for.
+# On X11 and Wayland a window has no appearance of its own, so this is the
+# palette of the whole application: the option database which tk_setPalette
+# writes to has no per-window scope.  Called from the C implementation of the
+# attribute, which has already checked the value.
+#
+# Only the colours which go with the background change.  The selection
+# colour does not: it is an accent, which goes with a light background and a
+# dark one alike, and the classic widgets and the themed ones have each had
+# their own.  See ticket [807b2f8916].
+#
+# Arguments:
+# appearance -	light, dark or auto.  "light" and "dark" ask for a palette
+#		whatever the user's X resources say; "auto" goes back to the
+#		palette which was in effect before the attribute was first
+#		set, which is the one Tk started with.
+
+proc ::tk::SetAppearance {appearance} {
+    variable SavedPalette
+    variable SavedTtkColors
+
+    # What the desktop asks for, which only "auto" follows.
+    set desktop {colorScheme {} accentColor {}}
+    if {$appearance eq "auto" && [tk windowingsystem] in {x11 wayland}} {
+	set desktop [::tk::portal::Appearance]
+    }
+    set scheme [dict get $desktop colorScheme]
+
+    if {$appearance eq "auto" && $scheme eq ""
+	    && ![info exists SavedPalette]} {
+	# The desktop asks for nothing and nothing has been applied, so there
+	# is nothing to go back to.
+	set ::tk::appearance $appearance
+	return
+    }
+    if {![info exists SavedPalette]} {
+	set SavedPalette [CapturePalette]
+	set SavedTtkColors [array get ::ttk::theme::default::colors]
+    }
+
+    # The themed widgets are kept in step only where tk_setPalette keeps
+    # them: the default theme on X11 and Wayland.
+    set themed [expr {[tk windowingsystem] in {x11 wayland}
+	    && [ttk::style theme use] eq "default"}]
+
+    # A palette goes below the priority a user's X resources have, so that a
+    # colour the user chose is kept whoever asks for another: the option
+    # database is consulted before a window falls back on anything the
+    # appearance would give it, as it is on the other platforms.  One
+    # palette follows another, all of them being written at the one
+    # priority.
+
+    if {$appearance eq "auto" && $scheme eq ""} {
+	tk_setPalette -priority widgetDefault {*}$SavedPalette
+	array set ::ttk::theme::default::colors $SavedTtkColors
+    } else {
+	if {$appearance ne "auto"} {
+	    set scheme $appearance
+	}
+
+	# The light background is the one Tk has always had; the rest is
+	# computed from it, except the selection colours.  An accent goes
+	# with a light frame and a dark one alike, so the palette keeps
+	# its own unless the desktop has one to offer.
+	set palette [dict create background \
+		[dict get {light #d9d9d9 dark #3c3c3c} $scheme] \
+		selectBackground [dict get $SavedPalette selectBackground] \
+		selectForeground [dict get $SavedPalette selectForeground]]
+	set accent [dict filter $SavedTtkColors \
+		key -selectbg -selectfg -indicator -pressedindicator]
+	set accentColor [dict get $desktop accentColor]
+	if {$accentColor ne ""} {
+	    set accentForeground [ContrastColor $accentColor]
+	    dict set palette selectBackground $accentColor
+	    dict set palette selectForeground $accentForeground
+	    set accent [dict create -selectbg $accentColor \
+		    -selectfg $accentForeground -indicator $accentColor \
+		    -pressedindicator [Lighten $accentColor]]
+	}
+
+	tk_setPalette -priority widgetDefault {*}$palette
+	if {$themed} {
+	    # tk_setPalette reaches three of the theme's thirteen colours, so
+	    # compute the rest from the ones the option database now holds,
+	    # imposing the accent over the shade of the background which
+	    # tk_setPalette has just written there.
+	    ::ttk::theme::default::seedColors $accent
+	}
+    }
+    if {$themed} {
+	::ttk::theme::default::reconfigureDefaultTheme
+	::ttk::setTheme default
+    }
+
+    set ::tk::appearance $appearance
+    return
+}
+
+# ::tk::Appearance --
+# Implements [tk appearance], which reports the appearance the desktop asks
+# applications to use and changes nothing.  On X11 and Wayland the desktop
+# is asked through the XDG desktop portal; see TIP 767.
+#
+# Arguments:
+# setting -	One of the settings, or nothing for all of them.
+
+proc ::tk::Appearance {{setting ""}} {
+    if {[tk windowingsystem] in {x11 wayland}} {
+	set appearance [::tk::portal::Appearance]
+    } else {
+	# The systems which give a window an appearance of their own do not
+	# answer for these settings yet: no preference, as on X11 and Wayland
+	# without a desktop portal.
+	set appearance {colorScheme {} accentColor {} contrast normal reducedMotion 0}
+    }
+    if {$setting eq ""} {
+	return $appearance
+    }
+    if {![dict exists $appearance $setting]} {
+	return -code error -errorcode [list TK LOOKUP SETTING $setting] \
+		"bad setting \"$setting\": must be colorScheme, accentColor,\
+		contrast, or reducedMotion"
+    }
+    return [dict get $appearance $setting]
+}
+
+# ::tk::DesktopAppearanceChanged --
+# Called when the desktop has changed the appearance it asks for.  The
+# palette follows where the application has left the appearance to the
+# desktop, and the events of TIP 750 are sent whether it has or not, so that
+# an application which colours itself can follow too.
+#
+# Arguments:
+# None.
+
+proc ::tk::DesktopAppearanceChanged {} {
+    if {![info exists ::tk::appearance] || $::tk::appearance eq "auto"} {
+	SetAppearance auto
+    }
+
+    # The appearance the application now has, which is what the other
+    # platforms report in the data of <<AppearanceChanged>>.
+    set appearance [expr {[winfo isdark .] ? "dark" : "light"}]
+    foreach w [linsert [winfo children .] 0 .] {
+	if {[winfo toplevel $w] ne $w} {
+	    continue
+	}
+	event generate $w <<AppearanceChanged>> -data $appearance
+	event generate $w <<[string totitle $appearance]Appearance>>
+    }
+    return
 }

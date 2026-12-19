@@ -42,13 +42,10 @@ static void setAllowedFileTypes(
 	    }
 	}
 	[panel setAllowedContentTypes:allowedTypes];
-    } else {
-# if MAC_OS_X_VERSION_MIN_REQUIRED < 110000
-/* setAllowedFileTypes is not deprecated */
-	[panel setAllowedFileTypes:extensions];
-#endif
+	return;
     }
-#else
+#endif
+#if MAC_OS_X_VERSION_MIN_REQUIRED < 110000
     [panel setAllowedFileTypes:extensions];
 #endif
 }
@@ -667,10 +664,8 @@ parseFileFilters(
 	     */
 
 	    if (selectedFileTypeObj != NULL) {
-		const char *selectedFileType =
-			Tcl_GetString(selectedFileTypeObj);
 		NSString *selectedFileTypeStr =
-			[[TKNSString alloc] initWithTclUtfBytes:selectedFileType length:TCL_INDEX_NONE];
+			[[TKNSString alloc] initWithTclObj:selectedFileTypeObj];
 		NSUInteger index =
 			[filterInfo.fileTypeNames indexOfObject:selectedFileTypeStr];
 

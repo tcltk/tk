@@ -384,7 +384,7 @@ TCL_DECLARE_MUTEX(winWmMutex)
 static UINT TaskbarButtonCreatedMessageId = WM_NULL;
 
 /* Reference to taskbarlist API for overlay icons. */
-ITaskbarList3 *ptbl;
+static ITaskbarList3 *ptbl = NULL;
 
 /* Attribute -appearance strings and enum values */
 static const char *const AttributeAppearanceStrings[] = {
@@ -2298,10 +2298,8 @@ UpdateWrapper(
     hr = CoInitialize(0);
     if (SUCCEEDED(hr)) {
 	hr = CoCreateInstance(&CLSID_TaskbarList, NULL,
-		CLSCTX_INPROC_SERVER, &IID_ITaskbarList3, (void **) &ptbl);
+		CLSCTX_INPROC_SERVER, &IID_ITaskbarList3, (void **)&ptbl);
 	if (FAILED(hr)) {
-	    printf("Unable to initialize ITaskbarList3 API");
-	    ptbl->lpVtbl->Release(NULL);
 	    ptbl = NULL;
 	}
     }
@@ -2513,7 +2511,7 @@ TkpWmSetFullScreen(
 
 	    focusWinPtr = TkGetFocusWin(winPtr);
 	    if (focusWinPtr) {
-		TkSetFocusWin(focusWinPtr, 1);
+		TkSetFocusWin(focusWinPtr, true);
 	    }
 	}
     }
@@ -4217,7 +4215,7 @@ WmIconbadgeCmd(
     char *badgestring = NULL;
     char photoname[4096];
     LPCWSTR string;
-    HRESULT hr;
+    HRESULT hr = E_NOTIMPL;
     Tk_Window badgewindow;
     WmInfo *wmPtr;
 
@@ -4249,7 +4247,9 @@ WmIconbadgeCmd(
      */
 
     if (strcmp("", badgestring) == 0) {
-	ptbl->lpVtbl->SetOverlayIcon(ptbl, hwnd, NULL, NULL);
+	if (ptbl && ptbl->lpVtbl) {
+	    ptbl->lpVtbl->SetOverlayIcon(ptbl, hwnd, NULL, NULL);
+	}
 	return TCL_OK;
     }
 
@@ -4273,9 +4273,10 @@ WmIconbadgeCmd(
     Tk_PhotoGetSize(photo, &width, &height);
     Tk_PhotoGetImage(photo, &block);
 
-    overlayicon = CreateIcoFromPhoto(width, height, block);
+    overlayicon = CreateIcoFromPhoto(interp, photoname, width, height, block);
     if (overlayicon == NULL) {
-	Tcl_SetObjResult(interp, Tcl_NewStringObj("Failed to create badge icon", TCL_INDEX_NONE));
+	Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+		"can't create icon from \"%s\"", badgestring));
 	return TCL_ERROR;
     }
 
@@ -4284,12 +4285,14 @@ WmIconbadgeCmd(
      */
 
     string = L"Alert";
-    hr = ptbl->lpVtbl->SetOverlayIcon(ptbl, hwnd, overlayicon, string);
+    if (ptbl && ptbl->lpVtbl) {
+	hr = ptbl->lpVtbl->SetOverlayIcon(ptbl, hwnd, overlayicon, string);
+    }
+    DestroyIcon(overlayicon);
     if (hr != S_OK) {
 	Tcl_SetObjResult(interp, Tcl_NewStringObj("Failed to create badge icon", TCL_INDEX_NONE));
 	return TCL_ERROR;
     }
-    DestroyIcon(overlayicon);
 
     return TCL_OK;
 }
@@ -4696,13 +4699,9 @@ WmIconphotoCmd(
 	Tk_PhotoGetSize(photo, &width, &height);
 	Tk_PhotoGetImage(photo, &block);
 
-	hIcon = CreateIcoFromPhoto(width, height, block);
+	hIcon = CreateIcoFromPhoto(interp, Tcl_GetString(objv[i]), width, height, block);
 	if (hIcon == NULL) {
 	    FreeIconBlock(lpIR);
-	    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-		    "failed to create an iconphoto with image \"%s\"",
-		    Tcl_GetString(objv[i])));
-	    Tcl_SetErrorCode(interp, "TK", "WM", "ICONPHOTO", "ICON", (char *)NULL);
 	    return TCL_ERROR;
 	}
 	lpIR->IconImages[i-startObj].Width = width;
@@ -8998,7 +8997,7 @@ TkpWinToplevelDeiconify(
 
     TkWmRestackToplevel(winPtr, Above, NULL);
     if (!(Tk_Attributes((Tk_Window) winPtr)->override_redirect)) {
-	TkSetFocusWin(winPtr, 1);
+	TkSetFocusWin(winPtr, true);
     }
 }
 

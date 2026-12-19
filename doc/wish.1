@@ -33,7 +33,14 @@ Tcl interpreter.
 .\" OPTION: -name
 .IP "\fB\-name \fIname\fR" 20
 Use \fIname\fR as the title to be displayed in the window, and
-as the name of the interpreter for \fBsend\fR commands.
+as the name of the interpreter for \fBsend\fR commands. It also
+sets the application identity used for taskbar grouping and
+.desktop file matching: on X11 the res_name of WM_CLASS, and on
+Wayland the app_id. Without -name, a wish invocation is
+identified as "tk" for taskbar grouping and .desktop file
+matching, and gets the Tk icon. An application that wants its
+own icon, grouping, and .desktop file matching must use -name
+and ship a .desktop file with a matching StartupWMClass.
 .\" OPTION: -sync
 .IP "\fB\-sync\fR" 20
 Execute all X server commands synchronously, so that errors
@@ -126,7 +133,14 @@ as the application name.
 The class of the application, which is used for purposes such as
 specifying options with a \fBRESOURCE_MANAGER\fR property or .Xdefaults
 file, is the same as its name except that the first letter is
-capitalized.
+capitalized. There is one exception for desktop integration: for
+the main window of a wish invocation started without -name, the
+class reported in WM_CLASS on X11 is "tk", and the app_id on
+Wayland is "tk", so that the window matches the tk.desktop file
+installed with Tk and gets the Tk icon. The application name
+itself (as returned by \fBtk appname\fR) is unchanged. An
+application started with -name keeps that name as its class
+and desktop identity.
 .SH "VARIABLES"
 .PP
 \fBWish\fR sets the following global Tcl variables:

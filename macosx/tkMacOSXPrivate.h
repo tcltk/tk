@@ -214,6 +214,7 @@ typedef union MacKeycode_t {
 
 typedef struct TkMacOSXDrawingContext {
     CGContextRef context;
+    CGColorRef color;
     NSView *view;
     HIShapeRef clipRgn;
 } TkMacOSXDrawingContext;
@@ -280,7 +281,6 @@ MODULE_SCOPE int	TkMacOSXServices_Init(Tcl_Interp *interp);
 MODULE_SCOPE unsigned   TkMacOSXAddVirtual(unsigned int keycode);
 MODULE_SCOPE int	TkMacOSXNSImage_Init(Tcl_Interp *interp);
 MODULE_SCOPE bool       TkMacOSXInDarkMode(Tk_Window tkwin);
-MODULE_SCOPE void	TkMacOSXDrawAllViews(void *clientData);
 MODULE_SCOPE NSColor*   controlAccentColor(void);
 MODULE_SCOPE void       Ttk_MacOSXInit(void);
 MODULE_SCOPE unsigned long TkMacOSXClearPixel(void);
@@ -575,6 +575,7 @@ VISIBILITY_HIDDEN
 }
 @property const char *UTF8String;
 @property (readonly) Tcl_DString DString;
+- (instancetype)initWithTclObj:(Tcl_Obj *)obj;
 - (instancetype)initWithTclUtfBytes:(const void *)bytes
 			     length:(NSUInteger)len;
 @end
