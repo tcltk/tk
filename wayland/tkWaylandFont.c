@@ -110,7 +110,8 @@ static int        PickEmojiFaceForRun(WaylandFont *fontPtr,
 static void       ColorGlyphContextDestroyed(NVGcontext *vg);
 static bool       DrawColorGlyph(NVGcontext *vg, WaylandFont *fontPtr,
 				   int faceIndex, hb_codepoint_t gid,
-				   float penX, float penY, float advancePx);
+				   float penX, float penY, float advancePx,
+				   float alpha);
 static void       EnsureColorEmojiFace(WaylandFont *fontPtr);
 static int        GetRunFaceIndex(WaylandFont *fontPtr, FcChar32 *ucs4Chars,
 				  int runStart, int runLen);
@@ -2013,7 +2014,8 @@ DrawColorGlyph(
     hb_codepoint_t gid,
     float penX,
     float penY,
-    float advancePx)
+    float advancePx,
+    float alpha)
 {
 #if WL_COLOR_EMOJI
     if (!vg || faceIndex < 0 || faceIndex >= fontPtr->nfaces) return false;
@@ -2075,7 +2077,7 @@ DrawColorGlyph(
         }
     }
 
-    NVGpaint paint = nvgImagePattern(vg, dx, dy, dw, dh, 0.0f, img, 1.0f);
+    NVGpaint paint = nvgImagePattern(vg, dx, dy, dw, dh, 0.0f, img, alpha);
     nvgBeginPath(vg);
     nvgRect(vg, dx, dy, dw, dh);
     nvgFillPaint(vg, paint);
@@ -2083,7 +2085,7 @@ DrawColorGlyph(
     return true;
 #else
     (void)vg; (void)fontPtr; (void)faceIndex; (void)gid;
-    (void)penX; (void)penY; (void)advancePx;
+    (void)penX; (void)penY; (void)advancePx; (void)alpha;
     return false;
 #endif
 }
@@ -2326,6 +2328,9 @@ WaylandShaper_Destroy(WaylandShaper *s)
  *   Fast path (IsSimpleOnly): skips SheenBidi and HarfBuzz; builds the
  *   glyph buffer by walking UTF-8 codepoints and recording cluster metadata.
  *   Advances are left at 0 and filled in by NanoVG during measurement/draw.
+ *   ShapeStringImpl's forceFullShape skips that fast path: stippled
+ *   text is drawn from glyph outlines and needs real glyph IDs and
+ *   pen positions even for simple LTR text.
  *
  * Results:
  *   True on success, false on failure.
@@ -2335,6 +2340,10 @@ WaylandShaper_Destroy(WaylandShaper *s)
  *----------------------------------------------------------------------
  */
 
+static bool ShapeStringImpl(WaylandShaper *shaper, WaylandFont *fontPtr,
+			    const char *source, int numBytes,
+			    ShapedGlyphBuffer *buffer, bool forceFullShape);
+
 MODULE_SCOPE bool
 WaylandShaper_ShapeString(
 			  WaylandShaper     *shaper,
@@ -2342,6 +2351,18 @@ WaylandShaper_ShapeString(
 			  const char        *source,
 			  int                numBytes,
 			  ShapedGlyphBuffer *buffer)
+{
+    return ShapeStringImpl(shaper, fontPtr, source, numBytes, buffer, false);
+}
+
+static bool
+ShapeStringImpl(
+			  WaylandShaper     *shaper,
+			  WaylandFont       *fontPtr,
+			  const char        *source,
+			  int                numBytes,
+			  ShapedGlyphBuffer *buffer,
+			  bool               forceFullShape)
 {
     if (!shaper->buffer || !source || numBytes <= 0 || !buffer) return 0;
 
@@ -2363,7 +2384,9 @@ WaylandShaper_ShapeString(
      * supplies correct positions regardless of whether the caller then
      * chooses to draw the marks composed or decomposed.
      */
-    if (IsSimpleOnly(source, numBytes) && !ContainsCombiningMark(source, numBytes)
+    if (!forceFullShape
+            && IsSimpleOnly(source, numBytes)
+            && !ContainsCombiningMark(source, numBytes)
             && !ContainsEmoji(source, numBytes)) {
         int i = 0;
         while (i < numBytes && buffer->glyphCount < MAX_GLYPHS) {
@@ -3611,6 +3634,54 @@ DrawOutlineGlyph(
 
 /*
  *----------------------------------------------------------------------
+ * DrawStippledOutlineGlyph --
+ *
+ *   Fill the outline of glyph `gid` with a stipple pattern paint, as
+ *   X11 does: only pixels whose stipple bit is 1 are painted, in the
+ *   GC foreground (the paint is already tinted).  With an opaque
+ *   stipple the outline is first filled in the GC background, so the
+ *   0 bits show the background instead of whatever is underneath.
+ *
+ * Results:
+ *   True if the glyph was drawn or has no outline.  False if the
+ *   face has no usable outline; the caller then falls back to the
+ *   density-scaled atlas draw.
+ *
+ * Side effects:
+ *   Renders into vg; changes the current fill paint/color.
+ *----------------------------------------------------------------------
+ */
+
+static bool
+DrawStippledOutlineGlyph(
+    NVGcontext *vg,
+    WaylandFont *fontPtr,
+    int faceIndex,
+    hb_codepoint_t gid,
+    float penX,
+    float penY,
+    float pixelSize,
+    const NVGpaint *paintPtr,
+    NVGcolor bg,
+    int opaque)
+{
+    if (!OutlineFaceUsable(fontPtr, faceIndex)) {
+	return false;
+    }
+    if (opaque) {
+	nvgFillColor(vg, bg);
+	if (!DrawOutlineGlyph(vg, fontPtr, faceIndex, gid, penX, penY,
+		pixelSize)) {
+	    return false;
+	}
+    }
+    nvgFillPaint(vg, *paintPtr);
+    return DrawOutlineGlyph(vg, fontPtr, faceIndex, gid, penX, penY,
+	    pixelSize);
+}
+
+/*
+ *----------------------------------------------------------------------
  * MakeNvgFaceName --
  *
  *   Make the NanoVG font name of a face: a hash of its file and index in
@@ -4754,8 +4825,12 @@ ColorFromGC(GC gc)
         TkWaylandGetGCValues(gc, GCForeground, &vals);
         c = TkWaylandPixelToNVG(vals.foreground);
         /*
-         * Stippled GCs (canvas text -stipple, ...): the glyph atlas cannot
-         * take an image-pattern paint, so approximate the stipple by the
+         * Stippled GCs (canvas text -stipple, ...) are normally drawn
+         * exactly, as pattern-filled glyph outlines (see
+         * DrawStippledOutlineGlyph).  This density-scaled color is
+         * only the fallback for glyphs with no usable outline
+         * (color emoji, old HarfBuzz): the glyph atlas cannot take
+         * an image-pattern paint, so approximate the stipple by the
          * fraction of its bits that are set.  1.0 for unstippled GCs.
          */
         c.a *= TkWaylandStippleDensity(gc);
@@ -5793,6 +5868,21 @@ TkpDrawAngledCharsInContext(
 
     NVGcontext *vg = dc.vg;
 
+    /*
+     * Stippled GC: glyphs are drawn as pattern-filled outlines (the
+     * X11 result) instead of from the glyph atlas.  That needs real
+     * glyph IDs and pen positions, so stippled text always takes the
+     * shaped path below, even when it is simple LTR.  stippleAlpha
+     * (the stipple density) is only for glyphs with no usable
+     * outline, e.g. color emoji.
+     */
+    bool stippled = TkWaylandGCStippleOrigin(gc, NULL, NULL) != 0;
+    float stippleAlpha = TkWaylandStippleDensity(gc);
+    NVGpaint stipplePaint;
+    NVGcolor stippleBg;
+    int stippleOpaque = 0;
+    bool haveStipplePaint = false;
+
     /* Ensure the primary font face is loaded in NanoVG and get its ID. */
     int primaryId = EnsureNvgFont(fontPtr, vg);
     if (primaryId < 0) {
@@ -5900,10 +5990,10 @@ TkpDrawAngledCharsInContext(
     int drawStart = (int)rangeStart;
     int drawEnd = (int)(rangeStart + rangeLength);
 
-    if (!fullIsSimple || hasCombining || hasEmoji) {
+    if (!fullIsSimple || hasCombining || hasEmoji || stippled) {
         ShapedGlyphBuffer sbuf;
-        if (WaylandShaper_ShapeString(&fontPtr->shaper, fontPtr,
-                                      source, (int)numBytes, &sbuf)
+        if (ShapeStringImpl(&fontPtr->shaper, fontPtr,
+                            source, (int)numBytes, &sbuf, stippled)
             && sbuf.glyphCount > 0) {
             /* Expand range to cluster boundaries. */
             ExpandRangeToClusterBoundaries(&sbuf, &drawStart, &drawEnd, (int)numBytes);
@@ -5929,8 +6019,13 @@ TkpDrawAngledCharsInContext(
      * shaping already provides absolute glyph positions from byte 0, so adding
      * the prefix width would incorrectly shift the rendering.
      */
-    bool needsPrefixOffset = hasCombining ||
-        (fullIsSimple && IsSimpleOnly(rangePtr, (int)(rangeEnd - rangePtr)) && !hasEmoji);
+    /*
+     * Stippled text is shaped over the whole string, so glyph pen
+     * positions are already absolute from byte 0; adding a prefix
+     * offset would count the prefix twice.
+     */
+    bool needsPrefixOffset = !stippled && (hasCombining ||
+        (fullIsSimple && IsSimpleOnly(rangePtr, (int)(rangeEnd - rangePtr)) && !hasEmoji));
 
     double drawX = x;
     if (drawStart > 0 && needsPrefixOffset) {
@@ -6005,6 +6100,25 @@ TkpDrawAngledCharsInContext(
         nvgRotate(vg, (float)(-angle * NVG_PI / 180.0));
     }
 
+    if (stippled) {
+        /*
+         * The stipple is anchored at (ts_x_origin, ts_y_origin) in
+         * drawable coordinates and does not rotate with the text.
+         * Express that point in text space (undo the translate and
+         * rotation just applied) and build the pattern there.
+         */
+        float tsX, tsY;
+        TkWaylandGCStippleOrigin(gc, &tsX, &tsY);
+        double a = angle * NVG_PI / 180.0;
+        double dx = (double)tsX - drawX;
+        double dy = (double)tsY - y;
+        float originX = (float)(cos(a) * dx - sin(a) * dy);
+        float originY = (float)(sin(a) * dx + cos(a) * dy);
+        haveStipplePaint = TkWaylandStipplePaintAt(vg, gc,
+                originX, originY, &stipplePaint, &stippleBg,
+                &stippleOpaque) != 0;
+    }
+
     /*
      * Fast path: simple text, optionally containing combining marks that
      * are ALL composable onto their base character, rendered directly by
@@ -6022,7 +6136,8 @@ TkpDrawAngledCharsInContext(
      * single nvgText() call advances its own pen internally, so no
      * manual per-glyph position bookkeeping is needed.
      */
-    if (fullIsSimple && IsSimpleOnly(rangePtr, (int)(rangeEnd - rangePtr)) && !hasEmoji) {
+    if (!stippled && fullIsSimple
+            && IsSimpleOnly(rangePtr, (int)(rangeEnd - rangePtr)) && !hasEmoji) {
         nvgFontFaceId(vg, primaryId);
         if (hasCombining) {
             char *composedRange = ComposeUTF8String(rangePtr, (int)(rangeEnd - rangePtr));
@@ -6056,7 +6171,16 @@ TkpDrawAngledCharsInContext(
 
         ShapedGlyphBuffer sbuf;
 
-        if (!WaylandShaper_ShapeString(&fontPtr->shaper, fontPtr, source, (int)numBytes, &sbuf)) {
+        if (!ShapeStringImpl(&fontPtr->shaper, fontPtr, source,
+                             (int)numBytes, &sbuf, stippled)) {
+            if (stippled && fullIsSimple && !hasEmoji) {
+                /* Shaping failed: density-scaled atlas text beats none. */
+                nvgFontFaceId(vg, primaryId);
+                nvgFillColor(vg, ColorFromGC(gc));
+                nvgText(vg, 0.0f, 0.0f, rangePtr, rangeEnd);
+                nvgRestore(vg);
+                goto decorations;
+            }
 
             nvgRestore(vg);
 
@@ -6125,6 +6249,40 @@ TkpDrawAngledCharsInContext(
             }
 
             /*
+             * Stippled GC: draw every glyph of the cluster from its
+             * HarfBuzz glyph ID as a pattern-filled outline.  Color
+             * bitmap faces have no outline and fall through to the
+             * density-alpha color draw below.
+             */
+            if (haveStipplePaint) {
+                bool usable = true;
+                for (int gg = 0; gg < groupN; gg++) {
+                    int fi = clusters[groupIdx[gg]].face_idx;
+                    if (fi < 0 || fi >= fontPtr->nfaces) fi = 0;
+                    if (IsColorBitmapFace(fontPtr, fi)
+                            || !OutlineFaceUsable(fontPtr, fi)) {
+                        usable = false; break;
+                    }
+                }
+                if (usable) {
+                    for (int gg = 0; gg < groupN; gg++) {
+                        int gi = groupIdx[gg];
+                        int fi = clusters[gi].face_idx;
+                        if (fi < 0 || fi >= fontPtr->nfaces) fi = 0;
+                        DrawStippledOutlineGlyph(vg, fontPtr, fi,
+                                (hb_codepoint_t)clusters[gi].glyph_id,
+                                (float)clusters[gi].pen_x,
+                                (float)clusters[gi].pen_y,
+                                (float)fontPtr->pixelSize,
+                                &stipplePaint, stippleBg, stippleOpaque);
+                        rendered[gi] = true;
+                    }
+                    nvgFillColor(vg, fillCol);
+                    continue;
+                }
+            }
+
+            /*
              * Joining scripts (Arabic, Syriac, N'Ko): draw every glyph of the
              * cluster from its HarfBuzz glyph ID as an outline, so joining
              * forms, ligatures and mark positions survive.  Only clusters
@@ -6168,7 +6326,7 @@ TkpDrawAngledCharsInContext(
 
                     bool drew=false;
 
-                    for (int gg=0; gg<groupN; gg++) { int gi=groupIdx[gg]; if (DrawColorGlyph(vg, fontPtr, faceIdx, (hb_codepoint_t)clusters[gi].glyph_id, (float)clusters[gi].pen_x, (float)clusters[gi].pen_y, (float)clusters[gi].advance_x)) drew=true; }
+                    for (int gg=0; gg<groupN; gg++) { int gi=groupIdx[gg]; if (DrawColorGlyph(vg, fontPtr, faceIdx, (hb_codepoint_t)clusters[gi].glyph_id, (float)clusters[gi].pen_x, (float)clusters[gi].pen_y, (float)clusters[gi].advance_x, stippleAlpha)) drew=true; }
 
                     nvgFillColor(vg, fillCol); if (drew) { for (int k=0;k<groupN;k++) rendered[groupIdx[k]]=true; continue; }
 
@@ -6209,7 +6367,7 @@ TkpDrawAngledCharsInContext(
                         for (int kk=0; kk<groupN; kk++) {
                             int gi=groupIdx[kk];
                             DrawColorGlyph(vg, fontPtr, clusters[gi].face_idx, (hb_codepoint_t)clusters[gi].glyph_id,
-                                           (float)clusters[gi].pen_x, (float)clusters[gi].pen_y, (float)clusters[gi].advance_x);
+                                           (float)clusters[gi].pen_x, (float)clusters[gi].pen_y, (float)clusters[gi].advance_x, stippleAlpha);
                         }
                         nvgFillColor(vg, fillCol);
                     }
@@ -6217,7 +6375,7 @@ TkpDrawAngledCharsInContext(
                 } else {
                     for (int k=0; k<groupN && k<cpn; k++) {
                         int gi=groupIdx[k]; int faceIdx=clusters[gi].face_idx; if (faceIdx < 0 || faceIdx >= fontPtr->nfaces) faceIdx=0;
-                        if (IsColorBitmapFace(fontPtr, faceIdx)) { if (DrawColorGlyph(vg, fontPtr, faceIdx, (hb_codepoint_t)clusters[gi].glyph_id, (float)clusters[gi].pen_x, (float)clusters[gi].pen_y, (float)clusters[gi].advance_x)) { nvgFillColor(vg, fillCol); rendered[gi]=true; continue; } }
+                        if (IsColorBitmapFace(fontPtr, faceIdx)) { if (DrawColorGlyph(vg, fontPtr, faceIdx, (hb_codepoint_t)clusters[gi].glyph_id, (float)clusters[gi].pen_x, (float)clusters[gi].pen_y, (float)clusters[gi].advance_x, stippleAlpha)) { nvgFillColor(vg, fillCol); rendered[gi]=true; continue; } }
                         int faceId = fontPtr->faces[faceIdx].nvgFontId; if (faceId < 0) faceId = primaryId; nvgFontFaceId(vg, faceId); nvgFontSize(vg, (float)fontPtr->pixelSize);
                         char single[16]={0}; int sl=cpLens[k]; if (sl>15) sl=15; memcpy(single, cpStarts[k], sl);
                         nvgText(vg, (float)clusters[gi].pen_x, (float)clusters[gi].pen_y, single, single+sl);
@@ -6259,6 +6417,23 @@ decorations:
 
         runWidth = nvgTextBounds(vg, 0, 0, decoStart, decoEnd, NULL);
 
+        /*
+         * Decorations are stroked paths, so they take the stipple
+         * pattern directly.  This frame is unrotated drawable space,
+         * so the pattern origin is the GC's ts origin as-is.  (The
+         * decoration positions themselves do not follow `angle`;
+         * that is pre-existing.)
+         */
+        NVGpaint decoPaint;
+        NVGcolor decoBg;
+        int decoOpaque = 0;
+        bool haveDecoPaint = false;
+        if (stippled) {
+            float tsX, tsY;
+            TkWaylandGCStippleOrigin(gc, &tsX, &tsY);
+            haveDecoPaint = TkWaylandStipplePaintAt(vg, gc, tsX, tsY,
+                    &decoPaint, &decoBg, &decoOpaque) != 0;
+        }
         nvgStrokeColor(vg, ColorFromGC(gc));
         nvgStrokeWidth(vg, (float)fontPtr->barHeight);
 
@@ -6267,6 +6442,13 @@ decorations:
             nvgBeginPath(vg);
             nvgMoveTo(vg, (float)drawX, uy);
             nvgLineTo(vg, (float)(drawX + runWidth), uy);
+            if (haveDecoPaint) {
+                if (decoOpaque) {
+                    nvgStrokeColor(vg, decoBg);
+                    nvgStroke(vg);
+                }
+                nvgStrokePaint(vg, decoPaint);
+            }
             nvgStroke(vg);
         }
 
@@ -6275,6 +6457,13 @@ decorations:
             nvgBeginPath(vg);
             nvgMoveTo(vg, (float)drawX, oy);
             nvgLineTo(vg, (float)(drawX + runWidth), oy);
+            if (haveDecoPaint) {
+                if (decoOpaque) {
+                    nvgStrokeColor(vg, decoBg);
+                    nvgStroke(vg);
+                }
+                nvgStrokePaint(vg, decoPaint);
+            }
             nvgStroke(vg);
         }
 
@@ -6525,7 +6714,7 @@ TkWaylandDrawMenuText(
             DrawColorGlyph(vg, fontPtr, faceIdx,
                            sbuf.glyphs[i].glyphId,
                            gx, gy,
-                           (float)sbuf.glyphs[i].advanceX);
+                           (float)sbuf.glyphs[i].advanceX, 1.0f);
             nvgFillColor(vg, color);
         } else {
             WaylandFtFace *face = &fontPtr->faces[faceIdx];

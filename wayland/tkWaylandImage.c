@@ -858,10 +858,11 @@ TkWaylandGetStippleImage(
  * TkWaylandStippleDensity --
  *
  *	Fraction of set bits (0..1) in the GC's stipple bitmap, or 1.0 if
- *	the GC is not stippled or the stipple is unusable.  Text is drawn
- *	by NanoVG's glyph atlas, which cannot take an image-pattern paint,
- *	so stippled text is approximated by scaling the foreground alpha by
- *	this density (gray50 gives 50% text).
+ *	the GC is not stippled or the stipple is unusable.  Stippled text
+ *	is normally drawn exactly, as pattern-filled glyph outlines; this
+ *	density is only the fallback alpha for glyphs with no usable
+ *	outline (color emoji), which NanoVG's glyph atlas / image quads
+ *	cannot pattern-fill (gray50 gives 50% alpha there).
  *
  * Results:
  *	A float in (0, 1].
