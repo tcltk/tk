@@ -2559,8 +2559,6 @@ WmDeiconifyCmd(
 	    }
 	}
     }
-
-    //Tcl_DoWhenIdle(TkMacOSXDrawAllViews, NULL);
     return TCL_OK;
 }
 
