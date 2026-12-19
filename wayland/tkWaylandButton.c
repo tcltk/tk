@@ -801,8 +801,7 @@ TkpButtonWorldChanged(void *instanceData)
      * normally, then fills over it with this GC, erasing alternate
      * pixels. This is the X11 mechanism; StippleFill in
      * tkWaylandDraw.c renders the pattern with NanoVG.
-     */
-    /*
+     * 
      * Stipple GC for disabled images/bitmaps: always created, as on
      * X11, regardless of -disabledforeground. That option only
      * controls how disabled text is drawn.
