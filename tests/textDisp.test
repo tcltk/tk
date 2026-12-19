@@ -104,8 +104,14 @@ option add *Text.padY 1  ; # same padding in x and y, see proc bo; tests work wi
 # to get very narrow (e.g. about 400 pixels on Windows with 350% scaling).
 
 catch {destroy .f .t}
-frame .f -width 480 -height 20
+if {[tk windowingsystem] eq "aqua"} {
+    set fwidth 100
+} else {
+    set fwidth 480
+}
+frame .f -width $fwidth -height 20
 pack .f -side left
+unset fwidth
 
 set bigFont {Helvetica -24}  ; # note: not a fixed-width font!
 set bigHeight [font metrics $bigFont -linespace]
@@ -5208,6 +5214,7 @@ test textDisp-34.1 {Line heights recalculation problem: bug 2677890} -setup {
     set negative
 } -cleanup {
     destroy .t1
+    wm geometry . $ge
 } -result 0
 
 test textDisp-35.1 {Init value of charHeight - Dancing scrollbar bug 1499165} -setup {
@@ -5216,19 +5223,21 @@ test textDisp-35.1 {Init value of charHeight - Dancing scrollbar bug 1499165} -s
     # if valgrind check is fully enabled. In this test case only the scrollbar
     # behavior is relevant, all other involved functions (insert, see, ...) are
     # already tested with debug mode in other test cases.
-    .t debug 0
-    .t insert end "[string repeat a\nb\nc\n 500000]THE END\n"
+    .t1 debug 0
+    .t1 insert end "[string repeat a\nb\nc\n 500000]THE END\n"
     set res {}
 } -body {
-    .t see 10000.0
-    after 300 {set fr1 [.t yview] ; set done 1}
+    .t1 see 10000.0
+    after 300 {set fr1 [.t1 yview] ; set done 1}
     vwait done
-    after 300 {set fr2 [.t yview] ; set done 1}
+    after 300 {set fr2 [.t1 yview] ; set done 1}
     vwait done
     lappend res [expr {[lindex $fr1 0] == [lindex $fr2 0]}]
     lappend res [expr {[lindex $fr1 1] == [lindex $fr2 1]}]
 } -cleanup {
-    .t debug 1;# re-enable debugging
+    .t1 delete 1.0 end
+    update idletasks
+    .t1 debug 1;# re-enable debugging
     destroy .t1
 } -result {1 1}
 
@@ -5460,6 +5469,7 @@ test textDisp-40.2 {display lineend at a multi-byte character ending the display
 
 test textDisp-41.1 {many text widgets complete their line metrics update - bug 1348333}  -constraints notWayland -setup {
     toplevel .tt
+    update idletasks;
 } -body {
     # About 600 widgets are needed to show the bug.  A small font keeps the
     # toplevel within a small screen: the widgets of a row clipped by it arec
@@ -5530,7 +5540,7 @@ test textDisp-42.1 {the char info of a chunk after a tag boundary is freed} -con
     rename growth {}
 } -result 0
 
-# The colours of the pixels of display line 1 of $w: all its rows if $all is
+# The colors of the pixels of display line 1 of $w: all its rows if $all is
 # true, else the rows 2, 4 and 6 pixels above its baseline.
 proc linePixels {w {all 0}} {
     update
@@ -5700,16 +5710,18 @@ test textDisp-42.7 {the insertion cursor does not move the glyphs} -constraints 
 test textDisp-42.8 {the block cursor draws the character under it over its glyph} -constraints {
     testpixel aqua
 } -setup {
+    font create hoefler -family {Hoefler Text} -size 18
     toplevel .pix
     wm geometry .pix +0+0
-    text .pix.t -font TkDefaultFont -width 70 -height 3 -wrap none \
+    text .pix.t -font hoefler -width 50 -height 3 -wrap none \
 	    -foreground black -background white -blockcursor 1 \
 	    -insertunfocussed solid -insertbackground white \
 	    -borderwidth 0 -highlightthickness 0
     pack .pix.t
 } -body {
-    .pix.t insert end "English text flows from left to right, of fine office affairs.\n"
-    # The block and the character drawn in it have the background colour:
+    # Uses ff, fi, fl, ffi, and ffl ligatures.  
+    .pix.t insert end "The affluent flapper had an affinity for fine offers.\n"
+    # The block and the character drawn in it have the background color:
     # the character vanishes, but for its edge, when drawn over its glyph
     # (with grey anti-aliasing, not with ClearType).
     set ink 0
@@ -5728,28 +5740,32 @@ test textDisp-42.8 {the block cursor draws the character under it over its glyph
     }
     expr {$left < $ink / 5}
 } -cleanup {
+    font delete hoefler
     destroy .pix
     unset -nocomplain ink left i x y w h
 } -result 1
 test textDisp-42.9 {the edge of the selection does not change the drawing of joined letters} -constraints {
-    testpixel aqua
+    testverifysnapshot aqua
 } -setup {
     toplevel .pix
-    wm geometry .pix +0+0
+    wm geometry .pix +100+100
     text .pix.t -font TkDefaultFont -width 60 -height 3 -wrap none \
 	    -foreground black -background white -insertwidth 0 \
 	    -selectforeground black -selectbackground white \
 	    -inactiveselectbackground white -borderwidth 0 -highlightthickness 0
     pack .pix.t
+    update idletasks; # Make sure the window is mapped..
 } -body {
-    .pix.t insert end "The price is 100 USD (LTR) while السعر هو ١٠٠ دولار (RTL).\n"
-    set ref [linePixels .pix.t 1]
+    .pix.t insert end \
+    "The price is 100 USD (LTR) while السعر هو ١٠٠ دولار (RTL).\n"
+    update idletasks; # Make sure the text has been rendered.
+    after 1000; # Let humans see the window.
     set res {}
     for {set i 1} {$i < [.pix.t count -chars 1.0 "1.0 lineend"]} {incr i} {
 	.pix.t tag add sel 1.0 1.$i
-	if {[linePixels .pix.t 1] ne $ref} {
-	    lappend res 1.$i
-	}
+	if {![testverifysnapshot .pix]} {
+ 	    lappend res 1.$i
+ 	}
 	.pix.t tag remove sel 1.0 end
     }
     set res
