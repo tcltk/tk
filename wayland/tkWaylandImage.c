@@ -476,7 +476,17 @@ TkpPutRGBAImage(
      */
     TkWaylandDeferImageDelete(dc.vg, imageId);
     TkWaylandEndDraw(&dc);
-    TkWaylandFlushOpenFrame();
+
+    /*
+     * Do NOT flush the open frame here. The deferred delete above is
+     * drained whenever the frame is eventually ended or cancelled
+     * (widget change, present, safety valve), so the texture stays
+     * alive as long as the queued draw needs it. Flushing here split
+     * a widget's redraw into two frames at the image, and drawing
+     * queued after the image (e.g. the disabled-button stipple) then
+     * landed in a later frame than the image itself and did not
+     * composite over it.
+     */
 
     return 0;
 }
@@ -1067,7 +1077,17 @@ XCopyPlane(
      */
     TkWaylandDeferImageDelete(dc.vg, imageId);
     TkWaylandEndDraw(&dc);
-    TkWaylandFlushOpenFrame();
+
+    /*
+     * Do NOT flush the open frame here. The deferred delete above is
+     * drained whenever the frame is eventually ended or cancelled
+     * (widget change, present, safety valve), so the texture stays
+     * alive as long as the queued draw needs it. Flushing here split
+     * a widget's redraw into two frames at the image, and drawing
+     * queued after the image (e.g. the disabled-button stipple) then
+     * landed in a later frame than the image itself and did not
+     * composite over it.
+     */
 
     return Success;
 }
