@@ -1,0 +1,130 @@
+# This file is a Tcl script to test out the commands and variables in the
+# ::tk::mac namespace, which exist only on macOS.
+#
+# See the file "license.terms" for information on usage and redistribution
+# of this file, and for a DISCLAIMER OF ALL WARRANTIES.
+
+#
+# TESTFILE INITIALIZATION
+#
+
+package require tcltest 2.2; # needed in mode -singleproc 0
+
+# Load the main script main.tcl, which takes care of:
+# - setup for the application and the root window
+# - importing commands from the tcltest namespace
+# - loading of the testutils mechanism along with its utility procs
+# - loading of Tk specific test constraints (additionally to constraints
+#   provided by the package tcltest)
+source [file join [tcltest::configure -testdir] main.tcl]
+
+# Ensure a pristine initial window state
+resetWindows
+
+#
+# LOCAL UTILITY PROCS
+#
+
+# bitmapSize --
+#	Returns the size at which the given bitmap is displayed.
+proc bitmapSize {name} {
+    label .l -bitmap $name -borderwidth 0 -highlightthickness 0 \
+	    -padx 0 -pady 0
+    pack .l
+    update
+    set size [list [winfo reqwidth .l] [winfo reqheight .l]]
+    destroy .l
+    return $size
+}
+
+#
+# TESTS
+#
+
+test tkMac-1.1 {GetAppPath} -constraints aqua -body {
+    file exists [::tk::mac::GetAppPath]
+} -result 1
+test tkMac-1.2 {GetInfoAsJSON} -constraints aqua -body {
+    string trim [::tk::mac::GetInfoAsJSON]
+} -match glob -result "{*}"
+
+# The names differ in every test, because Tk caches the bitmaps.
+test tkMac-2.1 {iconBitmap -file} -constraints aqua -body {
+    ::tk::mac::iconBitmap tkMacIcon1 48 40 -file [info nameofexecutable]
+    bitmapSize tkMacIcon1
+} -result {48 40}
+test tkMac-2.2 {iconBitmap -fileType} -constraints aqua -body {
+    ::tk::mac::iconBitmap tkMacIcon2 48 40 -fileType txt
+    bitmapSize tkMacIcon2
+} -result {48 40}
+test tkMac-2.3 {iconBitmap -osType} -constraints aqua -body {
+    ::tk::mac::iconBitmap tkMacIcon3 48 40 -osType APPL
+    bitmapSize tkMacIcon3
+} -result {48 40}
+test tkMac-2.4 {iconBitmap -systemType} -constraints aqua -body {
+    ::tk::mac::iconBitmap tkMacIcon4 48 40 -systemType trsh
+    bitmapSize tkMacIcon4
+} -result {48 40}
+test tkMac-2.5 {iconBitmap -namedImage} -constraints aqua -body {
+    ::tk::mac::iconBitmap tkMacIcon5 48 40 -namedImage NSCaution
+    bitmapSize tkMacIcon5
+} -result {48 40}
+test tkMac-2.6 {iconBitmap -imageFile} -constraints aqua -body {
+    ::tk::mac::iconBitmap tkMacIcon6 48 40 -imageFile \
+	    [file join [tcltest::configure -testdir] earth.gif]
+    bitmapSize tkMacIcon6
+} -result {48 40}
+test tkMac-2.7 {iconBitmap: a kind which is not one} -constraints aqua -body {
+    ::tk::mac::iconBitmap tkMacIcon7 48 40 -foo bar
+} -returnCodes error -result {bad kind "-foo": must be -file, -fileType, -imageFile, -namedImage, -osType, or -systemType}
+
+test tkMac-3.1 {standardAboutPanel calls tkAboutDialog if it exists} \
+	-constraints aqua -setup {
+    set aboutCalled 0
+    proc ::tkAboutDialog {} {set ::aboutCalled 1}
+} -body {
+    ::tk::mac::standardAboutPanel
+    update
+    set aboutCalled
+} -cleanup {
+    rename ::tkAboutDialog {}
+    unset -nocomplain aboutCalled
+} -result 1
+
+test tkMac-4.1 {the configuration variables} -constraints aqua -setup {
+    set res {}
+} -body {
+    foreach {name value} {
+	CGAntialiasLimit 2 antialiasedtext 0 useThemedToplevel 1
+    } {
+	set old [set ::tk::mac::$name]
+	set ::tk::mac::$name $value
+	pack [canvas .c]
+	.c create line 10 10 50 60 -width 1
+	.c create text 50 50 -text Text
+	update
+	lappend res [set ::tk::mac::$name]
+	destroy .c
+	set ::tk::mac::$name $old
+    }
+    set res
+} -cleanup {
+    destroy .c
+    unset -nocomplain res name value old
+} -result {2 0 1}
+test tkMac-4.2 {a bad value of a configuration variable} -constraints {
+    aqua
+} -body {
+    set ::tk::mac::CGAntialiasLimit foo
+} -returnCodes error -result {can't set "::tk::mac::CGAntialiasLimit": variable must have integer value}
+
+#
+# TESTFILE CLEANUP
+#
+
+rename bitmapSize {}
+cleanupTests
+
+# Local variables:
+# mode: tcl
+# End:

@@ -2739,6 +2739,24 @@ test unixWm-62.4 {wm attributes -type list} -constraints unix -setup {
     destroy .t
 } -result {}
 
+test unixWm-62.5 {wm attributes -type, setting and querying} -constraints {
+    x11
+} -setup {
+    destroy .t
+    toplevel .t
+} -body {
+    set res [list [wm attributes .t -type]]
+    wm attributes .t -type dialog
+    lappend res [wm attributes .t -type]
+    wm attributes .t -type {utility dialog}
+    lappend res [wm attributes .t -type]
+    wm attributes .t -type {}
+    lappend res [wm attributes .t -type]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res
+} -result {{} dialog {utility dialog} {}}
+
 test unixWm-63.1 {UpdateSizeHints procedure, the size hints of a toplevel
 	with a menubar include the height of the menubar - bug 726351} -constraints {
     x11 testwrapper
