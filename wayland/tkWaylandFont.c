@@ -5927,9 +5927,17 @@ TkpDrawAngledCharsInContext(
                                                p - lineStart,
                                                lineX, lineY, angle);
                 }
-                /* Move to next line. */
-                lineY += fontPtr->pixelSize * 1.2;
-                lineX = x;
+                /*
+                 * Move to next line: perpendicular to the (possibly
+                 * angled) baseline, in the text-down direction
+                 * (sin(angle), cos(angle)), not straight down.
+                 */
+                {
+                    double a = angle * NVG_PI / 180.0;
+                    double lh = fontPtr->pixelSize * 1.2;
+                    lineX += sin(a) * lh;
+                    lineY += cos(a) * lh;
+                }
                 /* Skip the newline character(s). */
                 p++;
                 if (p < rangeEnd && *p == '\n' && *(p-1) == '\r') {
@@ -6418,11 +6426,30 @@ decorations:
         runWidth = nvgTextBounds(vg, 0, 0, decoStart, decoEnd, NULL);
 
         /*
-         * Decorations are stroked paths, so they take the stipple
-         * pattern directly.  This frame is unrotated drawable space,
-         * so the pattern origin is the GC's ts origin as-is.  (The
-         * decoration positions themselves do not follow `angle`;
-         * that is pre-existing.)
+         * Decorations are stroked paths, and a path does not take
+         * the glyph rotation the way nvgText() does, so no nvgRotate()
+         * is applied in this frame; the endpoints are computed
+         * explicitly instead.  The frame is plain drawable space
+         * (Y down, no flip), the same one the glyphs were rotated in
+         * with nvgRotate(-angle).  Tk angles are counterclockwise
+         * degrees, so on screen the baseline direction is
+         * (cos a, -sin a) and text-down is (sin a, cos a), with a in
+         * radians.  This matches the line-advance used for multi-line
+         * text above.  At a == 0 this reduces to horizontal strokes.
+         * The run starts at (drawX, y), the same origin the glyphs
+         * were drawn from, so the decoration stays registered with
+         * them even for a partial range.
+         */
+        double a = angle * NVG_PI / 180.0;
+        double dirX = cos(a),  dirY = -sin(a);
+        double nrmX = sin(a),  nrmY = cos(a);
+        double baseX = drawX;
+        double baseY = y;
+
+        /*
+         * Stippled decorations take the pattern directly.  This
+         * frame is unrotated drawable space, so the pattern origin
+         * is the GC's ts origin as-is.
          */
         NVGpaint decoPaint;
         NVGcolor decoBg;
@@ -6438,10 +6465,12 @@ decorations:
         nvgStrokeWidth(vg, (float)fontPtr->barHeight);
 
         if (fontPtr->font.fa.underline) {
-            float uy = (float)(y + fontPtr->underlinePos);
+            double uy = (double)fontPtr->underlinePos;
             nvgBeginPath(vg);
-            nvgMoveTo(vg, (float)drawX, uy);
-            nvgLineTo(vg, (float)(drawX + runWidth), uy);
+            nvgMoveTo(vg, (float)(baseX + nrmX * uy),
+                    (float)(baseY + nrmY * uy));
+            nvgLineTo(vg, (float)(baseX + nrmX * uy + dirX * runWidth),
+                    (float)(baseY + nrmY * uy + dirY * runWidth));
             if (haveDecoPaint) {
                 if (decoOpaque) {
                     nvgStrokeColor(vg, decoBg);
@@ -6453,10 +6482,12 @@ decorations:
         }
 
         if (fontPtr->font.fa.overstrike) {
-            float oy = (float)(y - fontPtr->font.fm.ascent / 2);
+            double oy = -(double)fontPtr->font.fm.ascent / 2;
             nvgBeginPath(vg);
-            nvgMoveTo(vg, (float)drawX, oy);
-            nvgLineTo(vg, (float)(drawX + runWidth), oy);
+            nvgMoveTo(vg, (float)(baseX + nrmX * oy),
+                    (float)(baseY + nrmY * oy));
+            nvgLineTo(vg, (float)(baseX + nrmX * oy + dirX * runWidth),
+                    (float)(baseY + nrmY * oy + dirY * runWidth));
             if (haveDecoPaint) {
                 if (decoOpaque) {
                     nvgStrokeColor(vg, decoBg);
