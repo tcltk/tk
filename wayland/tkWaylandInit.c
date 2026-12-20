@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <systemd/sd-bus.h>
 
 /*
  * TKWL_EARLY_EXPOSE_QUEUED is set the first time TkWaylandBeginDraw queues
@@ -68,6 +69,7 @@ int shutdownInProgress = 0;
 static char *waylandAppId = NULL;
 MODULE_SCOPE void TkWaylandSetAppId(const char *appId);
 static void TkWaylandSyncAppId(Tcl_Interp *interp);
+MODULE_SCOPE void TkWaylandForgetPendingImages(NVGcontext *vg);
 
 
 /*
@@ -219,8 +221,7 @@ static glfwTkInfo* createGlfwTkInfo(
     glfwTkInfoList = infoPtr;
 
     infoPtr->vg = nvgCreateGLES3(NVG_ANTIALIAS
-				  | NVG_STENCIL_STROKES
-				  | NVG_DEBUG);
+				  | NVG_STENCIL_STROKES);
     if (!infoPtr->vg) {
         DEBUG_LOG("createGlfwTkInfo: nvgCreateGLES3() failed");
         glfwDestroyWindow(glfwWindow);
@@ -297,6 +298,7 @@ static void destroyGlfwTkInfo(
 	    TkWaylandFontContextDestroyed(infoPtr->vg);
 	    GL_DEBUG_LOG("destroyGlfwTkInfo: before destroying vg for %s\n",
 		infoPtr->winPtr ? Tk_PathName(infoPtr->winPtr) : "<bootstrap>");
+	    TkWaylandForgetPendingImages(infoPtr->vg);
 	    nvgDeleteGLES3(infoPtr->vg);
 	    GL_DEBUG_LOG("destroyGlfwTkInfo: after destroying vg for %s\n",
 		infoPtr->winPtr ? Tk_PathName(infoPtr->winPtr) : "<bootstrap>");
@@ -452,6 +454,160 @@ static Tcl_ThreadDataKey openFrameKey;
 #define openFrame OPEN_FRAME()
 
 /*
+ * Deferred NanoVG image deletion --
+ *
+ * nvgFill() with an image pattern only queues a draw call; the texture is
+ * sampled later, inside nvgEndFrame(). A texture must therefore outlive
+ * the frame that references it. Callers that create a temporary NanoVG
+ * image (TkpPutRGBAImage, XCopyPlane) hand its id to
+ * TkWaylandDeferImageDelete() instead of calling nvgDeleteImage(); the id
+ * is freed by DrainPendingImages() once nvgEndFrame() or nvgCancelFrame()
+ * has run on the same NanoVG context, so a path that silently skips the
+ * frame flush can no longer free a texture that is still queued.
+ *
+ * The table is per thread, like the open frame above, because GL contexts
+ * and NanoVG contexts belong to one thread.
+ */
+
+#define TKWL_MAX_PENDING_IMAGES 64
+
+typedef struct TkWaylandPendingImage {
+    NVGcontext *vg;
+    int id;
+} TkWaylandPendingImage;
+
+typedef struct TkWaylandPendingImages {
+    TkWaylandPendingImage list[TKWL_MAX_PENDING_IMAGES];
+    int count;
+} TkWaylandPendingImages;
+
+static Tcl_ThreadDataKey pendingImagesKey;
+#define PENDING_IMAGES() \
+    ((*(TkWaylandPendingImages *) Tcl_GetThreadData(&pendingImagesKey, \
+            sizeof(TkWaylandPendingImages))))
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * DrainPendingImages --
+ *
+ *      Deletes every deferred NanoVG image that belongs to the given
+ *      NanoVG context. Call it only immediately after nvgEndFrame() or
+ *      nvgCancelFrame() on that context, when no queued draw call can
+ *      still reference the textures.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      Deletes GL textures through nvgDeleteImage(). Entries for other
+ *      NanoVG contexts are kept. If no GL context is current, nothing is
+ *      deleted and the entries stay pending for the next drain.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+DrainPendingImages(
+    NVGcontext *vg)
+{
+    TkWaylandPendingImages *pendPtr = &PENDING_IMAGES();
+    int i, kept = 0;
+
+    if (vg == NULL || pendPtr->count == 0 || glfwGetCurrentContext() == NULL) {
+        return;
+    }
+    for (i = 0; i < pendPtr->count; i++) {
+        if (pendPtr->list[i].vg == vg) {
+            nvgDeleteImage(vg, pendPtr->list[i].id);
+        } else {
+            pendPtr->list[kept++] = pendPtr->list[i];
+        }
+    }
+    pendPtr->count = kept;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandDeferImageDelete --
+ *
+ *      Schedules a temporary NanoVG image for deletion once the frame
+ *      that may still reference it has been ended or cancelled. Use this
+ *      instead of nvgDeleteImage() for images created while drawing.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      Records the image in the per-thread pending table. If the table
+ *      is full, flushes the open frame (which drains the table); if that
+ *      still frees no slot, the oldest entry is deleted at once (or just
+ *      dropped, leaking its texture, when no GL context is current).
+ *
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE void
+TkWaylandDeferImageDelete(
+    NVGcontext *vg,
+    int id)
+{
+    TkWaylandPendingImages *pendPtr = &PENDING_IMAGES();
+
+    if (vg == NULL || id <= 0) {
+        return;
+    }
+    if (pendPtr->count == TKWL_MAX_PENDING_IMAGES) {
+        TkWaylandFlushOpenFrame();
+    }
+    if (pendPtr->count == TKWL_MAX_PENDING_IMAGES) {
+        if (glfwGetCurrentContext() != NULL) {
+            nvgDeleteImage(pendPtr->list[0].vg, pendPtr->list[0].id);
+        }
+        memmove(&pendPtr->list[0], &pendPtr->list[1],
+                (TKWL_MAX_PENDING_IMAGES - 1) * sizeof(pendPtr->list[0]));
+        pendPtr->count--;
+    }
+    pendPtr->list[pendPtr->count].vg = vg;
+    pendPtr->list[pendPtr->count].id = id;
+    pendPtr->count++;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandForgetPendingImages --
+ *
+ *      Discards the pending-image entries of a NanoVG context that is
+ *      about to be destroyed. nvgDeleteGLES3() releases the textures the
+ *      context owns, so they must not be deleted again afterwards.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      Removes entries from the per-thread pending table.
+ *
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE void
+TkWaylandForgetPendingImages(
+    NVGcontext *vg)
+{
+    TkWaylandPendingImages *pendPtr = &PENDING_IMAGES();
+    int i, kept = 0;
+
+    for (i = 0; i < pendPtr->count; i++) {
+        if (pendPtr->list[i].vg != vg) {
+            pendPtr->list[kept++] = pendPtr->list[i];
+        }
+    }
+    pendPtr->count = kept;
+}
+
+/*
  *----------------------------------------------------------------------
  *
  * TkWaylandWindowIsInTree --
@@ -512,7 +668,8 @@ TkWaylandWindowIsInTree(
  *
  * Side effects:
  *      Clears TKWL_IS_DRAWING on the frame's GLFW info and resets
- *      the open-frame state.
+ *      the open-frame state. Deferred NanoVG images of the frame's
+ *      context are deleted once the frame is cancelled.
  *
  *----------------------------------------------------------------------
  */
@@ -529,6 +686,7 @@ TkWaylandCancelOpenFrame(void)
         infoPtr->flags &= ~TKWL_IS_DRAWING;
     }
     nvgCancelFrame(openFrame.vg);
+    DrainPendingImages(openFrame.vg);
     openFrame.glfwWindow = NULL;
     openFrame.vg = NULL;
     openFrame.toplevelPtr = NULL;
@@ -646,7 +804,11 @@ TkWaylandWindowDestroyed(
  * Side effects:
  *      May draw the clip mask, end the NanoVG frame, clear the open
  *      frame state, and clear TKWL_IS_DRAWING. Leaves no framebuffer
- *      bound.
+ *      bound. After nvgEndFrame() or nvgCancelFrame() it deletes the
+ *      temporary NanoVG images deferred for that context (see
+ *      TkWaylandDeferImageDelete). Early returns that neither end nor
+ *      cancel the frame leave those images pending, because queued draw
+ *      calls may still reference them.
  *
  *----------------------------------------------------------------------
  */
@@ -683,6 +845,7 @@ TkWaylandFlushOpenFrame(void)
             || !toplevelPtr->privatePtr
             || !toplevelPtr->privatePtr->glfwWindow) {
         nvgCancelFrame(vg);
+        DrainPendingImages(vg);
         if (infoPtr != NULL) {
             infoPtr->flags &= ~TKWL_IS_DRAWING;
         }
@@ -720,6 +883,7 @@ TkWaylandFlushOpenFrame(void)
      */
     if (!TkWaylandWindowIsInTree(toplevelPtr, clipWinPtr)) {
         nvgCancelFrame(vg);
+        DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
@@ -752,6 +916,7 @@ TkWaylandFlushOpenFrame(void)
             || clipWinPtr->privatePtr == NULL
             || !Tk_IsMapped(clipWinPtr)) {
         nvgCancelFrame(vg);
+        DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
@@ -760,6 +925,7 @@ TkWaylandFlushOpenFrame(void)
 
     if (IsUnmappedEmptyRoot(toplevelPtr)) {
         nvgCancelFrame(vg);
+        DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
@@ -770,6 +936,7 @@ TkWaylandFlushOpenFrame(void)
     glfwGetFramebufferSize(glfwWindow, &fbWidth, &fbHeight);
     if (fbWidth <= 0 || fbHeight <= 0) {
         nvgCancelFrame(vg);
+        DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
@@ -791,6 +958,7 @@ TkWaylandFlushOpenFrame(void)
 
     infoPtr->flags &= ~TKWL_IS_DRAWING;
     nvgEndFrame(vg);
+    DrainPendingImages(vg);
     nvgluBindFramebuffer(NULL);
 
     /*
@@ -1208,6 +1376,173 @@ TkWaylandErrorCallback(int error, const char *desc)
 /*
  *----------------------------------------------------------------------
  *
+ * TkWaylandPortalRead --
+ *
+ *      Read one setting from the XDG desktop portal Settings
+ *      interface over a transient session-bus connection.  On
+ *      success the reply message is returned positioned inside the
+ *      inner variant, ready for sd_bus_message_read() of the value;
+ *      the caller unrefs reply and bus.  Returns 1 on success.
+ *
+ * Results:
+ *      1 if the setting was read, 0 otherwise (no portal, no such
+ *      setting, no session bus).  Failure is never fatal: callers
+ *      simply keep the default appearance.
+ *
+ * Side effects:
+ *      Opens and (via the caller) closes a D-Bus connection.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static int
+TkWaylandPortalRead(const char *namespace, const char *key,
+        sd_bus **busPtr, sd_bus_message **replyPtr)
+{
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus *bus = NULL;
+    sd_bus_message *reply = NULL;
+    int r;
+
+    *busPtr = NULL;
+    *replyPtr = NULL;
+    if (sd_bus_open_user(&bus) < 0) {
+        DEBUG_LOG("sd_bus_open_user failed");
+        return 0;
+    }
+    r = sd_bus_call_method(bus, "org.freedesktop.portal.Desktop",
+            "/org/freedesktop/portal/desktop",
+            "org.freedesktop.portal.Settings", "Read", &error, &reply,
+            "ss", namespace, key);
+    if (r < 0) {
+        DEBUG_LOG("portal Read %s/%s failed: %s", namespace, key,
+                error.message ? error.message : "(no message)");
+    }
+    sd_bus_error_free(&error);
+    if (r < 0) {
+        sd_bus_unref(bus);
+        return 0;
+    }
+    /* Reply is a variant containing a variant containing the value. */
+    if (sd_bus_message_enter_container(reply, 'v', NULL) < 0
+            || sd_bus_message_enter_container(reply, 'v', NULL) < 0) {
+        DEBUG_LOG("portal Read %s/%s: unexpected reply signature %s",
+                namespace, key, sd_bus_message_get_signature(reply, 1));
+        sd_bus_message_unref(reply);
+        sd_bus_unref(bus);
+        return 0;
+    }
+    *busPtr = bus;
+    *replyPtr = reply;
+    return 1;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandPropagateColorScheme --
+ *
+ *      Bridge the desktop color scheme to the libdecor GTK plugin.
+ *      That plugin is a GTK 3 client, and GTK 3 never learned about
+ *      the portal color scheme, so on a dark desktop its titlebar
+ *      stays light (the same reason Geany stays light).  If the
+ *      portal reports prefer-dark and the user has not chosen a GTK
+ *      theme themselves, set GTK_THEME to the dark variant of the
+ *      configured GTK theme before glfwInit() loads libdecor.
+ *
+ *      This is evaluated once, at startup: changing the desktop
+ *      color scheme afterwards takes effect on the next start of
+ *      the application, as with other GTK 3 applications.  The
+ *      plugin cannot be rethemed under live windows.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      May set GTK_THEME in the process environment.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+TkWaylandPropagateColorScheme(void)
+{
+    sd_bus *bus = NULL;
+    sd_bus_message *reply = NULL;
+    uint32_t scheme = 0;
+    char theme[256];
+
+    DEBUG_LOG("entered, GTK_THEME=%s", getenv("GTK_THEME") ? getenv("GTK_THEME") : "(unset)");
+    if (getenv("GTK_THEME") != NULL) {
+        return;                 /* The user knows best. */
+    }
+    if (!TkWaylandPortalRead("org.freedesktop.appearance",
+            "color-scheme", &bus, &reply)) {
+        return;
+    }
+    if (sd_bus_message_read(reply, "u", &scheme) < 0) {
+        scheme = 0;
+    }
+    sd_bus_message_unref(reply);
+    sd_bus_unref(bus);
+    bus = NULL;
+    reply = NULL;
+    DEBUG_LOG("portal color-scheme = %u", scheme);
+    if (scheme != 1) {
+        return;                 /* 1 is prefer-dark; 0/2 need nothing. */
+    }
+
+    /*
+     * Dark variant of the configured GTK theme, Adwaita if none is
+     * configured.  A theme name already carrying a variant ("X:dark")
+     * or already a dark theme ("X-dark") is left alone by not
+     * setting GTK_THEME at all.
+     */
+    strcpy(theme, "Adwaita");
+    if (TkWaylandPortalRead("org.gnome.desktop.interface", "gtk-theme",
+            &bus, &reply)) {
+        const char *name = NULL;
+
+        if (sd_bus_message_read(reply, "s", &name) >= 0
+                && name != NULL && *name != '\0'
+                && strlen(name) < sizeof(theme) - 6) {
+            strcpy(theme, name);
+        }
+        sd_bus_message_unref(reply);
+        sd_bus_unref(bus);
+    }
+    if (strchr(theme, ':') != NULL
+            || (strlen(theme) > 5
+                && strcmp(theme + strlen(theme) - 5, "-dark") == 0)) {
+        return;
+    }
+    strcat(theme, ":dark");
+    DEBUG_LOG("setting GTK_THEME=%s", theme);
+    setenv("GTK_THEME", theme, 0);
+    DEBUG_LOG("TkWaylandPropagateColorScheme: GTK_THEME=%s", theme);
+}
+
+
+/*
+ * Run the color-scheme bridge at load time, before main().  Setting
+ * GTK_THEME in TkWaylandInitialize is too late: accessibility/ATK
+ * initialization has by then loaded GTK and frozen its settings, so
+ * the libdecor plugin sees the light theme regardless.  The call in
+ * TkWaylandInitialize remains as a no-op fallback (it sees GTK_THEME
+ * already set and returns).
+ */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((constructor))
+#endif
+static void
+TkWaylandColorSchemeConstructor(void)
+{
+    TkWaylandPropagateColorScheme();
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * TkWaylandInitialize --
  *
  *  Initializes the GLFW library, and the Wayland protocols.
@@ -1237,6 +1572,9 @@ TkWaylandInitialize(Tcl_Interp *interp)
 
     glfwSetErrorCallback(TkWaylandErrorCallback);
 
+    /* Before glfwInit(): libdecor and its GTK plugin load there. */
+    TkWaylandPropagateColorScheme();
+
     if (!glfwInit()) {
         DEBUG_LOG("TkWaylandInitialize: glfwInit() failed");
         return TCL_ERROR;
@@ -1254,7 +1592,7 @@ TkWaylandInitialize(Tcl_Interp *interp)
     /*
      * The desktop identity (Wayland app_id) of the root window.
      * By design, every wish invocation without "-name" ("wish",
-     * "wish9.1", "wish foo.tcl") gets "tk", the basename of the
+     * "wish9.2", "wish foo.tcl") gets "tk", the basename of the
      * installed tk.desktop, so its taskbar grouping and .desktop
      * file matching (and therefore its Icon=) follow tk.desktop.
      * The application name itself (as returned by [tk appname])
@@ -1434,6 +1772,7 @@ TkWaylandShutdown(TCL_UNUSED(void *))
                 TkWaylandClearCallbacks(infoPtr->glfwWindow);
                 if (infoPtr->vg) {
                     TkWaylandFontContextDestroyed(infoPtr->vg);
+                    TkWaylandForgetPendingImages(infoPtr->vg);
                     nvgDeleteGLES3(infoPtr->vg);
                 }
             }
@@ -1848,6 +2187,7 @@ TkWaylandBeginDraw(
 	 */
 	float pixmapScale;
 	glfwGetWindowContentScale(pixmap->glfwWindow, &pixmapScale, NULL);
+	infoPtr->flags |= TKWL_IS_DRAWING;
 	nvgBeginFrame(dcPtr->vg, pixmap->width, pixmap->height, pixmapScale);
 	TkWaylandApplyGC(dcPtr->vg, gc);
 	return TCL_OK;
@@ -1914,6 +2254,16 @@ TkWaylandBeginDraw(
     dcPtr->vg = infoPtr->vg;
     dcPtr->drawable = drawable;
     dcPtr->glfwWindow = glfwWindow;
+
+    /*
+     * Make this toplevel's context current before any drawing call.
+     * Most NanoVG calls only queue, but nvgCreateImageRGBA (photo and
+     * bitmap images, stipple masks) uploads a texture immediately, in
+     * the current context. Without this, an image drawn after another
+     * toplevel (e.g. a tooltip) presented is created in that window's
+     * context and samples black when the frame flushes here.
+     */
+    glfwMakeContextCurrent(glfwWindow);
 
     nvgResetTransform(dcPtr->vg);
 
@@ -2029,7 +2379,8 @@ TkWaylandBeginDraw(
  *
  * Side effects:
  *      Pops NanoVG state.
- *      Unbinds pixmap FBO if drawing to pixmap.
+ *      Unbinds pixmap FBO if drawing to pixmap, ending its frame and
+ *      deleting that context's deferred NanoVG images.
  *
  *----------------------------------------------------------------------
  */
@@ -2048,6 +2399,13 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
 	nvgluBindFramebuffer(pixmap->fb);
 	glViewport(0, 0, pixmap->width, pixmap->height);
 	nvgEndFrame(dcPtr->vg);
+	DrainPendingImages(dcPtr->vg);
+	{
+	    glfwTkInfo *infoPtr = getGlfwTkInfo(pixmap->glfwWindow);
+	    if (infoPtr != NULL) {
+		infoPtr->flags &= ~TKWL_IS_DRAWING;
+	    }
+	}
 	nvgluBindFramebuffer(NULL);
 	nvgRestore(dcPtr->vg);
 	return;
@@ -2075,6 +2433,7 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
     }
     if (IsUnmappedEmptyRoot(toplevelPtr)) {
         nvgCancelFrame(infoPtr->vg);
+        DrainPendingImages(infoPtr->vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
@@ -2319,6 +2678,7 @@ TkWaylandGetNVGContextForMeasure(void)
         nvgResetTransform(vg);
         nvgBeginFrame(vg, winW, winH, scale);
         nvgEndFrame(vg);
+        DrainPendingImages(vg);
         /* nvgEndFrame doesn't pop nvgBeginFrame's internal nvgSave --
          * see the matching nvgRestore() in TkWaylandEndDraw(). */
         nvgRestore(vg);
@@ -2456,6 +2816,7 @@ TkpInit(Tcl_Interp *interp)
     Tk_WaylandSetupTkNotifier();
     Tktray_Init(interp);
     SysNotify_Init(interp);
+    Portal_Init(interp);
     Cups_Init(interp);
     Icu_Init(interp);
     TkWaylandAccessibility_Init(interp);
@@ -2502,7 +2863,7 @@ TkpGetAppName(Tcl_Interp *interp, Tcl_DString *namePtr)
  *
  *	By design, the app_id is "tk" (the installed tk.desktop
  *	basename) for a wish invocation without "-name", also when
- *	it is a versioned binary such as "wish9.1" or runs a script.
+ *	it is a versioned binary such as "wish9.2" or runs a script.
  *	Otherwise the app_id is the application name, like res_name
  *	of WM_CLASS on X11. The application name itself is unchanged
  *	by the "tk" rule. See TkWaylandSyncAppId.  Toplevels created
@@ -2637,7 +2998,7 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
 	     * Keep the desktop identity (app_id) "tk" (see
 	     * TkWaylandInitialize) while the application has the
 	     * default name of the interpreter itself: the tail of
-	     * argv0, which is the executable (such as "wish9.1")
+	     * argv0, which is the executable (such as "wish9.2")
 	     * when no script is run and the script otherwise.  By
 	     * design, every such wish invocation is grouped and
 	     * matched as "tk", except one with "-name" (or a later

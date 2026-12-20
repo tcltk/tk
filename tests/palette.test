@@ -150,6 +150,42 @@ test palette-6.2 {tk_setPalette: an explicit colour is not derived} -setup {
     option clear
 } -result #123456
 
+test palette-5.3 {tk_setPalette: -priority leaves the user the say} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    # Below the priority a user's X resources have, a colour the database
+    # already answers for is kept and the palette supplies the rest.
+    option add *background #2e3436 userDefault
+    tk_setPalette -priority widgetDefault #d9d9d9
+    join [list [option get . background Background] \
+	    [option get . troughColor TroughColor]]
+} -cleanup {
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result "#2e3436 #c4c4c4"
+
+test palette-5.4 {tk_setPalette: a palette does not undo a higher one} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    # An entry is not replaced by one of lower priority, so this is not the
+    # way back to an earlier palette.
+    tk_setPalette #3c3c3c
+    tk_setPalette -priority widgetDefault #d9d9d9
+    frame .f
+    set result [.f cget -background]
+    destroy .f
+    set result
+} -cleanup {
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result #3c3c3c
+
+test palette-5.5 {tk_setPalette: -priority without a priority} -returnCodes error -body {
+    tk_setPalette -priority
+} -result {no priority given}
+
 #
 # Deriving the colours which no X resource supplied: ticket [807b2f8916].
 #
@@ -332,10 +368,230 @@ test palette-7.14 {seedColors: the inactive selection follows a selection given 
 } -result 1
 
 #
+# tk_bisque sets the old "bisque" palette.
+#
+
+test palette-8.1 {tk_bisque: the windows take the bisque colours} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    frame .f
+    tk_bisque
+    frame .g
+    list [.f cget -background] [.g cget -background] \
+	    [. cget -background]
+} -cleanup {
+    destroy .f .g
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result {{#ffe4c4} #ffe4c4 #ffe4c4}
+
+test palette-8.2 {tk_bisque: the colours of the palette} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    tk_bisque
+    list $::tk::Palette(activeBackground) $::tk::Palette(selectBackground) \
+	    $::tk::Palette(troughColor) $::tk::Palette(foreground)
+} -cleanup {
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result {{#e6ceb1} #e6ceb1 #cdb79e black}
+
+test palette-8.3 {tk_bisque: wrong number of arguments} -body {
+    tk_bisque foo
+} -returnCodes error -result {wrong # args: should be "tk_bisque"}
+
+#
+# The appearance attribute, which applies a palette rather than computing
+# one.  Each test leaves the palette as it found it, by the same route the
+# attribute itself offers.
+#
+# What the desktop asks for is not Tk's to choose, and these tests are not
+# about it, so the portal is not consulted while they run: "auto" then means
+# the palette Tk started with, whatever the desktop of whoever runs them.
+#
+
+variable stockPortalEnabled $::tk::portal::enabled
+set ::tk::portal::enabled 0
+unset -nocomplain ::tk::portal::appearance
+::tk::SetAppearance auto
+
+test palette-9.1 {SetAppearance: dark gives the application a dark palette} -constraints {notAqua notWin32} -body {
+    wm attributes . -appearance dark
+    frame .f
+    set result [list [winfo isdark .f] \
+	    [expr {$::ttk::theme::default::colors(-frame) ne "#d9d9d9"}]]
+    destroy .f
+    set result
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result {1 1}
+
+test palette-9.2 {SetAppearance: light gives it a light one} -constraints {notAqua notWin32} -body {
+    wm attributes . -appearance dark
+    wm attributes . -appearance light
+    frame .f
+    set result [winfo isdark .f]
+    destroy .f
+    set result
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result 0
+
+test palette-9.3 {SetAppearance: auto restores every colour} -constraints {notAqua notWin32} -body {
+    # Not a colour at a time: the whole palette, classic and themed, must
+    # come back as it was, including the colours Tk has compiled in rather
+    # than computed.  The starting point is the one the attribute itself
+    # gives, the tests before this one having cleared the option database.
+    wm attributes . -appearance auto
+    set before [list [::tk::CapturePalette] \
+	    [lsort [array get ::ttk::theme::default::colors]]]
+    wm attributes . -appearance dark
+    wm attributes . -appearance auto
+    set after [list [::tk::CapturePalette] \
+	    [lsort [array get ::ttk::theme::default::colors]]]
+    expr {$before eq $after}
+} -cleanup {
+    option clear
+} -result 1
+
+test palette-9.4 {SetAppearance: the accent survives a change of background} -constraints {notAqua notWin32} -body {
+    # The selection colour goes with a dark frame as well as a light one,
+    # and the classic widgets and the themed ones have each had their own.
+    set themed $::ttk::theme::default::colors(-selectbg)
+    entry .e
+    set classic [.e cget -selectbackground]
+    destroy .e
+    wm attributes . -appearance dark
+    entry .e
+    set result [list [expr {$::ttk::theme::default::colors(-selectbg) eq $themed}] \
+	    [expr {[.e cget -selectbackground] eq $classic}]]
+    destroy .e
+    set result
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result {1 1}
+
+test palette-9.5 {SetAppearance: the value may be abbreviated} -constraints {notAqua notWin32} -body {
+    wm attributes . -appearance d
+    wm attributes . -appearance
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result dark
+
+test palette-9.7 {the appearance keeps what the user asked for} -constraints {notAqua notWin32} -body {
+    # The option database is consulted before a window falls back on what
+    # the appearance would give it, as it is on the other platforms, so a
+    # colour the user chose is kept whoever asks for another.
+    option add *background #2e3436 userDefault
+    frame .before
+    wm attributes . -appearance light
+    frame .after
+    set result [join [list [.before cget -bg] [.after cget -bg]]]
+    destroy .before .after
+    set result
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result "#2e3436 #2e3436"
+
+test palette-9.8 {the appearance leaves alone what the user claimed above it} -constraints {notAqua notWin32} -body {
+    # A colour asked for above the priority the palette is written at is the
+    # user's, and the windows made before and after it must agree on it.
+    option add *background #2e3436 interactive
+    frame .before
+    wm attributes . -appearance light
+    frame .after
+    set result [join [list [.before cget -bg] [.after cget -bg]]]
+    destroy .before .after
+    set result
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result "#2e3436 #2e3436"
+
+test palette-9.9 {the appearance gives the colours the user did not ask for} \
+	-constraints {notAqua notWin32} -setup {
+    # A desktop which asks for a dark scheme, as the portal would answer.
+    set ::tk::portal::appearance {colorScheme dark accentColor {} \
+	    contrast normal reducedMotion 0}
+} -body {
+    # The colours which are derived follow the appearance rather than the
+    # one colour the user chose: an entry of the user's governs the option
+    # it names and no other, as on the other platforms, where a window
+    # falls back on a colour of the system's for each option separately.
+    option add *background #abcdef userDefault
+    ::tk::SetAppearance auto
+    frame .f
+    set result [join [list [.f cget -bg] \
+	    [option get .f troughColor TroughColor]]]
+    destroy .f
+    set result
+} -cleanup {
+    unset -nocomplain ::tk::portal::appearance
+    wm attributes . -appearance auto
+    option clear
+} -result "#abcdef #363636"
+
+#
+# The events which tell an application that the desktop has changed its
+# mind.  What the desktop says is not reachable from here, so the change is
+# announced as the portal watch announces it.
+#
+
+test palette-10.1 {the appearance events reach every toplevel} -constraints {notAqua notWin32} -setup {
+    toplevel .t
+    update
+    set seen {}
+} -body {
+    foreach w {. .t} {
+	bind $w <<AppearanceChanged>> [list lappend seen $w %d]
+    }
+    ::tk::DesktopAppearanceChanged
+    update
+    lsort -stride 2 $seen
+} -cleanup {
+    foreach w {. .t} {
+	bind $w <<AppearanceChanged>> {}
+    }
+    destroy .t
+    wm attributes . -appearance auto
+    option clear
+    unset seen
+} -result [list . [expr {[winfo isdark .] ? "dark" : "light"}] \
+	.t [expr {[winfo isdark .] ? "dark" : "light"}]]
+
+test palette-10.2 {the light and dark events follow the appearance} -constraints {notAqua notWin32} -setup {
+    set seen {}
+} -body {
+    bind . <<DarkAppearance>> {lappend seen dark}
+    bind . <<LightAppearance>> {lappend seen light}
+    wm attributes . -appearance dark
+    ::tk::DesktopAppearanceChanged
+    wm attributes . -appearance light
+    ::tk::DesktopAppearanceChanged
+    update
+    set seen
+} -cleanup {
+    bind . <<DarkAppearance>> {}
+    bind . <<LightAppearance>> {}
+    wm attributes . -appearance auto
+    option clear
+    unset seen
+} -result {dark light}
+
+#
 # TESTFILE CLEANUP
 #
 
-unset -nocomplain stockColors stockBackground saved
+set ::tk::portal::enabled $stockPortalEnabled
+unset -nocomplain ::tk::portal::appearance
+unset -nocomplain stockColors stockBackground saved stockPortalEnabled
 rename restorePalette {}
 rename seedFrom {}
 option clear

@@ -695,6 +695,66 @@ test notebook-10.1 {clicking a tab does not take the focus with -takefocus 0 [3d
     destroy .nb .e
 } -result {1 .e .e}
 
+test notebook-11.1 "identify tab" -setup {
+    ttk::notebook .nb
+    .nb add [ttk::frame .nb.a -width 100 -height 100] -text One
+    .nb add [ttk::frame .nb.b -width 100 -height 100] -text Two
+    pack .nb
+    update
+} -body {
+    set tabs {}
+    for {set y 0} {$y < 40} {incr y 2} {
+	for {set x 0} {$x < [winfo width .nb]} {incr x 2} {
+	    lappend tabs [.nb identify tab $x $y]
+	}
+    }
+    set x [expr {[winfo x .nb.a] + [winfo width .nb.a] / 2}]
+    set y [expr {[winfo y .nb.a] + [winfo height .nb.a] / 2}]
+    list [lsort -unique $tabs] [.nb identify tab $x $y] \
+	[.nb identify tab -5 -5]
+} -cleanup {
+    destroy .nb
+    unset -nocomplain tabs x y
+} -result {{{} 0 1} {} {}}
+test notebook-11.2 "identify element" -setup {
+    ttk::notebook .nb
+    .nb add [ttk::frame .nb.a -width 100 -height 100] -text One
+    pack .nb
+    update
+} -body {
+    set res {}
+    for {set y 0} {$y < 40} {incr y 2} {
+	for {set x 0} {$x < [winfo width .nb]} {incr x 2} {
+	    if {[.nb identify tab $x $y] eq "0"} {
+		lappend res [expr {[.nb identify element $x $y] ne ""}] \
+		    [expr {[.nb identify $x $y] eq [.nb identify element $x $y]}]
+		break
+	    }
+	}
+	if {$res ne ""} break
+    }
+    lappend res [.nb identify element -5 -5]
+} -cleanup {
+    destroy .nb
+    unset -nocomplain res x y
+} -result {1 1 {}}
+test notebook-11.3 "identify: bad arguments" -setup {
+    ttk::notebook .nb
+} -body {
+    set res {}
+    foreach args {1 {tab 1 2 3} {bogus 1 2} {tab a 1}} {
+	catch {.nb identify {*}$args} msg
+	lappend res $msg
+    }
+    join $res \n
+} -cleanup {
+    destroy .nb
+    unset -nocomplain res args msg
+} -result {wrong # args: should be ".nb identify ?what? x y"
+wrong # args: should be ".nb identify ?what? x y"
+bad option "bogus": must be element or tab
+expected integer but got "a"}
+
 test notebook-12.1 "destroy the notebook in a <Configure> binding of the selected pane" -setup {
     pack [ttk::notebook .nb]
     .nb add [frame .nb.f1 -width 100 -height 40] -text One

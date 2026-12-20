@@ -310,12 +310,12 @@ test menu-2.30 {configuration options -tearoffcommand {any old string}} -body {
 #
 # COMMON TEST SETUP
 #
-# For tests 2.31 - 2.228
+# For tests 2.31 - 2.252
 #
 
 # We need to test all of the options with all of the different types of
 # menu entries. The following code sets up .m1 with 6 items. It then
-# runs through the 2.31 - 2.228 tests below
+# runs through the 2.31 - 2.252 tests below
 # index 0 is tearoff, 1 command, 2 cascade, 3 separator, 4 checkbutton,
 # 5 radiobutton
 deleteWindows
@@ -1223,6 +1223,124 @@ test menu-2.227 {entry configuration options 4 -underline 3p checkbutton} -body 
 test menu-2.228 {entry configuration options 5 -underline 3p radiobutton} -body {
     .m1 entryconfigure 5 -underline 3p
 } -returnCodes error -result {bad index "3p": must be integer?[+-]integer?, end?[+-]integer?, or ""}
+
+test menu-2.229 {entry configuration options 0 -compound left tearoff} -body {
+    .m1 entryconfigure 0 -compound left
+} -returnCodes error -result {unknown option "-compound"}
+
+test menu-2.230 {entry configuration options 1 -compound left command} -body {
+    .m1 entryconfigure 1 -compound left
+    lindex [.m1 entryconfigure 1 -compound] 4
+} -result {left}
+
+test menu-2.231 {entry configuration options 2 -compound left cascade} -body {
+    .m1 entryconfigure 2 -compound left
+    lindex [.m1 entryconfigure 2 -compound] 4
+} -result {left}
+
+test menu-2.232 {entry configuration options 3 -compound left separator} \
+	-body {
+    .m1 entryconfigure 3 -compound left
+} -returnCodes error -result {unknown option "-compound"}
+
+test menu-2.233 {entry configuration options 4 -compound left checkbutton} \
+	-body {
+    .m1 entryconfigure 4 -compound left
+    lindex [.m1 entryconfigure 4 -compound] 4
+} -result {left}
+
+test menu-2.234 {entry configuration options 5 -compound left radiobutton} \
+	-body {
+    .m1 entryconfigure 5 -compound left
+    lindex [.m1 entryconfigure 5 -compound] 4
+} -result {left}
+
+test menu-2.235 {entry configuration options 0 -compound xyz tearoff} -body {
+    .m1 entryconfigure 0 -compound xyz
+} -returnCodes error -result {unknown option "-compound"}
+
+test menu-2.236 {entry configuration options 1 -compound xyz command} -body {
+    .m1 entryconfigure 1 -compound xyz
+} -returnCodes error -result {bad compound "xyz": must be bottom, center,\
+	left, none, right, or top}
+
+test menu-2.237 {entry configuration options 2 -compound xyz cascade} -body {
+    .m1 entryconfigure 2 -compound xyz
+} -returnCodes error -result {bad compound "xyz": must be bottom, center,\
+	left, none, right, or top}
+
+test menu-2.238 {entry configuration options 3 -compound xyz separator} -body {
+    .m1 entryconfigure 3 -compound xyz
+} -returnCodes error -result {unknown option "-compound"}
+
+test menu-2.239 {entry configuration options 4 -compound xyz checkbutton} \
+	-body {
+    .m1 entryconfigure 4 -compound xyz
+} -returnCodes error -result {bad compound "xyz": must be bottom, center,\
+	left, none, right, or top}
+
+test menu-2.240 {entry configuration options 5 -compound xyz radiobutton} \
+	-body {
+    .m1 entryconfigure 5 -compound xyz
+} -returnCodes error -result {bad compound "xyz": must be bottom, center,\
+	left, none, right, or top}
+
+test menu-2.241 {entry configuration options 0 -hidemargin 1 tearoff} -body {
+    .m1 entryconfigure 0 -hidemargin 1
+} -returnCodes error -result {unknown option "-hidemargin"}
+
+test menu-2.242 {entry configuration options 1 -hidemargin 1 command} -body {
+    .m1 entryconfigure 1 -hidemargin 1
+    lindex [.m1 entryconfigure 1 -hidemargin] 4
+} -result {1}
+
+test menu-2.243 {entry configuration options 2 -hidemargin 1 cascade} -body {
+    .m1 entryconfigure 2 -hidemargin 1
+    lindex [.m1 entryconfigure 2 -hidemargin] 4
+} -result {1}
+
+test menu-2.244 {entry configuration options 3 -hidemargin 1 separator} -body {
+    .m1 entryconfigure 3 -hidemargin 1
+} -returnCodes error -result {unknown option "-hidemargin"}
+
+test menu-2.245 {entry configuration options 4 -hidemargin 1 checkbutton} \
+	-body {
+    .m1 entryconfigure 4 -hidemargin 1
+    lindex [.m1 entryconfigure 4 -hidemargin] 4
+} -result {1}
+
+test menu-2.246 {entry configuration options 5 -hidemargin 1 radiobutton} \
+	-body {
+    .m1 entryconfigure 5 -hidemargin 1
+    lindex [.m1 entryconfigure 5 -hidemargin] 4
+} -result {1}
+
+test menu-2.247 {entry configuration options 0 -hidemargin xyz tearoff} -body {
+    .m1 entryconfigure 0 -hidemargin xyz
+} -returnCodes error -result {unknown option "-hidemargin"}
+
+test menu-2.248 {entry configuration options 1 -hidemargin xyz command} -body {
+    .m1 entryconfigure 1 -hidemargin xyz
+} -returnCodes error -result {expected boolean value but got "xyz"}
+
+test menu-2.249 {entry configuration options 2 -hidemargin xyz cascade} -body {
+    .m1 entryconfigure 2 -hidemargin xyz
+} -returnCodes error -result {expected boolean value but got "xyz"}
+
+test menu-2.250 {entry configuration options 3 -hidemargin xyz separator} \
+	-body {
+    .m1 entryconfigure 3 -hidemargin xyz
+} -returnCodes error -result {unknown option "-hidemargin"}
+
+test menu-2.251 {entry configuration options 4 -hidemargin xyz checkbutton} \
+	-body {
+    .m1 entryconfigure 4 -hidemargin xyz
+} -returnCodes error -result {expected boolean value but got "xyz"}
+
+test menu-2.252 {entry configuration options 5 -hidemargin xyz radiobutton} \
+	-body {
+    .m1 entryconfigure 5 -hidemargin xyz
+} -returnCodes error -result {expected boolean value but got "xyz"}
 
 #
 # COMMON TEST CLEANUP

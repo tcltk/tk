@@ -84,6 +84,78 @@ test scale-3.2 "style command" -body {
     destroy .w
 } -result {customStyle.Vertical.TScale Vertical.customStyle.Vertical.TScale TScale}
 
+test scale-4.1 "-from, -to and -value options" -body {
+    ttk::scale .s
+    set res [list [.s cget -from] [.s cget -to] [.s cget -value]]
+    .s configure -from 10 -to 20 -value 15
+    lappend res [.s cget -from] [.s cget -to] [.s cget -value]
+} -cleanup {
+    destroy .s
+    unset -nocomplain res
+} -result {0.0 1.0 0.0 10 20 15}
+test scale-4.2 "-from option: bad value" -body {
+    ttk::scale .s -from bogus
+} -returnCodes error -result {expected floating-point number but got "bogus"}
+test scale-4.3 "-to option: bad value" -body {
+    ttk::scale .s -to bogus
+} -returnCodes error -result {expected floating-point number but got "bogus"}
+test scale-4.4 "-value option: bad value" -body {
+    ttk::scale .s -value bogus
+} -returnCodes error -result {expected floating-point number but got "bogus"}
+
+test scale-5.1 "get command: current value" -setup {
+    ttk::scale .s -from 0 -to 100 -value 30
+} -body {
+    set res [.s get]
+    .s set 40
+    lappend res [.s get]
+} -cleanup {
+    destroy .s
+    unset -nocomplain res
+} -result {30 40.0}
+test scale-5.2 "get and coords commands" -setup {
+    ttk::scale .s -from 0 -to 100 -value 30 -length 200
+    pack .s
+    update
+} -body {
+    lassign [.s coords] x y
+    lassign [.s coords 0] x0 y0
+    lassign [.s coords 100] x1 y1
+    list [expr {round([.s get $x $y])}] \
+	[expr {round([.s get {*}[.s coords 75]])}] \
+	[expr {$x0 < $x && $x < $x1}] [expr {$y0 == $y && $y1 == $y}] \
+	[.s get -1000 $y] [.s get 1000 $y]
+} -cleanup {
+    destroy .s
+    unset -nocomplain x y x0 y0 x1 y1
+} -result {30 75 1 1 0.0 100.0}
+test scale-5.3 "coords command: vertical scale" -setup {
+    ttk::scale .s -from 0 -to 100 -orient vertical -length 200
+    pack .s
+    update
+} -body {
+    lassign [.s coords 0] x0 y0
+    lassign [.s coords 100] x1 y1
+    list [expr {$x0 == $x1}] [expr {$y0 < $y1}]
+} -cleanup {
+    destroy .s
+    unset -nocomplain x0 y0 x1 y1
+} -result {1 1}
+test scale-5.4 "get command: wrong # args" -setup {
+    ttk::scale .s
+} -body {
+    .s get 1
+} -cleanup {
+    destroy .s
+} -returnCodes error -result {wrong # args: should be ".s get ?x y?"}
+test scale-5.5 "coords command: wrong # args" -setup {
+    ttk::scale .s
+} -body {
+    .s coords 1 2
+} -cleanup {
+    destroy .s
+} -returnCodes error -result {wrong # args: should be ".s coords ?value?"}
+
 #
 # TESTFILE CLEANUP
 #

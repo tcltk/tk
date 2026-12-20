@@ -72,11 +72,33 @@ remains at \fB1.0\fR. This setting may not be honored on Wayland.
 .TP
 \fB\-appearance\fR
 .
-Specifies whether the window is rendered in "dark mode" on Windows or
-macOS; on linux this command has no effect.  Allowed values are
-\fBauto\fR, \fBlight\fR and \fBdark\fR.  If the setting is
-\fBauto\fR then the appearance of the window is controlled by the
-System Settings.
+Specifies whether the window is rendered in "dark mode".  Allowed values are
+\fBauto\fR, \fBlight\fR and \fBdark\fR, and may be abbreviated.  If the
+setting is \fBauto\fR then the appearance of the window is controlled by
+the System Settings.
+.RS
+.PP
+On X11 and Wayland the system gives a window no appearance of its own, so the
+appearance of a window is the color it is painted: \fBlight\fR and \fBdark\fR
+apply a palette, as \fBtk_setPalette\fR does, and the colours which go with
+the selection are left alone.  The option database which a palette is written
+to has no per-window scope, so on X11 and Wayland this attribute belongs to
+the application: setting it on any window sets the appearance of them all.
+.PP
+\fBauto\fR is the default, and follows the desktop: the color scheme it asks
+for through the XDG desktop portal, and the accent color it offers, which
+then becomes the colour of the selection.  A color the user has chosen in X
+resources outranks both, and where the desktop asks for nothing, or cannot
+be asked, \fBauto\fR is the palette Tk started with.  The appearance events
+described below are sent when the desktop changes what it asks for.  See
+\fBtk appearance\fR for the settings themselves.
+.PP
+On X11 and Wayland the color of the window decorations are generally controlled by the
+system. The window decorations on X11 may update dynamically if switched in the system
+settings by the user, as they do on macOS and Windows. On Wayland, the window decoration
+color is determined at app startup, and will require a re-launch of the application to 
+update if the system settings are changed.
+.RE
 .\" OPTION: -fullscreen
 .TP
 \fB\-fullscreen\fR
