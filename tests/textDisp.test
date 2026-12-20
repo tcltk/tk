@@ -5462,7 +5462,7 @@ test textDisp-41.1 {many text widgets complete their line metrics update - bug 1
     toplevel .tt
 } -body {
     # About 600 widgets are needed to show the bug.  A small font keeps the
-    # toplevel within a small screen: the widgets of a row clipped by it arec
+    # toplevel within a small screen: the widgets of a row clipped by it are
     # unmapped, and an unmapped text widget never completes the update.
     for {set i 0} {$i < 30} {incr i} {
 	pack [frame .tt.f$i]
