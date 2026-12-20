@@ -138,7 +138,9 @@ MODULE_SCOPE int  TkWaylandClusterBoundaryAtOrBefore(Tk_Font tkfont,
 						 const char *source,
 						 Tcl_Size numBytes,
 						 int bytePos);
-
+static bool ShapeStringImpl(WaylandShaper *shaper, WaylandFont *fontPtr,
+			    const char *source, int numBytes,
+			    ShapedGlyphBuffer *buffer, bool forceFullShape);
 /*
  *----------------------------------------------------------------------
  * IsSerifFace --
@@ -2320,6 +2322,32 @@ WaylandShaper_Destroy(WaylandShaper *s)
  *----------------------------------------------------------------------
  * WaylandShaper_ShapeString --
  *
+ * 	Compatibility stub for ShapeStringImplementation.
+ * 
+ * Results: 
+ *  Returns shaped string.
+ * 
+ * Side effects: 
+ *  None.
+ * 
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE bool
+WaylandShaper_ShapeString(
+			  WaylandShaper     *shaper,
+			  WaylandFont       *fontPtr,
+			  const char        *source,
+			  int                numBytes,
+			  ShapedGlyphBuffer *buffer)
+{
+    return ShapeStringImpl(shaper, fontPtr, source, numBytes, buffer, false);
+}
+
+/*
+ *----------------------------------------------------------------------
+ * ShapeStringImpl --
+ *
  *   Shape a UTF-8 string using HarfBuzz (with SheenBidi bidi analysis) and
  *   fill a ShapedGlyphBuffer.  For each glyph the cluster's UTF-8 bytes are
  *   stored so that NanoVG can render them cluster-by-cluster at the correct
@@ -2339,21 +2367,6 @@ WaylandShaper_Destroy(WaylandShaper *s)
  *   Updates the shaper's string cache.
  *----------------------------------------------------------------------
  */
-
-static bool ShapeStringImpl(WaylandShaper *shaper, WaylandFont *fontPtr,
-			    const char *source, int numBytes,
-			    ShapedGlyphBuffer *buffer, bool forceFullShape);
-
-MODULE_SCOPE bool
-WaylandShaper_ShapeString(
-			  WaylandShaper     *shaper,
-			  WaylandFont       *fontPtr,
-			  const char        *source,
-			  int                numBytes,
-			  ShapedGlyphBuffer *buffer)
-{
-    return ShapeStringImpl(shaper, fontPtr, source, numBytes, buffer, false);
-}
 
 static bool
 ShapeStringImpl(
