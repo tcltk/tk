@@ -42,7 +42,7 @@ MODULE_SCOPE NSColor *controlAccentColor(void) {
 	accentPixel = temp->color.pixel;
 	Tcl_Free(temp);
     }
-    return TkMacOSXGetNSColor(NULL, accentPixel);
+    return TkMacOSXGetNSColor(accentPixel);
 }
 
 /*
@@ -414,7 +414,6 @@ static void FillBorder(
     CGPoint end = CGPointMake(bounds.origin.x, bounds.origin.y + bounds.size.height);
     CGFloat corner = (radius > 0 ? radius : 2.0) / bounds.size.height;
     CGFloat locations[4] = {0.0, corner, 1.0 - corner, 1.0};
-    CGPathRef path = CGPathCreateWithRoundedRect(bounds, radius, radius, NULL);
     CGFloat colors[16];
     colors[0] = colors[1] = colors[2] = palette.top / 255.0;
     colors[4] = colors[5] = colors[6] = palette.side / 255.0;
@@ -426,6 +425,7 @@ static void FillBorder(
     if (!gradient) {
 	return;
     }
+    CGPathRef path = CGPathCreateWithRoundedRect(bounds, radius, radius, NULL);
     CGContextSaveGState(context);
     CGContextBeginPath(context);
     CGContextAddPath(context, path);
@@ -3651,9 +3651,25 @@ TTK_LAYOUT("Searchbox",
 	TTK_GROUP("Entry.padding", TTK_FILL_BOTH,
 	    TTK_NODE("Entry.textarea", TTK_FILL_BOTH))))
 
-/* Progress bars -- track only */
+/*
+ * Progress bars -- the track element draws both trough and bar, and
+ * ctext is overlaid on it (as in the Heading layout above) so that
+ * -text is displayed and the -font, whether from the style or the
+ * widget, contributes to the requested size.  Without a ctext node
+ * the text options have no element to size, and reqheight is just
+ * the track thickness regardless of font (progressbar-3.4).
+ */
+TTK_LAYOUT("Horizontal.TProgressbar",
+    TTK_NODE("Horizontal.Progressbar.track", TTK_FILL_BOTH)
+    TTK_NODE("Horizontal.Progressbar.ctext", TTK_FILL_BOTH))
+
+TTK_LAYOUT("Vertical.TProgressbar",
+    TTK_NODE("Vertical.Progressbar.track", TTK_FILL_BOTH)
+    TTK_NODE("Vertical.Progressbar.ctext", TTK_FILL_BOTH))
+
 TTK_LAYOUT("TProgressbar",
-    TTK_NODE("Progressbar.track", TTK_FILL_BOTH))
+    TTK_NODE("Progressbar.track", TTK_FILL_BOTH)
+    TTK_NODE("Progressbar.ctext", TTK_FILL_BOTH))
 
 /* Treeview -- no border. */
 TTK_LAYOUT("Treeview",

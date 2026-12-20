@@ -2175,6 +2175,8 @@ ConfigureMenuCloneEntries(
     Tcl_Obj *oldCascadePtr = NULL;
     const char *newCascadeName;
     bool cascadeEntryChanged = false;
+    Tcl_Obj **cloneObjv = (Tcl_Obj **)objv;
+    Tcl_Size cloneObjc = objc;
 
     /*
      * Cascades are kind of tricky here. This is special case #3 in the
@@ -2230,6 +2232,28 @@ ConfigureMenuCloneEntries(
 	}
     }
 
+    /*
+     * The entry of a clone points to a clone of the cascade menu.  If the
+     * cascade menu is not changed, -menu is not passed to the clones: their
+     * entries would point to the cascade menu itself, and it would be deleted
+     * as a clone when the entry is changed the next time.  [Bug 1723059]
+     */
+
+    if ((mePtr->type == CASCADE_ENTRY) && !cascadeEntryChanged && (objc > 0)) {
+	Tcl_Size i;
+
+	cloneObjv = (Tcl_Obj **)Tcl_Alloc(objc * sizeof(Tcl_Obj *));
+	cloneObjc = 0;
+	for (i = 0; i < objc; i += 2) {
+	    if (strcmp(Tcl_GetString(objv[i]), "-menu") != 0) {
+		cloneObjv[cloneObjc++] = objv[i];
+		if (i + 1 < objc) {
+		    cloneObjv[cloneObjc++] = objv[i + 1];
+		}
+	    }
+	}
+    }
+
     for (menuListPtr = menuPtr->mainMenuPtr->nextInstancePtr;
 	    menuListPtr != NULL;
 	    menuListPtr = menuListPtr->nextInstancePtr) {
@@ -2246,7 +2270,10 @@ ConfigureMenuCloneEntries(
 	    }
 	}
 
-	if (ConfigureMenuEntry(mePtr, objc, objv) != TCL_OK) {
+	if (ConfigureMenuEntry(mePtr, cloneObjc, cloneObjv) != TCL_OK) {
+	    if (cloneObjv != objv) {
+		Tcl_Free(cloneObjv);
+	    }
 	    return TCL_ERROR;
 	}
 
@@ -2278,6 +2305,9 @@ ConfigureMenuCloneEntries(
 		Tcl_DecrRefCount(menuObjPtr);
 	    }
 	}
+    }
+    if (cloneObjv != objv) {
+	Tcl_Free(cloneObjv);
     }
     return TCL_OK;
 }
@@ -2506,19 +2536,33 @@ MenuNewEntry(
     mePtr->nextCascadePtr = NULL;
     if (Tk_InitOptions(menuPtr->interp, mePtr,
 	    mePtr->optionTable, menuPtr->tkwin) != TCL_OK) {
-	Tcl_Free(mePtr);
-	return NULL;
+	goto error;
     }
     mePtr->entryPtr = NULL;
     TkMenuInitializeEntryDrawingFields(mePtr);
     if (TkpMenuNewEntry(mePtr) != TCL_OK) {
 	Tk_FreeConfigOptions(mePtr, mePtr->optionTable,
 		menuPtr->tkwin);
-	Tcl_Free(mePtr);
-	return NULL;
+	goto error;
     }
 
     return mePtr;
+
+    /*
+     * Remove the slot of the entry which could not be created.
+     */
+
+  error:
+    Tcl_Free(mePtr);
+    for (i = index; i < menuPtr->numEntries - 1; i++) {
+	menuPtr->entries[i] = menuPtr->entries[i + 1];
+	menuPtr->entries[i]->index = i;
+    }
+    if (--menuPtr->numEntries == 0) {
+	Tcl_Free(menuPtr->entries);
+	menuPtr->entries = NULL;
+    }
+    return NULL;
 }
 
 /*
@@ -3464,6 +3508,46 @@ TkNewMenuName(
 /*
  *----------------------------------------------------------------------
  *
+ * TkMenubarCloneMissing --
+ *
+ *	Check whether a toplevel has lost the clone of its menubar, e.g.
+ *	because the clone was destroyed together with the other children of
+ *	the toplevel.
+ *
+ * Results:
+ *	True if the menu exists but has no menubar clone for the toplevel.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+bool
+TkMenubarCloneMissing(
+    Tcl_Interp *interp,		/* The interpreter of the menu. */
+    Tk_Window tkwin,		/* The toplevel. */
+    const char *menuName)	/* The name of its menubar. */
+{
+    TkMenuReferences *menuRefPtr = TkFindMenuReferences(interp, menuName);
+    TkMenu *instancePtr;
+
+    if (menuRefPtr == NULL || menuRefPtr->menuPtr == NULL) {
+	return false;
+    }
+    for (instancePtr = menuRefPtr->menuPtr->mainMenuPtr; instancePtr != NULL;
+	    instancePtr = instancePtr->nextInstancePtr) {
+	if (instancePtr->menuType == MENUBAR
+		&& instancePtr->parentTopLevelPtr == tkwin) {
+	    return false;
+	}
+    }
+    return true;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * Tk_SetWindowMenubar --
  *
  *	Associates a menu with a window. Called by ConfigureFrame in in
@@ -3855,13 +3939,23 @@ DeleteMenuCloneEntries(
     int last)			/* The zero-based last entry. */
 {
     TkMenu *menuListPtr;
+    TkMenuEntry **deletedEntries;
     Tcl_Size numDeleted, i, j;
 
     numDeleted = last + 1 - first;
+    deletedEntries = (TkMenuEntry **)Tcl_Alloc(numDeleted * sizeof(TkMenuEntry *));
     for (menuListPtr = menuPtr->mainMenuPtr; menuListPtr != NULL;
 	    menuListPtr = menuListPtr->nextInstancePtr) {
-	for (i = last; i >= first; i--) {
-	    Tcl_EventuallyFree(menuListPtr->entries[i], DestroyMenuEntry);
+	/*
+	 * Remove the entries from the menu before freeing them. Freeing a
+	 * cascade entry of a clone destroys the clone of its menu, which can
+	 * service events (on Windows DestroyWindow calls TkWinChildProc, which
+	 * calls Tcl_ServiceAll), e.g. a pending ReconfigureWindowsMenu of this
+	 * menu, which must not find freed entries in menuListPtr->entries.
+	 */
+
+	for (i = first; i <= last; i++) {
+	    deletedEntries[i - first] = menuListPtr->entries[i];
 	}
 	for (i = last + 1; i < menuListPtr->numEntries; i++) {
 	    j = i - numDeleted;
@@ -3880,7 +3974,11 @@ DeleteMenuCloneEntries(
 	    menuListPtr->active -= numDeleted;
 	}
 	TkEventuallyRecomputeMenu(menuListPtr);
+	for (i = numDeleted - 1; i >= 0; i--) {
+	    Tcl_EventuallyFree(deletedEntries[i], DestroyMenuEntry);
+	}
     }
+    Tcl_Free(deletedEntries);
 }
 
 /*

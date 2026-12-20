@@ -16,6 +16,7 @@ option \- Add/retrieve window options to/from the option database
 \fBoption add \fIpattern value \fR?\fIpriority\fR?
 \fBoption clear\fR
 \fBoption get \fIwindow name class\fR
+\fBoption priority \fIwindow name class\fR
 \fBoption readfile \fIfileName \fR?\fIpriority\fR?
 .fi
 .BE
@@ -47,13 +48,25 @@ always returns an empty string.
 .\" METHOD: get
 The \fBoption get\fR command returns the value of the option
 specified for \fIwindow\fR
-under \fIname\fR and \fIclass\fR.  If several entries in the option
-database match \fIwindow\fR, \fIname\fR, and \fIclass\fR, then
+under \fIname\fR or \fIclass\fR.  An entry matches if its pattern
+matches \fIwindow\fR and the last word of the pattern is either
+\fIname\fR or \fIclass\fR; the other one does not need to be related
+to it, e.g. an entry for \fB*Button.background\fR is returned for
+\fIname\fR \fBbackground\fR with any \fIclass\fR.  If several entries
+in the option database match, then
 the command returns whichever was created with highest
 \fIpriority\fR level.  If there are several matching
 entries at the same priority level, then it returns whichever entry
 was most recently entered into the option database.  If there are
 no matching entries, then the empty string is returned.
+.PP
+.\" METHOD: priority
+The \fBpriority\fR form of the command returns the priority level of the
+entry which the \fBget\fR form would answer with, as a number between 0 and
+100: the one that entry was created with.  Where no entry matches, and the
+window therefore falls back on a default of its own, the result is an empty
+string.  This tells an option a window was given by its user from one it was
+given by Tk, which the value alone does not.
 .PP
 .\" METHOD: readfile
 The \fBreadfile\fR form of the command reads \fIfileName\fR,

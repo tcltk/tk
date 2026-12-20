@@ -601,6 +601,49 @@ test canvas-10.13 {more long tag searches; Bug 2931374} -setup {
 } -cleanup {
     destroy .c
 } -result {}
+test canvas-10.14 {find above: topmost of several items} -setup {
+    catch {destroy .c}
+    canvas .c
+} -body {
+    .c create rectangle 10 10 20 20 -tags a
+    .c create rectangle 10 10 20 20 -tags b
+    .c create rectangle 10 10 20 20 -tags b
+    list [.c find above a] [.c find above b] [.c find above c]
+} -cleanup {
+    destroy .c
+} -result {2 {} {}}
+test canvas-10.15 {find below: lowest of several items} -setup {
+    catch {destroy .c}
+    canvas .c
+} -body {
+    .c create rectangle 10 10 20 20 -tags a
+    .c create rectangle 10 10 20 20 -tags b
+    .c create rectangle 10 10 20 20 -tags b
+    list [.c find below a] [.c find below b] [.c find below c]
+} -cleanup {
+    destroy .c
+} -result {{} 1 {}}
+test canvas-10.16 {find above, find below: raise and lower} -setup {
+    catch {destroy .c}
+    canvas .c
+} -body {
+    .c create rectangle 10 10 20 20 -tags a
+    .c create rectangle 10 10 20 20 -tags b
+    .c create rectangle 10 10 20 20 -tags c
+    .c lower c
+    list [.c find above c] [.c find below c] [.c find below a]
+} -cleanup {
+    destroy .c
+} -result {1 {} 3}
+test canvas-10.17 {find above, find below: wrong # args} -setup {
+    catch {destroy .c}
+    canvas .c
+} -body {
+    list [catch {.c find above} msg] $msg [catch {.c find below a b} msg] $msg
+} -cleanup {
+    destroy .c
+} -result {1 {wrong # args: should be ".c find above tagOrId"}\
+	1 {wrong # args: should be ".c find below tagOrId"}}
 
 test canvas-11.1 {canvas poly fill check, bug 5783} -setup {
     destroy .c
@@ -1505,6 +1548,667 @@ test canvas-29.1 {bounding boxes of items with huge coordinates - bug 701927} -s
 } -cleanup {
     destroy .c
 } -result {{1 2 3 4 5 6} {1 1 1 1 1 1 1 1}}
+
+# Returns the two colors of an area stippled with gray50 at (x, y), sorted,
+# or an error message if the area is not a checkerboard.
+proc stippleColors {w x y} {
+    set c1 [testpixel $w $x $y]
+    set c2 [testpixel $w [expr {$x + 1}] $y]
+    if {$c1 eq $c2
+	    || [testpixel $w [expr {$x + 1}] [expr {$y + 1}]] ne $c1
+	    || [testpixel $w $x [expr {$y + 1}]] ne $c2} {
+	return "not stippled: $c1 $c2"
+    }
+    return [join [lsort [list $c1 $c2]]]
+}
+
+test canvas-27.1 {stippled arc fill - bug 220787} -constraints {
+    testpixel notAqua
+} -setup {
+    destroy .c
+    canvas .c -width 120 -height 120 -background white -highlightthickness 0
+    pack .c
+} -body {
+    .c create arc 10 10 110 110 -start 0 -extent 90 -style pieslice -fill red -stipple gray50 -outline {}
+    .c create arc 10 10 110 110 -start 180 -extent 90 -style chord -fill blue -stipple gray50 -outline {}
+    update
+    list [stippleColors .c 80 40] [stippleColors .c 35 95] [testpixel .c 40 40]
+} -cleanup {
+    destroy .c
+} -result {{#ff0000 #ffffff} {#0000ff #ffffff} #ffffff}
+
+test canvas-27.2 {stippled arc outline - bug 220787} -constraints {
+    testpixel notAqua
+} -setup {
+    destroy .c
+    canvas .c -width 120 -height 120 -background white -highlightthickness 0
+    pack .c
+} -body {
+    .c create arc 10 10 110 110 -start 0 -extent 180 -style arc -outline blue -outlinestipple gray50 -width 6
+    update
+    list [stippleColors .c 60 10] [testpixel .c 60 110]
+} -cleanup {
+    destroy .c
+} -result {{#0000ff #ffffff} #ffffff}
+
+# Returns the list of pixels of the canvas which are not white.
+proc drawnPixels {w} {
+    set res {}
+    set width [winfo width $w]
+    set height [winfo height $w]
+    for {set y 0} {$y < $height} {incr y} {
+	for {set x 0} {$x < $width} {incr x} {
+	    if {[testpixel $w $x $y] ne "#ffffff"} {
+		lappend res $x,$y
+	    }
+	}
+    }
+    return $res
+}
+
+test canvas-28.1 {thin lines do not depend on the order of their points - bug 220895} -constraints {
+    testpixel notAqua
+} -setup {
+    destroy .c
+    canvas .c -width 60 -height 60 -background white -highlightthickness 0
+    pack .c
+    update
+    set res {}
+} -body {
+    foreach coords {
+	{20 40 22 38 22 20}
+	{20 20 40 20} {20 20 40 40} {20 20 20 40} {40 20 20 40}
+	{10 20 50 27} {10 20 17 50}
+	{20 20 40 30 20 40}
+    } {
+	.c create line {*}$coords
+	update
+	set pixels [drawnPixels .c]
+	.c delete all
+	set reversed {}
+	foreach {y x} [lreverse $coords] {
+	    lappend reversed $x $y
+	}
+	.c create line {*}$reversed
+	update
+	if {[drawnPixels .c] ne $pixels} {
+	    lappend res $coords
+	}
+	.c delete all
+    }
+    set res
+} -cleanup {
+    destroy .c
+} -result {}
+
+test canvas-30.1 {a wide line with many points is drawn in reasonable time - bug 630171} -setup {
+    canvas .c -width 301 -height 301
+    pack .c
+    update
+    for {set i 0} {$i < 10000} {incr i} {
+	lappend points [expr {$i % 301}] [expr {($i % 2) * 300}]
+    }
+} -body {
+    .c create line $points -width 4
+    set t [lindex [time {update}] 0]
+    expr {$t < 2000000}
+} -cleanup {
+    destroy .c
+    unset points
+} -result 1
+test canvas-30.1.1 {a thin line with many points is drawn in reasonable time} -setup {
+    canvas .c -width 301 -height 301
+    pack .c
+    update
+    for {set i 0} {$i < 10000} {incr i} {
+	lappend points [expr {$i % 301}] [expr {($i % 2) * 300}]
+    }
+} -body {
+    .c create line $points -width 1
+    set t [lindex [time {update}] 0]
+    expr {$t < 2000000}
+} -cleanup {
+    destroy .c
+    unset points
+} -result 1
+test canvas-30.2 {a wide closed line with many points is drawn in reasonable time - bug 630171} -setup {
+    canvas .c -width 301 -height 301
+    pack .c
+    update
+    for {set i 0} {$i < 10000} {incr i} {
+	lappend points [expr {$i % 301}] [expr {($i % 2) * 300}]
+    }
+    lappend points {*}[lrange $points 0 1]
+} -body {
+    .c create line $points -width 4
+    set t [lindex [time {update}] 0]
+    expr {$t < 2000000}
+} -cleanup {
+    destroy .c
+    unset points
+} -result 1
+test canvas-30.3 {a filled polygon with a wide outline and many points is drawn in reasonable time - bug 630171} -setup {
+    canvas .c -width 301 -height 301
+    pack .c
+    update
+    for {set i 0} {$i < 10000} {incr i} {
+	lappend points [expr {$i % 301}] [expr {($i % 2) * 300}]
+    }
+} -body {
+    .c create polygon $points -width 4 -outline black -fill red
+    set t [lindex [time {update}] 0]
+    expr {$t < 5000000}
+} -cleanup {
+    destroy .c
+    unset points
+} -result 1
+test canvas-30.4 {a filled polygon without outline and many points is drawn in reasonable time - bug 630171} -setup {
+    canvas .c -width 301 -height 301
+    pack .c
+    update
+    for {set i 0} {$i < 10000} {incr i} {
+	lappend points [expr {$i % 301}] [expr {($i % 2) * 300}]
+    }
+} -body {
+    .c create polygon $points -width 4 -outline {} -fill red
+    set t [lindex [time {update}] 0]
+    expr {$t < 5000000}
+} -cleanup {
+    destroy .c
+    unset points
+} -result 1
+
+#
+# COMMON TEST SETUP
+#
+# For tests canvas-31.*
+#
+canvas .c
+pack .c
+update
+.c create arc 20 20 80 80 -tag test
+
+test canvas-31.1 {configuration options: good value for -activedash} -body {
+    .c itemconfigure test -activedash {4 4}
+    list [.c itemcget test -activedash] \
+	    [lindex [.c itemconfigure test -activedash] 4]
+} -result {{4 4} {4 4}}
+test canvas-31.2 {configuration options: bad value for -activedash} -body {
+    .c itemconfigure test -activedash xyz
+} -returnCodes error \
+	-result {expected integer in the range 1..255 but got "xyz"}
+test canvas-31.3 {configuration options: good value for -activefill} -body {
+    .c itemconfigure test -activefill #00ff00
+    list [.c itemcget test -activefill] \
+	    [lindex [.c itemconfigure test -activefill] 4]
+} -result {{#00ff00} #00ff00}
+test canvas-31.4 {configuration options: bad value for -activefill} -body {
+    .c itemconfigure test -activefill xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvas-31.5 {configuration options: good value for -activeoutline} -body {
+    .c itemconfigure test -activeoutline #00ff00
+    list [.c itemcget test -activeoutline] \
+	    [lindex [.c itemconfigure test -activeoutline] 4]
+} -result {{#00ff00} #00ff00}
+test canvas-31.6 {configuration options: bad value for -activeoutline} -body {
+    .c itemconfigure test -activeoutline xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvas-31.7 {configuration options: good value for\
+	-activeoutlinestipple} -body {
+    .c itemconfigure test -activeoutlinestipple gray25
+    list [.c itemcget test -activeoutlinestipple] \
+	    [lindex [.c itemconfigure test -activeoutlinestipple] 4]
+} -result {gray25 gray25}
+test canvas-31.8 {configuration options: bad value for -activeoutlinestipple} \
+	-body {
+    .c itemconfigure test -activeoutlinestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-31.9 {configuration options: good value for -activestipple} -body {
+    .c itemconfigure test -activestipple gray25
+    list [.c itemcget test -activestipple] \
+	    [lindex [.c itemconfigure test -activestipple] 4]
+} -result {gray25 gray25}
+test canvas-31.10 {configuration options: bad value for -activestipple} -body {
+    .c itemconfigure test -activestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-31.11 {configuration options: good value for -activewidth} -body {
+    .c itemconfigure test -activewidth 3.0
+    list [.c itemcget test -activewidth] \
+	    [lindex [.c itemconfigure test -activewidth] 4]
+} -result {3.0 3.0}
+test canvas-31.12 {configuration options: bad value for -activewidth} -body {
+    .c itemconfigure test -activewidth abc
+} -returnCodes error -result {expected screen distance but got "abc"}
+test canvas-31.13 {configuration options: good value for -dashoffset} -body {
+    .c itemconfigure test -dashoffset 2
+    list [.c itemcget test -dashoffset] \
+	    [lindex [.c itemconfigure test -dashoffset] 4]
+} -result {2 2}
+test canvas-31.14 {configuration options: bad value for -dashoffset} -body {
+    .c itemconfigure test -dashoffset xyz
+} -returnCodes error -result {expected screen distance but got "xyz"}
+test canvas-31.15 {configuration options: good value for -disableddash} -body {
+    .c itemconfigure test -disableddash {4 4}
+    list [.c itemcget test -disableddash] \
+	    [lindex [.c itemconfigure test -disableddash] 4]
+} -result {{4 4} {4 4}}
+test canvas-31.16 {configuration options: bad value for -disableddash} -body {
+    .c itemconfigure test -disableddash xyz
+} -returnCodes error \
+	-result {expected integer in the range 1..255 but got "xyz"}
+test canvas-31.17 {configuration options: good value for -disabledfill} -body {
+    .c itemconfigure test -disabledfill #00ff00
+    list [.c itemcget test -disabledfill] \
+	    [lindex [.c itemconfigure test -disabledfill] 4]
+} -result {{#00ff00} #00ff00}
+test canvas-31.18 {configuration options: bad value for -disabledfill} -body {
+    .c itemconfigure test -disabledfill xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvas-31.19 {configuration options: good value for -disabledoutline} \
+	-body {
+    .c itemconfigure test -disabledoutline #00ff00
+    list [.c itemcget test -disabledoutline] \
+	    [lindex [.c itemconfigure test -disabledoutline] 4]
+} -result {{#00ff00} #00ff00}
+test canvas-31.20 {configuration options: bad value for -disabledoutline} \
+	-body {
+    .c itemconfigure test -disabledoutline xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvas-31.21 {configuration options: good value for\
+	-disabledoutlinestipple} -body {
+    .c itemconfigure test -disabledoutlinestipple gray25
+    list [.c itemcget test -disabledoutlinestipple] \
+	    [lindex [.c itemconfigure test -disabledoutlinestipple] 4]
+} -result {gray25 gray25}
+test canvas-31.22 {configuration options: bad value for\
+	-disabledoutlinestipple} -body {
+    .c itemconfigure test -disabledoutlinestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-31.23 {configuration options: good value for -disabledstipple} \
+	-body {
+    .c itemconfigure test -disabledstipple gray25
+    list [.c itemcget test -disabledstipple] \
+	    [lindex [.c itemconfigure test -disabledstipple] 4]
+} -result {gray25 gray25}
+test canvas-31.24 {configuration options: bad value for -disabledstipple} \
+	-body {
+    .c itemconfigure test -disabledstipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-31.25 {configuration options: good value for -disabledwidth} \
+	-body {
+    .c itemconfigure test -disabledwidth 3.0
+    list [.c itemcget test -disabledwidth] \
+	    [lindex [.c itemconfigure test -disabledwidth] 4]
+} -result {3.0 3.0}
+test canvas-31.26 {configuration options: bad value for -disabledwidth} -body {
+    .c itemconfigure test -disabledwidth abc
+} -returnCodes error -result {expected screen distance but got "abc"}
+test canvas-31.27 {configuration options: good value for -offset} -body {
+    .c itemconfigure test -offset 2,3
+    list [.c itemcget test -offset] \
+	    [lindex [.c itemconfigure test -offset] 4]
+} -result {2,3 2,3}
+test canvas-31.28 {configuration options: bad value for -offset} -body {
+    .c itemconfigure test -offset xyz
+} -returnCodes error \
+	-result {bad offset "xyz": expected "x,y", "#x,y", n, ne, e, se, s,\
+	sw, w, nw, or center}
+test canvas-31.29 {configuration options: good value for -outlineoffset} \
+	-body {
+    .c itemconfigure test -outlineoffset 2,3
+    list [.c itemcget test -outlineoffset] \
+	    [lindex [.c itemconfigure test -outlineoffset] 4]
+} -result {2,3 2,3}
+test canvas-31.30 {configuration options: bad value for -outlineoffset} -body {
+    .c itemconfigure test -outlineoffset xyz
+} -returnCodes error \
+	-result {bad offset "xyz": expected "x,y", "#x,y", n, ne, e, se, s,\
+	sw, w, nw, or center}
+
+#
+# COMMON TEST CLEANUP
+#
+destroy .c
+
+#
+# COMMON TEST SETUP
+#
+# For tests canvas-32.*
+#
+canvas .c
+pack .c
+update
+.c create line 20 20 80 80 -tag test
+
+test canvas-32.1 {configuration options: good value for -activedash} -body {
+    .c itemconfigure test -activedash {4 4}
+    list [.c itemcget test -activedash] \
+	    [lindex [.c itemconfigure test -activedash] 4]
+} -result {{4 4} {4 4}}
+test canvas-32.2 {configuration options: bad value for -activedash} -body {
+    .c itemconfigure test -activedash xyz
+} -returnCodes error \
+	-result {expected integer in the range 1..255 but got "xyz"}
+test canvas-32.3 {configuration options: good value for -activefill} -body {
+    .c itemconfigure test -activefill #00ff00
+    list [.c itemcget test -activefill] \
+	    [lindex [.c itemconfigure test -activefill] 4]
+} -result {{#00ff00} #00ff00}
+test canvas-32.4 {configuration options: bad value for -activefill} -body {
+    .c itemconfigure test -activefill xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvas-32.5 {configuration options: good value for -activestipple} -body {
+    .c itemconfigure test -activestipple gray25
+    list [.c itemcget test -activestipple] \
+	    [lindex [.c itemconfigure test -activestipple] 4]
+} -result {gray25 gray25}
+test canvas-32.6 {configuration options: bad value for -activestipple} -body {
+    .c itemconfigure test -activestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-32.7 {configuration options: good value for -activewidth} -body {
+    .c itemconfigure test -activewidth 3.0
+    list [.c itemcget test -activewidth] \
+	    [lindex [.c itemconfigure test -activewidth] 4]
+} -result {3.0 3.0}
+test canvas-32.8 {configuration options: bad value for -activewidth} -body {
+    .c itemconfigure test -activewidth abc
+} -returnCodes error -result {expected screen distance but got "abc"}
+test canvas-32.9 {configuration options: good value for -dashoffset} -body {
+    .c itemconfigure test -dashoffset 2
+    list [.c itemcget test -dashoffset] \
+	    [lindex [.c itemconfigure test -dashoffset] 4]
+} -result {2 2}
+test canvas-32.10 {configuration options: bad value for -dashoffset} -body {
+    .c itemconfigure test -dashoffset xyz
+} -returnCodes error -result {expected screen distance but got "xyz"}
+test canvas-32.11 {configuration options: good value for -disableddash} -body {
+    .c itemconfigure test -disableddash {4 4}
+    list [.c itemcget test -disableddash] \
+	    [lindex [.c itemconfigure test -disableddash] 4]
+} -result {{4 4} {4 4}}
+test canvas-32.12 {configuration options: bad value for -disableddash} -body {
+    .c itemconfigure test -disableddash xyz
+} -returnCodes error \
+	-result {expected integer in the range 1..255 but got "xyz"}
+test canvas-32.13 {configuration options: good value for -disabledfill} -body {
+    .c itemconfigure test -disabledfill #00ff00
+    list [.c itemcget test -disabledfill] \
+	    [lindex [.c itemconfigure test -disabledfill] 4]
+} -result {{#00ff00} #00ff00}
+test canvas-32.14 {configuration options: bad value for -disabledfill} -body {
+    .c itemconfigure test -disabledfill xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvas-32.15 {configuration options: good value for -disabledstipple} \
+	-body {
+    .c itemconfigure test -disabledstipple gray25
+    list [.c itemcget test -disabledstipple] \
+	    [lindex [.c itemconfigure test -disabledstipple] 4]
+} -result {gray25 gray25}
+test canvas-32.16 {configuration options: bad value for -disabledstipple} \
+	-body {
+    .c itemconfigure test -disabledstipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-32.17 {configuration options: good value for -disabledwidth} \
+	-body {
+    .c itemconfigure test -disabledwidth 3.0
+    list [.c itemcget test -disabledwidth] \
+	    [lindex [.c itemconfigure test -disabledwidth] 4]
+} -result {3.0 3.0}
+test canvas-32.18 {configuration options: bad value for -disabledwidth} -body {
+    .c itemconfigure test -disabledwidth abc
+} -returnCodes error -result {expected screen distance but got "abc"}
+test canvas-32.19 {configuration options: good value for -arrowshape} -body {
+    .c itemconfigure test -arrowshape {8 10 3}
+    list [.c itemcget test -arrowshape] \
+	    [lindex [.c itemconfigure test -arrowshape] 4]
+} -result {{8 10 3} {8 10 3}}
+test canvas-32.20 {configuration options: bad value for -arrowshape} -body {
+    .c itemconfigure test -arrowshape {1 2}
+} -returnCodes error \
+	-result {bad arrow shape "1 2": must be list with three numbers}
+test canvas-32.21 {configuration options: good value for -capstyle} -body {
+    .c itemconfigure test -capstyle round
+    list [.c itemcget test -capstyle] \
+	    [lindex [.c itemconfigure test -capstyle] 4]
+} -result {round round}
+test canvas-32.22 {configuration options: bad value for -capstyle} -body {
+    .c itemconfigure test -capstyle xyz
+} -returnCodes error \
+	-result {bad cap style "xyz": must be butt, projecting, or round}
+test canvas-32.23 {configuration options: good value for -joinstyle} -body {
+    .c itemconfigure test -joinstyle bevel
+    list [.c itemcget test -joinstyle] \
+	    [lindex [.c itemconfigure test -joinstyle] 4]
+} -result {bevel bevel}
+test canvas-32.24 {configuration options: bad value for -joinstyle} -body {
+    .c itemconfigure test -joinstyle xyz
+} -returnCodes error \
+	-result {bad join style "xyz": must be bevel, miter, or round}
+test canvas-32.25 {configuration options: good value for -offset} -body {
+    .c itemconfigure test -offset 2,3
+    list [.c itemcget test -offset] \
+	    [lindex [.c itemconfigure test -offset] 4]
+} -result {2,3 2,3}
+test canvas-32.26 {configuration options: bad value for -offset} -body {
+    .c itemconfigure test -offset xyz
+} -returnCodes error \
+	-result {bad offset "xyz": expected "x,y", "#x,y", <index>, n, ne,\
+	e, se, s, sw, w, nw, or center}
+test canvas-32.27 {configuration options: good value for -splinesteps} -body {
+    .c itemconfigure test -splinesteps 20
+    list [.c itemcget test -splinesteps] \
+	    [lindex [.c itemconfigure test -splinesteps] 4]
+} -result {20 20}
+test canvas-32.28 {configuration options: bad value for -splinesteps} -body {
+    .c itemconfigure test -splinesteps xyz
+} -returnCodes error -result {expected integer but got "xyz"}
+
+#
+# COMMON TEST CLEANUP
+#
+destroy .c
+
+#
+# COMMON TEST SETUP
+#
+# For tests canvas-33.*
+#
+canvas .c
+pack .c
+update
+.c create polygon 20 20 80 80 20 80 -tag test
+
+test canvas-33.1 {configuration options: good value for -activedash} -body {
+    .c itemconfigure test -activedash {4 4}
+    list [.c itemcget test -activedash] \
+	    [lindex [.c itemconfigure test -activedash] 4]
+} -result {{4 4} {4 4}}
+test canvas-33.2 {configuration options: bad value for -activedash} -body {
+    .c itemconfigure test -activedash xyz
+} -returnCodes error \
+	-result {expected integer in the range 1..255 but got "xyz"}
+test canvas-33.3 {configuration options: good value for -activefill} -body {
+    .c itemconfigure test -activefill #00ff00
+    list [.c itemcget test -activefill] \
+	    [lindex [.c itemconfigure test -activefill] 4]
+} -result {{#00ff00} #00ff00}
+test canvas-33.4 {configuration options: bad value for -activefill} -body {
+    .c itemconfigure test -activefill xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvas-33.5 {configuration options: good value for -activeoutline} -body {
+    .c itemconfigure test -activeoutline #00ff00
+    list [.c itemcget test -activeoutline] \
+	    [lindex [.c itemconfigure test -activeoutline] 4]
+} -result {{#00ff00} #00ff00}
+test canvas-33.6 {configuration options: bad value for -activeoutline} -body {
+    .c itemconfigure test -activeoutline xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvas-33.7 {configuration options: good value for\
+	-activeoutlinestipple} -body {
+    .c itemconfigure test -activeoutlinestipple gray25
+    list [.c itemcget test -activeoutlinestipple] \
+	    [lindex [.c itemconfigure test -activeoutlinestipple] 4]
+} -result {gray25 gray25}
+test canvas-33.8 {configuration options: bad value for -activeoutlinestipple} \
+	-body {
+    .c itemconfigure test -activeoutlinestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-33.9 {configuration options: good value for -activestipple} -body {
+    .c itemconfigure test -activestipple gray25
+    list [.c itemcget test -activestipple] \
+	    [lindex [.c itemconfigure test -activestipple] 4]
+} -result {gray25 gray25}
+test canvas-33.10 {configuration options: bad value for -activestipple} -body {
+    .c itemconfigure test -activestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-33.11 {configuration options: good value for -activewidth} -body {
+    .c itemconfigure test -activewidth 3.0
+    list [.c itemcget test -activewidth] \
+	    [lindex [.c itemconfigure test -activewidth] 4]
+} -result {3.0 3.0}
+test canvas-33.12 {configuration options: bad value for -activewidth} -body {
+    .c itemconfigure test -activewidth abc
+} -returnCodes error -result {expected screen distance but got "abc"}
+test canvas-33.13 {configuration options: good value for -dashoffset} -body {
+    .c itemconfigure test -dashoffset 2
+    list [.c itemcget test -dashoffset] \
+	    [lindex [.c itemconfigure test -dashoffset] 4]
+} -result {2 2}
+test canvas-33.14 {configuration options: bad value for -dashoffset} -body {
+    .c itemconfigure test -dashoffset xyz
+} -returnCodes error -result {expected screen distance but got "xyz"}
+test canvas-33.15 {configuration options: good value for -disableddash} -body {
+    .c itemconfigure test -disableddash {4 4}
+    list [.c itemcget test -disableddash] \
+	    [lindex [.c itemconfigure test -disableddash] 4]
+} -result {{4 4} {4 4}}
+test canvas-33.16 {configuration options: bad value for -disableddash} -body {
+    .c itemconfigure test -disableddash xyz
+} -returnCodes error \
+	-result {expected integer in the range 1..255 but got "xyz"}
+test canvas-33.17 {configuration options: good value for -disabledfill} -body {
+    .c itemconfigure test -disabledfill #00ff00
+    list [.c itemcget test -disabledfill] \
+	    [lindex [.c itemconfigure test -disabledfill] 4]
+} -result {{#00ff00} #00ff00}
+test canvas-33.18 {configuration options: bad value for -disabledfill} -body {
+    .c itemconfigure test -disabledfill xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvas-33.19 {configuration options: good value for -disabledoutline} \
+	-body {
+    .c itemconfigure test -disabledoutline #00ff00
+    list [.c itemcget test -disabledoutline] \
+	    [lindex [.c itemconfigure test -disabledoutline] 4]
+} -result {{#00ff00} #00ff00}
+test canvas-33.20 {configuration options: bad value for -disabledoutline} \
+	-body {
+    .c itemconfigure test -disabledoutline xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvas-33.21 {configuration options: good value for\
+	-disabledoutlinestipple} -body {
+    .c itemconfigure test -disabledoutlinestipple gray25
+    list [.c itemcget test -disabledoutlinestipple] \
+	    [lindex [.c itemconfigure test -disabledoutlinestipple] 4]
+} -result {gray25 gray25}
+test canvas-33.22 {configuration options: bad value for\
+	-disabledoutlinestipple} -body {
+    .c itemconfigure test -disabledoutlinestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-33.23 {configuration options: good value for -disabledstipple} \
+	-body {
+    .c itemconfigure test -disabledstipple gray25
+    list [.c itemcget test -disabledstipple] \
+	    [lindex [.c itemconfigure test -disabledstipple] 4]
+} -result {gray25 gray25}
+test canvas-33.24 {configuration options: bad value for -disabledstipple} \
+	-body {
+    .c itemconfigure test -disabledstipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-33.25 {configuration options: good value for -disabledwidth} \
+	-body {
+    .c itemconfigure test -disabledwidth 3.0
+    list [.c itemcget test -disabledwidth] \
+	    [lindex [.c itemconfigure test -disabledwidth] 4]
+} -result {3.0 3.0}
+test canvas-33.26 {configuration options: bad value for -disabledwidth} -body {
+    .c itemconfigure test -disabledwidth abc
+} -returnCodes error -result {expected screen distance but got "abc"}
+test canvas-33.27 {configuration options: good value for -offset} -body {
+    .c itemconfigure test -offset 2,3
+    list [.c itemcget test -offset] \
+	    [lindex [.c itemconfigure test -offset] 4]
+} -result {2,3 2,3}
+test canvas-33.28 {configuration options: bad value for -offset} -body {
+    .c itemconfigure test -offset xyz
+} -returnCodes error \
+	-result {bad offset "xyz": expected "x,y", "#x,y", <index>, n, ne,\
+	e, se, s, sw, w, nw, or center}
+test canvas-33.29 {configuration options: good value for -outlineoffset} \
+	-body {
+    .c itemconfigure test -outlineoffset 2,3
+    list [.c itemcget test -outlineoffset] \
+	    [lindex [.c itemconfigure test -outlineoffset] 4]
+} -result {2,3 2,3}
+test canvas-33.30 {configuration options: bad value for -outlineoffset} -body {
+    .c itemconfigure test -outlineoffset xyz
+} -returnCodes error \
+	-result {bad offset "xyz": expected "x,y", "#x,y", <index>, n, ne,\
+	e, se, s, sw, w, nw, or center}
+test canvas-33.31 {configuration options: good value for -joinstyle} -body {
+    .c itemconfigure test -joinstyle bevel
+    list [.c itemcget test -joinstyle] \
+	    [lindex [.c itemconfigure test -joinstyle] 4]
+} -result {bevel bevel}
+test canvas-33.32 {configuration options: bad value for -joinstyle} -body {
+    .c itemconfigure test -joinstyle xyz
+} -returnCodes error \
+	-result {bad join style "xyz": must be bevel, miter, or round}
+test canvas-33.33 {configuration options: good value for -splinesteps} -body {
+    .c itemconfigure test -splinesteps 20
+    list [.c itemcget test -splinesteps] \
+	    [lindex [.c itemconfigure test -splinesteps] 4]
+} -result {20 20}
+test canvas-33.34 {configuration options: bad value for -splinesteps} -body {
+    .c itemconfigure test -splinesteps xyz
+} -returnCodes error -result {expected integer but got "xyz"}
+
+#
+# COMMON TEST CLEANUP
+#
+destroy .c
+
+#
+# COMMON TEST SETUP
+#
+# For tests canvas-34.*
+#
+canvas .c
+pack .c
+update
+.c create bitmap 20 20 -tag test
+
+test canvas-34.1 {configuration options: good value for -activebitmap} -body {
+    .c itemconfigure test -activebitmap gray25
+    list [.c itemcget test -activebitmap] \
+	    [lindex [.c itemconfigure test -activebitmap] 4]
+} -result {gray25 gray25}
+test canvas-34.2 {configuration options: bad value for -activebitmap} -body {
+    .c itemconfigure test -activebitmap abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvas-34.3 {configuration options: good value for -disabledbitmap} \
+	-body {
+    .c itemconfigure test -disabledbitmap gray75
+    list [.c itemcget test -disabledbitmap] \
+	    [lindex [.c itemconfigure test -disabledbitmap] 4]
+} -result {gray75 gray75}
+test canvas-34.4 {configuration options: bad value for -disabledbitmap} -body {
+    .c itemconfigure test -disabledbitmap abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+
+#
+# COMMON TEST CLEANUP
+#
+destroy .c
 
 #
 # TESTFILE CLEANUP
