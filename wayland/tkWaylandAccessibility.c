@@ -1979,7 +1979,7 @@ static int EmitFocusChanged(
     Tcl_Size objc,
     Tcl_Obj *const objv[])
 {
-    if (objc < 2) {
+    if (objc != 2) {
 	Tcl_WrongNumArgs(interp, 1, objv, "window");
 	return TCL_ERROR;
     }

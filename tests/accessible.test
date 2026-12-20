@@ -163,6 +163,46 @@ test accessible-3.5 {errors: missing arguments} -setup {
     unset -nocomplain property msg
 } -result 1
 
+test accessible-3.6 {errors: the usage messages} -body {
+    set res {}
+    foreach property $properties {
+	catch {::tk::accessible::set_acc_$property .} msg
+	lappend res $msg
+	catch {::tk::accessible::get_acc_$property} msg
+	lappend res $msg
+    }
+    join $res \n
+} -cleanup {
+    unset -nocomplain res property msg
+} -result {wrong # args: should be "::tk::accessible::set_acc_role window role"
+wrong # args: should be "::tk::accessible::get_acc_role window"
+wrong # args: should be "::tk::accessible::set_acc_name window name"
+wrong # args: should be "::tk::accessible::get_acc_name window"
+wrong # args: should be "::tk::accessible::set_acc_description window description"
+wrong # args: should be "::tk::accessible::get_acc_description window"
+wrong # args: should be "::tk::accessible::set_acc_value window value"
+wrong # args: should be "::tk::accessible::get_acc_value window"
+wrong # args: should be "::tk::accessible::set_acc_state window state"
+wrong # args: should be "::tk::accessible::get_acc_state window"
+wrong # args: should be "::tk::accessible::set_acc_action window action"
+wrong # args: should be "::tk::accessible::get_acc_action window"
+wrong # args: should be "::tk::accessible::set_acc_help window help"
+wrong # args: should be "::tk::accessible::get_acc_help window"}
+test accessible-3.7 {errors: too many arguments} -setup {
+    button .b
+    ::tk::accessible::set_acc_role .b Button
+} -body {
+    lsort -unique [concat {*}[lmap property $properties {
+	list [catch {::tk::accessible::set_acc_$property .b foo bar} msg] \
+		[string match {wrong # args: *} $msg] \
+		[catch {::tk::accessible::get_acc_$property .b foo} msg] \
+		[string match {wrong # args: *} $msg]
+    }]]
+} -cleanup {
+    destroy .b
+    unset -nocomplain property msg
+} -result 1
+
 test accessible-4.1 {registering a widget and notifying} -constraints {
     accessible
 } -setup {
@@ -198,6 +238,26 @@ test accessible-4.3 {errors: missing argument} -constraints accessible -body {
 } -cleanup {
     unset -nocomplain command msg
 } -result {{1 1} {1 1}}
+test accessible-4.4 {errors: the usage messages, too many arguments} \
+	-constraints accessible -setup {
+    pack [button .b]
+    update
+    ::tk::accessible::set_acc_role .b Button
+    set res {}
+} -body {
+    foreach command {add_acc_object emit_selection_change emit_focus_change} {
+	if {[info commands ::tk::accessible::$command] eq ""} {
+	    # emit_focus_change on macOS, see the test accessible-4.2.
+	    continue
+	}
+	catch {::tk::accessible::$command} msg
+	lappend res $msg [catch {::tk::accessible::$command .b foo}]
+    }
+    lsort -unique $res
+} -cleanup {
+    destroy .b
+    unset -nocomplain res command msg
+} -match glob -result {1 {wrong # args: should be "::tk::accessible::* window"}}
 
 #
 # TESTFILE CLEANUP

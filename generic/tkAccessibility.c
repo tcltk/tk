@@ -77,8 +77,8 @@ Tk_SetAccessibleRole(
 		     Tcl_Size objc,			/* Number of arguments. */
 		     Tcl_Obj *const objv[])	/* Argument objects. */
 {
-  if (objc < 3) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window? role?");
+  if (objc != 3) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window role");
     return TCL_ERROR;
   }
 
@@ -146,8 +146,8 @@ Tk_SetAccessibleName(
 		     Tcl_Size objc,			/* Number of arguments. */
 		     Tcl_Obj *const objv[])	/* Argument objects. */
 {
-  if (objc < 3) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window? name?");
+  if (objc != 3) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window name");
     return TCL_ERROR;
   }
 
@@ -207,8 +207,8 @@ Tk_SetAccessibleDescription(
 			    Tcl_Size objc,			/* Number of arguments. */
 			    Tcl_Obj *const objv[])	/* Argument objects. */
 {
-  if (objc < 3) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window? description?");
+  if (objc != 3) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window description");
     return TCL_ERROR;
   }
 
@@ -268,8 +268,8 @@ Tk_SetAccessibleValue(
 		      Tcl_Size objc,			/* Number of arguments. */
 		      Tcl_Obj *const objv[])	/* Argument objects. */
 {
-  if (objc < 3) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window? value?");
+  if (objc != 3) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window value");
     return TCL_ERROR;
   }
 
@@ -327,8 +327,8 @@ Tk_SetAccessibleState(
 		      Tcl_Size objc,			/* Number of arguments. */
 		      Tcl_Obj *const objv[])	/* Argument objects. */
 {
-  if (objc < 3) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window? state?");
+  if (objc != 3) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window state");
     return TCL_ERROR;
   }
 
@@ -387,8 +387,8 @@ Tk_SetAccessibleAction(
 		       Tcl_Obj *const objv[])	/* Argument objects. */
 
 {
-  if (objc < 3) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window? action?");
+  if (objc != 3) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window action");
     return TCL_ERROR;
   }
 
@@ -446,8 +446,8 @@ Tk_SetAccessibleHelp(
 		     Tcl_Obj *const objv[])	/* Argument objects. */
 
 {
-  if (objc < 3) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window? help?");
+  if (objc != 3) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window help");
     return TCL_ERROR;
   }
 
@@ -507,8 +507,8 @@ Tk_GetAccessibleRole(
 		     Tcl_Size objc,			/* Number of arguments. */
 		     Tcl_Obj *const objv[])	/* Argument objects. */
 {
-  if (objc < 2) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window?");
+  if (objc != 2) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window");
     return TCL_ERROR;
   }
 
@@ -564,8 +564,8 @@ Tk_GetAccessibleName(
 		     Tcl_Size objc,			/* Number of arguments. */
 		     Tcl_Obj *const objv[])	/* Argument objects. */
 {
-  if (objc < 2) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window?");
+  if (objc != 2) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window");
     return TCL_ERROR;
   }
 
@@ -623,8 +623,8 @@ Tk_GetAccessibleDescription(
 			    Tcl_Size objc,			/* Number of arguments. */
 			    Tcl_Obj *const objv[])	/* Argument objects. */
 {
-  if (objc < 2) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window?");
+  if (objc != 2) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window");
     return TCL_ERROR;
   }
 
@@ -683,8 +683,8 @@ Tk_GetAccessibleValue(
 		      Tcl_Obj *const objv[])	/* Argument objects. */
 
 {
-  if (objc < 2) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window?");
+  if (objc != 2) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window");
     return TCL_ERROR;
   }
 
@@ -741,8 +741,8 @@ Tk_GetAccessibleState(
 		      Tcl_Obj *const objv[])	/* Argument objects. */
 
 {
-  if (objc < 2) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window?");
+  if (objc != 2) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window");
     return TCL_ERROR;
   }
 
@@ -800,8 +800,8 @@ Tk_GetAccessibleAction(
 		       Tcl_Obj *const objv[])	/* Argument objects. */
 
 {
-  if (objc < 2) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window?");
+  if (objc != 2) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window");
     return TCL_ERROR;
   }
 
@@ -857,8 +857,8 @@ Tk_GetAccessibleHelp(
 		     Tcl_Obj *const objv[])	/* Argument objects. */
 
 {
-  if (objc < 2) {
-    Tcl_WrongNumArgs(ip, 1, objv, "window?");
+  if (objc != 2) {
+    Tcl_WrongNumArgs(ip, 1, objv, "window");
     return TCL_ERROR;
   }
 

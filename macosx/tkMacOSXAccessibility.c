@@ -926,8 +926,8 @@ static int EmitSelectionChanged(
     Tcl_Size objc,
     Tcl_Obj *const objv[])
 {
-    if (objc < 2) {
-	Tcl_WrongNumArgs(ip, 1, objv, "window?");
+    if (objc != 2) {
+	Tcl_WrongNumArgs(ip, 1, objv, "window");
 	return TCL_ERROR;
     }
     Tk_Window path;
@@ -1060,8 +1060,8 @@ static int TkMacOSXAccessibleObjCmd(
     Tcl_Size objc,
     Tcl_Obj *const objv[])
 {
-    if (objc < 2) {
-	Tcl_WrongNumArgs(ip, 1, objv, "window?");
+    if (objc != 2) {
+	Tcl_WrongNumArgs(ip, 1, objv, "window");
 	return TCL_ERROR;
     }
 
