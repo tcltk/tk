@@ -440,7 +440,7 @@ TkpPutRGBAImage(
     }
 
     /* Create the texture atlas inside the active GLES NanoVG context. */
-    imageId = nvgCreateImageRGBA(dc.vg, width, height, 0, rgbaData);
+    imageId = nvgCreateImageRGBA(dc.vg, width, height, NVG_IMAGE_NEAREST, rgbaData);
     Tcl_Free(rgbaData);
 
     if (imageId <= 0) {
