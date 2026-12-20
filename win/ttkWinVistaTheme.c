@@ -1456,6 +1456,12 @@ Ttk_CreateVsapiElement(
 	if (Tcl_ListObjGetElements(interp, objv[2], &count, &specs) != TCL_OK) {
 	    goto retErr;
 	}
+	if (count % 2 != 0) {
+	    Tcl_SetObjResult(interp, Tcl_NewStringObj(
+		    "State map must have an even number of elements", TCL_INDEX_NONE));
+	    Tcl_SetErrorCode(interp, "TTK", "VALUE", "STATEMAP", (char *)NULL);
+	    goto retErr;
+	}
 	/* we over-allocate to ensure there is a terminating entry */
 	stateTable = (Ttk_StateTable *)Tcl_Alloc(sizeof(Ttk_StateTable) * ((size_t)count + 1));
 	memset(stateTable, 0, sizeof(Ttk_StateTable) * ((size_t)count + 1));
