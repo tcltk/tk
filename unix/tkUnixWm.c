@@ -6125,12 +6125,20 @@ SetNetWmType(
     }
 
     for (n = 0; n < objc; ++n) {
-	Tcl_DString ds, dsName;
+	Tcl_DString ds, dsName, dsUpper;
 	Tcl_Size len;
-	char *name = Tcl_GetStringFromObj(objv[n], &len);
+	const char *name = Tcl_GetStringFromObj(objv[n], &len);
 
-	Tcl_UtfToUpper(name);
-	(void)Tcl_UtfToExternalDString(NULL, name, len, &dsName);
+	/*
+	 * Convert a copy: the string belongs to the caller's object.
+	 */
+
+	Tcl_DStringInit(&dsUpper);
+	Tcl_DStringAppend(&dsUpper, name, len);
+	len = Tcl_UtfToUpper(Tcl_DStringValue(&dsUpper));
+	(void)Tcl_UtfToExternalDString(NULL, Tcl_DStringValue(&dsUpper), len,
+		&dsName);
+	Tcl_DStringFree(&dsUpper);
 	Tcl_DStringInit(&ds);
 	Tcl_DStringAppend(&ds, "_NET_WM_WINDOW_TYPE_", 20);
 	Tcl_DStringAppend(&ds, Tcl_DStringValue(&dsName),
