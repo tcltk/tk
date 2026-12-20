@@ -14,11 +14,15 @@
 
 #include "tkInt.h"
 #include "tkPort.h"
-#ifdef _WIN32
+
+#if defined(_WIN32)
 #include "tkWinInt.h"
+#elif defined(TK_USE_WAYLAND)
+#include "tkWaylandInt.h"
 #elif !defined(MAC_OSX_TK)
 #include "tkUnixInt.h"
 #endif
+
 #include "tkUuid.h"
 
 /*
@@ -95,6 +99,12 @@ static const XSetWindowAttributes defAtts= {
 #define WINMACONLY 4
 #define USEINITPROC 8
 #define SAVEUPDATECMD 16 /* better only be one of these! */
+/*
+ * Not created at all in a safe interpreter.  A command which is not safe is
+ * hidden there instead, but Tcl can hide only a name in the global
+ * namespace, so a command of a namespace has to be left out.
+ */
+#define NOTINSAFE 32
 
 typedef int (TkInitProc)(Tcl_Interp *interp, void *clientData);
 typedef struct {
@@ -178,15 +188,19 @@ static const TkCmd commands[] = {
     {"::tk::toplevel",	Tk_ToplevelObjCmd,	0},
 
     /*
-     * Standard dialog support. Note that the Unix/X11 platform implements
-     * these commands differently (via the script library).
+     * Standard dialog support. The file dialogs of the platform are reached
+     * through the script library, which chooses between them and the ones
+     * implemented in Tk; see tk_useNativeDialogs in tk.tcl.
      */
 
 #if defined(_WIN32) || defined(MAC_OSX_TK)
     {"tk_chooseColor",	Tk_ChooseColorObjCmd,	PASSMAINWINDOW},
-    {"tk_chooseDirectory", Tk_ChooseDirectoryObjCmd,WINMACONLY|PASSMAINWINDOW},
-    {"tk_getOpenFile",	Tk_GetOpenFileObjCmd,	WINMACONLY|PASSMAINWINDOW},
-    {"tk_getSaveFile",	Tk_GetSaveFileObjCmd,	WINMACONLY|PASSMAINWINDOW},
+    {"::tk::NativeChooseDirectory", Tk_ChooseDirectoryObjCmd,
+				WINMACONLY|PASSMAINWINDOW|NOTINSAFE},
+    {"::tk::NativeGetOpenFile", Tk_GetOpenFileObjCmd,
+				WINMACONLY|PASSMAINWINDOW|NOTINSAFE},
+    {"::tk::NativeGetSaveFile", Tk_GetSaveFileObjCmd,
+				WINMACONLY|PASSMAINWINDOW|NOTINSAFE},
     {"tk_messageBox",	Tk_MessageBoxObjCmd,	PASSMAINWINDOW},
 #endif
 
@@ -226,8 +240,9 @@ static void		UnlinkWindow(TkWindow *winPtr);
  * job is handled by the X server.
  */
 
+#if defined(MAC_OSX_TK) || defined(_WIN32)
 static bool displayBeingClosed = false;
-
+#endif
 
 /*
  *----------------------------------------------------------------------
@@ -252,7 +267,9 @@ static void
 TkCloseDisplay(
     TkDisplay *dispPtr)
 {
+#if defined(MAC_OSX_TK) || defined(_WIN32)
     displayBeingClosed = true;
+#endif
     TkClipCleanup(dispPtr);
 
     if (dispPtr->name != NULL) {
@@ -899,7 +916,6 @@ TkCreateMainWindow(
     Tcl_InitHashTable(&mainPtr->imageTable, TCL_STRING_KEYS);
     mainPtr->strictMotif = 0;
     mainPtr->alwaysShowSelection = 0;
-    mainPtr->tclUpdateObjProc = NULL;
     mainPtr->tclUpdateObjProc2 = NULL;
     if (Tcl_LinkVar(interp, "tk_strictMotif", &mainPtr->strictMotif,
 	    TCL_LINK_BOOLEAN) != TCL_OK) {
@@ -956,6 +972,10 @@ TkCreateMainWindow(
 	}
 #endif /* _WIN32 && !STATIC_BUILD */
 
+	if (isSafe && (cmdPtr->flags & NOTINSAFE)) {
+	    continue;
+	}
+
 	if (cmdPtr->flags & PASSMAINWINDOW) {
 	    clientData = tkwin;
 	} else {
@@ -966,10 +986,6 @@ TkCreateMainWindow(
 	    cmdInfo.isNativeObjectProc && !cmdInfo.deleteProc) {
 	    if ((cmdInfo.isNativeObjectProc == 2) && !cmdInfo.objClientData2) {
 		mainPtr->tclUpdateObjProc2 = cmdInfo.objProc2;
-#ifndef TCL_NO_DEPRECATED
-	    } else if (!cmdInfo.objClientData) {
-		mainPtr->tclUpdateObjProc = (void *)cmdInfo.objProc;
-#endif /* TCL_NO_DEPRECATED */
 	    }
 	}
 	if (cmdPtr->flags & USEINITPROC) {
@@ -1612,7 +1628,7 @@ Tk_DestroyWindow(
 	TkWmRemoveFromColormapWindows(winPtr);
     }
     if (winPtr->window != None) {
-#if defined(MAC_OSX_TK) || defined(_WIN32)
+#if defined(MAC_OSX_TK) || defined(_WIN32) || defined(TK_USE_WAYLAND)
 	XDestroyWindow(winPtr->display, winPtr->window);
 #else
 	if ((winPtr->flags & TK_TOP_HIERARCHY)
@@ -1697,13 +1713,6 @@ Tk_DestroyWindow(
 				    cmdPtr->name,
 				    winPtr->mainPtr->tclUpdateObjProc2,
 				    NULL, NULL);
-#ifndef TCL_NO_DEPRECATED
-			} else if (winPtr->mainPtr->tclUpdateObjProc != NULL) {
-			    Tcl_CreateObjCommand(winPtr->mainPtr->interp,
-				    cmdPtr->name,
-				    (Tcl_ObjCmdProc *)winPtr->mainPtr->tclUpdateObjProc,
-				    NULL, NULL);
-#endif /* TCL_NO_DEPRECATED */
 			}
 		    } else {
 			Tcl_CreateObjCommand2(winPtr->mainPtr->interp,

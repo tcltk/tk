@@ -546,7 +546,11 @@ TkPointerDeadWindow(
 	    Tcl_GetThreadData(&dataKey, sizeof(ThreadSpecificData));
 
     if (winPtr == tsdPtr->lastWinPtr) {
+# ifdef TK_USE_WAYLAND
+	tsdPtr->lastWinPtr = NULL;
+# else
 	tsdPtr->lastWinPtr = TkGetContainer(winPtr);
+# endif
     }
     if (winPtr == tsdPtr->grabWinPtr) {
 	tsdPtr->grabWinPtr = NULL;

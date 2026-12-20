@@ -3164,19 +3164,32 @@ DisplayCanvas(
 	pixmap = Tk_WindowId(tkwin); /* Really it's a window, not a pixmap. */
 	/* Expand the clipping rectangle if we are anti-aliasing. */
 	int clipX = screenX1 - canvasPtr->xOrigin - AA_PAD;
-	int clipY = screenY1 - canvasPtr->yOrigin - AA_PAD; 
+	int clipY = screenY1 - canvasPtr->yOrigin - AA_PAD;
 	int clipW = width + 2*AA_PAD;
 	int clipH = height + 2*AA_PAD;
 	if (AA_PAD) {
 	    /* But make sure the clip stays inside the inset rectangle. */
 	    if (clipX < canvasPtr->inset) clipX = canvasPtr->inset;
 	    if (clipY < canvasPtr->inset) clipY = canvasPtr->inset;
+#ifdef TK_USE_WAYLAND
+	    /*
+	     * clipX and clipY are window coordinates, so the far edge of the
+	     * inset rectangle is at width - inset, not width - 2 * inset.
+	     */
+	    if (clipX + clipW > Tk_Width(tkwin) - canvasPtr->inset) {
+		clipW = Tk_Width(tkwin) - canvasPtr->inset - clipX;
+	    }
+	    if (clipY + clipH > Tk_Height(tkwin) - canvasPtr->inset) {
+		clipH = Tk_Height(tkwin) - canvasPtr->inset - clipY;
+	    }
+#else
 	    if (clipX + clipW > Tk_Width(tkwin) - 2 * canvasPtr->inset) {
 		clipW = Tk_Width(tkwin) - 2 * canvasPtr->inset - clipX;
 	    }
 	    if (clipY + clipH > Tk_Height(tkwin) - 2 * canvasPtr->inset) {
 		clipH = Tk_Height(tkwin) - 2 * canvasPtr->inset - clipY;
 	    }
+#endif /* TK_USE_WAYLAND */
 	}
 	Tk_ClipDrawableToRect(Tk_Display(tkwin), pixmap,
 	    clipX, clipY, clipW, clipH);
@@ -3210,11 +3223,11 @@ DisplayCanvas(
 	 * by the anti-aliasing.  Otherwise, dragging an object in the
 	 * canvas will leave a vapor trail of boundary-colored pixels.
 	 */
-	
+
 	XFillRectangle(Tk_Display(tkwin), pixmap, canvasPtr->pixmapGC,
 		screenX1 - canvasPtr->drawableXOrigin - AA_PAD,
 		screenY1 - canvasPtr->drawableYOrigin - AA_PAD,
-	        (unsigned int) width + 2*AA_PAD,
+		(unsigned int) width + 2*AA_PAD,
 		(unsigned int) height + 2*AA_PAD);
 
 	/*
@@ -3227,9 +3240,9 @@ DisplayCanvas(
 	 * If the items are anti-aliased we use a larger bounding box,
 	 * expanded by AA_PAD, which is an upper bound for the thickness of
 	 * the feathering halo.
-	 * 
+	 *
 	 */
-	
+
 	for (itemPtr = canvasPtr->firstItemPtr; itemPtr != NULL;
 		itemPtr = itemPtr->nextPtr) {
 	    if ((itemPtr->x1 - AA_PAD >= screenX2)
@@ -3249,8 +3262,21 @@ DisplayCanvas(
 		    canvasPtr->canvas_state == TK_STATE_HIDDEN)) {
 		continue;
 	    }
+#ifdef TK_USE_WAYLAND
+	    /*
+	     * The background was cleared over the redraw area expanded by
+	     * AA_PAD, so items must repaint that whole area.  Image and bitmap
+	     * items only redraw the part of themselves inside the rectangle
+	     * they are given; with the unpadded rectangle they would leave an
+	     * AA_PAD-wide band of background around every redraw area.
+	     */
+	    ItemDisplay(canvasPtr, itemPtr, pixmap,
+		    screenX1 - AA_PAD, screenY1 - AA_PAD,
+		    width + 2*AA_PAD, height + 2*AA_PAD);
+#else
 	    ItemDisplay(canvasPtr, itemPtr, pixmap, screenX1, screenY1, width,
 		    height);
+#endif /* TK_USE_WAYLAND */
 	}
 
 #ifndef TK_NO_DOUBLE_BUFFERING

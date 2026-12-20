@@ -1299,7 +1299,21 @@ ConfigureButton(
 		ButtonVarProc, butPtr);
     }
 
+#if 0
+    /*
+     * Original code -- replaced because of the Wayland port.
+     */
+
     TkButtonWorldChanged(butPtr);
+#else
+    /*
+     * Call TkpButtonWorldChanged() (see tkWaylandButton.c) on wayland,
+     * and TkButtonWorldChanged() (see below) on x11, win32, and aqua.
+     */
+
+    tkpButtonProcs.worldChangedProc(butPtr);
+#endif
+
     if (error) {
 	Tcl_SetObjResult(interp, errorResult);
 	Tcl_DecrRefCount(errorResult);
