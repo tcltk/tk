@@ -5459,17 +5459,19 @@ test textDisp-40.2 {display lineend at a multi-byte character ending the display
 } -result {1.1 1 1.1 1}
 
 test textDisp-41.1 {many text widgets complete their line metrics update - bug 1348333}  -constraints notWayland -setup {
-    toplevel .tt
+    # Set width and height to accommodate placer geometry manager usage.
+    toplevel .tt -width 800 -height 800
 } -body {
     # About 600 widgets are needed to show the bug.  A small font keeps the
     # toplevel within a small screen: the widgets of a row clipped by it are
     # unmapped, and an unmapped text widget never completes the update.
     for {set i 0} {$i < 30} {incr i} {
-	pack [frame .tt.f$i]
 	for {set j 0} {$j < 30} {incr j} {
-	    text .tt.f$i.t$j -height 1 -width 2 -font {TkFixedFont -8}
-	    .tt.f$i.t$j insert end $i$j
-	    pack .tt.f$i.t$j -side left
+	    text .tt.tr${i}c${j} -height 1 -width 2 -font {TkFixedFont -8}
+	    .tt.tr${i}c${j} insert end $i$j
+	    place .tt.tr${i}c${j} \
+		-y [::tcl::mathop::* $i 24] \
+		-x [::tcl::mathop::* $j 24]
 	}
     }
     # Without the fix, no widget gets synchronized at all.  Allow up to 10
@@ -5477,10 +5479,8 @@ test textDisp-41.1 {many text widgets complete their line metrics update - bug 1
     for {set n 0} {$n < 100} {incr n} {
 	pause 100
 	set pending 0
-	foreach f [winfo children .tt] {
-	    foreach t [winfo children $f] {
-		incr pending [$t pendingsync]
-	    }
+	foreach t [winfo children .tt] {
+	    incr pending [$t pendingsync]
 	}
 	if {$pending == 0} {
 	    break
