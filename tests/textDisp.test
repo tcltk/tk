@@ -5459,8 +5459,7 @@ test textDisp-40.2 {display lineend at a multi-byte character ending the display
 } -result {1.1 1 1.1 1}
 
 test textDisp-41.1 {many text widgets complete their line metrics update - bug 1348333}  -constraints notWayland -setup {
-    # Set width and height to accommodate placer geometry manager usage.
-    toplevel .tt -width 800 -height 800
+    toplevel .tt
 } -body {
     # About 600 widgets are needed to show the bug.  A small font keeps the
     # toplevel within a small screen: the widgets of a row clipped by it are
@@ -5469,9 +5468,7 @@ test textDisp-41.1 {many text widgets complete their line metrics update - bug 1
 	for {set j 0} {$j < 30} {incr j} {
 	    text .tt.tr${i}c${j} -height 1 -width 2 -font {TkFixedFont -8}
 	    .tt.tr${i}c${j} insert end $i$j
-	    place .tt.tr${i}c${j} \
-		-y [::tcl::mathop::* $i 24] \
-		-x [::tcl::mathop::* $j 24]
+	    grid .tt.tr${i}c${j} -row $i -column $j
 	}
     }
     # Without the fix, no widget gets synchronized at all.  Allow up to 10
