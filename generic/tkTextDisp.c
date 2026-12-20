@@ -4510,10 +4510,9 @@ AsyncUpdateLineMetrics(
 
     dInfoPtr->lineUpdateTimer = NULL;
 
-    if ((textPtr->tkwin == NULL) || (textPtr->flags & DESTROYED)
-	    || !Tk_IsMapped(textPtr->tkwin)) {
+    if ((textPtr->tkwin == NULL) || (textPtr->flags & DESTROYED)) {
 	/*
-	 * The widget has been deleted, or is not mapped. Don't do anything.
+	 * The widget has been deleted. Don't do anything.
 	 */
 
 	if (textPtr->refCount-- <= 1) {
@@ -4522,7 +4521,7 @@ AsyncUpdateLineMetrics(
 	return;
     }
 
-    if (dInfoPtr->flags & REDRAW_PENDING) {
+    if ((dInfoPtr->flags & REDRAW_PENDING) || !Tk_IsMapped(textPtr->tkwin)) {
 	/*
 	 * Wait for the pending redisplay, which restarts the update when it
 	 * is done. Polling for it with a short timer would starve the idle
@@ -4530,6 +4529,7 @@ AsyncUpdateLineMetrics(
 	 * this at once. Polling with a when-idle handler would make a nested
 	 * [update] during the redisplay (e.g. in the -create script of an
 	 * embedded window) loop forever. [Bug 1348333]
+	 * Also needed if the widget is not yet mapped. [Bug bb36de89]
 	 */
 
 	dInfoPtr->flags |= LINE_UPDATE_AFTER_REDRAW;
