@@ -11,8 +11,8 @@
  *
  * See also:
  *
- * <URL: http://msdn.microsoft.com/library/en-us/
- *	shellcc/platform/commctls/userex/refentry.asp >
+ * <URL: http://msdn.microsoft.com/library/en-us/shellcc/platform/commctls/userex/refentry.asp
+ *	https://learn.microsoft.com/en-us/windows/win32/controls/parts-and-states >
  */
 
 #include "tkWinInt.h"
@@ -180,18 +180,18 @@ static const Ttk_StateTable pushbutton_statemap[] =
  */
 static const Ttk_StateTable checkbox_statemap[] =
 {
-{CBS_MIXEDDISABLED,	TTK_STATE_ALTERNATE|TTK_STATE_DISABLED, 0},
-{CBS_MIXEDPRESSED,	TTK_STATE_ALTERNATE|TTK_STATE_PRESSED, 0},
-{CBS_MIXEDHOT,	TTK_STATE_ALTERNATE|TTK_STATE_ACTIVE, 0},
-{CBS_MIXEDNORMAL,	TTK_STATE_ALTERNATE, 0},
-{CBS_CHECKEDDISABLED,	TTK_STATE_SELECTED|TTK_STATE_DISABLED, 0},
-{CBS_CHECKEDPRESSED,	TTK_STATE_SELECTED|TTK_STATE_PRESSED, 0},
-{CBS_CHECKEDHOT,	TTK_STATE_SELECTED|TTK_STATE_ACTIVE, 0},
-{CBS_CHECKEDNORMAL,	TTK_STATE_SELECTED, 0},
-{CBS_UNCHECKEDDISABLED,	TTK_STATE_DISABLED, 0},
-{CBS_UNCHECKEDPRESSED,	TTK_STATE_PRESSED, 0},
-{CBS_UNCHECKEDHOT,	TTK_STATE_ACTIVE, 0},
-{CBS_UNCHECKEDNORMAL,	0,0 }
+    { CBS_MIXEDDISABLED,	TTK_STATE_ALTERNATE|TTK_STATE_DISABLED, 0 },
+    { CBS_MIXEDPRESSED,		TTK_STATE_ALTERNATE|TTK_STATE_PRESSED, 0 },
+    { CBS_MIXEDHOT,		TTK_STATE_ALTERNATE|TTK_STATE_ACTIVE, 0 },
+    { CBS_MIXEDNORMAL,		TTK_STATE_ALTERNATE, 0 },
+    { CBS_CHECKEDDISABLED,	TTK_STATE_SELECTED|TTK_STATE_DISABLED, 0 },
+    { CBS_CHECKEDPRESSED,	TTK_STATE_SELECTED|TTK_STATE_PRESSED, 0 },
+    { CBS_CHECKEDHOT,	TTK_STATE_SELECTED|TTK_STATE_ACTIVE, 0 },
+    { CBS_CHECKEDNORMAL,	TTK_STATE_SELECTED, 0 },
+    { CBS_UNCHECKEDDISABLED,	TTK_STATE_DISABLED, 0 },
+    { CBS_UNCHECKEDPRESSED,	TTK_STATE_PRESSED, 0 },
+    { CBS_UNCHECKEDHOT,	TTK_STATE_ACTIVE, 0 },
+    { CBS_UNCHECKEDNORMAL,	0, 0 }
 };
 
 /*
@@ -199,16 +199,16 @@ static const Ttk_StateTable checkbox_statemap[] =
  */
 static const Ttk_StateTable radiobutton_statemap[] =
 {
-{RBS_UNCHECKEDDISABLED,	TTK_STATE_ALTERNATE|TTK_STATE_DISABLED, 0},
-{RBS_UNCHECKEDNORMAL,	TTK_STATE_ALTERNATE, 0},
-{RBS_CHECKEDDISABLED,	TTK_STATE_SELECTED|TTK_STATE_DISABLED, 0},
-{RBS_CHECKEDPRESSED,	TTK_STATE_SELECTED|TTK_STATE_PRESSED, 0},
-{RBS_CHECKEDHOT,	TTK_STATE_SELECTED|TTK_STATE_ACTIVE, 0},
-{RBS_CHECKEDNORMAL,	TTK_STATE_SELECTED, 0},
-{RBS_UNCHECKEDDISABLED,	TTK_STATE_DISABLED, 0},
-{RBS_UNCHECKEDPRESSED,	TTK_STATE_PRESSED, 0},
-{RBS_UNCHECKEDHOT,	TTK_STATE_ACTIVE, 0},
-{RBS_UNCHECKEDNORMAL,	0,0 }
+    { RBS_UNCHECKEDDISABLED,	TTK_STATE_ALTERNATE|TTK_STATE_DISABLED, 0 },
+    { RBS_UNCHECKEDNORMAL,	TTK_STATE_ALTERNATE, 0 },
+    { RBS_CHECKEDDISABLED,	TTK_STATE_SELECTED|TTK_STATE_DISABLED, 0 },
+    { RBS_CHECKEDPRESSED,	TTK_STATE_SELECTED|TTK_STATE_PRESSED, 0 },
+    { RBS_CHECKEDHOT,		TTK_STATE_SELECTED|TTK_STATE_ACTIVE, 0 },
+    { RBS_CHECKEDNORMAL,	TTK_STATE_SELECTED, 0 },
+    { RBS_UNCHECKEDDISABLED,	TTK_STATE_DISABLED, 0 },
+    { RBS_UNCHECKEDPRESSED,	TTK_STATE_PRESSED, 0 },
+    { RBS_UNCHECKEDHOT,		TTK_STATE_ACTIVE, 0 },
+    { RBS_UNCHECKEDNORMAL,	0, 0 }
 };
 
 /*
@@ -216,8 +216,8 @@ static const Ttk_StateTable radiobutton_statemap[] =
  */
 static const Ttk_StateTable groupbox_statemap[] =
 {
-{GBS_DISABLED,	TTK_STATE_DISABLED, 0},
-{GBS_NORMAL,	0,0 }
+    { GBS_DISABLED,	TTK_STATE_DISABLED, 0 },
+    { GBS_NORMAL,	0, 0 }
 };
 
 /*
@@ -252,8 +252,8 @@ static const Ttk_StateTable combotext_statemap[] =
 static const Ttk_StateTable combobox_statemap[] = {
     { CBXS_DISABLED,	TTK_STATE_DISABLED, 0 },
     { CBXS_PRESSED,	TTK_STATE_PRESSED, 0 },
-    { CBXS_HOT,	TTK_STATE_ACTIVE, 0 },
-    { CBXS_HOT,	TTK_STATE_HOVER, 0 },
+    { CBXS_HOT,		TTK_STATE_ACTIVE, 0 },
+    { CBXS_HOT,		TTK_STATE_HOVER, 0 },
     { CBXS_NORMAL,	0, 0 }
 };
 
@@ -266,7 +266,7 @@ static const Ttk_StateTable toolbutton_statemap[] =  {
     { TS_HOTCHECKED,	TTK_STATE_SELECTED|TTK_STATE_ACTIVE, 0 },
     { TS_CHECKED,	TTK_STATE_SELECTED, 0 },
     { TS_HOT,		TTK_STATE_ACTIVE, 0 },
-    { TS_NORMAL,	0,0 }
+    { TS_NORMAL,	0, 0 }
 };
 
 /*
@@ -317,7 +317,7 @@ static const Ttk_StateTable spinbutton_statemap[] =
     { DNS_DISABLED,	TTK_STATE_DISABLED, 0 },
     { DNS_PRESSED,	TTK_STATE_PRESSED,  0 },
     { DNS_HOT,		TTK_STATE_ACTIVE,   0 },
-    { DNS_NORMAL,	0,		    0 },
+    { DNS_NORMAL,	0, 0 }
 };
 
 /*
@@ -335,10 +335,10 @@ static const Ttk_StateTable scale_statemap[] =
 static const Ttk_StateTable tabitem_statemap[] =
 {
     { TIS_DISABLED,     TTK_STATE_DISABLED, 0 },
+    { TIS_HOT,          TTK_STATE_ACTIVE, 0 },
+    { TIS_FOCUSED,      TTK_STATE_FOCUS, 0 },
     { TIS_SELECTED,     TTK_STATE_SELECTED, 0 },
-    { TIS_HOT,          TTK_STATE_ACTIVE,   0 },
-    { TIS_FOCUSED,      TTK_STATE_FOCUS,    0 },
-    { TIS_NORMAL,       0,                  0 },
+    { TIS_NORMAL,       0, 0 }
 };
 
 
@@ -1359,6 +1359,12 @@ Ttk_CreateVsapiElement(
 	Tcl_Size n, j, count;
 	int status = TCL_OK;
 	if (Tcl_ListObjGetElements(interp, objv[2], &count, &specs) != TCL_OK) {
+	    goto retErr;
+	}
+	if (count&1) {
+	    Tcl_SetObjResult(interp, Tcl_NewStringObj(
+		    "State map must have an even number of elements", TCL_INDEX_NONE));
+	    Tcl_SetErrorCode(interp, "TTK", "VALUE", "STATEMAP", (char *)NULL);
 	    goto retErr;
 	}
 	/* we over-allocate to ensure there is a terminating entry */

@@ -67,6 +67,12 @@ test vsapi-1.3 "EXPLORERBAR EBP_HEADERCLOSE" -constraints {xpnative} -body {
     list [winfo reqwidth .b] [winfo reqheight .b]
 } -cleanup { destroy .b } -result [list 16 16]
 
+test vsapi-3.11 "errors: a state map with an odd number of elements" -constraints {
+    win
+} -body {
+    ttk::style element create vsapiBad vsapi WINDOW 19 {disabled 4 pressed}
+} -returnCodes error -result {State map must have an even number of elements}
+
 #
 # TESTFILE CLEANUP
 #
