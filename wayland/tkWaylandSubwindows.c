@@ -44,19 +44,19 @@
  * modifying nanoVG to ensure that an external framebuffer always has a depth
  * buffer.)  Before drawing any widget, rectangles corresponding to the
  * widget's clipping region are drawn at height z=-0.5 (depth 0.25), causing
- * them to have smaller depth than the plane z=0 (depth 0.25), where nanoVG
+ * them to have smaller depth than the plane z=0 (depth 0.5), where nanoVG
  * does all of its drawing.  The color buffer is disabled while drawing these
  * rectangles but the depth buffer is enabled, so every fragment inside a
- * clipping rectange in the plane z=0 ends up above a fragment at a lower
+ * clipping rectangle in the plane z=0 ends up above a fragment at a lower
  * depth.  Before calling nvgEndFrame the GL_LEQUAL depth test is enabled.
  * This causes every nanoVG fragment inside of a clipping rectangle * to be
  * discarded when the nanoVG fragment shader runs. (So this requires another
- * modification to nanoVG to to prevent it from disabling the depth buffer
+ * modification to nanoVG to prevent it from disabling the depth buffer
  * when drawing.)
  *
  * Each Tk window owns a VAO in the GL context of its toplevel window.  The
  * VAO manages a VBO that stores the vertices used to fill the rectangular
- * regions of the stencil corresponding to subwindows.  (Each rectangle is
+ * regions of the depth buffer corresponding to subwindows.  (Each rectangle is
  * triangulated with two triangles, described by 6 vertices in the VBO.)
  */
 
