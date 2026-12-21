@@ -1144,6 +1144,30 @@ test canvText-22.2 {very long text item scrolled far away - bug 770578} -constra
     destroy .c
 } -result {1 1 1}
 
+test canvText-23.1 {font overstrike/underline is drawn, bug 8b9d2600} -constraints {
+    testpixel
+} -setup {
+    destroy .c
+    canvas .c -width 200 -height 200 -background white -highlightthickness 0
+    pack .c
+} -body {
+    .c create text 100 100 -anchor center -fill black -text {      }
+    set res {}
+    foreach angle {0 45} {
+	foreach optionName {overstrike underline} {
+	    .c itemconfigure 1 -angle $angle -font \
+		    [font create -family Courier -size 30 -$optionName yes]
+	    update
+	    # Overly simplistic test: check middle column of pixels
+	    # for whether overstrike/underline was drawn at all.
+	    lappend res [expr {[countPixels .c 99 0 100 199] > 0}]
+	}
+    }
+    set res
+} -cleanup {
+    destroy .c
+} -result {1 1 1 1}
+
 #
 # TESTFILE CLEANUP
 #
