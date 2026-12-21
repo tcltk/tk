@@ -96,7 +96,7 @@ described below are sent when the desktop changes what it asks for.  See
 On X11 and Wayland the color of the window decorations are generally controlled by the
 system. The window decorations on X11 may update dynamically if switched in the system
 settings by the user, as they do on macOS and Windows. On Wayland, the window decoration
-color is determined at app startup, and will require a re-launch of the application to 
+color is determined at app startup, and will require a re-launch of the application to
 update if the system settings are changed.
 .RE
 .\" OPTION: -fullscreen

@@ -69,6 +69,7 @@ int shutdownInProgress = 0;
 static char *waylandAppId = NULL;
 MODULE_SCOPE void TkWaylandSetAppId(const char *appId);
 static void TkWaylandSyncAppId(Tcl_Interp *interp);
+MODULE_SCOPE void TkWaylandForgetPendingImages(NVGcontext *vg);
 
 
 /*
@@ -297,6 +298,7 @@ static void destroyGlfwTkInfo(
 	    TkWaylandFontContextDestroyed(infoPtr->vg);
 	    GL_DEBUG_LOG("destroyGlfwTkInfo: before destroying vg for %s\n",
 		infoPtr->winPtr ? Tk_PathName(infoPtr->winPtr) : "<bootstrap>");
+	    TkWaylandForgetPendingImages(infoPtr->vg);
 	    nvgDeleteGLES3(infoPtr->vg);
 	    GL_DEBUG_LOG("destroyGlfwTkInfo: after destroying vg for %s\n",
 		infoPtr->winPtr ? Tk_PathName(infoPtr->winPtr) : "<bootstrap>");
@@ -452,6 +454,160 @@ static Tcl_ThreadDataKey openFrameKey;
 #define openFrame OPEN_FRAME()
 
 /*
+ * Deferred NanoVG image deletion --
+ *
+ * nvgFill() with an image pattern only queues a draw call; the texture is
+ * sampled later, inside nvgEndFrame(). A texture must therefore outlive
+ * the frame that references it. Callers that create a temporary NanoVG
+ * image (TkpPutRGBAImage, XCopyPlane) hand its id to
+ * TkWaylandDeferImageDelete() instead of calling nvgDeleteImage(); the id
+ * is freed by DrainPendingImages() once nvgEndFrame() or nvgCancelFrame()
+ * has run on the same NanoVG context, so a path that silently skips the
+ * frame flush can no longer free a texture that is still queued.
+ *
+ * The table is per thread, like the open frame above, because GL contexts
+ * and NanoVG contexts belong to one thread.
+ */
+
+#define TKWL_MAX_PENDING_IMAGES 64
+
+typedef struct TkWaylandPendingImage {
+    NVGcontext *vg;
+    int id;
+} TkWaylandPendingImage;
+
+typedef struct TkWaylandPendingImages {
+    TkWaylandPendingImage list[TKWL_MAX_PENDING_IMAGES];
+    int count;
+} TkWaylandPendingImages;
+
+static Tcl_ThreadDataKey pendingImagesKey;
+#define PENDING_IMAGES() \
+    ((*(TkWaylandPendingImages *) Tcl_GetThreadData(&pendingImagesKey, \
+            sizeof(TkWaylandPendingImages))))
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * DrainPendingImages --
+ *
+ *      Deletes every deferred NanoVG image that belongs to the given
+ *      NanoVG context. Call it only immediately after nvgEndFrame() or
+ *      nvgCancelFrame() on that context, when no queued draw call can
+ *      still reference the textures.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      Deletes GL textures through nvgDeleteImage(). Entries for other
+ *      NanoVG contexts are kept. If no GL context is current, nothing is
+ *      deleted and the entries stay pending for the next drain.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void
+DrainPendingImages(
+    NVGcontext *vg)
+{
+    TkWaylandPendingImages *pendPtr = &PENDING_IMAGES();
+    int i, kept = 0;
+
+    if (vg == NULL || pendPtr->count == 0 || glfwGetCurrentContext() == NULL) {
+        return;
+    }
+    for (i = 0; i < pendPtr->count; i++) {
+        if (pendPtr->list[i].vg == vg) {
+            nvgDeleteImage(vg, pendPtr->list[i].id);
+        } else {
+            pendPtr->list[kept++] = pendPtr->list[i];
+        }
+    }
+    pendPtr->count = kept;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandDeferImageDelete --
+ *
+ *      Schedules a temporary NanoVG image for deletion once the frame
+ *      that may still reference it has been ended or cancelled. Use this
+ *      instead of nvgDeleteImage() for images created while drawing.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      Records the image in the per-thread pending table. If the table
+ *      is full, flushes the open frame (which drains the table); if that
+ *      still frees no slot, the oldest entry is deleted at once (or just
+ *      dropped, leaking its texture, when no GL context is current).
+ *
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE void
+TkWaylandDeferImageDelete(
+    NVGcontext *vg,
+    int id)
+{
+    TkWaylandPendingImages *pendPtr = &PENDING_IMAGES();
+
+    if (vg == NULL || id <= 0) {
+        return;
+    }
+    if (pendPtr->count == TKWL_MAX_PENDING_IMAGES) {
+        TkWaylandFlushOpenFrame();
+    }
+    if (pendPtr->count == TKWL_MAX_PENDING_IMAGES) {
+        if (glfwGetCurrentContext() != NULL) {
+            nvgDeleteImage(pendPtr->list[0].vg, pendPtr->list[0].id);
+        }
+        memmove(&pendPtr->list[0], &pendPtr->list[1],
+                (TKWL_MAX_PENDING_IMAGES - 1) * sizeof(pendPtr->list[0]));
+        pendPtr->count--;
+    }
+    pendPtr->list[pendPtr->count].vg = vg;
+    pendPtr->list[pendPtr->count].id = id;
+    pendPtr->count++;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWaylandForgetPendingImages --
+ *
+ *      Discards the pending-image entries of a NanoVG context that is
+ *      about to be destroyed. nvgDeleteGLES3() releases the textures the
+ *      context owns, so they must not be deleted again afterwards.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      Removes entries from the per-thread pending table.
+ *
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE void
+TkWaylandForgetPendingImages(
+    NVGcontext *vg)
+{
+    TkWaylandPendingImages *pendPtr = &PENDING_IMAGES();
+    int i, kept = 0;
+
+    for (i = 0; i < pendPtr->count; i++) {
+        if (pendPtr->list[i].vg != vg) {
+            pendPtr->list[kept++] = pendPtr->list[i];
+        }
+    }
+    pendPtr->count = kept;
+}
+
+/*
  *----------------------------------------------------------------------
  *
  * TkWaylandWindowIsInTree --
@@ -512,7 +668,8 @@ TkWaylandWindowIsInTree(
  *
  * Side effects:
  *      Clears TKWL_IS_DRAWING on the frame's GLFW info and resets
- *      the open-frame state.
+ *      the open-frame state. Deferred NanoVG images of the frame's
+ *      context are deleted once the frame is cancelled.
  *
  *----------------------------------------------------------------------
  */
@@ -529,6 +686,7 @@ TkWaylandCancelOpenFrame(void)
         infoPtr->flags &= ~TKWL_IS_DRAWING;
     }
     nvgCancelFrame(openFrame.vg);
+    DrainPendingImages(openFrame.vg);
     openFrame.glfwWindow = NULL;
     openFrame.vg = NULL;
     openFrame.toplevelPtr = NULL;
@@ -646,7 +804,11 @@ TkWaylandWindowDestroyed(
  * Side effects:
  *      May draw the clip mask, end the NanoVG frame, clear the open
  *      frame state, and clear TKWL_IS_DRAWING. Leaves no framebuffer
- *      bound.
+ *      bound. After nvgEndFrame() or nvgCancelFrame() it deletes the
+ *      temporary NanoVG images deferred for that context (see
+ *      TkWaylandDeferImageDelete). Early returns that neither end nor
+ *      cancel the frame leave those images pending, because queued draw
+ *      calls may still reference them.
  *
  *----------------------------------------------------------------------
  */
@@ -683,6 +845,7 @@ TkWaylandFlushOpenFrame(void)
             || !toplevelPtr->privatePtr
             || !toplevelPtr->privatePtr->glfwWindow) {
         nvgCancelFrame(vg);
+        DrainPendingImages(vg);
         if (infoPtr != NULL) {
             infoPtr->flags &= ~TKWL_IS_DRAWING;
         }
@@ -720,6 +883,7 @@ TkWaylandFlushOpenFrame(void)
      */
     if (!TkWaylandWindowIsInTree(toplevelPtr, clipWinPtr)) {
         nvgCancelFrame(vg);
+        DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
@@ -752,6 +916,7 @@ TkWaylandFlushOpenFrame(void)
             || clipWinPtr->privatePtr == NULL
             || !Tk_IsMapped(clipWinPtr)) {
         nvgCancelFrame(vg);
+        DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
@@ -760,6 +925,7 @@ TkWaylandFlushOpenFrame(void)
 
     if (IsUnmappedEmptyRoot(toplevelPtr)) {
         nvgCancelFrame(vg);
+        DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
@@ -770,6 +936,7 @@ TkWaylandFlushOpenFrame(void)
     glfwGetFramebufferSize(glfwWindow, &fbWidth, &fbHeight);
     if (fbWidth <= 0 || fbHeight <= 0) {
         nvgCancelFrame(vg);
+        DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
@@ -791,6 +958,7 @@ TkWaylandFlushOpenFrame(void)
 
     infoPtr->flags &= ~TKWL_IS_DRAWING;
     nvgEndFrame(vg);
+    DrainPendingImages(vg);
     nvgluBindFramebuffer(NULL);
 
     /*
@@ -1604,6 +1772,7 @@ TkWaylandShutdown(TCL_UNUSED(void *))
                 TkWaylandClearCallbacks(infoPtr->glfwWindow);
                 if (infoPtr->vg) {
                     TkWaylandFontContextDestroyed(infoPtr->vg);
+                    TkWaylandForgetPendingImages(infoPtr->vg);
                     nvgDeleteGLES3(infoPtr->vg);
                 }
             }
@@ -2018,6 +2187,7 @@ TkWaylandBeginDraw(
 	 */
 	float pixmapScale;
 	glfwGetWindowContentScale(pixmap->glfwWindow, &pixmapScale, NULL);
+	infoPtr->flags |= TKWL_IS_DRAWING;
 	nvgBeginFrame(dcPtr->vg, pixmap->width, pixmap->height, pixmapScale);
 	TkWaylandApplyGC(dcPtr->vg, gc);
 	return TCL_OK;
@@ -2084,6 +2254,16 @@ TkWaylandBeginDraw(
     dcPtr->vg = infoPtr->vg;
     dcPtr->drawable = drawable;
     dcPtr->glfwWindow = glfwWindow;
+
+    /*
+     * Make this toplevel's context current before any drawing call.
+     * Most NanoVG calls only queue, but nvgCreateImageRGBA (photo and
+     * bitmap images, stipple masks) uploads a texture immediately, in
+     * the current context. Without this, an image drawn after another
+     * toplevel (e.g. a tooltip) presented is created in that window's
+     * context and samples black when the frame flushes here.
+     */
+    glfwMakeContextCurrent(glfwWindow);
 
     nvgResetTransform(dcPtr->vg);
 
@@ -2199,7 +2379,8 @@ TkWaylandBeginDraw(
  *
  * Side effects:
  *      Pops NanoVG state.
- *      Unbinds pixmap FBO if drawing to pixmap.
+ *      Unbinds pixmap FBO if drawing to pixmap, ending its frame and
+ *      deleting that context's deferred NanoVG images.
  *
  *----------------------------------------------------------------------
  */
@@ -2218,6 +2399,13 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
 	nvgluBindFramebuffer(pixmap->fb);
 	glViewport(0, 0, pixmap->width, pixmap->height);
 	nvgEndFrame(dcPtr->vg);
+	DrainPendingImages(dcPtr->vg);
+	{
+	    glfwTkInfo *infoPtr = getGlfwTkInfo(pixmap->glfwWindow);
+	    if (infoPtr != NULL) {
+		infoPtr->flags &= ~TKWL_IS_DRAWING;
+	    }
+	}
 	nvgluBindFramebuffer(NULL);
 	nvgRestore(dcPtr->vg);
 	return;
@@ -2245,6 +2433,7 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
     }
     if (IsUnmappedEmptyRoot(toplevelPtr)) {
         nvgCancelFrame(infoPtr->vg);
+        DrainPendingImages(infoPtr->vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
         openFrame.vg = NULL;
@@ -2489,6 +2678,7 @@ TkWaylandGetNVGContextForMeasure(void)
         nvgResetTransform(vg);
         nvgBeginFrame(vg, winW, winH, scale);
         nvgEndFrame(vg);
+        DrainPendingImages(vg);
         /* nvgEndFrame doesn't pop nvgBeginFrame's internal nvgSave --
          * see the matching nvgRestore() in TkWaylandEndDraw(). */
         nvgRestore(vg);

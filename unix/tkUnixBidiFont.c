@@ -3694,6 +3694,7 @@ TkDrawAngledChars(
     double angle)
 {
     UnixFtFont *fontPtr = (UnixFtFont *)tkfont;
+    int xStart = x, yStart = y;
     ThreadSpecificData *tsdPtr = (ThreadSpecificData *)
 	Tcl_GetThreadData(&dataKey, sizeof(ThreadSpecificData));
 
@@ -3808,6 +3809,8 @@ TkDrawAngledChars(
     double cosA = cos(radians);
     double sinA = sin(radians);
 
+    double width = 0.0;
+
     /* Simple text path (Latin text, etc. */
     if (IsSimpleOnly(source, (int)numBytes)) {
 	GlyphBatch batch = {ftDraw, ftDraw2, xftcolor, xftcolor2, 0, {{0}}};
@@ -3865,6 +3868,7 @@ TkDrawAngledChars(
 	}
 
 	FlushGlyphs(&batch);
+	width = penX;
 	goto done;
     }
 
@@ -3901,6 +3905,7 @@ TkDrawAngledChars(
 	}
 
 	FlushGlyphs(&batch);
+	width = buffer.totalAdvance;
 	FreeGlyphBuffer(&buffer);
     }
 
@@ -3911,6 +3916,59 @@ TkDrawAngledChars(
 	XFreeGC(display, copyGC);
 	Tk_FreePixmap(display, drawable);
 	drawable = drawable2;
+    }
+    if ((fontPtr->font.fa.underline || fontPtr->font.fa.overstrike) && (width > 0.0)) {
+	XPoint points[5];
+	double barHeight = fontPtr->font.underlineHeight;
+	double dy = fontPtr->font.underlinePos;
+
+	if (fontPtr->font.fa.underline != 0) {
+	    if (fontPtr->font.underlineHeight == 1) {
+		dy++;
+	    }
+	    points[0].x = xStart + ROUND16(dy*sinA);
+	    points[0].y = yStart + ROUND16(dy*cosA);
+	    points[1].x = xStart + ROUND16(dy*sinA + width*cosA);
+	    points[1].y = yStart + ROUND16(dy*cosA - width*sinA);
+	    if (fontPtr->font.underlineHeight == 1) {
+		XDrawLines(display, drawable, gc, points, 2, CoordModeOrigin);
+	    } else {
+		points[2].x = xStart + ROUND16(dy*sinA + width*cosA
+			+ barHeight*sinA);
+		points[2].y = yStart + ROUND16(dy*cosA - width*sinA
+			+ barHeight*cosA);
+		points[3].x = xStart + ROUND16(dy*sinA + barHeight*sinA);
+		points[3].y = yStart + ROUND16(dy*cosA + barHeight*cosA);
+		points[4].x = points[0].x;
+		points[4].y = points[0].y;
+		XFillPolygon(display, drawable, gc, points, 5, Complex,
+			CoordModeOrigin);
+		XDrawLines(display, drawable, gc, points, 5, CoordModeOrigin);
+	    }
+	}
+	if (fontPtr->font.fa.overstrike != 0) {
+	    dy = -fontPtr->font.fm.descent
+		   - (fontPtr->font.fm.ascent) / 10;
+	    points[0].x = xStart + ROUND16(dy*sinA);
+	    points[0].y = yStart + ROUND16(dy*cosA);
+	    points[1].x = xStart + ROUND16(dy*sinA + width*cosA);
+	    points[1].y = yStart + ROUND16(dy*cosA - width*sinA);
+	    if (fontPtr->font.underlineHeight == 1) {
+		XDrawLines(display, drawable, gc, points, 2, CoordModeOrigin);
+	    } else {
+		points[2].x = xStart + ROUND16(dy*sinA + width*cosA
+			+ barHeight*sinA);
+		points[2].y = yStart + ROUND16(dy*cosA - width*sinA
+			+ barHeight*cosA);
+		points[3].x = xStart + ROUND16(dy*sinA + barHeight*sinA);
+		points[3].y = yStart + ROUND16(dy*cosA + barHeight*cosA);
+		points[4].x = points[0].x;
+		points[4].y = points[0].y;
+		XFillPolygon(display, drawable, gc, points, 5, Complex,
+			CoordModeOrigin);
+		XDrawLines(display, drawable, gc, points, 5, CoordModeOrigin);
+	    }
+	}
     }
  cleanup:
     XftDrawDestroy(ftDraw);

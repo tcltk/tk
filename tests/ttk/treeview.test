@@ -80,7 +80,7 @@ proc create {w args} {
 	}
     }
     catch {$w expand -recurse {}}
-    
+
     # Set window size to show half of columns and rows
     set sc [expr {round([tk scaling -displayof $w] * 3.0) / 3.0}]
     tkwait visibility $w
@@ -1622,7 +1622,7 @@ proc check_bbox {w item row {col {}}} {
     if {"headings" in [.tv cget -show]} {
 	set cols [concat #0 $cols]
     }
-    
+
     set cy [expr {$hh+$row*$rh}]
     set ch $rh
 
@@ -9060,7 +9060,7 @@ test Scroll-90.2 {no scroll command after xview and yview are mapped before the 
 test Scroll-90.3 {column size growing issue} -setup {
     wm geometry . 600x200
     create .tv -show tree
-    columns_stretch .tv    
+    columns_stretch .tv
     ttk::style configure Treeview -borderwidth 1 -focuswidth 1
 } -body {
     set before [list]

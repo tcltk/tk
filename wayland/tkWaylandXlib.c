@@ -1,12 +1,26 @@
 /*
  * tkWaylandXlib.c --
  *
- *	Xlib emulation layer for the Wayland/GLFW/NanoVG Tk port.
- *  Many of these functions are no-op for compatibility. Some Xlib
- *  emulation functions are contained in other files where they are
- *  more relevant or contain acutal functionality (tkWaylandWm.c,
- *  tkWaylandGC.c.
+ *	Xlib compatibility stubs for the Wayland/GLFW/NanoVG Tk port.
  *
+ *	Generic Tk was written against an Xlib-shaped platform
+ *	interface, so this port must provide the Xlib symbols that
+ *	generic code still names. Most of the functions in this file
+ *	are no-ops, or return synthesized values, because the concepts
+ *	they represent in X11 -- atoms, colormaps, regions, window
+ *	properties, input contexts -- have no counterpart in Wayland
+ *	and are handled elsewhere in the port, or not at all. They are
+ *	consolidated here so that every such compatibility symbol
+ *	resides in one place.
+ *
+ *	This is not an Xlib emulation layer, and there is no fake X
+ *	server underneath this port. The Xlib-named entry points that
+ *	actually do something live with the code they belong to -- in
+ *	the drawing, image, and window code, where they are mapped
+ *	onto GLFW and NanoVG calls, and in files such as
+ *	tkWaylandWm.c and tkWaylandGC.c. The approach follows the
+ *	Aqua port: X11 semantics implemented with native APIs, rather
+ *	than actual X11 calls layered over a native back end.
  *
  * Copyright © 1993-1997 The Regents of the University of California /
  *                        Sun Microsystems Inc.
