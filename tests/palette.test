@@ -410,12 +410,15 @@ test palette-8.3 {tk_bisque: wrong number of arguments} -body {
 # What the desktop asks for is not Tk's to choose, and these tests are not
 # about it, so the portal is not consulted while they run: "auto" then means
 # the palette Tk started with, whatever the desktop of whoever runs them.
+# There is no portal on the other platforms.
 #
 
-variable stockPortalEnabled $::tk::portal::enabled
-set ::tk::portal::enabled 0
-unset -nocomplain ::tk::portal::appearance
-::tk::SetAppearance auto
+if {[tk windowingsystem] in {x11 wayland}} {
+    variable stockPortalEnabled $::tk::portal::enabled
+    set ::tk::portal::enabled 0
+    unset -nocomplain ::tk::portal::appearance
+    ::tk::SetAppearance auto
+}
 
 test palette-9.1 {SetAppearance: dark gives the application a dark palette} -constraints {notAqua notWin32} -body {
     wm attributes . -appearance dark
@@ -589,8 +592,10 @@ test palette-10.2 {the light and dark events follow the appearance} -constraints
 # TESTFILE CLEANUP
 #
 
-set ::tk::portal::enabled $stockPortalEnabled
-unset -nocomplain ::tk::portal::appearance
+if {[info exists stockPortalEnabled]} {
+    set ::tk::portal::enabled $stockPortalEnabled
+    unset -nocomplain ::tk::portal::appearance
+}
 unset -nocomplain stockColors stockBackground saved stockPortalEnabled
 rename restorePalette {}
 rename seedFrom {}
