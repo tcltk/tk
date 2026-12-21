@@ -1945,7 +1945,7 @@ test wm-stackorder-5.1 {a menu is not a toplevel} -body {
 } -result {.t .}
 test wm-stackorder-5.2 {A normal toplevel can't be raised above an \
     overrideredirect toplevel on unix} -constraints {x11 withWindowManager} -body {
-    toplevel .t 
+    toplevel .t
     wm overrideredirect .t 1
     update idletasks
     raise .
@@ -1956,7 +1956,7 @@ test wm-stackorder-5.2 {A normal toplevel can't be raised above an \
 } -result 0
 test wm-stackorder-5.2.1 {A normal toplevel can be raised above an \
     overrideredirect toplevel on macOS or win} -constraints aquaOrWin32 -body {
-    toplevel .t 
+    toplevel .t
     wm overrideredirect .t 1
     update idletasks
     raise .
