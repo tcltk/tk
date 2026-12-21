@@ -2323,13 +2323,13 @@ WaylandShaper_Destroy(WaylandShaper *s)
  * WaylandShaper_ShapeString --
  *
  * Compatibility stub for ShapeStringImplementation.
- * 
- * Results: 
+ *
+ * Results:
  *  Returns shaped string.
- * 
- * Side effects: 
+ *
+ * Side effects:
  *  None.
- * 
+ *
  *----------------------------------------------------------------------
  */
 

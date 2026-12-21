@@ -1067,7 +1067,7 @@ XCopyPlane(
      * TkWaylandFlushOpenFrame(). That flush can return without ending
      * or cancelling the frame, so the image is deleted by
      * TkWaylandDeferImageDelete() once the frame really is over.
-     * 
+     *
      * Defer BEFORE EndDraw/Flush: DrainPendingImages() runs inside
      * those calls, right after nvgEndFrame()/nvgCancelFrame().
      * Deferring afterwards left the entry pending into the next

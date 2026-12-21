@@ -1106,7 +1106,7 @@ DrawHorizOrVertDottedLine(
  *
  *----------------------------------------------------------------------
  */
- 
+
 int
 XDrawLine(
     Display *display,
