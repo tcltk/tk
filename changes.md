@@ -27,6 +27,8 @@ to the userbase.
  - [Implement stippling for Xft text drawing](https://core.tcl-lang.org/tk/tktview/259848)
  - [canvas postscript returned the error message instead of raising an error](https://core.tcl-lang.org/tk/tktview/4daf12)
  - [Windows: null pointer call in UpdateWrapper with CLSID_TaskbarList (Server Core)](https://core.tcl-lang.org/tk/tktview/6f4ba8)
+ - [vsapi element with an odd-length state map crashes](https://core.tcl-lang.org/tk/tktview/9f97bc)
+ - [wm attributes -type changes the case of the caller's value on X11](https://core.tcl-lang.org/tk/tktview/c9bf56)
 
 Release Tk 9.0.5 arises from the check-in with tag `core-9-0-5`.
 
