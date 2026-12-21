@@ -8327,6 +8327,10 @@ Please install libwayland development package:
         #--------------------------------------------------------------------
         { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for wayland-egl.h header" >&5
 printf %s "checking for wayland-egl.h header... " >&6; }
+        tk_oldCFlags=$CFLAGS
+        CFLAGS="$CFLAGS $WAYLAND_EGL_CFLAGS"
+        tk_oldLibs=$LIBS
+        LIBS="$LIBS $WAYLAND_EGL_LIBS"
         cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
@@ -8365,6 +8369,8 @@ Please install libwayland-egl development package:
 esac
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
+        CFLAGS=$tk_oldCFlags
+        LIBS=$tk_oldLibs
 
         # Wayland-related dependencies (client, cursor, protocols)
         { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for wayland-client and wayland-cursor >= 1.18" >&5
