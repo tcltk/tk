@@ -515,16 +515,16 @@ prevDictWordBreak(
  * ---------------------------------------------------------------
  * computeBreaks --
  *
- *     This function is called by wordBreaksWithDict and lineBreaksWithDict.
- *     It accepts a TUTF-8 buffer with size byteLen and a separate TextBreak
- *     buffer of size byteLen + 1.  It first calls mojibake_grapheme_breaks and
- *     mojibake_line_breaks to set the grapheme and line break bits in the
- *     breaks buffer according to UAX #29 and UAX #14.  It then uses
- *     TkGraphemeNextWordBreak to iterate through the TUTF-8 buffer and set
- *     word breaks.  Due to the quirks of the forward max matching algorithm,
- *     this break data must then be corrected to ensure that no word or line
- *     breaks occur at a grapheme cluster representing a modifier that cannot
- *     be separated from the preceding word.
+ *     This function is called by tkTextGraphemeComputeWordBreaks and
+ *     tkTextGraphemeComputeLineBreaks.  It accepts a TUTF-8 buffer with size
+ *     byteLen and a separate TextBreak buffer of size byteLen + 1.  It first
+ *     calls mojibake_grapheme_breaks and mojibake_line_breaks to set the
+ *     grapheme and line break bits in the breaks buffer according to UAX #29
+ *     and UAX #14.  It then uses TkGraphemeNextWordBreak to iterate through
+ *     the TUTF-8 buffer and set word breaks.  Due to the quirks of the forward
+ *     max matching algorithm, this break data must then be corrected to ensure
+ *     that no word or line breaks occur at a grapheme cluster representing a
+ *     modifier that cannot be separated from the preceding word.
  *
  * Results:
  *     Returns 1 on success, on failure.
@@ -560,7 +560,7 @@ computeBreaks(
 	}
 	breaks[next].word = 1;
 	if (includeLineBreaks) {
-	    if (next < byteLen && !breaks[next].line) {
+	    if (next < byteLen && !breaks[next].line && !breaks[next].noDict) {
 		int clen = 0;
 		mjb_codepoint cp = decodeTUTF8At(buf, byteLen, next, &clen);
 		if (TkWordDictExists(mjb_codepoint_script(cp))) {
@@ -606,44 +606,43 @@ computeBreaks(
 
 /*
  * ---------------------------------------------------------------
- * wordBreaksWithDict --
+ * tkTextGraphemeComputeWordBreaks --
  *
- *   Compute word breaks with dictionary enhancement for complex scripts (Thai,
+ *   Compute word breaks, using a dictionary if one is available (i.e. for Thai,
  *   Lao, Khmer, Myanmar). Uses forward maximum matching to insert word
  *   boundaries where UAX #29 would not.  This is the public wrapper for
- *   wordBreaksWithDictInternal with lBreaks NULL, i.e. word breaks only with
- *   line-break fallback. See the internal function for the full contract.
+ *   computeBreaks with includeLineBreaks set to false.
  *
  * Results:
  *
  *   Returns 1 on success.
  *
  * Side effects:
- *    The wBreaks array is filled with break boundaries including
- *    dictionary-derived word boundaries.
+ *    The word bit is set for the TextBreak at each word break boundary in the
+ *    breaks buffer, including for any word break computed from a dictionary.
+ *    
  * ---------------------------------------------------------------
  */
 
-#if 0 /* Currently not used. */
-static int
-wordBreaksWithDict(
+int
+tkTextGraphemeComputeWordBreaks(
     const char *buf,
     size_t byteLen,
     TextBreak *breaks)
 {
     return computeBreaks(buf, byteLen, breaks, false);
 }
-#endif
+
 
 /*
  * ---------------------------------------------------------------
- * lineBreaksWithDict --
+ * tkTextGraphemeComputeLineBreaks --
  *
- *   Compute line breaks with dictionary enhancement. UAX #14 line breaks are
- *   computed first, then dictionary word boundaries from complex scripts are
- *   promoted to line break opportunities.  This is the public wrapper for
- *   wordBreaksWithDictInternal with lBreaks non-NULL. See the internal
- *   function for the full contract.
+ *   Compute line breaks using a dictionary if one is available. The UAX #14
+ *   line breaks are computed first, then word boundaries from
+ *   complex scripts are promoted to line break opportunities.  This is the
+ *   public wrapper for wordBreaksWithDictInternal with lBreaks non-NULL. See
+ *   the internal function for the full contract.
  *
  * Results:
  *   Returns 1 on success. lBreaks is filled with break boundaries
@@ -655,8 +654,8 @@ wordBreaksWithDict(
  * ---------------------------------------------------------------
  */
 
-static int
-lineBreaksWithDict(
+int
+tkTextGraphemeComputeLineBreaks(
     const char *buf,
     size_t byteLen,
     TextBreak *breaks)
@@ -664,36 +663,17 @@ lineBreaksWithDict(
     if (!buf || !breaks) {
 	return 0;
     }
-    TextBreak *localBreaks = NULL;
-    if (!breaks) {
-	localBreaks = Tcl_Alloc(byteLen + 1);
-	breaks = localBreaks;
-	memset(breaks, 0, byteLen + 1); 
-	mojibake_grapheme_breaks(buf, byteLen, breaks);
-    }
     computeBreaks(buf, byteLen, breaks, true);
-
-    /* For complex scripts, every dictionary word boundary is an allowed line break. */
-    for (size_t i=0;i<=byteLen;i++) {
-	if (breaks[i].word) {
-	    /*
-	     * Only promote if inside complex script run - check surrounding cp.
-	     *  Simple: if i>0, look at cp before i.
-	     */
-	    if (i>0 && i<byteLen) {
-		/* Find start of cluster ending at i: previous grapheme start. */
-		size_t prev = i-1;
-		while (prev > 0 && !breaks[prev].grapheme) {
-		    prev--;
-		}
-		/* Decode cp at prev. */
-		mjb_codepoint cp = decodeTUTF8At(buf, byteLen, prev, NULL);
-		if (TkWordDictExists(mjb_codepoint_script(cp))) {
+    /* Every dictionary-based word boundary is allowed as a line break. */
+    for (size_t i = 1; i < byteLen; i++) {
+	if (breaks[i].word && !breaks[i].noDict) {
+	    mjb_codepoint cp = decodeTUTF8At(buf, byteLen, i, NULL);
+	    if (TkWordDictExists(mjb_codepoint_script(cp))) {
 		    breaks[i].line = 1;
-		}
 	    }
 	}
     }
+#if 0
     /*
      * Grapheme-subset filter: a line break must never split a grapheme
      * cluster. The base UAX #14 pass does not know about grapheme clusters: it
@@ -712,7 +692,7 @@ lineBreaksWithDict(
 	    breaks[i].line = 0;
 	}
     }
-
+#endif
     /*
      * No-line-start filter: a line break is not allowed before a
      * repetition sign, ZWJ, or combining mark, even though it is
@@ -728,9 +708,6 @@ lineBreaksWithDict(
 	if (breaks[i].line && TkGraphemeCannotStartLine(buf, byteLen, i)) {
 	    breaks[i].line = 0;
 	}
-    }
-    if (localBreaks) {
-	Tcl_Free(localBreaks);
     }
     return 1;
 }
@@ -1050,7 +1027,7 @@ TkGraphemeLastWordWrap(
 	breaks = Tcl_Alloc(byteLen + 1);
     }
     memset(breaks, 0, byteLen + 1);
-    lineBreaksWithDict(buf, (size_t) byteLen, breaks);
+    tkTextGraphemeComputeLineBreaks(buf, (size_t) byteLen, breaks);
     for (size_t i = bytesThatFit; i > 0; --i) {
 	/*
 	 * Do not allow a wrap break at a character that may not start a line.

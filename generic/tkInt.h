@@ -1305,9 +1305,10 @@ typedef union {
     unsigned char byte;
     struct {
 	unsigned char grapheme : 1;
-        unsigned char word : 1;
-        unsigned char line : 1;
+        unsigned char word     : 1;
+        unsigned char line     : 1;
         unsigned char sentence : 1;
+	unsigned char noDict   : 1;
     };
 } TextBreak;
 

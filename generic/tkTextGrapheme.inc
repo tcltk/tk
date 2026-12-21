@@ -19,21 +19,25 @@
 #  define MJB_STATE mjb_grapheme_break_state
 #  define MJB_NEXT  mjb_grapheme_break_next
 #  define BIT grapheme
+#  define IS_LINE 0 
 #elif TK_BREAK_TYPE == TK_BREAK_WORD
 #  define MJB_BREAK_TYPE mjb_word_break
 #  define MJB_STATE mjb_word_break_state
 #  define MJB_NEXT  mjb_word_break_next
 #  define BIT word
+#  define IS_LINE 0 
 #elif TK_BREAK_TYPE == TK_BREAK_SENTENCE
 #  define MJB_BREAK_TYPE mjb_line_break
 #  define MJB_STATE mjb_sentence_break_state
 #  define MJB_NEXT  mjb_sentence_break_next
 #  define BIT sentence
+#  define IS_LINE 0 
 #elif TK_BREAK_TYPE == TK_BREAK_LINE
 #  define MJB_BREAK_TYPE mjb_sentence_break
 #  define MJB_STATE mjb_line_break_state
 #  define MJB_NEXT  mjb_line_break_next
 #  define BIT line
+#  define IS_LINE 1
 #else
 #  error "Unknown TK_BREAK_TYPE"
 #endif
@@ -91,11 +95,23 @@ BREAK_FUNCTION(
 	 */
 	if (u[pos] > 0xE0 || (u[pos] == 0xE0 && u[pos + 1] >= 0xB8)) {
 	    result &= ~TK_BREAKS_NO_DICT;
+	} else {
+	    breaks[pos].noDict = 1;
 	}
+	/* Ignore encoded null codepoints. */
+#if IS_LINE
+    /* Don't put a line break before, inside, or after \xC0\x80 */
+    if ((pos + 1 < byteLen && u[pos] == 0xC0 && u[pos + 1] == 0x80) ||
+        (pos > 0 && pos < byteLen && u[pos - 1] == 0xC0 && u[pos] == 0x80) ||
+        (pos >= 2 && u[pos - 2] == 0xC0 && u[pos - 1] == 0x80)) {
+        continue;
+	}
+#else
 	if (pos > 0 && pos < byteLen && u[pos - 1] == 0xC0 && u[pos] == 0x80) {
 	    continue;
 	}
-	if (bt == MJB_BT_ALLOWED || bt == MJB_BT_MANDATORY) {
+#endif	
+        if (bt == MJB_BT_ALLOWED || bt == MJB_BT_MANDATORY) {
 	    if (pos <= byteLen) {
 		breaks[pos].BIT = 1;
 	    }
@@ -264,6 +280,7 @@ BREAK_PREV_FUNCTION(
 #undef MJB_NEXT
 #undef MJB_BREAK_TYPE
 #undef BIT
+#undef IS_LINE
 /*
  * Local Variables:
  * mode: objc
