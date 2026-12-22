@@ -314,6 +314,26 @@ test color-4.1 {FreeColorObjProc} -constraints {
     rename copy {}
 } -result {{{1 3}} {{1 2}} {{1 1}} {}}
 
+test color-5.1 {a system color which exists on Windows and macOS} \
+	-constraints aquaOrWin32 -body {
+    llength [winfo rgb . systemButtonFace]
+} -result 3
+test color-5.2 {a system color specific to Windows, the case is ignored} \
+	-constraints win32 -body {
+    set rgb [winfo rgb . systemWindowText]
+    list [llength $rgb] [expr {[winfo rgb . SYSTEMWINDOWTEXT] eq $rgb}]
+} -cleanup {
+    unset -nocomplain rgb
+} -result {3 1}
+test color-5.3 {system colors specific to macOS, which depend on the
+	appearance} -constraints aqua -body {
+    set text [winfo rgb . systemTextColor]
+    set background [winfo rgb . systemWindowBackgroundColor]
+    list [llength $text] [llength $background] [expr {$text ne $background}]
+} -cleanup {
+    unset -nocomplain text background
+} -result {3 3 1}
+
 #
 # TESTFILE CLEANUP
 #
