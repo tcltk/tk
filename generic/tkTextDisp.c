@@ -13306,7 +13306,9 @@ DLineChunkOfX(
     if (x < chunkPtr->x) {
 	if (chunkPtr->stylePtr->sValuePtr->indentBg) {
 	    /* if -indentbackground is enabled, then do not trigger when hovering the margin */
-	    *nearby = 1;
+	    if (nearby) {
+		*nearby = 1;
+	    }
 	}
 	return chunkPtr;
     }

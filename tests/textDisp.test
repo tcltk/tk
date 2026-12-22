@@ -7153,6 +7153,18 @@ test textDisp-53r.1 {the insertion cursor between unwrapped text and an image} -
     destroy .t1
     image delete im
 } -result 2
+test textDisp-53r.2 {cursor movement to a line with -indentbackground} -setup {
+    text .t1 -font $fixedFont -width 40 -height 5
+    pack .t1
+} -body {
+    .t1 tag configure indent -lmargin1 30 -lmargin2 30 -indentbackground 1
+    .t1 insert end "abc\n" {} "def\n" indent
+    .t1 mark set insert 1.0
+    update
+    tk::TextUpDownLine .t1 1
+} -cleanup {
+    destroy .t1
+} -result 2.0
 test textDisp-53r.12 {undo of several insertions at the top of the view} -setup {
     text .t1 -font $fixedFont -width 20 -height 4 -undo 1 -autoseparators 0
     pack .t1
