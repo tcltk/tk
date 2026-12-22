@@ -4820,6 +4820,7 @@ LayoutBreakLine(
 	 */
 
 	data->breakChunkPtr = data->lastCharChunkPtr;
+	data->breakChunkPtr->breakIndex = data->breakChunkPtr->numBytes;
     }
 
     while (IsHyphenChunk(data->breakChunkPtr)) {

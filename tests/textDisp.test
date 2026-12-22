@@ -7138,6 +7138,21 @@ test textDisp-52r.6 {an unused hyphen after the insertion cursor takes no room} 
 } -cleanup {
     destroy .t1
 } -result 1
+
+test textDisp-53r.1 {the insertion cursor between unwrapped text and an image} -setup {
+    text .t1 -font $fixedFont -width 40 -height 5 -wrap word -insertunfocussed solid
+    pack .t1
+    image create photo im -width 5 -height 5
+} -body {
+    .t1 tag configure nowrap -wrap none
+    .t1 insert end "abcd" nowrap
+    .t1 image create end -image im
+    .t1 mark set insert 1.4
+    .t1 count -update -displaylines 1.0 end
+} -cleanup {
+    destroy .t1
+    image delete im
+} -result 2
 test textDisp-53r.12 {undo of several insertions at the top of the view} -setup {
     text .t1 -font $fixedFont -width 20 -height 4 -undo 1 -autoseparators 0
     pack .t1
