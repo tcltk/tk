@@ -186,6 +186,56 @@ TkWaylandUpdateKeyboardModifiers(int glfw_mods)
 /*
  *----------------------------------------------------------------------
  *
+ * PointerModifierState --
+ *
+ *      Returns the state of the modifier keys for a pointer event which
+ *      GLFW reports without them (motion, scrolling).
+ *
+ *      glfwModifierState is updated from the modifiers which GLFW passes
+ *      to the key callback, and these do not include the modifier key
+ *      which is being pressed or released: Wayland reports the new
+ *      modifiers only after the key.  So it misses Shift, Control, Alt
+ *      and Super if no other key was pressed since.  Ask GLFW which of
+ *      these keys are down instead.
+ *
+ * Results:
+ *      The modifier part of an X event state.
+ *
+ * Side effects:
+ *      None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static unsigned int
+PointerModifierState(
+    GLFWwindow *window)
+{
+    unsigned int state = glfwModifierState
+	    & ~(ShiftMask | ControlMask | Mod1Mask | Mod4Mask);
+
+    if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS
+	    || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS) {
+	state |= ShiftMask;
+    }
+    if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS
+	    || glfwGetKey(window, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS) {
+	state |= ControlMask;
+    }
+    if (glfwGetKey(window, GLFW_KEY_LEFT_ALT) == GLFW_PRESS
+	    || glfwGetKey(window, GLFW_KEY_RIGHT_ALT) == GLFW_PRESS) {
+	state |= Mod1Mask;
+    }
+    if (glfwGetKey(window, GLFW_KEY_LEFT_SUPER) == GLFW_PRESS
+	    || glfwGetKey(window, GLFW_KEY_RIGHT_SUPER) == GLFW_PRESS) {
+	state |= Mod4Mask;
+    }
+    return state;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * TkWaylandStoreTextInput --
  *
  *      Converts a codepoint to UTF-8 and appends the Utf-8 string to the
@@ -1555,8 +1605,9 @@ TkWaylandMouseButtonCallback(
  *
  * TkWaylandScrollCallback --
  *
- *      Called when scroll wheel is used. Generates MouseWheelEvent
- *      for <MouseWheel> bindings and ButtonPress 4/5 for compat.
+ *      Called when the scroll wheel is used.  Generates a MouseWheel
+ *      event, as X11 does for buttons 4 to 7: vertical scrolling gives
+ *      <MouseWheel>, horizontal scrolling <Shift-MouseWheel>.
  *
  * Results:
  *      None.
@@ -1568,6 +1619,41 @@ TkWaylandMouseButtonCallback(
  */
 
 #define MouseWheelEvent 38
+
+static void
+QueueMouseWheelEvent(
+    TkWindow *targetPtr,
+    double xpos,
+    double ypos,
+    int tgtRootX,
+    int tgtRootY,
+    unsigned int state,
+    long delta)
+{
+    XEvent event;
+
+    /*
+     * Only the MouseWheel event: a ButtonPress of buttons 4 to 7 would be
+     * turned into a second MouseWheel event by Tk_HandleEvent.
+     */
+    memset(&event, 0, sizeof(XEvent));
+    event.type = MouseWheelEvent;
+    event.xbutton.serial = LastKnownRequestProcessed(targetPtr->display)++;
+    event.xbutton.send_event = False;
+    event.xbutton.display = targetPtr->display;
+    event.xbutton.window = Tk_WindowId(targetPtr);
+    event.xbutton.root = RootWindow(targetPtr->display, targetPtr->screenNum);
+    event.xbutton.subwindow = None;
+    event.xbutton.time = (Time)(glfwGetTime() * 1000.0);
+    event.xbutton.x = (int)xpos - tgtRootX;
+    event.xbutton.y = (int)ypos - tgtRootY;
+    event.xbutton.x_root = (int)xpos;
+    event.xbutton.y_root = (int)ypos;
+    event.xbutton.state = state;
+    event.xbutton.button = delta;	/* %D */
+    event.xbutton.same_screen = True;
+    Tk_QueueWindowEvent(&event, TCL_QUEUE_TAIL);
+}
 
 static void
 TkWaylandScrollCallback(
@@ -1596,10 +1682,10 @@ TkWaylandScrollCallback(
     TkWindow *targetPtr = (TkWindow *)target;
     int tgtRootX = 0, tgtRootY = 0;
     Tk_GetRootCoords(target, &tgtRootX, &tgtRootY);
+    unsigned int state = glfwButtonState | PointerModifierState(window);
 
     /* GLFW gives fractional offsets for high-res touchpads.
      * Accumulate remainder so small deltas aren't lost.
-     * Use thread-local static for simplicity - one pointer per thread.
      */
     static double yRemainder = 0.0;
     static double xRemainder = 0.0;
@@ -1607,125 +1693,29 @@ TkWaylandScrollCallback(
     yRemainder += yoffset;
     xRemainder += xoffset;
 
-    /* Process vertical scroll. */
-    while (fabs(yRemainder) >= 0.01) {
-        /* Clamp to one notch per event to match Tk expectations */
+    /*
+     * Vertical scroll.  Only one notch per callback to avoid flooding; the
+     * remainder is processed on the next axis event.
+     */
+    if (fabs(yRemainder) >= 0.01) {
         double use = yRemainder;
         if (use > 1.0) use = 1.0;
         if (use < -1.0) use = -1.0;
 
-        long delta = (long)(use * 120.0); /* Tk: 120 per detent */
-
-        /* MouseWheelEvent for <MouseWheel>. */
-        XEvent event;
-        memset(&event, 0, sizeof(XEvent));
-        event.type = MouseWheelEvent;
-        event.xbutton.serial = LastKnownRequestProcessed(targetPtr->display)++;
-        event.xbutton.send_event = False;
-        event.xbutton.display = targetPtr->display;
-        event.xbutton.window = Tk_WindowId(targetPtr);
-        event.xbutton.root = RootWindow(targetPtr->display, targetPtr->screenNum);
-        event.xbutton.subwindow = None;
-        event.xbutton.time = (Time)(glfwGetTime() * 1000.0);
-        event.xbutton.x = (int)xpos - tgtRootX;
-        event.xbutton.y = (int)ypos - tgtRootY;
-        event.xbutton.x_root = (int)xpos;
-        event.xbutton.y_root = (int)ypos;
-        event.xbutton.state = glfwButtonState | glfwModifierState;
-        event.xbutton.button = delta;
-        event.xbutton.same_screen = True;
-        Tk_QueueWindowEvent(&event, TCL_QUEUE_TAIL);
-
-        /* Compat Button-4/5 for <Button-4>/<Button-5> bindings. */
-        XEvent bevent;
-        memset(&bevent, 0, sizeof(XEvent));
-        bevent.type = ButtonPress;
-        bevent.xbutton.serial = LastKnownRequestProcessed(targetPtr->display)++;
-        bevent.xbutton.send_event = False;
-        bevent.xbutton.display = targetPtr->display;
-        bevent.xbutton.window = Tk_WindowId(targetPtr);
-        bevent.xbutton.root = RootWindow(targetPtr->display, targetPtr->screenNum);
-        bevent.xbutton.subwindow = None;
-        bevent.xbutton.time = (Time)(glfwGetTime() * 1000.0);
-        bevent.xbutton.x = (int)xpos - tgtRootX;
-        bevent.xbutton.y = (int)ypos - tgtRootY;
-        bevent.xbutton.x_root = (int)xpos;
-        bevent.xbutton.y_root = (int)ypos;
-        bevent.xbutton.state = glfwButtonState | glfwModifierState;
-        bevent.xbutton.button = (delta > 0 ? 4 : 5);
-        bevent.xbutton.same_screen = True;
-        Tk_QueueWindowEvent(&bevent, TCL_QUEUE_TAIL);
-
-        bevent.type = ButtonRelease;
-        bevent.xbutton.serial = LastKnownRequestProcessed(targetPtr->display)++;
-        Tk_QueueWindowEvent(&bevent, TCL_QUEUE_TAIL);
-
+        QueueMouseWheelEvent(targetPtr, xpos, ypos, tgtRootX, tgtRootY,
+		state, (long)(use * 120.0));	/* Tk: 120 per detent */
         yRemainder -= use;
-        /*
-         * Only one notch per callback to avoid flooding;
-         * remainder will be processed on next axis event.
-         */
-        break;
     }
 
-    /* Process horizontal scroll - generates Shift+MouseWheel style. */
-    while (fabs(xRemainder) >= 0.01) {
+    /* Horizontal scroll: Shift-MouseWheel, as for X11 buttons 6 and 7. */
+    if (fabs(xRemainder) >= 0.01) {
         double use = xRemainder;
         if (use > 1.0) use = 1.0;
         if (use < -1.0) use = -1.0;
 
-        long delta = (long)(use * 120.0);
-
-        XEvent event;
-        memset(&event, 0, sizeof(XEvent));
-        event.type = MouseWheelEvent;
-        event.xbutton.serial = LastKnownRequestProcessed(targetPtr->display)++;
-        event.xbutton.send_event = False;
-        event.xbutton.display = targetPtr->display;
-        event.xbutton.window = Tk_WindowId(targetPtr);
-        event.xbutton.root = RootWindow(targetPtr->display, targetPtr->screenNum);
-        event.xbutton.subwindow = None;
-        event.xbutton.time = (Time)(glfwGetTime() * 1000.0);
-        event.xbutton.x = (int)xpos - tgtRootX;
-        event.xbutton.y = (int)ypos - tgtRootY;
-        event.xbutton.x_root = (int)xpos;
-        event.xbutton.y_root = (int)ypos;
-        /*
-         *  Mark horizontal: Tk convention is to add Shift or use separate handling.
-         * We set state with ShiftMask already if user holds Shift, but for
-         * pure horizontal we queue with Button 6/7 compat and MouseWheel with
-         * horizontal flag in state. Use bit 1 for horizontal (matching X11).
-         */
-        event.xbutton.state = glfwButtonState | glfwModifierState;
-        event.xbutton.button = delta;
-        event.xbutton.same_screen = True;
-        /*
-         * For horizontal, Tk's generic handling checks xoffset separately;
-         * we queue as MouseWheel and also as Button 6/7.
-         */
-        Tk_QueueWindowEvent(&event, TCL_QUEUE_TAIL);
-
-        XEvent bevent;
-        memset(&bevent, 0, sizeof(XEvent));
-        bevent.type = ButtonPress;
-        bevent.xbutton.serial = LastKnownRequestProcessed(targetPtr->display)++;
-        bevent.xbutton.display = targetPtr->display;
-        bevent.xbutton.window = Tk_WindowId(targetPtr);
-        bevent.xbutton.root = RootWindow(targetPtr->display, targetPtr->screenNum);
-        bevent.xbutton.x = (int)xpos - tgtRootX;
-        bevent.xbutton.y = (int)ypos - tgtRootY;
-        bevent.xbutton.x_root = (int)xpos;
-        bevent.xbutton.y_root = (int)ypos;
-        bevent.xbutton.state = glfwButtonState | glfwModifierState;
-        bevent.xbutton.button = (delta > 0 ? 6 : 7);
-        bevent.xbutton.same_screen = True;
-        Tk_QueueWindowEvent(&bevent, TCL_QUEUE_TAIL);
-        bevent.type = ButtonRelease;
-        bevent.xbutton.serial = LastKnownRequestProcessed(targetPtr->display)++;
-        Tk_QueueWindowEvent(&bevent, TCL_QUEUE_TAIL);
-
+        QueueMouseWheelEvent(targetPtr, xpos, ypos, tgtRootX, tgtRootY,
+		state | ShiftMask, (long)(use * 120.0));
         xRemainder -= use;
-        break;
     }
 }
 
