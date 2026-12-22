@@ -14167,8 +14167,8 @@ CharBboxProc(
 
 	*widthPtr = maxX - *xPtr;
     } else {
-	CharChunkMeasureChars(chunkPtr, NULL, 0, byteIndex, byteIndex + 1, *xPtr, -1,
-		textPtr->spaceMode, 0, &nextX);
+	CharChunkMeasureChars(chunkPtr, NULL, 0, byteIndex, Tcl_UtfNext(chars + offset) - chars - ciPtr->baseOffset,
+		*xPtr, -1, textPtr->spaceMode, 0, &nextX);
 
 	if (nextX >= maxX) {
 	    *widthPtr = maxX - *xPtr;
