@@ -199,6 +199,53 @@ TextChanged(
     TkTextInvalidateLineMetrics(sharedTextPtr, NULL,
 	    TkTextIndexGetLine(indexPtr), 0, TK_TEXT_INVALIDATE_ONLY);
 }
+
+/*
+ * Give up the geometry management of an embedded window.
+ */
+
+static void
+UnmanageWindow(
+    TkText *textPtr,
+    Tk_Window tkwin)
+{
+    Tk_ManageGeometry(tkwin, NULL, NULL);
+    if (textPtr->tkwin != Tk_Parent(tkwin)) {
+	Tk_UnmaintainGeometry(tkwin, textPtr->tkwin);
+    } else {
+	Tk_UnmapWindow(tkwin);
+    }
+}
+
+/*
+ * The window of a segment which is only on the undo stack may be in use at another place.
+ */
+
+static bool
+IsManagedElsewhere(
+    const TkTextEmbWindowClient *client)
+{
+    const TkWindow *winPtr = (const TkWindow *) client->tkwin;
+
+    return winPtr->geomMgrPtr && winPtr->geomData != client;
+}
+
+/*
+ * The peer of a client may have been destroyed while the segment was on the undo stack.
+ */
+
+static bool
+IsPeer(
+    const TkSharedText *sharedTextPtr,
+    const TkText *textPtr)
+{
+    const TkText *tPtr = sharedTextPtr->peers;
+
+    while (tPtr && tPtr != textPtr) {
+	tPtr = tPtr->next;
+    }
+    return tPtr != NULL;
+}
 
 /*
  * Some functions for the undo/redo mechanism.
@@ -278,8 +325,10 @@ UndoLinkSegmentDestroy(
     if (!reused) {
 	UndoTokenLinkSegment *token = (UndoTokenLinkSegment *) item;
 
-	if (--token->segPtr->refCount == 0) {
+	if (token->segPtr->refCount == 1) {
 	    ReleaseEmbeddedWindow(token->segPtr);
+	} else {
+	    token->segPtr->refCount -= 1;
 	}
     }
 }
@@ -325,6 +374,7 @@ RedoLinkSegmentPerform(
     RedoTokenLinkSegment *token = (RedoTokenLinkSegment *) undoInfo->token;
     TkTextIndex index;
 
+    EmbWinRestoreProc(sharedTextPtr, token->segPtr);
     TkBTreeReInsertSegment(sharedTextPtr, &token->index, token->segPtr);
 
     if (redoInfo) {
@@ -815,12 +865,7 @@ EmbWinConfigure(
 	    assert(hPtr);
 	    Tcl_DeleteHashEntry(hPtr);
 	    Tk_DeleteEventHandler(oldWindow, StructureNotifyMask, EmbWinStructureProc, client);
-	    Tk_ManageGeometry(oldWindow, NULL, NULL);
-	    if (textPtr->tkwin != Tk_Parent(oldWindow)) {
-		Tk_UnmaintainGeometry(oldWindow, textPtr->tkwin);
-	    } else {
-		Tk_UnmapWindow(oldWindow);
-	    }
+	    UnmanageWindow(textPtr, oldWindow);
 	    if (textPtr->watchCmd) {
 		textPtr->refCount += 1;
 		TriggerWatchCmd(textPtr, ewPtr, oldWindow, NULL, NULL);
@@ -936,7 +981,7 @@ EmbWinStructureProc(
     TkTextSegment *ewPtr;
     Tk_Window tkwin;
 
-    if (eventPtr->type != DestroyNotify || !client->hPtr) {
+    if (eventPtr->type != DestroyNotify) {
 	return;
     }
 
@@ -944,6 +989,14 @@ EmbWinStructureProc(
     tkwin = client->tkwin;
 
     assert(ewPtr->typePtr);
+
+    ewPtr->body.ew.tkwin = NULL;
+    client->tkwin = NULL;
+
+    if (IsPreservedWindow(client)) {
+	return; /* The segment is only on the undo stack. */
+    }
+
     assert(client->hPtr == Tcl_FindHashEntry(&ewPtr->body.ew.sharedTextPtr->windowTable,
 	    Tk_PathName(tkwin)));
 
@@ -953,8 +1006,6 @@ EmbWinStructureProc(
 
     Tcl_DeleteHashEntry(client->hPtr);
     ewPtr->body.ew.sharedTextPtr->numWindows -= 1;
-    ewPtr->body.ew.tkwin = NULL;
-    client->tkwin = NULL;
     client->hPtr = NULL;
     EmbWinRequestProc(client, NULL);
 
@@ -1093,7 +1144,9 @@ EmbWinLostContentProc(
  *
  * Side effects:
  *	The embedded window information for a single client is deleted, if it
- *	exists, and any resources associated with it are released.
+ *	exists, and any resources associated with it are released. The window
+ *	will be destroyed if the segment is the owner, and if the window is not
+ *	in use at another place.
  *
  *--------------------------------------------------------------
  */
@@ -1124,7 +1177,11 @@ TkTextWinFreeClient(
     if (client->tkwin) {
 	Tk_DeleteEventHandler(client->tkwin, StructureNotifyMask, EmbWinStructureProc, client);
 	if (client->parent->body.ew.isOwner) {
-	    Tk_DestroyWindow(client->tkwin);
+	    if (!IsManagedElsewhere(client)) {
+		Tk_DestroyWindow(client->tkwin);
+	    }
+	} else if (hPtr) {
+	    UnmanageWindow(client->textPtr, client->tkwin);
 	}
     }
     Tcl_CancelIdleCall(EmbWinDelayedUnmap, client);
@@ -1213,9 +1270,7 @@ ReleaseEmbeddedWindow(
 
     while (client) {
 	TkTextEmbWindowClient *next = client->next;
-	if (client->hPtr) {
-	    TkTextWinFreeClient(client->hPtr, client);
-	}
+	TkTextWinFreeClient(client->hPtr, client);
 	client = next;
     }
     ewPtr->body.ew.clients = NULL;
@@ -1228,13 +1283,15 @@ ReleaseEmbeddedWindow(
  *
  * DestroyOrUnmapWindow --
  *
- *	Unmap all clients of given window.
+ *	This function is called when a window segment is removed from the
+ *	text, but the undo/redo stack is still using it.
  *
  * Results:
  *	None.
  *
  * Side effects:
- *	Either destroy or only unmap the embedded window.
+ *	Either destroy the embedded window, if a script is able to create it
+ *	again, or only give up the geometry management of this window.
  *
  *--------------------------------------------------------------
  */
@@ -1249,22 +1306,21 @@ DestroyOrUnmapWindow(
     assert(ewPtr->refCount > 0);
 
     for ( ; client; client = client->next) {
-	if (client->hPtr) {
-	    client->parent->body.ew.sharedTextPtr->numWindows -= 1;
-	    Tcl_DeleteHashEntry(client->hPtr);
-	    client->hPtr = NULL;
-	    client->displayed = false;
+	if (!client->hPtr) {
+	    continue;
 	}
+	client->parent->body.ew.sharedTextPtr->numWindows -= 1;
+	Tcl_DeleteHashEntry(client->hPtr);
+	client->hPtr = NULL;
+	client->displayed = false;
 	Tcl_CancelIdleCall(EmbWinDelayedUnmap, client);
-	if (client->tkwin && ewPtr->body.ew.createObj) {
+	if (ewPtr->body.ew.createObj && ewPtr->body.ew.isOwner) {
 	    Tk_DeleteEventHandler(client->tkwin, StructureNotifyMask, EmbWinStructureProc, client);
-	    if (ewPtr->body.ew.isOwner) {
-		Tk_DestroyWindow(client->tkwin);
-	    }
+	    Tk_DestroyWindow(client->tkwin);
 	    client->tkwin = NULL;
 	    ewPtr->body.ew.tkwin = NULL;
 	} else {
-	    EmbWinDelayedUnmap(client);
+	    UnmanageWindow(client->textPtr, client->tkwin);
 	}
     }
 }
@@ -1315,37 +1371,31 @@ EmbWinDeleteProc(
  *	None.
  *
  * Side effects:
- *	The name of the mark will be freed, and the mark will be
- *	re-entered into the hash table.
+ *	The windows which still exist are managed by their peer again, and
+ *	re-entered into the hash table. If created by a script the window does
+ *	not exist anymore, in this case EmbWinLayoutProc is doing the creation.
  *
  *--------------------------------------------------------------
  */
 
 static int
 EmbWinRestoreProc(
-    TCL_UNUSED(TkSharedText *),/* Handle to shared text resource. */
+    TkSharedText *sharedTextPtr,/* Handle to shared text resource. */
     TkTextSegment *ewPtr)	/* Segment to reuse. */
 {
+    TkTextEmbWindowClient *client = ewPtr->body.ew.clients;
     int isNew;
 
-    if (ewPtr->body.ew.createObj) {
-	/*
-	 * EmbWinLayoutProc is doing the creation of the window.
-	 */
-	assert(!ewPtr->body.ew.tkwin);
-    } else {
-	TkTextEmbWindowClient *client = ewPtr->body.ew.clients;
-
-	for ( ; client; client = client->next) {
-	    if (client->tkwin && !client->hPtr) {
-		client->hPtr = Tcl_CreateHashEntry(
-			&ewPtr->body.ew.sharedTextPtr->windowTable,
-			Tk_PathName(client->tkwin),
-			&isNew);
-		assert(isNew);
-		Tcl_SetHashValue(client->hPtr, ewPtr);
-		ewPtr->body.ew.sharedTextPtr->numWindows += 1;
-	    }
+    for ( ; client; client = client->next) {
+	assert(!client->hPtr);
+	if (client->tkwin && IsPeer(sharedTextPtr, client->textPtr)) {
+	    /* Firstly manage the window, see EmbWinConfigure. */
+	    Tk_ManageGeometry(client->tkwin, &textGeomType, client);
+	    client->hPtr = Tcl_CreateHashEntry(&sharedTextPtr->windowTable,
+		    Tk_PathName(client->tkwin), &isNew);
+	    assert(isNew);
+	    Tcl_SetHashValue(client->hPtr, ewPtr);
+	    sharedTextPtr->numWindows += 1;
 	}
     }
 

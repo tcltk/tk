@@ -1708,6 +1708,227 @@ test textWind-19r.1 {windows of a line scrolled out at the bottom are unmapped} 
     unset -nocomplain res
 } -result {1}
 
+# With -undo the segment of an embedded window stays on the undo stack after its
+# removal. The text does not manage this window anymore, so the window may be used
+# at another place, or may be destroyed.
+
+# A text with the label .t.w at 1.1, its creation is the only change to undo.
+proc textWithLabel {} {
+    pack [text .t -undo 1 -font $::fixedFont -width 30 -height 5]
+    .t insert end "abc\ndef\n"
+    .t edit reset
+    .t window create 1.1 -window [label .t.w -text hello]
+    update
+}
+test textWind-20r.2 {destroy the text after undo and redo of an embedded window} -setup {
+    destroy .t
+    textWithLabel
+} -body {
+    # The text was used after its release, but only a memory checker sees the error.
+    .t edit undo
+    .t edit redo
+    update
+    destroy .t
+    update
+    winfo exists .t.w
+} -result 0
+test textWind-20r.3 {"window names" after undo and redo} -setup {
+    destroy .t
+    textWithLabel
+} -body {
+    .t edit undo
+    set res [list [.t window names]]
+    .t edit redo
+    lappend res [.t window names] [.t index .t.w]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res
+} -result {{} .t.w 1.1}
+test textWind-20r.4 {destroy an embedded window after undo and redo} -setup {
+    destroy .t
+    textWithLabel
+} -body {
+    .t edit undo
+    .t edit redo
+    destroy .t.w
+    update
+    .t dump -window 1.0 end
+} -cleanup {
+    destroy .t
+} -result {window {} 1.1}
+test textWind-20r.5 {destroy a window which is only on the undo stack, then undo} -setup {
+    destroy .t
+    textWithLabel
+} -body {
+    .t delete 1.1
+    destroy .t.w
+    .t edit undo
+    update
+    .t dump -window 1.0 end
+} -cleanup {
+    destroy .t
+} -result {window {} 1.1}
+test textWind-20r.6 {embed a window again after undoing its creation} -setup {
+    destroy .t
+    textWithLabel
+} -body {
+    .t edit undo
+    .t window create 2.1 -window .t.w
+    update
+    list [.t window names] [.t index .t.w] [winfo ismapped .t.w]
+} -cleanup {
+    destroy .t
+} -result {.t.w 2.1 1}
+test textWind-20r.7 {move an embedded window, undo and redo} -setup {
+    destroy .t
+    textWithLabel
+} -body {
+    .t edit separator
+    .t delete 1.1
+    .t window create 2.1 -window .t.w
+    .t edit separator
+    update
+    set res [.t index .t.w]
+    foreach cmd {undo redo undo} {
+	.t edit $cmd
+	update
+	lappend res [.t index .t.w] [winfo ismapped .t.w]
+    }
+    set res
+} -cleanup {
+    destroy .t
+    unset -nocomplain res cmd
+} -result {2.1 1.1 1 2.1 1 1.1 1}
+test textWind-20r.8 {move an embedded window to another text, undo} -setup {
+    destroy .t .t2 .w
+    pack [text .t -undo 1 -height 3] [text .t2 -height 3]
+    .t window create 1.0 -window [label .w -text hello]
+    update
+} -body {
+    .t delete 1.0
+    .t2 window create 1.0 -window .w
+    update
+    set res [list [.t window names] [.t2 window names]]
+    .t edit undo
+    update
+    lappend res [.t window names] [.t2 window names]
+} -cleanup {
+    destroy .t .t2 .w
+    unset -nocomplain res
+} -result {{} .w .w {}}
+test textWind-20r.9 {pack an embedded window after undo, then redo} -setup {
+    destroy .t
+    textWithLabel
+} -body {
+    .t edit undo
+    pack .t.w
+    update
+    set res [winfo manager .t.w]
+    .t edit redo
+    update
+    lappend res [winfo manager .t.w]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res
+} -result {pack text}
+test textWind-20r.10 {a window in use at another place is not destroyed with the text} -setup {
+    destroy .t .w
+    pack [text .t -undo 1]
+    .t window create 1.0 -window [label .w -text hello]
+    update
+} -body {
+    .t delete 1.0
+    pack .w
+    destroy .t
+    update
+    winfo ismapped .w
+} -cleanup {
+    destroy .t .w
+} -result 1
+test textWind-20r.11 {the size of a window changes after undo} -setup {
+    destroy .t
+    textWithLabel
+} -body {
+    .t edit undo
+    .t.w configure -text "a much longer text"
+    update
+    .t edit redo
+    update
+    expr {[lindex [.t bbox 1.1] 2] == [winfo reqwidth .t.w]}
+} -cleanup {
+    destroy .t
+} -result 1
+test textWind-20r.12 {a window is destroyed when the undo stack releases it} -setup {
+    destroy .t
+    textWithLabel
+} -body {
+    .t delete 1.1
+    set res [winfo exists .t.w]
+    .t edit reset
+    lappend res [winfo exists .t.w]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res
+} -result {1 0}
+test textWind-20r.13 {a window on the undo stack is destroyed with the text} -setup {
+    destroy .t .w
+    pack [text .t -undo 1]
+    .t window create 1.0 -window [label .w -text hello]
+    update
+} -body {
+    .t edit undo
+    destroy .t
+    winfo exists .w
+} -cleanup {
+    destroy .t .w
+} -result 0
+test textWind-20r.14 {-owner 0: the window is still usable after undo} -setup {
+    destroy .t .w
+    pack [text .t -undo 1]
+    .t window create 1.0 -window [label .w -text hello] -owner 0
+    update
+} -body {
+    .t edit undo
+    .t edit reset
+    set res [list [winfo exists .w] [winfo ismapped .w] [winfo manager .w]]
+    pack .w
+    update
+    lappend res [winfo ismapped .w]
+} -cleanup {
+    destroy .t .w
+    unset -nocomplain res
+} -result {1 0 {} 1}
+test textWind-20r.15 {-owner 0: the window is still usable after destroying the text} -setup {
+    destroy .t .w
+    pack [text .t]
+    .t window create 1.0 -window [label .w -text hello] -owner 0
+    update
+} -body {
+    destroy .t
+    .w configure -text "a much longer text"
+    update
+    set res [list [winfo exists .w] [winfo ismapped .w] [winfo manager .w]]
+    pack .w
+    update
+    lappend res [winfo ismapped .w]
+} -cleanup {
+    destroy .t .w
+    unset -nocomplain res
+} -result {1 0 {} 1}
+test textWind-20r.16 {-owner 0: a window created by a script is unmapped by undo} -setup {
+    destroy .t
+    pack [text .t -undo 1]
+} -body {
+    .t window create 1.0 -create {label .t.w -text hello} -owner 0
+    update
+    set res [winfo ismapped .t.w]
+    .t edit undo
+    update
+    lappend res [winfo exists .t.w] [winfo ismapped .t.w]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res
+} -result {1 1 0}
 test textWind-20r.17 {-create: every peer shows its window} -setup {
     destroy .t .p
     pack [text .t -height 3]
@@ -1759,6 +1980,38 @@ test textWind-20r.19 {"window configure" changes the layout of every peer} -setu
     destroy .t .p
     unset -nocomplain width
 } -result {20 20}
+test textWind-20r.20 {undo after destroying the peer which has embedded a window} -setup {
+    destroy .t .p
+    pack [text .t -undo 1 -height 3]
+    pack [.t peer create .p -height 3]
+    .p window create 1.0 -window [label .p.w -text hello]
+    update
+} -body {
+    destroy .p
+    set res [.t dump -window 1.0 end]
+    .t edit undo
+    update
+    lappend res [.t dump -window 1.0 end]
+} -cleanup {
+    destroy .t .p
+    unset -nocomplain res
+} -result {window {} 1.0 {}}
+test textWind-20r.21 {redo after destroying the peer which has embedded a window} -setup {
+    destroy .t .p .w
+    pack [text .t -undo 1 -height 3]
+    pack [.t peer create .p -height 3]
+    .p window create 1.0 -window [label .w -text hello]
+    update
+} -body {
+    .t edit undo
+    destroy .p
+    .t edit redo
+    .w configure -text "a much longer text"
+    update
+    list [.t window names] [winfo ismapped .w]
+} -cleanup {
+    destroy .t .p .w
+} -result {{} 0}
 
 #
 # TESTFILE CLEANUP

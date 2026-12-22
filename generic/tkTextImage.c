@@ -250,8 +250,10 @@ UndoLinkSegmentDestroy(
     if (!reused) {
 	UndoTokenLinkSegment *token = (UndoTokenLinkSegment *) item;
 
-	if (--token->segPtr->refCount == 0) {
+	if (token->segPtr->refCount == 1) {
 	    ReleaseImage(token->segPtr);
+	} else {
+	    token->segPtr->refCount -= 1;
 	}
     }
 }
@@ -297,6 +299,7 @@ RedoLinkSegmentPerform(
     RedoTokenLinkSegment *token = (RedoTokenLinkSegment *) undoInfo->token;
     TkTextIndex index;
 
+    EmbImageRestoreProc(sharedTextPtr, token->segPtr);
     TkBTreeReInsertSegment(sharedTextPtr, &token->index, token->segPtr);
 
     if (redoInfo) {
@@ -899,8 +902,7 @@ EmbImageDeleteProc(
  *	None.
  *
  * Side effects:
- *	The name of the mark will be freed, and the mark will be
- *	re-entered into the hash table.
+ *	The name of the image will be re-entered into the hash table.
  *
  *--------------------------------------------------------------
  */

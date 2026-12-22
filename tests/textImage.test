@@ -508,6 +508,39 @@ test textImage-6r.2 {-pady without -padx} -setup {
     destroy .t
     image delete small
 } -result {0 10 5 5}
+test textImage-6r.3 {"image names" after undo and redo} -setup {
+    destroy .t
+    image create photo small -width 5 -height 5
+} -body {
+    setup
+    .t configure -undo 1
+    .t image create end -image small
+    .t edit undo
+    set res [list [.t image names]]
+    .t edit redo
+    lappend res [.t image names]
+    .t image create end -image small
+    lappend res [lsort [.t image names]]
+} -cleanup {
+    destroy .t
+    image delete small
+    unset -nocomplain res
+} -result {{} small {small small#1}}
+test textImage-6r.4 {clear the undo stack after undoing an embedded image} -setup {
+    destroy .t
+    image create photo small -width 5 -height 5
+} -body {
+    # Without the fix this fails an assertion in a debug build.
+    setup
+    .t configure -undo 1
+    .t image create end -image small
+    .t edit undo
+    .t edit reset
+    .t image names
+} -cleanup {
+    destroy .t
+    image delete small
+} -result {}
 
 #
 # TESTFILE CLEANUP
