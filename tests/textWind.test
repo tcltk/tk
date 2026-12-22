@@ -1676,6 +1676,32 @@ test textWind-18.3 {embedded window destruction in cascade} -setup {
     destroy .t .f
 } -result {}
 
+test textWind-19.1 {an embedded window is clipped by a text widget which shrinks} -constraints {
+    testpixel
+} -setup {
+    catch {destroy .t .f}
+    toplevel .f
+    wm geometry .f 200x150+0+0
+} -body {
+    text .f.t -width 20 -height 6 -borderwidth 0 -highlightthickness 0
+    .f.t insert end "Line 1\nLine 2\nLine 3 "
+    label .f.t.l -width 4 -height 3 -background red
+    .f.t window create 3.end -window .f.t.l
+    place .f.t -x 10 -y 10 -width 150 -height 120
+    update
+    # Make the text widget end in the middle of the embedded window.
+    set y [expr {[winfo y .f.t.l] + 30}]
+    place .f.t -height $y
+    update
+    # A point of the toplevel just below the text widget, which the
+    # embedded window covered before.
+    expr {[testpixel .f [expr {10 + [winfo x .f.t.l] + 20}] \
+	    [expr {10 + $y + 5}]] ne "#ff0000"}
+} -cleanup {
+    destroy .f
+    unset -nocomplain y
+} -result 1
+
 
 #
 # TESTFILE CLEANUP
