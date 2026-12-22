@@ -82,6 +82,8 @@ static long tkwlPerfPixmapFrames, tkwlPerfPresents, tkwlPerfSwaps;
 static long tkwlPerfSwapThrottled, tkwlPerfMaskDraws, tkwlPerfDrawsFlushed;
 static double tkwlPerfTimeBegin, tkwlPerfTimeMask, tkwlPerfTimeEndFrame;
 static double tkwlPerfTimeRender, tkwlPerfTimeClipRect, tkwlPerfTimeApplyGC;
+static double tkwlPerfTimeUpdateClip, tkwlPerfTimeScissor, tkwlPerfTimeBeginFast, tkwlPerfTimeMaskDraw;
+long tkwlPerfInvalidateCalls;
 static long tkwlPerfClipRectCalls, tkwlPerfClipRectSkippedFlush;
 static long tkwlPerfFlushClipDirty, tkwlPerfFlushZeroRects, tkwlPerfTotalClipRects;
 static long tkwlPerfScissorFlushes;
@@ -119,11 +121,12 @@ TkWaylandPerfPrint(void)
             tkwlPerfTimeRender*1e3, tkwlPerfTimeClipRect*1e3);
     fprintf(stderr, "[tkwl-perf] clipRectCalls=%ld skippedFlush=%ld "
             "flushClipDirty=%ld flushZeroRects=%ld avgClipRects=%.2f "
-            "scissorFlushes=%ld\n",
+            "scissorFlushes=%ld updateClip_ms=%.1f invalidateCalls=%ld scissor_ms=%.1f beginFast_ms=%.1f maskDraw_ms=%.1f\n",
             tkwlPerfClipRectCalls, tkwlPerfClipRectSkippedFlush,
             tkwlPerfFlushClipDirty, tkwlPerfFlushZeroRects,
             tkwlPerfFlushTotal?(double)tkwlPerfTotalClipRects/tkwlPerfFlushTotal:0,
-            tkwlPerfScissorFlushes);
+            tkwlPerfScissorFlushes, tkwlPerfTimeUpdateClip*1e3,
+            tkwlPerfInvalidateCalls, tkwlPerfTimeScissor*1e3, tkwlPerfTimeBeginFast*1e3, tkwlPerfTimeMaskDraw*1e3);
 }
 static void
 TkWaylandPerfInit(void)
@@ -1063,7 +1066,9 @@ TkWaylandFlushOpenFrameReason(int reason)
     { double t0 = TkWaylandPerfNow();
       if (clipWinPtr->privatePtr->clipDirty) {
           tkwlPerfFlushClipDirty++;
-          updateClipRects(clipWinPtr, glfwWindow);
+          { double tu=TkWaylandPerfNow();
+            updateClipRects(clipWinPtr, glfwWindow);
+            tkwlPerfTimeUpdateClip += TkWaylandPerfNow()-tu; }
           clipWinPtr->privatePtr->clipDirty = 0;
       }
       if (clipWinPtr->privatePtr->clipRectCount == 0) {
@@ -1121,10 +1126,9 @@ TkWaylandFlushOpenFrameReason(int reason)
       }
       if (!useScissor) {
           tkwlPerfMaskDraws++;
-          /* Mask VBO embeds boundsRect in its outside rects, and
-           * boundsRect changes no longer set clipDirty. */
-          clipWinPtr->privatePtr->clipDirty = 1;
-          tkWaylandDrawClipMask(clipWinPtr, glfwWindow);
+          { double tm=TkWaylandPerfNow();
+            tkWaylandDrawClipMask(clipWinPtr, glfwWindow);
+            tkwlPerfTimeMaskDraw += TkWaylandPerfNow()-tm; }
       } else {
           tkwlPerfScissorFlushes++;
       }
@@ -2334,6 +2338,7 @@ TkWaylandDestroyWindow(GLFWwindow *glfwWindow)
 static void
 TkWaylandSetDrawScissor(NVGcontext *vg, TkWindow *winPtr)
 {
+    double t0 = TkWaylandPerfNow();
     float x0 = 0, y0 = 0;
     float x1 = Tk_Width(winPtr), y1 = Tk_Height(winPtr);
     if (winPtr->privatePtr) {
@@ -2358,6 +2363,7 @@ TkWaylandSetDrawScissor(NVGcontext *vg, TkWindow *winPtr)
     if (x1 < x0) x1 = x0;
     if (y1 < y0) y1 = y0;
     nvgScissor(vg, x0, y0, x1 - x0, y1 - y0);
+    tkwlPerfTimeScissor += TkWaylandPerfNow() - t0;
 }
 
 /*
@@ -2444,6 +2450,7 @@ TkWaylandBeginDrawImpl(
             && Tk_IsMapped(openFrame.clipWinPtr)
             && openFrame.clipWinPtr->changes.x == openFrame.childX
             && openFrame.clipWinPtr->changes.y == openFrame.childY) {
+        double tf = TkWaylandPerfNow();
         dcPtr->vg = openFrame.vg;
         dcPtr->drawable = drawable;
         dcPtr->glfwWindow = openFrame.glfwWindow;
@@ -2458,6 +2465,7 @@ TkWaylandBeginDrawImpl(
         TkWaylandSetDrawScissor(dcPtr->vg, openFrame.clipWinPtr);
         openFrame.draws++;
         tkwlPerfBeginFolded++;
+        tkwlPerfTimeBeginFast += TkWaylandPerfNow() - tf;
         return TCL_OK;
     }
     TkWindow *childPtr = TkWaylandTkWindowFromDrawable(drawable);

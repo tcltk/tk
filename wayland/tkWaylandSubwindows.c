@@ -986,6 +986,8 @@ void tkWaylandDrawClipMask(
      */
     glClearDepthf(0.5f);
     glClear(GL_DEPTH_BUFFER_BIT);
+    glClearDepthf(0.5f);
+    glClear(GL_DEPTH_BUFFER_BIT);
     /* Get the framebuffer size to save in the fbSize uniform. */
     int fbWidth;
     int fbHeight;
