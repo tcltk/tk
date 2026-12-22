@@ -632,8 +632,9 @@ proc ::tk::TextClosestGap {w x y} {
 	    }
 	    # $pos is the start of a multi-character cluster: the gap after
 	    # this cluster is $cend, NOT "$pos + 1 char" which would land
-	    # inside the cluster (on a combining mark).
-	    if {$before} {
+	    # inside the cluster (on a combining mark). After the last cluster
+	    # of a wrapped line this gap is on the next line.
+	    if {$before || [$w compare $cend > "$pos display lineend"]} {
 		return $pos
 	    }
 	    return $cend

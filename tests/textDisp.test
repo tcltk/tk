@@ -7202,6 +7202,59 @@ test textDisp-53r.4 {-spacemode trim: a line break after each character} -setup 
 } -cleanup {
     destroy .f1
 } -result 6
+
+# The text consists of $n times $cluster, in display lines with three clusters.
+proc textWithClusters {cluster n} {
+    set width [expr {[font measure $::fixedFont [string repeat $cluster 7]]/2}]
+    text .t1 -font $::fixedFont -wrap char -padx 0 -borderwidth 0 -highlightthickness 0
+    place .t1 -x 0 -y 0 -width $width -height 100
+    .t1 insert end [string repeat $cluster $n]
+    update
+}
+# Evaluate $script for several clusters: one character, a character with a combining
+# mark, an ideograph, an emoji, a flag, and an emoji sequence. The text has $n clusters,
+# and $x,$y is at the right of its first display line.
+proc forEachCluster {n script} {
+    set res {}
+    foreach cluster [list a e\u0301 \u4f60 \U1f600 \U1f1eb\U1f1f7 \U1f468\u200d\U1f469] {
+	textWithClusters $cluster $n
+	set x [winfo width .t1]
+	lassign [.t1 dlineinfo 1.0] - y - height
+	incr y [expr {$height/2}]
+	lappend res [eval $script]
+	destroy .t1
+    }
+    return $res
+}
+test textDisp-53r.5 {position at the right of a wrapped line is its last cluster} -body {
+    forEachCluster 5 {
+	expr {[.t1 count -chars 1.0 @$x,$y] / double([string length $cluster])}
+    }
+} -cleanup {
+    destroy .t1
+} -result {2.0 2.0 2.0 2.0 2.0 2.0}
+test textDisp-53r.6 {position below a wrapped line is its last cluster} -body {
+    forEachCluster 60 {
+	expr {fmod([.t1 count -chars 1.0 @$x,1000] / double([string length $cluster]), 3)}
+    }
+} -cleanup {
+    destroy .t1
+} -result {2.0 2.0 2.0 2.0 2.0 2.0}
+test textDisp-53r.7 {insertion at the right of a wrapped line does not split a character} -body {
+    forEachCluster 5 {
+	.t1 insert @$x,$y |
+	expr {[.t1 get 1.0 end-1c] eq "[string repeat $cluster 2]|[string repeat $cluster 3]"}
+    }
+} -cleanup {
+    destroy .t1
+} -result {1 1 1 1 1 1}
+test textDisp-53r.8 {a click at the right of a wrapped line stays on this line} -body {
+    forEachCluster 5 {
+	expr {[.t1 count -chars 1.0 [tk::TextClosestGap .t1 $x $y]] / double([string length $cluster])}
+    }
+} -cleanup {
+    destroy .t1
+} -result {2.0 2.0 2.0 2.0 2.0 2.0}
 test textDisp-53r.12 {undo of several insertions at the top of the view} -setup {
     text .t1 -font $fixedFont -width 20 -height 4 -undo 1 -autoseparators 0
     pack .t1

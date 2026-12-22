@@ -1360,6 +1360,25 @@ GetBaseChars(
 #endif
 }
 
+/*
+ * Offset of the last character of a char chunk, or of the last cluster if it ends with one.
+ */
+
+static int
+LastCharOffset(
+    const TkTextDispChunk *chunkPtr)
+{
+    const CharInfo *ciPtr = (const CharInfo *)chunkPtr->clientData;
+    const char *chars = GetBaseChars(chunkPtr) + ciPtr->baseOffset;
+    size_t offset = chunkPtr->numBytes - 1;
+
+    /* The chunk may count a newline or trimmed spaces, which are not in the string. */
+    if ((Tcl_Size)offset < ciPtr->numBytes && (chars[offset] & 0x80)) {
+	mojibake_grapheme_prev(chars, ciPtr->numBytes, ciPtr->numBytes, &offset);
+    }
+    return offset;
+}
+
 static char
 GetLastCharInChunk(
     const TkTextDispChunk *chunkPtr)
@@ -13049,6 +13068,7 @@ TkTextPixelIndex(
     DLine *currDLinePtr;
     TkTextDispChunk *currChunkPtr;
     int nearby = 0;
+    int byteOffset;
     Tcl_Size epoch;
 
     /*
@@ -13148,7 +13168,11 @@ TkTextPixelIndex(
 		dInfoPtr->currChunkPtr = NULL;
 		*indexPtr = dlPtr->index;
 		assert(dlPtr->byteCount > 0);
-		TkrTextIndexForwBytes(textPtr, indexPtr, dlPtr->byteCount - 1, indexPtr);
+		byteOffset = dlPtr->byteCount - 1;
+		if (dlPtr->lastChunkPtr && IsCharChunk(dlPtr->lastChunkPtr)) {
+		    byteOffset += LastCharOffset(dlPtr->lastChunkPtr) + 1 - dlPtr->lastChunkPtr->numBytes;
+		}
+		TkrTextIndexForwBytes(textPtr, indexPtr, byteOffset, indexPtr);
 		return NULL;
 	    }
 	}
@@ -14076,7 +14100,7 @@ CharMeasureProc(
 
 	if (x < left || x >= right) {
 	    /* Beside the line: its end is left of a right-to-left paragraph. */
-	    return ((x < left) == dlPtr->rtlParagraph) ? (Tcl_Size) chunkPtr->numBytes - 1 : 0;
+	    return ((x < left) == dlPtr->rtlParagraph) ? LastCharOffset(chunkPtr) : 0;
 	}
 
 	/* Back to the logical order of the chunk. */
@@ -14084,7 +14108,7 @@ CharMeasureProc(
 		? chunkPtr->visualX + chunkPtr->width - 1 - x : x - chunkPtr->visualX);
     }
     assert(chunkPtr->dlPtr->index.textPtr);
-    return CharChunkMeasureChars(chunkPtr, NULL, 0, 0, chunkPtr->numBytes - 1, chunkPtr->x, x,
+    return CharChunkMeasureChars(chunkPtr, NULL, 0, 0, LastCharOffset(chunkPtr), chunkPtr->x, x,
 	    chunkPtr->dlPtr->index.textPtr->spaceMode, 0, NULL);
 }
 
