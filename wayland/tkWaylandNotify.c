@@ -63,6 +63,7 @@
 /* Pointer cache - defined in tkWaylandMouseEvent.c */
 extern int tkWaylandLastRootX;
 extern int tkWaylandLastRootY;
+extern int tkWaylandPointerEmulated;
 
 #include <unistd.h>
 #include <errno.h>
@@ -1323,6 +1324,8 @@ TkWaylandCursorEnterCallback(
 
     if (entered) {
         target = TkWaylandPointerTarget((int) xpos, (int) ypos, (Tk_Window) winPtr);
+	TkWaylandUpdatePointerState((int) xpos, (int) ypos, (int) xpos,
+		(int) ypos, glfwButtonState | glfwModifierState, winPtr);
     }
 
     /*
@@ -1397,8 +1400,13 @@ TkWaylandCursorPosCallback(
 
     /*
      * The toplevel coordinates are the same as the root coordinates since
-     * every toplevel is treated as having position (0, 0).
+     * every toplevel is treated as having position (0, 0).  Record them
+     * and the toplevel for XQueryPointer and Tk_CoordsToWindow.
      */
+
+    tkWaylandPointerEmulated = 0;
+    TkWaylandUpdatePointerState((int) xpos, (int) ypos, (int) xpos,
+	    (int) ypos, glfwButtonState | glfwModifierState, winPtr);
     Tk_UpdatePointer(TkWaylandPointerTarget((int) xpos, (int) ypos,
 				       (Tk_Window) winPtr), (int) xpos, (int) ypos,
 		     glfwButtonState | glfwModifierState);

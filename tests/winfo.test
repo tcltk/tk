@@ -210,6 +210,10 @@ test winfo-4.10 {"winfo containing": -displayof a window which does not contain 
     wm geometry .t +0+0
     update
     raise .t
+    # On Wayland the root coordinates are those of the toplevel under the
+    # pointer.
+    event generate .t <Motion> -warp 1 -x 10 -y 10
+    update
     lmap w {.t.f1 .t.f2 .t.f2.f} {
 	winfo containing -displayof .t.f1 \
 		[expr {[winfo rootx $w] + 10}] [expr {[winfo rooty $w] + 10}]
