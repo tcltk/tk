@@ -207,16 +207,17 @@ void createClipShaders(TkWindow *winPtr) {
  *
  * tkWaylandInvalidateClipRects --
  *
- *	Marks the clipping rectangles for a window and its ancestors and
- *	siblings as dirty, forcing them to be recomputed before the next
- *	draw.  This should be called whenever the window's geometry or
- *	stacking order changes.
+ *	Marks the clipping rectangles for a window, its descendants, its
+ *	ancestors, and its siblings and their descendants as dirty, forcing
+ *	them to be recomputed before the next draw.  This should be called
+ *	whenever the window's geometry or stacking order changes.
  *
  * Results:
  *	None.
  *
  * Side effects:
- *	Sets the clipDirty flag on winPtr, its ancestors, and its siblings.
+ *	Sets the clipDirty flag on winPtr, its descendants, its ancestors,
+ *	and its siblings and their descendants.
  *
  *----------------------------------------------------------------------
  */
@@ -237,10 +238,14 @@ tkWaylandInvalidateClipRects(TkWindow *winPtr)
         if (Tk_IsTopLevel(parent)) break;
         parent = parent->parentPtr;
     }
+    /*
+     * The siblings are clipped around winPtr, and so are their descendants,
+     * which are clipped around the higher siblings of their ancestors.
+     */
     if (winPtr->parentPtr) {
         for (TkWindow *sib = winPtr->parentPtr->childList; sib; sib = sib->nextPtr) {
-            if (sib != winPtr && sib->privatePtr) {
-                sib->privatePtr->clipDirty = 1;
+            if (sib != winPtr) {
+                tkWaylandInvalidateClipRectsForTree(sib);
             }
         }
     }
@@ -872,10 +877,16 @@ void updateClipRects(
             }
         }
     }
-    /* Add clipRects for non-toplevel siblings higher in the stacking order
-     * that overlap the window . */
-    if (!Tk_IsTopLevel(winPtr)) {
-        for (TkWindow *sibPtr = winPtr->nextPtr;
+    /*
+     * Add clipRects for non-toplevel siblings higher in the stacking order
+     * that overlap the window, both the siblings of the window itself and
+     * those of each of its ancestors below the toplevel: a window placed
+     * over the parent of a text widget hides that text widget too.
+     */
+    for (TkWindow *ancPtr = winPtr;
+	 ancPtr != NULL && !Tk_IsTopLevel(ancPtr);
+	 ancPtr = ancPtr->parentPtr) {
+        for (TkWindow *sibPtr = ancPtr->nextPtr;
 	     sibPtr != NULL;
 	     sibPtr = sibPtr->nextPtr) {
 	    if (!Tk_IsTopLevel(sibPtr) &&

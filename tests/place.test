@@ -584,6 +584,28 @@ test place-14.1 {memory leak testing} -constraints memory -setup {
     rename stress {}
 } -result {0 0 0}
 
+test place-15.1 {a placed window hides the children of a lower sibling} -constraints {
+    testpixel
+} -setup {
+    destroy .t
+    toplevel .t
+    wm geometry .t +0+0
+} -body {
+    frame .t.f -width 160 -height 120
+    place [frame .t.f.f -width 160 -height 120 -background green] -x 0 -y 0
+    pack .t.f -padx 12 -pady 12
+    frame .t.l -width 60 -height 40 -background red
+    place .t.l -x 4 -y 4
+    update
+    # Draw the child of the lower sibling again, after the red frame.
+    .t.f.f configure -background blue
+    update
+    # A point of the red frame which lies over that child.
+    testpixel .t.l 50 30
+} -cleanup {
+    destroy .t
+} -result #ff0000
+
 #
 # TESTFILE CLEANUP
 #
