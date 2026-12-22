@@ -82,7 +82,7 @@ static long tkwlPerfPixmapFrames, tkwlPerfPresents, tkwlPerfSwaps;
 static long tkwlPerfSwapThrottled, tkwlPerfMaskDraws, tkwlPerfDrawsFlushed;
 static double tkwlPerfTimeBegin, tkwlPerfTimeMask, tkwlPerfTimeEndFrame;
 static double tkwlPerfTimeRender, tkwlPerfTimeClipRect, tkwlPerfTimeApplyGC;
-static double tkwlPerfTimeUpdateClip, tkwlPerfTimeScissor, tkwlPerfTimeBeginFast, tkwlPerfTimeMaskDraw;
+static double tkwlPerfTimeUpdateClip, tkwlPerfTimeScissor, tkwlPerfTimeBeginFast, tkwlPerfTimeMaskDraw, tkwlPerfTimeBlit, tkwlPerfTimeSwap, tkwlPerfTimeBlitCall, tkwlPerfTimeFinish;
 long tkwlPerfInvalidateCalls;
 static long tkwlPerfClipRectCalls, tkwlPerfClipRectSkippedFlush;
 static long tkwlPerfFlushClipDirty, tkwlPerfFlushZeroRects, tkwlPerfTotalClipRects;
@@ -121,12 +121,12 @@ TkWaylandPerfPrint(void)
             tkwlPerfTimeRender*1e3, tkwlPerfTimeClipRect*1e3);
     fprintf(stderr, "[tkwl-perf] clipRectCalls=%ld skippedFlush=%ld "
             "flushClipDirty=%ld flushZeroRects=%ld avgClipRects=%.2f "
-            "scissorFlushes=%ld updateClip_ms=%.1f invalidateCalls=%ld scissor_ms=%.1f beginFast_ms=%.1f maskDraw_ms=%.1f\n",
+            "scissorFlushes=%ld updateClip_ms=%.1f invalidateCalls=%ld scissor_ms=%.1f beginFast_ms=%.1f maskDraw_ms=%.1f blit_ms=%.1f swap_ms=%.1f blitCall_ms=%.1f finish_ms=%.1f\n",
             tkwlPerfClipRectCalls, tkwlPerfClipRectSkippedFlush,
             tkwlPerfFlushClipDirty, tkwlPerfFlushZeroRects,
             tkwlPerfFlushTotal?(double)tkwlPerfTotalClipRects/tkwlPerfFlushTotal:0,
             tkwlPerfScissorFlushes, tkwlPerfTimeUpdateClip*1e3,
-            tkwlPerfInvalidateCalls, tkwlPerfTimeScissor*1e3, tkwlPerfTimeBeginFast*1e3, tkwlPerfTimeMaskDraw*1e3);
+            tkwlPerfInvalidateCalls, tkwlPerfTimeScissor*1e3, tkwlPerfTimeBeginFast*1e3, tkwlPerfTimeMaskDraw*1e3, tkwlPerfTimeBlit*1e3, tkwlPerfTimeSwap*1e3, tkwlPerfTimeBlitCall*1e3, tkwlPerfTimeFinish*1e3);
 }
 static void
 TkWaylandPerfInit(void)
@@ -134,6 +134,15 @@ TkWaylandPerfInit(void)
     static int done = 0;
     if (!done) { done = 1; atexit(TkWaylandPerfPrint); }
 }
+
+/* Shape AA fringe is expensive on software GL; off unless opted in. */
+static int TkWaylandShapeAA(void)
+{
+    static int aa = -1;
+    if (aa < 0) aa = getenv("TK_WAYLAND_AA") != NULL;
+    return aa;
+}
+
 /* glfwMakeContextCurrent is a no-op cost we can skip when already current. */
 static inline void
 TkWaylandMakeCurrent(GLFWwindow *window)
@@ -302,8 +311,9 @@ static glfwTkInfo* createGlfwTkInfo(
 	.nextPtr = glfwTkInfoList};
     glfwTkInfoList = infoPtr;
 
-    infoPtr->vg = nvgCreateGLES3(NVG_ANTIALIAS
-				  | NVG_STENCIL_STROKES);
+    infoPtr->vg = nvgCreateGLES3(
+        (getenv("TK_WAYLAND_NO_AA") ? 0 : NVG_ANTIALIAS)
+        | NVG_STENCIL_STROKES);
     if (!infoPtr->vg) {
         DEBUG_LOG("createGlfwTkInfo: nvgCreateGLES3() failed");
         glfwDestroyWindow(glfwWindow);
@@ -1228,16 +1238,26 @@ static int renderFBO(
     { double t0=TkWaylandPerfNow();
       TkWaylandFlushOpenFrameReason(TKWL_FLUSH_PRESENT);
       tkwlPerfTimeRender += TkWaylandPerfNow()-t0; }
+    double tblit=TkWaylandPerfNow();
     TkWaylandMakeCurrent(glfwWindow);
     /* Blit exactly the backing store; its size is authoritative. */
     nvgImageSize(infoPtr->vg, fb->image, &fbW, &fbH);
     if (fbW<=0||fbH<=0) return 1;
     glBindFramebuffer(GL_READ_FRAMEBUFFER, fb->fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    glBlitFramebuffer(0,0,fbW,fbH,0,0,fbW,fbH,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+    { static int once=0;
+      if (!once && getenv("TK_WAYLAND_PERF")) { once=1;
+        fprintf(stderr,"[tkwl-perf] renderer=%s fb=%dx%d\n",
+            (const char*)glGetString(GL_RENDERER), fbW, fbH); }
+      double tb=TkWaylandPerfNow();
+      glBlitFramebuffer(0,0,fbW,fbH,0,0,fbW,fbH,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+      tkwlPerfTimeBlitCall += TkWaylandPerfNow()-tb; }
     if (!isGlfwWindowValid(glfwWindow)) return 1;
     if (!glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) return 1;
-    glfwSwapBuffers(glfwWindow);
+    { double tsw=TkWaylandPerfNow();
+      glfwSwapBuffers(glfwWindow);
+      tkwlPerfTimeSwap += TkWaylandPerfNow()-tsw; }
+    tkwlPerfTimeBlit += TkWaylandPerfNow()-tblit;
     tkwlPerfSwaps++;
     if (slot < swapTimeCount) swapTimes[slot].lastSwap=glfwGetTime();
     return 1;
@@ -2458,6 +2478,7 @@ TkWaylandBeginDrawImpl(
         TkWaylandMakeCurrent(openFrame.glfwWindow);
         nvgResetTransform(dcPtr->vg);
         nvgSave(dcPtr->vg);
+        nvgShapeAntiAlias(dcPtr->vg, TkWaylandShapeAA());
         { double t0=TkWaylandPerfNow();
           TkWaylandApplyGC(dcPtr->vg, gc);
           tkwlPerfTimeApplyGC += TkWaylandPerfNow()-t0; }
@@ -2593,6 +2614,7 @@ TkWaylandBeginDrawImpl(
             dcPtr->glfwWindow = glfwWindow;
             dcPtr->winPtr = childPtr;
             nvgSave(dcPtr->vg);
+        nvgShapeAntiAlias(dcPtr->vg, TkWaylandShapeAA());
             { double t0=TkWaylandPerfNow(); TkWaylandApplyGC(dcPtr->vg,gc);
               tkwlPerfTimeApplyGC+=TkWaylandPerfNow()-t0; }
             nvgTranslate(dcPtr->vg, x, y);
@@ -2616,6 +2638,7 @@ TkWaylandBeginDrawImpl(
      * would pop BeginFrame's save and corrupt the next folded draw.
      */
     nvgSave(dcPtr->vg);
+        nvgShapeAntiAlias(dcPtr->vg, TkWaylandShapeAA());
     /*
      * Same thread, different interpreter: the previous frame belongs
      * to another interp and must not absorb this draw.
