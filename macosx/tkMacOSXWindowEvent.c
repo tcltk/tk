@@ -1435,6 +1435,8 @@ static const char *const accentNames[] = {
     // The context is also released in TkWmDeadWindow.
     CGContextRelease(self.tkLayerBitmapContext);
     self.tkLayerBitmapContext = newCtx;
+    // A pending update would show this black bitmap before Tk draws into it.
+    Tcl_CancelIdleCall(TkMacOSXUpdateViewIdleTask, self);
 }
 
 /*Add support for accessibility in TKContentView.*/
