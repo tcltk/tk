@@ -496,7 +496,7 @@ static Tcl_Obj *	TextGetText(TkText *textPtr, const TkTextIndex *index1,
 			    Tcl_Size maxBytes, int visibleOnly, int includeHyphens);
 static void		GenerateEvent(TkSharedText *sharedTextPtr, const char *type);
 static void		RunAfterSyncCmd(void *clientData);
-static void		UpdateModifiedFlag(TkSharedText *sharedTextPtr, int flag);
+static void		UpdateModifiedFlag(TkSharedText *sharedTextPtr, int editCount);
 static Tcl_Obj *	MakeEditInfo(Tcl_Interp *interp, TkText *textPtr, Tcl_Obj *arrayPtr);
 static Tcl_Obj *	GetEditInfo(Tcl_Interp *interp, TkText *textPtr, Tcl_Obj *option);
 static unsigned		TextSearchIndexInLine(const SearchSpec *searchSpecPtr, TkTextLine *linePtr,
@@ -949,17 +949,9 @@ TkTextPushUndoToken(
     void *token,
     size_t byteSize)
 {
-    TkTextUndoAction action;
-
     assert(sharedTextPtr);
     assert(sharedTextPtr->undoStack);
     assert(token);
-
-    action = ((TkTextUndoToken *) token)->undoType->action;
-
-    if (action == TK_TEXT_UNDO_INSERT || action == TK_TEXT_UNDO_DELETE) {
-	sharedTextPtr->insertDeleteUndoTokenCount += 1;
-    }
 
     PushRetainedUndoTokens(sharedTextPtr);
     sharedTextPtr->lastUndoTokenType = ((TkTextUndoToken *) token)->undoType->action;
@@ -3502,13 +3494,12 @@ ClearText(
     sharedTextPtr->isAltered = false;
     sharedTextPtr->isModified = false;
     sharedTextPtr->isIrreversible = false;
-    sharedTextPtr->userHasSetModifiedFlag = false;
+    sharedTextPtr->modifiedIsFixed = false;
     sharedTextPtr->haveToSetCurrentMark = false;
-    sharedTextPtr->undoLevel = 0;
+    sharedTextPtr->modifiedCount = 0;
     sharedTextPtr->pushSeparator = false;
     sharedTextPtr->imageCount = 0;
     sharedTextPtr->tree = TkBTreeCreate(sharedTextPtr, oldEpoch + 1);
-    sharedTextPtr->insertDeleteUndoTokenCount = 0;
 
     if (clearTags) {
 	sharedTextPtr->tagInfoSize = 0;
@@ -4204,7 +4195,6 @@ TkConfigureText(
 		    TextUndoFreeCallback,
 		    TextUndoStackContentChangedCallback);
 	    TkTextUndoSetContext(sharedTextPtr->undoStack, sharedTextPtr);
-	    sharedTextPtr->undoLevel = 0;
 	    sharedTextPtr->pushSeparator = false;
 	    sharedTextPtr->isIrreversible = false;
 	    sharedTextPtr->isAltered = false;
@@ -5259,6 +5249,7 @@ InsertChars(
     TkTextIndex startIndex;
     const char *text = string;
     char textBuf[4096];
+    int pushToken = 1;
 
     assert(textPtr);
     assert(length > 0);
@@ -5311,7 +5302,6 @@ InsertChars(
     if (undoInfoPtr) {
 	const TkTextUndoSubAtom *subAtom;
 	int triggerStackEvent = 0;
-	int pushToken;
 
 	assert(undoInfo.byteSize == 0);
 
@@ -5341,7 +5331,7 @@ InsertChars(
 
     *index2Ptr = *index1Ptr;
     *index1Ptr = startIndex;
-    UpdateModifiedFlag(sharedTextPtr, 1);
+    UpdateModifiedFlag(sharedTextPtr, pushToken);
     TkTextUpdateAlteredFlag(sharedTextPtr);
     SetNewTopPosition(sharedTextPtr, textPtr, textPosition, viewUpdate);
 
@@ -5525,6 +5515,9 @@ TextUndoRedoCallback(
 	undoInfo.byteSize = atom->size;
 	token->undoType->undoProc(sharedTextPtr, &undoInfo, redoInfoPtr, atom->redo);
 
+	if (isInsert || isDelete) {
+	    sharedTextPtr->modifiedCount += atom->redo ? 1 : -1;
+	}
 	if (token->undoType->action == TK_TEXT_UNDO_TAG) {
 	    eventuallyRepick = 1;
 	}
@@ -5534,13 +5527,6 @@ TextUndoRedoCallback(
 		 * We are re-using a token, this is possible because the current undo token
 		 * will expire after this action.
 		 */
-		if (!subAtom->redo) {
-		    if (token->undoType->action == TK_TEXT_UNDO_INSERT
-			    || token->undoType->action == TK_TEXT_UNDO_DELETE) {
-			assert(sharedTextPtr->insertDeleteUndoTokenCount > 0);
-			sharedTextPtr->insertDeleteUndoTokenCount -= 1;
-		    }
-		}
 		if (token->undoType->destroyProc) {
 		    /* We need a balanced call of perform/destroy. */
 		    token->undoType->destroyProc(sharedTextPtr, (TkTextUndoToken *)subAtom->item, 1);
@@ -5691,13 +5677,6 @@ TextUndoFreeCallback(
      */
 
     if (token) {
-	TkTextUndoAction action = token->undoType->action;
-
-	if (action == TK_TEXT_UNDO_INSERT || action == TK_TEXT_UNDO_DELETE) {
-	    TkSharedText *sharedTextPtr = (TkSharedText *) TkTextUndoGetContext(stack);
-	    assert(sharedTextPtr->insertDeleteUndoTokenCount > 0);
-	    sharedTextPtr->insertDeleteUndoTokenCount -= 1;
-	}
 	if (token->undoType->destroyProc) {
 	    token->undoType->destroyProc((TkSharedText *)TkTextUndoGetContext(stack), (TkTextUndoToken *)subAtom->item, 0);
 	}
@@ -5937,6 +5916,7 @@ DeleteIndexRange(
     TkTextLine *lastLinePtr;
     TkTextSegment *boundSegPtr1, *boundSegPtr2;
     int deleteLastLineMarks = 0;
+    int pushToken = 1;
 
     if (!sharedTextPtr) {
 	sharedTextPtr = textPtr->sharedTextPtr;
@@ -6120,6 +6100,8 @@ DeleteIndexRange(
 			    && TkBTreeJoinUndoDelete((TkTextUndoToken *)subAtom->item, subAtom->size,
 				    undoInfo.token, undoInfo.byteSize))) {
 		TkTextPushUndoToken(sharedTextPtr, undoInfo.token, undoInfo.byteSize);
+	    } else {
+		pushToken = 0;
 	    }
 	    sharedTextPtr->prevUndoStartIndex =
 		    ((TkTextUndoTokenRange *) undoInfo.token)->startIndex;
@@ -6127,6 +6109,7 @@ DeleteIndexRange(
 	    /* stack has changed anyway, but TkBTreeJoinUndoDelete didn't trigger */
 	    sharedTextPtr->undoStackEvent = true;
 	} else {
+	    sharedTextPtr->modifiedIsFixed = true; /* this deletion cannot be undone */
 	    assert(undoInfo.token->undoType->destroyProc);
 	    undoInfo.token->undoType->destroyProc(sharedTextPtr, undoInfo.token, 0);
 	    Tcl_Free(undoInfo.token);
@@ -6136,7 +6119,7 @@ DeleteIndexRange(
 	sharedTextPtr->lastEditMode = TK_TEXT_EDIT_DELETE;
     }
 
-    UpdateModifiedFlag(sharedTextPtr, 1);
+    UpdateModifiedFlag(sharedTextPtr, pushToken);
     TkTextUpdateAlteredFlag(sharedTextPtr);
     SetNewTopPosition(sharedTextPtr, textPtr, textPosition, viewUpdate);
 
@@ -9294,13 +9277,13 @@ TextEditCmd(
 	sharedTextPtr->isModified = setModified;
 
 	/*
-	 * Setting the flag to 'false' is clearing the user's decision.
+	 * Setting the flag to 'false' is clearing the user's decision. The next
+	 * undo token must not be joined with the ones before the unmodified state.
 	 */
 
-	sharedTextPtr->userHasSetModifiedFlag = setModified;
-	if (sharedTextPtr->undoStack) {
-	    sharedTextPtr->undoLevel = TkTextUndoGetCurrentUndoStackDepth(sharedTextPtr->undoStack);
-	}
+	sharedTextPtr->modifiedIsFixed = setModified;
+	sharedTextPtr->modifiedCount = 0;
+	sharedTextPtr->lastUndoTokenType = -1;
 
 	/*
 	 * Only issue the <<Modified>> event if the flag actually changed.
@@ -9386,7 +9369,6 @@ TextEditCmd(
 		 */
 		ClearRetainedUndoTokens(sharedTextPtr);
 		TkTextUndoClearStack(sharedTextPtr->undoStack);
-		sharedTextPtr->undoLevel = 0;
 		sharedTextPtr->pushSeparator = false;
 		sharedTextPtr->isAltered = false;
 		sharedTextPtr->isIrreversible = false;
@@ -9413,7 +9395,6 @@ TextEditCmd(
 		    /* The retained undo tokens belong to the undo stack. */
 		    ClearRetainedUndoTokens(sharedTextPtr);
 		    TkTextUndoClearUndoStack(sharedTextPtr->undoStack);
-		    sharedTextPtr->undoLevel = 0;
 		    sharedTextPtr->pushSeparator = false;
 		    sharedTextPtr->isAltered = false;
 		    sharedTextPtr->isIrreversible = false;
@@ -10205,7 +10186,9 @@ GenerateEvent(
  *
  * UpdateModifiedFlag --
  *
- *	Updates the modified flag of the text widget.
+ *	Updates the modified flag of the text widget. 'editCount' is 1 for an
+ *	insertion or a deletion, and 0 if its undo token has been joined with
+ *	the previous one. Undo and redo are counted by TextUndoRedoCallback.
  *
  * Results:
  *	None
@@ -10219,23 +10202,18 @@ GenerateEvent(
 static void
 UpdateModifiedFlag(
     TkSharedText *sharedTextPtr,
-    int flag)
+    int editCount)
 {
     bool oldModifiedFlag = sharedTextPtr->isModified;
 
-    if (flag) {
-	sharedTextPtr->isModified = true;
-    } else if (sharedTextPtr->undoStack && !sharedTextPtr->userHasSetModifiedFlag) {
-	if (sharedTextPtr->insertDeleteUndoTokenCount > 0) {
-	    sharedTextPtr->isModified = true;
-	} else {
-	    unsigned undoDepth = TkTextUndoGetCurrentUndoStackDepth(sharedTextPtr->undoStack);
-	    sharedTextPtr->isModified = (undoDepth > 0 && undoDepth == sharedTextPtr->undoLevel);
-	}
+    if (editCount > 0 && sharedTextPtr->modifiedCount < 0) {
+	/* The unmodified state was on the redo stack, which has been cleared. */
+	sharedTextPtr->modifiedIsFixed = true;
     }
+    sharedTextPtr->modifiedCount += editCount;
+    sharedTextPtr->isModified = sharedTextPtr->modifiedIsFixed || sharedTextPtr->modifiedCount != 0;
 
     if (oldModifiedFlag != sharedTextPtr->isModified) {
-	sharedTextPtr->userHasSetModifiedFlag = false;
 	GenerateEvent(sharedTextPtr, "Modified");
     }
 }

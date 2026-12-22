@@ -9526,6 +9526,154 @@ test text-47r.4 {insert and replace: an empty tagList gives no tags} -setup {
 
 unset -nocomplain rtlWord
 
+# The modified flag is false whenever undo or redo is going back to the state in
+# which this flag has been cleared, as in the legacy implementation.
+test text-48r.1 {edit modified: undo and redo of a change} -setup {
+    destroy .t
+    text .t -undo 1
+} -body {
+    .t insert end "content\n"
+    .t edit reset
+    .t edit modified 0
+    .t insert end x
+    set res [.t edit modified]
+    .t edit undo
+    lappend res [.t edit modified]
+    .t edit redo
+    lappend res [.t edit modified]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res
+} -result {1 0 1}
+test text-48r.2 {edit modified: flag cleared between two changes} -setup {
+    destroy .t
+    text .t -undo 1
+} -body {
+    .t insert end a
+    .t edit separator
+    .t edit modified 0
+    .t delete 1.0
+    .t edit separator
+    set res [.t edit modified]
+    foreach cmd {undo undo redo redo} {
+	.t edit $cmd
+	lappend res [.t edit modified]
+    }
+    set res
+} -cleanup {
+    destroy .t
+    unset -nocomplain res cmd
+} -result {1 0 1 0 1}
+test text-48r.3 {edit modified: a new change replaces the unmodified state} -setup {
+    destroy .t
+    text .t -undo 1
+} -body {
+    .t insert end a
+    .t edit separator
+    .t edit modified 0
+    .t edit undo
+    .t insert end b
+    .t edit separator
+    set res [.t edit modified]
+    .t edit undo
+    lappend res [.t edit modified]
+    .t edit redo
+    lappend res [.t edit modified]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res
+} -result {1 1 1}
+test text-48r.4 {edit modified: typing goes on after the flag has been cleared} -setup {
+    destroy .t
+    text .t -undo 1
+} -body {
+    .t insert end a
+    .t edit modified 0
+    .t insert end b
+    .t edit undo
+    set res [list [.t get 1.0 end-1c] [.t edit modified]]
+    .t edit redo
+    lappend res [.t get 1.0 end-1c] [.t edit modified]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res
+} -result {{} 1 ab 1}
+test text-48r.5 {edit modified: the oldest change has been dropped from the stack} -setup {
+    destroy .t
+    text .t -undo 1 -maxundo 1 -autoseparators 0
+} -body {
+    .t edit modified 0
+    foreach ch {a b} {
+	.t insert end $ch
+	.t edit separator
+    }
+    .t edit undo
+    list [.t get 1.0 end-1c] [.t edit modified] [.t edit canundo]
+} -cleanup {
+    destroy .t
+    unset -nocomplain ch
+} -result {a 1 0}
+test text-48r.6 {edit modified: a deletion which is too big for the undo stack} -setup {
+    destroy .t
+    text .t -undo 1 -autoseparators 0
+} -body {
+    # The undo is not going back to the state before the deletion.
+    .t insert end [string repeat x 1000]
+    .t edit reset
+    .t insert 1.0 a
+    .t edit separator
+    .t edit modified 0
+    .t configure -maxundosize 100
+    .t delete 1.50 1.900
+    .t edit undo
+    list [.t get 1.0] [.t edit modified]
+} -cleanup {
+    destroy .t
+} -result {x 1}
+test text-48r.7 {edit modified: flag set by the user} -setup {
+    destroy .t
+    text .t -undo 1
+} -body {
+    .t edit modified 1
+    .t insert end a
+    .t edit undo
+    .t edit modified
+} -cleanup {
+    destroy .t
+} -result 1
+test text-48r.8 {edit modified: undo of successive deletions} -setup {
+    destroy .t
+    text .t -undo 1
+} -body {
+    .t insert end abc
+    .t edit reset
+    .t edit modified 0
+    .t delete 1.2
+    .t delete 1.1
+    .t edit undo
+    list [.t get 1.0 end-1c] [.t edit modified]
+} -cleanup {
+    destroy .t
+} -result {abc 0}
+test text-48r.9 {<<Modified>> events while typing, with undo and redo} -setup {
+    destroy .t
+    pack [text .t -undo 1]
+    .t insert end "content\n"
+    .t edit reset
+    .t edit modified 0
+    update
+    set res {}
+    bind .t <<Modified>> {lappend res [%W edit modified]}
+} -body {
+    foreach cmd {{insert end x} {insert end y} {edit undo} {edit redo} {edit undo}} {
+	.t {*}$cmd
+	update
+    }
+    set res
+} -cleanup {
+    destroy .t
+    unset -nocomplain res cmd
+} -result {1 0 1 0}
 
 # The arguments of the watch command for undo and redo: what is removed has a
 # position only before the removal.

@@ -1235,14 +1235,15 @@ typedef struct TkSharedText {
     bool isIrreversible;	/* Flag indicating the computed 'irreversible' flag. Value
 				 * 'true' can never change to 'false', except the widget will
 				 * be cleared, or the user is clearing. */
-    bool userHasSetModifiedFlag;/* Flag indicating if the user has set the 'modified' flag.
-				 * Value 'true' is superseding the computed value, but value
-				 * 'false' is only clearing to the initial state of this flag. */
+    bool modifiedIsFixed;	/* The 'modified' flag stays true until the user is clearing it: the
+				 * user has set this flag, or undo/redo cannot reach the unmodified
+				 * state anymore. */
     bool undoStackEvent;	/* Flag indicating whether <<UndoStack>> is already triggered. */
     bool pushSeparator;		/* Flag indicating whether a separator has to be pushed before next
 				 * insert/delete item. */
     bool undoTagging;		/* Global default value for TkTextTag::undo. */
-    size_t undoLevel;		/* The undo level which corresponds to the unmodified state. */
+    int modifiedCount;		/* Number of insert/delete undo tokens since the unmodified state,
+				 * negative if this state has been undone. */
     TkTextEditMode lastEditMode;/* Keeps track of what the last edit mode was. */
     int lastUndoTokenType;	/* Type of newest undo token on stack. */
     TkTextTag **undoTagList;	/* Array of tags, prepared for undo stack. */
@@ -1253,8 +1254,6 @@ typedef struct TkSharedText {
 				/* Array of undo entries for mark operations. */
     uint32_t undoMarkListCount;	/* Number of entries in array 'undoMarkList'. */
     uint32_t undoMarkListSize;	/* Size of array 'undoMarkList'. */
-    uint32_t insertDeleteUndoTokenCount;
-				/* Count number of tokens on undo stack for insert/delete actions. */
     TkTextUndoIndex prevUndoStartIndex;
 				/* Start index (left position) of previous undo operation; only for
 				 * 'insert' and 'delete'. */
