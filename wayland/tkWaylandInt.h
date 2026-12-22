@@ -329,6 +329,7 @@ typedef struct glfwTkInfo {
     NVGcontext *vg;
     unsigned int flags;
     struct glfwTkInfo *nextPtr;
+    GLuint clipVAO;		/* Clip mask VAO of this GL context. */
 } glfwTkInfo;
 
 /*
@@ -482,7 +483,6 @@ typedef struct TkWindowPrivate {
     clipRect *clipRectBuffer;
     int clipRectBufferSize;
     int clipRectCount;
-    GLuint clipVAO;
     GLuint clipVBO;
     GLuint clipShader;
     GLint fbSizeUniform;

@@ -3993,6 +3993,13 @@ WmForgetCmd(
 		~(TK_TOP_HIERARCHY|TK_TOP_LEVEL|TK_HAS_WRAPPER|TK_WIN_MANAGED);
 	Tk_ManageGeometry(frameWin, NULL, NULL);
 
+	/*
+	 * The new private data has no clip mask objects yet.  Without them
+	 * the frame is not clipped and paints over its children.  The flags
+	 * (above) must be cleared first, to find the containing toplevel.
+	 */
+	createClipShaders(winPtr);
+
 	/* The flags (above) must be cleared before calling TkMapTopFrame. */
 	TkMapTopFrame(frameWin);
     }

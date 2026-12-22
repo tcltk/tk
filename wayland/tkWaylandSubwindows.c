@@ -187,19 +187,14 @@ void createClipShaders(TkWindow *winPtr) {
     winPtr->privatePtr->fbSizeUniform = glGetUniformLocation(
         winPtr->privatePtr->clipShader, "fbSize");
 
-    /* Create the vertex array and buffer objects. */
-    glGenVertexArrays(1, &(winPtr->privatePtr->clipVAO));
+    /*
+     * Create the vertex buffer.  Buffers and programs are shared by all of
+     * our GL contexts, but vertex array objects are not, so the VAO belongs
+     * to the GLFW window, not to the Tk window: see tkWaylandDrawClipMask.
+     */
+
     glGenBuffers(1, &(winPtr->privatePtr->clipVBO));
 
-    /* Assign location 0 for passing vertices to the vertex shader. */
-    glBindVertexArray(winPtr->privatePtr->clipVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, winPtr->privatePtr->clipVBO);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), 0);
-
-    /* Restore GL defaults. */
-    glBindVertexArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
     winPtr->privatePtr->clipDirty = 1;
     winPtr->privatePtr->scrollScratchFBO = 0;
     winPtr->privatePtr->scrollScratchTex = 0;
@@ -1007,7 +1002,19 @@ void tkWaylandDrawClipMask(
     glUseProgram(winPtr->privatePtr->clipShader);
     glUniform2f(winPtr->privatePtr->fbSizeUniform,
 		(float)fbWidth, (float)fbHeight);
-    glBindVertexArray(winPtr->privatePtr->clipVAO);
+    /*
+     * A Tk window can move to another toplevel ("wm manage", "wm forget"),
+     * so bind its buffer to the VAO of the context we are drawing in now.
+     */
+
+    if (infoPtr->clipVAO == 0) {
+	glGenVertexArrays(1, &infoPtr->clipVAO);
+    }
+    glBindVertexArray(infoPtr->clipVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, winPtr->privatePtr->clipVBO);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), 0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
     /*
      * 6 vertices per rect (two triangles, no EBO) -- matches exactly what
      * updateClipRects allocates and uploads (vertices[6 * (clipRectCount +
