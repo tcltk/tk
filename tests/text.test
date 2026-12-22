@@ -9526,6 +9526,71 @@ test text-47r.4 {insert and replace: an empty tagList gives no tags} -setup {
 
 unset -nocomplain rtlWord
 
+
+# The arguments of the watch command for undo and redo: what is removed has a
+# position only before the removal.
+proc watchUndoRedo {w op index1 index2 info args} {
+    if {$op in {undo redo}} {
+	lappend ::watched [list $op $index1 $index2 [lindex $info 0]]
+    }
+}
+# Run $script in a text which contains two lines, then undo, redo and undo it.
+proc watchedUndoRedo {script args} {
+    destroy .t
+    set ::watched {}
+    pack [text .t -undo 1 {*}$args]
+    .t insert end "abc\ndef\n"
+    .t edit reset
+    uplevel 1 $script
+    .t watch -always watchUndoRedo
+    foreach cmd {undo redo undo} {
+	.t edit $cmd
+	update
+    }
+    return $::watched
+}
+test text-49r.1 {watch command: undo and redo of an embedded image} -setup {
+    image create photo im -width 5 -height 5
+} -body {
+    watchedUndoRedo {.t image create 1.1 -image im}
+} -cleanup {
+    destroy .t
+    image delete im
+    unset -nocomplain watched
+} -result {{undo 1.1 1.1 image} {redo 1.1 1.1 image} {undo 1.1 1.1 image}}
+test text-49r.2 {watch command: undo and redo of an embedded window} -body {
+    watchedUndoRedo {.t window create 1.1 -window [label .t.w -text hello]}
+} -cleanup {
+    destroy .t
+    unset -nocomplain watched
+} -result {{undo 1.1 1.1 window} {redo 1.1 1.1 window} {undo 1.1 1.1 window}}
+test text-49r.3 {watch command: undo and redo of a deletion with an embedded window} -body {
+    watchedUndoRedo {
+	.t window create 1.1 -window [label .t.w -text hello]
+	.t edit reset
+	.t delete 1.0 1.3
+    }
+} -cleanup {
+    destroy .t
+    unset -nocomplain watched
+} -result {{undo 1.0 1.3 delete} {redo 1.0 1.3 delete} {undo 1.0 1.3 delete}}
+test text-49r.4 {watch command: undo and redo of "mark set"} -body {
+    watchedUndoRedo {.t mark set m 1.1} -steadymarks 1
+} -cleanup {
+    destroy .t
+    unset -nocomplain watched
+} -result {{undo 1.1 1.1 {mark set}} {redo 1.1 1.1 {mark set}} {undo 1.1 1.1 {mark set}}}
+test text-49r.5 {watch command: undo and redo of "mark unset"} -body {
+    watchedUndoRedo {
+	.t mark set m 1.1
+	.t edit reset
+	.t mark unset m
+    } -steadymarks 1
+} -cleanup {
+    destroy .t
+    unset -nocomplain watched
+} -result {{undo 1.1 1.1 {mark unset}} {redo 1.1 1.1 {mark unset}} {undo 1.1 1.1 {mark unset}}}
+
 #
 # TESTFILE CLEANUP
 #

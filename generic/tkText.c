@@ -5468,13 +5468,19 @@ TextUndoRedoCallback(
 		|| token->undoType->action == TK_TEXT_REDO_DELETE;
 	int isInsert = token->undoType->action == TK_TEXT_UNDO_DELETE
 		|| token->undoType->action == TK_TEXT_REDO_INSERT;
+	/* What the action removes has a position only before the action. */
+	int isRemoval = isDelete
+		|| token->undoType->action == TK_TEXT_UNDO_IMAGE
+		|| token->undoType->action == TK_TEXT_UNDO_WINDOW
+		|| token->undoType->action == TK_TEXT_UNDO_MARK_SET;
+
+	if (isRemoval && sharedTextPtr->triggerWatchCmd) {
+	    TriggerWatchUndoRedo(sharedTextPtr, token, subAtom->redo, i == 0, peers, countPeers);
+	}
 
 	if (isInsert || isDelete) {
 	    const TkTextUndoTokenRange *range = (const TkTextUndoTokenRange *) token;
 
-	    if (isDelete && sharedTextPtr->triggerWatchCmd) {
-		TriggerWatchUndoRedo(sharedTextPtr, token, subAtom->redo, i == 0, peers, countPeers);
-	    }
 	    if (!textPosition) {
 		if (sharedTextPtr->numPeers > sizeof(textPosBuf)/sizeof(textPosBuf[0])) {
 		    textPosition = (TkTextPosition *)Tcl_Alloc(sizeof(textPosition[0])*sharedTextPtr->numPeers);
@@ -5549,7 +5555,7 @@ TextUndoRedoCallback(
 		TkTextPushUndoToken(sharedTextPtr, redoInfo.token, redoInfo.byteSize);
 	    }
 	}
-	if (!isDelete && sharedTextPtr->triggerWatchCmd) {
+	if (!isRemoval && sharedTextPtr->triggerWatchCmd) {
 	    TriggerWatchUndoRedo(sharedTextPtr, token, subAtom->redo, i == 0, peers, countPeers);
 	}
     }
