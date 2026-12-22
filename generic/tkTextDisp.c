@@ -119,18 +119,6 @@
  */
 
 /*
- * TK_EMULATE_DRAW_IN_CONTEXT:
- *
- *	Set where each char chunk is drawn alone, at its own x: see
- *	DrawCharsInContext. The font systems of aqua, Wayland and X11 (with
- *	bidi) draw a range of a string in its context.
- */
-
-#if defined(TK_DRAW_IN_CONTEXT) && defined(_WIN32)
-# define TK_EMULATE_DRAW_IN_CONTEXT
-#endif
-
-/*
  * The following macro is used to compare two floating-point numbers to within
  * a certain degree of scale. Direct comparison fails on processors where the
  * processor and memory representations of FP numbers of a particular
@@ -841,9 +829,7 @@ static void		DisplayReorderedLineBackground(TkText *textPtr, DLine *dlPtr,
 			    Pixmap pixmap);
 static void		BaseChunkSpan(const TkTextDispChunk *chunkPtr, int *leftPtr, int *rightPtr);
 static TkTextDispChunk *NextStretchChunk(const TkTextDispChunk *chunkPtr);
-# ifndef TK_EMULATE_DRAW_IN_CONTEXT
 static void		LayoutPlaceStretchCuts(TkText *textPtr, TkTextDispChunk *chunkPtr);
-# endif
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 static int		ChunkSpanX(const TkTextDispChunk *chunkPtr, int offset, int width);
 static int		GetCursorX(TkText *textPtr, TkTextDispChunk *cursorPtr);
@@ -2906,7 +2892,6 @@ NextStretchChunk(
     return NULL;
 }
 
-# ifndef TK_EMULATE_DRAW_IN_CONTEXT
 /*
  *----------------------------------------------------------------------
  *
@@ -2957,7 +2942,6 @@ LayoutPlaceStretchCuts(
 	}
     }
 }
-# endif /* !TK_EMULATE_DRAW_IN_CONTEXT */
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 
 /*
@@ -5298,7 +5282,7 @@ LayoutDLine(
     dlPtr->breakInfo = data.breakInfo;
     dlPtr->invisible = data.countVisibleChunks == 0;
 
-#if defined(TK_LAYOUT_WITH_BASE_CHUNKS) && !defined(TK_EMULATE_DRAW_IN_CONTEXT)
+#ifdef TK_LAYOUT_WITH_BASE_CHUNKS
     LayoutPlaceStretchCuts(textPtr, dlPtr->chunkPtr);
 #endif
 
@@ -16228,63 +16212,9 @@ LogCharsDisplay(
 }
 
 #ifdef TK_DRAW_IN_CONTEXT
-# ifdef TK_EMULATE_DRAW_IN_CONTEXT
-
-/*****************************************************************************
- * We need this function for the emulation of context drawing, in this way the
- * context support can be pre-tested on platforms without sub-pixel accuracy.
- *****************************************************************************/
-
-static void
-DrawCharsInContext(
-    Display *display,	/* Display on which to draw. */
-    Drawable drawable,	/* Window or pixmap in which to draw. */
-    GC gc,		/* Graphics context for drawing characters. */
-    Tk_Font tkfont,	/* Font in which characters will be drawn; must be the same as font used
-			 * in GC. */
-    const char *source,	/* UTF-8 string to be displayed. Need not be nul terminated. All Tk
-			 * meta-characters (tabs, control characters, and newlines) should be
-			 * stripped out of the string that is passed to this function. If they are
-			 * not stripped out, they will be displayed as regular printing characters. */
-    TCL_UNUSED(Tcl_Size),	/* Number of bytes in string. */
-    Tcl_Size rangeStart,	/* Index of first byte to draw. */
-    Tcl_Size rangeLength,	/* Length of range to draw in bytes. */
-    TCL_UNUSED(int) /* x */, int y,	/* Coordinates at which to place origin of the whole (not just the range)
-			 * string when drawing. */
-    int xOffset)	/* Offset to x-coordinate, required for emulation of context drawing. */
-{
-    Tk_DrawChars(display, drawable, gc, tkfont, source + rangeStart, rangeLength, xOffset, y);
-}
-
-# else /* if !TK_EMULATE_DRAW_IN_CONTEXT */
-
-static void
-DrawCharsInContext(
-    Display *display,	/* Display on which to draw. */
-    Drawable drawable,	/* Window or pixmap in which to draw. */
-    GC gc,		/* Graphics context for drawing characters. */
-    Tk_Font tkfont,	/* Font in which characters will be drawn; must be the same as font used
-			 * in GC. */
-    const char *source,	/* UTF-8 string to be displayed. Need not be nul terminated. All Tk
-			 * meta-characters (tabs, control characters, and newlines) should be
-			 * stripped out of the string that is passed to this function. If they are
-			 * not stripped out, they will be displayed as regular printing characters. */
-    Tcl_Size numBytes,	/* Number of bytes in string. */
-    Tcl_Size rangeStart,	/* Index of first byte to draw. */
-    Tcl_Size rangeLength,	/* Length of range to draw in bytes. */
-    int x, int y,	/* Coordinates at which to place origin of the whole (not just the range)
-			 * string when drawing. */
-    TCL_UNUSED(int))	/* Offset to x-coordinate, not needed here. */
-{
-    Tk_DrawCharsInContext(display, drawable, gc, tkfont,
-	    source, numBytes, rangeStart, rangeLength, x, y);
-}
-
-# endif /* TK_EMULATE_DRAW_IN_CONTEXT */
-
 /*
  * First cluster boundary at or after byte pos of source: the clusters of glyphs of
- * Wayland's font system, grapheme clusters for X11.
+ * Wayland's font system, grapheme clusters for X11 and Windows.
  */
 
 # if defined(TK_USE_WAYLAND)
@@ -16300,7 +16230,7 @@ ClusterBoundaryAtOrAfter(
     }
     return pos;
 }
-# elif defined(__UNIX__)
+# elif !defined(MAC_OSX_TK)
 static int
 ClusterBoundaryAtOrAfter(
     TCL_UNUSED(Tk_Font),
@@ -16316,7 +16246,7 @@ ClusterBoundaryAtOrAfter(
     }
     return pos;
 }
-# endif /* __UNIX__ */
+# endif /* !MAC_OSX_TK */
 
 static void
 DrawChars(
@@ -16355,12 +16285,12 @@ DrawChars(
 	stylePtr = chunkPtr->stylePtr;
 	sValuePtr = stylePtr->sValuePtr;
 
-#if defined(TK_USE_WAYLAND) || defined(__UNIX__)
+#ifndef MAC_OSX_TK
 	/*
-	 * The font systems of Wayland and X11 draw every cluster of glyphs which a range
-	 * overlaps. A cluster cut by a chunk boundary (insertion cursor, tag) is drawn by
-	 * the chunk where it starts, up to its end: the chunk holding only its end, such as
-	 * a combining mark, may have no width and is not drawn.
+	 * The font systems of Wayland, X11 and Windows draw every cluster of glyphs
+	 * which a range overlaps. A cluster cut by a chunk boundary (insertion cursor,
+	 * tag) is drawn by the chunk where it starts, up to its end: the chunk holding
+	 * only its end, such as a combining mark, may have no width and is not drawn.
 	 */
 
 	{
@@ -16369,7 +16299,7 @@ DrawChars(
 	    start = ClusterBoundaryAtOrAfter(sValuePtr->tkfont, string, numBytes, start);
 	    len = MAX(0, end - start);
 	}
-#endif /* TK_USE_WAYLAND || __UNIX__ */
+#endif /* !MAC_OSX_TK */
 
 	if (len == 0 || (string[start + len - 1] == '\t' && --len == 0)) {
 	    return;
@@ -16400,8 +16330,8 @@ DrawChars(
 	 */
 
 	TK_TEXT_DEBUG(LogCharsDisplay(textPtr, offsetX, string + start, len));
-	DrawCharsInContext(display, dst, fgGC, sValuePtr->tkfont, string, numBytes,
-		start, len, baseX, y - sValuePtr->offset, offsetX);
+	Tk_DrawCharsInContext(display, dst, fgGC, sValuePtr->tkfont, string, numBytes,
+		start, len, baseX, y - sValuePtr->offset);
 
 	if (chunkPtr->dlPtr->reordered) {
 	    /*
