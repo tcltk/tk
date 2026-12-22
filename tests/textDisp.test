@@ -7165,6 +7165,43 @@ test textDisp-53r.2 {cursor movement to a line with -indentbackground} -setup {
 } -cleanup {
     destroy .t1
 } -result 2.0
+
+# The indices of the first display line of $w, from left to right.
+proc indicesOfFirstLine {w} {
+    lassign [$w dlineinfo 1.0] x y width height
+    set y [expr {$y + $height/2}]
+    set res {}
+    for {set x 0} {$x < [winfo width $w]} {incr x} {
+	set index [$w index @$x,$y]
+	if {$index ne [lindex $res end]} {
+	    lappend res $index
+	}
+    }
+    return $res
+}
+test textDisp-53r.3 {-spacemode trim: position in a line with several spaces} -setup {
+    text .t1 -font $fixedFont -width 40 -height 3 -wrap word -spacemode trim
+    pack .t1
+} -body {
+    .t1 insert end "abc      de"
+    update
+    indicesOfFirstLine .t1
+} -cleanup {
+    destroy .t1
+} -result {1.0 1.1 1.2 1.3 1.9 1.10 1.11}
+test textDisp-53r.4 {-spacemode trim: a line break after each character} -setup {
+    frame .f1 -width 100 -height 200
+    pack .f1
+    text .f1.t -font $fixedFont -wrap char -spacemode trim -padx 0 -borderwidth 0 \
+	    -highlightthickness 0
+} -body {
+    .f1.t insert end "ab cd\nef"
+    place .f1.t -width 5 -height 200
+    update
+    .f1.t count -update -displaylines 1.0 end
+} -cleanup {
+    destroy .f1
+} -result 6
 test textDisp-53r.12 {undo of several insertions at the top of the view} -setup {
     text .t1 -font $fixedFont -width 20 -height 4 -undo 1 -autoseparators 0
     pack .t1

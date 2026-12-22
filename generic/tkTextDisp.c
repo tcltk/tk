@@ -15774,7 +15774,8 @@ CharChunkMeasureChars(
 
 #endif
 
-    if (end == -1) {
+    if (end == -1 || end > charsLen) {
+	/* The chunk may count trimmed spaces, which are not in the string. */
 	end = charsLen;
     }
 
@@ -15783,7 +15784,6 @@ CharChunkMeasureChars(
 	 * Don't measure trimmed spaces.
 	 */
 	if (chars[end] == '\n') {
-	    end -= 1;
 	    while (end > rangeStart && IsBlank(chars[end - 1])) {
 		end -= 1;
 	    }
