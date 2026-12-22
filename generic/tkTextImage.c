@@ -967,7 +967,7 @@ EmbImageLayoutProc(
     if (img->padXObj) {
 	Tk_GetPixelsFromObj(NULL, indexPtr->textPtr->tkwin, img->padXObj, &padX);
     }
-    if (img->padXObj) {
+    if (img->padYObj) {
 	Tk_GetPixelsFromObj(NULL, indexPtr->textPtr->tkwin, img->padYObj, &padY);
     }
     /*
@@ -1159,7 +1159,7 @@ EmbImageBboxProc(
     if (img->padXObj) {
 	Tk_GetPixelsFromObj(NULL, textPtr->tkwin, img->padXObj, &padX);
     }
-    if (img->padXObj) {
+    if (img->padYObj) {
 	Tk_GetPixelsFromObj(NULL, textPtr->tkwin, img->padYObj, &padY);
     }
     *xPtr = TkTextChunkX(chunkPtr) + padX;

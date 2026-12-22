@@ -484,6 +484,31 @@ test textImage-5.1 {peer widget images} -setup {
     image delete small large
 } -result {}
 
+test textImage-6r.1 {-padx without -pady} -setup {
+    destroy .t
+    image create photo small -width 5 -height 5
+} -body {
+    setup
+    .t image create end -image small -align top -padx 10
+    update
+    .t bbox small
+} -cleanup {
+    destroy .t
+    image delete small
+} -result {10 0 5 5}
+test textImage-6r.2 {-pady without -padx} -setup {
+    destroy .t
+    image create photo small -width 5 -height 5
+} -body {
+    setup
+    .t image create end -image small -align top -pady 10
+    update
+    .t bbox small
+} -cleanup {
+    destroy .t
+    image delete small
+} -result {0 10 5 5}
+
 #
 # TESTFILE CLEANUP
 #
