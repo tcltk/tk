@@ -198,6 +198,25 @@ test winfo-4.9 {"winfo containing": withdrawn toplevel whose WM frame is still m
     destroy .one
     wm deiconify .
 } -result ""
+test winfo-4.10 {"winfo containing": -displayof a window which does not contain the point} -setup {
+    destroy .t
+} -body {
+    toplevel .t
+    frame .t.f1 -width 100 -height 150 -background red
+    frame .t.f2 -width 200 -height 150 -background green
+    place [frame .t.f2.f -background blue] \
+	    -anchor ne -relx 1 -relheight 1 -width 100
+    pack .t.f1 .t.f2 -side left
+    wm geometry .t +0+0
+    update
+    raise .t
+    lmap w {.t.f1 .t.f2 .t.f2.f} {
+	winfo containing -displayof .t.f1 \
+		[expr {[winfo rootx $w] + 10}] [expr {[winfo rooty $w] + 10}]
+    }
+} -cleanup {
+    destroy .t
+} -result {.t.f1 .t.f2 .t.f2.f}
 
 testutils import child
 

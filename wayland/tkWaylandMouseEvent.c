@@ -268,7 +268,7 @@ GenerateButtonEvent(
     tkwin = Tk_IdToWindow(dispPtr->display, medPtr->window);
 
     if (tkwin != NULL) {
-	tkwin = Tk_CoordsToWindow(medPtr->localX, medPtr->localY, tkwin);
+	tkwin = TkWaylandCoordsToWindowIn(medPtr->localX, medPtr->localY, tkwin);
     }
     Tk_UpdatePointer(tkwin, medPtr->globalX, medPtr->globalY, medPtr->state);
 
@@ -303,7 +303,7 @@ QueueButtonEvent(MouseEventData *medPtr)
     TkDisplay *dispPtr = TkGetDisplayList();
     Tk_Window target = Tk_IdToWindow(dispPtr->display, medPtr->window);
     if (target) {
-        Tk_Window child = Tk_CoordsToWindow(medPtr->localX, medPtr->localY, target);
+        Tk_Window child = TkWaylandCoordsToWindowIn(medPtr->localX, medPtr->localY, target);
         if (child) {
             target = child;
         }
@@ -418,7 +418,7 @@ TkWaylandHandleMouseButton(
     /* Keep Enter/Leave correct. */
     TkDisplay *dispPtr = TkGetDisplayList();
     Tk_Window tkwin = Tk_IdToWindow(dispPtr->display, med.window);
-    if (tkwin) tkwin = Tk_CoordsToWindow(med.localX, med.localY, tkwin);
+    if (tkwin) tkwin = TkWaylandCoordsToWindowIn(med.localX, med.localY, tkwin);
     Tk_UpdatePointer(tkwin, med.globalX, med.globalY, med.state);
 }
 
@@ -554,7 +554,7 @@ tkWaylandDoWarpEmulation(TkWindow *warpWinPtr, Tk_Window warpTkWin,
 
     /* Find deepest child containing the point. */
     Tk_Window deepest = warpTkWin;
-    Tk_Window child = Tk_CoordsToWindow(warpX, warpY, warpTkWin);
+    Tk_Window child = TkWaylandCoordsToWindowIn(warpX, warpY, warpTkWin);
     if (child) {
         deepest = child;
     }
@@ -781,7 +781,7 @@ TkpWarpPointer(
          */
         int rx = dispPtr->warpX, ry = dispPtr->warpY;
         Tk_Window target = dispPtr->warpMainwin
-                ? Tk_CoordsToWindow(rx, ry, dispPtr->warpMainwin) : NULL;
+                ? TkWaylandCoordsToWindowIn(rx, ry, dispPtr->warpMainwin) : NULL;
 
         if (target && Tk_WindowId(target) != None) {
             int wx, wy;
