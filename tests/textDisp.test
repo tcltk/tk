@@ -7138,6 +7138,32 @@ test textDisp-52r.6 {an unused hyphen after the insertion cursor takes no room} 
 } -cleanup {
     destroy .t1
 } -result 1
+test textDisp-53r.12 {undo of several insertions at the top of the view} -setup {
+    text .t1 -font $fixedFont -width 20 -height 4 -undo 1 -autoseparators 0
+    pack .t1
+    for {set i 1} {$i <= 60} {incr i} {
+	.t1 insert end "line $i\n"
+    }
+    .t1 edit reset
+    update
+} -body {
+    foreach ch {a b c d e f} {
+	.t1 insert 50.0 $ch\n
+    }
+    .t1 yview 53.0
+    update
+    set res {}
+    foreach cmd {undo redo} {
+	.t1 edit $cmd
+	update
+	lappend res [.t1 index @0,0] [.t1 get @0,0 "@0,0 lineend"]
+    }
+    set res
+} -cleanup {
+    destroy .t1
+    unset -nocomplain i ch cmd res
+} -result {50.0 {line 50} 50.0 f}
+
 #
 # TESTFILE CLEANUP
 #

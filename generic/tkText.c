@@ -5517,6 +5517,21 @@ TextUndoRedoCallback(
 
 	if (isInsert || isDelete) {
 	    sharedTextPtr->modifiedCount += atom->redo ? 1 : -1;
+
+	    /*
+	     * The next action needs valid top indices, but the views are updated only at
+	     * the end, because this is expensive with very long lines.
+	     */
+
+	    for (tPtr = sharedTextPtr->peers, k = 0; tPtr; tPtr = tPtr->next, ++k) {
+		if (textPosition[k].lineIndex >= 0) {
+		    TkrTextMakeByteIndex(sharedTextPtr->tree, NULL, textPosition[k].lineIndex,
+			    textPosition[k].byteIndex, &tPtr->topIndex);
+		    TkTextIndexMakePersistent(&tPtr->topIndex);
+		    TkTextIndexSetPeer(&tPtr->topIndex, tPtr);
+		    textPosition[k].lineIndex = -2; /* the view is not yet updated */
+		}
+	    }
 	}
 	if (token->undoType->action == TK_TEXT_UNDO_TAG) {
 	    eventuallyRepick = 1;
@@ -5562,6 +5577,13 @@ TextUndoRedoCallback(
     TkTextUpdateAlteredFlag(sharedTextPtr);
 
     if (textPosition) {
+	for (tPtr = sharedTextPtr->peers, k = 0; tPtr; tPtr = tPtr->next, ++k) {
+	    if (textPosition[k].lineIndex != -1) {
+		textPosition[k].lineIndex = TkBTreeLinesTo(sharedTextPtr->tree, NULL,
+			TkTextIndexGetLine(&tPtr->topIndex), NULL);
+		textPosition[k].byteIndex = TkTextIndexGetByteIndex(&tPtr->topIndex);
+	    }
+	}
 	SetNewTopPosition(sharedTextPtr, NULL, textPosition, 1);
 	if (textPosition != textPosBuf) {
 	    Tcl_Free(textPosition);
