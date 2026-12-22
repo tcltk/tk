@@ -5980,7 +5980,7 @@ ComputeMissingMetric(
 	TkrTextIndexForwBytes(textPtr, &info->index, dlPtr->byteCount, &info->index);
 	InsertDLine(textPtr, info, dlPtr, viewHeight);
 
-	if (IsStartOfNotMergedLine(&info->index)) {
+	if (IsStartOfNotMergedLine(&info->index) || TkTextIndexIsEndOfText(&info->index)) {
 	    info->isComplete = 1;
 	    break;
 	}
@@ -12063,7 +12063,8 @@ MakePixelIndex(
 
     if (linePtr != lastLinePtr) {
 	int byteOffset = FindDisplayLineOffset(textPtr, linePtr, &pixelOffset);
-	TkTextIndexSetByteIndex2(indexPtr, linePtr, byteOffset);
+	TkTextIndexSetToStartOfLine2(indexPtr, linePtr);
+	TkrTextIndexForwBytes(textPtr, indexPtr, byteOffset, indexPtr);
     } else {
 	assert(lastLinePtr->prevPtr); /* MakePixelIndex will not be called if peer is empty */
 	assert(linePtr->prevPtr);
@@ -13456,7 +13457,9 @@ DLineXOfIndex(
     TkTextDispChunk *chunkPtr;
     int x;
 
-    if ((byteIndex == 0 && !dlPtr->reordered) || !(sectionPtr = dlPtr->chunkPtr->sectionPtr)) {
+    if (!dlPtr->chunkPtr	/* this may happen if everything is elided */
+	    || (byteIndex == 0 && !dlPtr->reordered)
+	    || !(sectionPtr = dlPtr->chunkPtr->sectionPtr)) {
 	return 0;
     }
 

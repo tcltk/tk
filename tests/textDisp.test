@@ -7255,6 +7255,31 @@ test textDisp-53r.8 {a click at the right of a wrapped line stays on this line} 
 } -cleanup {
     destroy .t1
 } -result {2.0 2.0 2.0 2.0 2.0 2.0}
+
+test textDisp-53r.9 {count -xpixels, the whole text is elided} -setup {
+    text .t1 -font $fixedFont -width 40 -height 5
+    pack .t1
+} -body {
+    .t1 tag configure hide -elide 1
+    .t1 insert end "abc\ndef"
+    .t1 tag add hide 1.0 end
+    update
+    list [.t1 count -xpixels 1.0 1.2] [.t1 count -update -xpixels 1.0 2.2]
+} -cleanup {
+    destroy .t1
+} -result {0 0}
+test textDisp-53r.10 {"+ N displaylines" in a wrapped line, the end of the text is elided} -setup {
+    text .t1 -font $fixedFont -width 10 -height 5 -wrap char
+    pack .t1
+} -body {
+    .t1 tag configure hide -elide 1
+    .t1 insert end "[string repeat 0123456789 3]\nabc"
+    .t1 tag add hide 1.25 end
+    list [.t1 index "1.0 + 1 displaylines"] [.t1 index "1.0 + 2 displaylines"] \
+	    [.t1 count -displaylines 1.0 1.25]
+} -cleanup {
+    destroy .t1
+} -result {1.10 1.20 2}
 test textDisp-53r.12 {undo of several insertions at the top of the view} -setup {
     text .t1 -font $fixedFont -width 20 -height 4 -undo 1 -autoseparators 0
     pack .t1
@@ -7280,6 +7305,26 @@ test textDisp-53r.12 {undo of several insertions at the top of the view} -setup 
     destroy .t1
     unset -nocomplain i ch cmd res
 } -result {50.0 {line 50} 50.0 f}
+test textDisp-53r.16 {"yview moveto", wrapped line after an elided line} -setup {
+    text .t1 -font $fixedFont -width 20 -height 4 -wrap char -borderwidth 0 -highlightthickness 0
+    pack .t1
+} -body {
+    # The elided newline joins the lines 2 and 3 into one logical line.
+    .t1 tag configure hide -elide 1
+    .t1 insert end "a\n" {} "b\n" hide "[string repeat x 100]\n" {} [string repeat "c\n" 10] {}
+    update
+    .t1 sync
+    set res {}
+    foreach line {1 3 5 6} {
+	.t1 yview moveto [expr {double($line) / [.t1 count -displaylines 1.0 end]}]
+	update
+	lappend res [.t1 index @0,0]
+    }
+    set res
+} -cleanup {
+    destroy .t1
+    unset -nocomplain line res
+} -result {3.0 3.40 3.80 4.0}
 
 #
 # TESTFILE CLEANUP
