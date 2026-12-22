@@ -1039,8 +1039,9 @@ ExposeRestrictProc(
     if (self) {
 	self.wantsLayer = true;
 	self.layerContentsRedrawPolicy = NSViewLayerContentsRedrawOnSetNeedsDisplay;
+	// Old contents stay at the top left after a resize ("top" is maximum Y).
 	self.layer.contentsGravity = self.layer.contentsAreFlipped ?
-	    kCAGravityTopLeft : kCAGravityBottomLeft;
+	    kCAGravityBottomLeft : kCAGravityTopLeft;
 	NSTrackingArea *trackingArea = [[NSTrackingArea alloc]
 			   initWithRect:[self bounds]
 				options:(NSTrackingMouseEnteredAndExited |
