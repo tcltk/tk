@@ -9739,6 +9739,24 @@ test text-49r.5 {watch command: undo and redo of "mark unset"} -body {
     unset -nocomplain watched
 } -result {{undo 1.1 1.1 {mark unset}} {redo 1.1 1.1 {mark unset}} {undo 1.1 1.1 {mark unset}}}
 
+test text-50r.1 {type and erase after a deletion up to the end, tagged final newline} -setup {
+    destroy .t
+    text .t
+} -body {
+    # The insert cursor was behind the final newline.
+    .t insert end "abcdef"
+    .t tag add T 1.0 end
+    .t mark set insert 1.4
+    .t delete 1.2 end
+    .t insert insert x
+    set res [.t get 1.0 end-1c]
+    .t delete insert-1c
+    lappend res [.t get 1.0 end-1c]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res
+} -result {abx ab}
+
 #
 # TESTFILE CLEANUP
 #

@@ -1344,6 +1344,7 @@ UndoDeletePerform(
     unsigned numSegments = undoToken->numSegments - 1;
     int changeToLineCount = 0;
     int changeToLogicalLineCount = 0;
+    int lastLineCount = -1;
     int reinsertFirstSegment = 1;
     int reconcileElide = 0;
     int size = 0;
@@ -1357,6 +1358,11 @@ UndoDeletePerform(
     changeToPixelInfo = treePtr->pixelInfoBuffer;
     memset(changeToPixelInfo, 0, sizeof(changeToPixelInfo[0])*treePtr->numPixelReferences);
     prevPtr = lastPtr = NULL;
+
+    if (undoToken->surrogate) {
+	/* The last newline has been deleted, it is ending the last restored line. */
+	lastLineCount = undoToken->endIndex.lineIndex - undoToken->startIndex.lineIndex - 1;
+    }
 
     if (undoToken->startIndex.lineIndex == -1) {
 	prevPtr = undoToken->startIndex.u.markPtr;
@@ -1503,6 +1509,17 @@ UndoDeletePerform(
 		 */
 		firstPtr = segPtr;
 		firstPtr->protectionFlag = 1;
+	    }
+	    if (changeToLineCount == lastLineCount
+		    && segPtr->typePtr == &tkTextCharType
+		    && segPtr->body.chars[0] == '\n'
+		    && prevPtr != linePtr->lastPtr->prevPtr) {
+		/*
+		 * The last newline takes the place of the surrogate newline,
+		 * the marks in front of the surrogate have to stay in front.
+		 */
+		prevPtr = linePtr->lastPtr->prevPtr;
+		prevSegPtr = NULL;
 	    }
 	    if (reinsertFirstSegment) {
 		DEBUG(segPtr->sectionPtr = NULL);
@@ -1745,6 +1762,9 @@ UndoDeletePerform(
 	TkrTextIndexForwBytes(NULL, &index1, surrogatePtr->size - 1, &index1);
 	TkrTextIndexForwBytes(NULL, &index1, 1, &index2);
 	DeleteIndexRange(sharedTextPtr, &index1, &index2, 0, NULL, NULL);
+	/* don't forget to reset pixel info of very last line */
+	TkTextInvalidateLineMetrics(sharedTextPtr, NULL,
+		sharedTextPtr->endMarker->sectionPtr->linePtr, 0, TK_TEXT_INVALIDATE_REINSERTED);
     }
 }
 
@@ -7640,12 +7660,10 @@ DeleteRange(
 				 * also firstSegPtr and lastSegPtr will be deleted. */
     TkTextUndoInfo *undoInfo)	/* Store undo information, can be NULL. */
 {
-    const TkTextSegment *lastNewlineSegPtr;
     TkTextSegment *prevPtr1;
     TkTextSegment *nextPtr1;
     TkTextSegment *segPtr;
     TkTextSegment **segments;
-    TkTextSegment *beforeSurrogate;
     TkTextSegment *prevSavePtr;
     TkTextSegment *deferredChainPtr;
     TkTextSegment *savedLinkPtr;
@@ -7668,7 +7686,6 @@ DeleteRange(
     unsigned byteSize;
     unsigned lineDiff;
     bool steadyMarks;
-    int insertSurrogate;
     int deleteFirst;
     unsigned lineNo1;
     unsigned lineNo2;
@@ -7756,8 +7773,6 @@ DeleteRange(
     steadyMarks = sharedTextPtr->steadyMarks;
     numSegments = 0;
     segments = NULL;
-    insertSurrogate = 0;
-    beforeSurrogate = NULL;	/* prevent compiler warning */
     prevSavePtr = NULL;		/* prevent compiler warning */
     deferredChainPtr = NULL;
     savedLinkPtr = NULL;
@@ -7779,29 +7794,6 @@ DeleteRange(
     SetLineHasChanged(sharedTextPtr, linePtr1);
     if (linePtr1 != linePtr2) {
 	SetLineHasChanged(sharedTextPtr, linePtr2);
-    }
-
-    if (flags & DELETE_LASTLINE) {
-	lastNewlineSegPtr = TkTextGetUndeletableNewline(linePtr2);
-	/*
-	 * Remember the segment in front of the start of the deletion range,
-	 * the surrogate newline will be inserted after this segment (see end
-	 * of this function). Note that the last newline may be elided: in
-	 * this case the link of this region lies inside of the range, and
-	 * will be re-added at the start of the range (see "Re-add saved
-	 * branch or link segment" below). The insertion of the surrogate
-	 * works with the byte position, so it always lands outside of any
-	 * elided region (after a re-added link, and before a re-added
-	 * branch), because a link has left gravity, and a branch has right
-	 * gravity.
-	 */
-	beforeSurrogate = firstSegPtr->prevPtr;
-
-	while (beforeSurrogate && TkTextIsSpecialOrPrivateMark(beforeSurrogate)) {
-	    beforeSurrogate = beforeSurrogate->prevPtr;
-	}
-    } else {
-	lastNewlineSegPtr = NULL;
     }
 
     if (undoInfo) {
@@ -7946,7 +7938,6 @@ DeleteRange(
 		assert(segPtr->typePtr); /* really still living? */
 		assert(segPtr->typePtr->group == SEG_GROUP_MARK
 			|| segPtr->typePtr->group == SEG_GROUP_BRANCH);
-		assert(segPtr != lastNewlineSegPtr);
 		assert(!TkTextIsNormalMark(segPtr) || !(flags & DELETE_MARKS));
 
 		if (segPtr->typePtr->group == SEG_GROUP_BRANCH) {
@@ -7986,19 +7977,6 @@ DeleteRange(
 		    assert(segPtr->prevPtr);
 		    segPtr->sectionPtr = segPtr->prevPtr->sectionPtr;
 
-		    if (!insertSurrogate) {
-			/*
-			 * What's the right position of the surrogate newline?
-			 * Assume the following text content:
-			 *    {"1" mark "\n"} {"\n"}
-			 * If we delete the whole text, then two results are conceivable:
-			 *    1. {mark "\n"} {"\n"}
-			 *    2. {"\n"} {mark "\n"}
-			 * Both results are okay, but we prefer the first result.
-			 */
-			beforeSurrogate = segPtr;
-		    }
-
 		    if (savePtr) {
 			assert(!TkTextIsSpecialOrPrivateMark(segPtr));
 			reInserted = 1;
@@ -8012,13 +7990,6 @@ DeleteRange(
 		     */
 		    DEBUG(segPtr->sectionPtr->length = 0);
 		}
-	    } else if (segPtr == lastNewlineSegPtr) {
-		/*
-		 * Do not only delete last newline, instead replace it with a surrogate newline,
-		 * and link this newline at same position.
-		 */
-
-		insertSurrogate = 1;
 	    }
 
 	    if (savePtr) {
@@ -8184,7 +8155,7 @@ DeleteRange(
 
 	assert(branchPtr->typePtr == &tkTextBranchType);
 	assert(linkPtr->typePtr == &tkTextLinkType);
-	assert(!insertSurrogate || savedLinkPtr != pulledLinkPtr);
+	assert(!(flags & DELETE_LASTLINE) || savedLinkPtr != pulledLinkPtr);
 	branchPtr->body.branch.nextPtr = linkPtr;
 	linkPtr->body.link.prevPtr = branchPtr;
 	if (undoInfo) {
@@ -8378,7 +8349,7 @@ DeleteRange(
 	undoToken->segments = segments;
 	undoToken->numSegments = numSegments;
 	undoToken->inclusive = !!(flags & DELETE_INCLUSIVE);
-	undoToken->surrogate = insertSurrogate;
+	undoToken->surrogate = !!(flags & DELETE_LASTLINE);
 	undoInfo->byteSize = byteSize;
     }
 
@@ -8404,7 +8375,10 @@ DeleteRange(
 		    TkBTreeLinkSegment(sharedTextPtr, peer->startMarker, &index);
 		}
 	    }
-	    if (peer->endLine) {
+	    if (peer->endLine && peer->endMarker == sharedTextPtr->endMarker) {
+		/* The shared end marker must stay in the last line. */
+		peer->endLine = peer->endMarker->sectionPtr->linePtr;
+	    } else if (peer->endLine) {
 		TkTextLine *endLinePtr = peer->endMarker->sectionPtr->linePtr;
 		bool atEndOfLine = SegIsAtEndOfLine(peer->endMarker);
 		bool atStartOfLine = SegIsAtStartOfLine(peer->endMarker);
@@ -8454,42 +8428,6 @@ DeleteRange(
     if (linePtr1 != linePtr2) {
 	Rebalance(treePtr, nodePtr1);
     }
-
-    if (insertSurrogate) {
-	TkTextIndex index;
-	DEBUG(bool oldTreeDebug = tkBTreeDebug);
-
-	/*
-	 * We have to insert a surrogate newline.
-	 */
-
-	if (beforeSurrogate) {
-	    TkTextIndexClear2(&index, NULL, sharedTextPtr->tree);
-	    TkTextIndexSetSegment(&index, beforeSurrogate);
-	    if (beforeSurrogate->size > 0) {
-		/*
-		 * The surrogate belongs behind this segment, but
-		 * TkTextIndexSetSegment has addressed its first byte.
-		 */
-		TkTextIndexSetByteIndex(&index,
-			TkTextIndexGetByteIndex(&index) + beforeSurrogate->size);
-	    }
-	} else {
-	    /*
-	     * The deletion started at the beginning of linePtr1 (possibly
-	     * start of text): this is where the surrogate belongs.
-	     */
-	    TkTextIndexClear2(&index, NULL, sharedTextPtr->tree);
-	    TkTextIndexSetToStartOfLine2(&index, linePtr1);
-	}
-	DEBUG(tkBTreeDebug = false); /* otherwise protected segment will be complained */
-	TkBTreeInsertChars(sharedTextPtr->tree, &index, "\n",
-		sharedTextPtr->emptyTagInfoPtr, NULL, NULL);
-	/* don't forget to reset pixel info of very last line */
-	TkTextInvalidateLineMetrics(treePtr->sharedTextPtr, NULL,
-		sharedTextPtr->endMarker->sectionPtr->linePtr, 0, TK_TEXT_INVALIDATE_REINSERTED);
-	DEBUG(tkBTreeDebug = oldTreeDebug);
-    }
 }
 
 /*
@@ -8536,6 +8474,26 @@ DeleteIndexRange(
     assert((flags & DELETE_MARKS)
 	    ? TkTextIndexCompare(indexPtr1, indexPtr2) <= 0
 	    : TkTextIndexCompare(indexPtr1, indexPtr2) < 0);
+
+    if (flags & DELETE_LASTLINE) {
+	TkTextIndex index;
+
+	/*
+	 * The last newline will be deleted, so we have to insert a surrogate
+	 * newline behind it. This has to be done before the deletion, then the
+	 * marks inside the range will stay in front of the surrogate newline.
+	 * The last newline gets its own segment, because UndoDeletePerform has
+	 * to restore it behind these marks.
+	 */
+
+	TkTextIndexToByteIndex(indexPtr2); /* its segment may move to the new last line */
+	TkTextIndexClear2(&index, NULL, sharedTextPtr->tree);
+	TkTextIndexSetToStartOfLine2(&index, linePtr2);
+	TkBTreeInsertChars(sharedTextPtr->tree, &index, "\n",
+		sharedTextPtr->emptyTagInfoPtr, NULL, NULL);
+	TkTextIndexSetToLastChar2(&index, linePtr2->prevPtr);
+	SplitSeg(&index, NULL);
+    }
 
     /*
      * Take care when doing the splits, none of the resulting segment pointers

@@ -7381,6 +7381,28 @@ test textDisp-53r.16 {"yview moveto", wrapped line after an elided line} -setup 
     unset -nocomplain line res
 } -result {3.0 3.40 3.80 4.0}
 
+test textDisp-53r.17 {height of the text, deletion of the tagged final newline undone} -setup {
+    text .t1 -font $fixedFont -width 20 -height 4 -undo 1
+    pack .t1
+} -body {
+    # The very last line, which is not displayed, had the height of a line.
+    .t1 insert end "a\nb\nc\nd\ne\nf"
+    .t1 tag add T 6.0 end
+    .t1 edit reset
+    .t1 delete 3.0 end
+    set res [list [expr {[.t1 count -update -ypixels 1.0 end] / $fixedHeight}]]
+    foreach op {undo redo undo} {
+	.t1 edit $op
+	lappend res [expr {[.t1 count -update -ypixels 1.0 end] / $fixedHeight}]
+    }
+    .t1 yview moveto 1
+    update
+    lappend res [.t1 index @0,0]
+} -cleanup {
+    destroy .t1
+    unset -nocomplain res op
+} -result {3 6 3 6 3.0}
+
 #
 # TESTFILE CLEANUP
 #

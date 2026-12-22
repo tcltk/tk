@@ -4134,6 +4134,188 @@ test btree-14r.135 {untagged soft hyphen inserted inside a char segment, elided 
     destroy .t
 } -result {abu-vcdf}
 
+test btree-14r.137 {delete to end with tagged final newline, the marks stay in front of it} -setup {
+    destroy .t
+    text .t -undo 1
+} -body {
+    # The surrogate newline was inserted in front of the marks: the insert
+    # cursor was behind the last newline.
+    .t debug 1
+    .t insert end "abcdefgh"
+    .t tag add T0 1.6 end
+    .t mark set current 1.0
+    .t mark set insert 1.6
+    .t mark set m1 1.7
+    .t delete 1.4 end
+    set res [list [.t index insert] [.t index m1]]
+    foreach op {undo redo undo} {
+	.t edit $op
+	lappend res [.t index insert] [.t index m1]
+    }
+    .t debug 0
+    lappend res [.t get 1.0 end-1c] [.t tag ranges T0]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res op
+} -result {1.4 1.4 1.8 1.8 1.4 1.4 1.8 1.8 abcdefgh {1.6 2.0}}
+
+test btree-14r.138 {delete to end with tagged final newline, several lines, marks} -setup {
+    destroy .t
+    text .t -undo 1
+} -body {
+    .t debug 1
+    .t insert end "abcd\nefgh\nijkl"
+    .t tag add T0 3.2 end
+    .t mark set current 1.0
+    .t mark set insert 3.4
+    .t mark set m1 2.2
+    .t delete 2.1 end
+    set res [list [.t index insert] [.t index m1]]
+    foreach op {undo redo undo} {
+	.t edit $op
+	lappend res [.t index insert] [.t index m1]
+    }
+    .t debug 0
+    lappend res [.t get 1.0 end-1c] [.t tag ranges T0]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res op
+} -result [list 2.1 2.1 3.4 3.4 2.1 2.1 3.4 3.4 "abcd\nefgh\nijkl" {3.2 4.0}]
+
+test btree-14r.139 {replace to end with tagged final newline, marks} -setup {
+    destroy .t
+    text .t -undo 1 -autoseparators 0
+} -body {
+    .t debug 1
+    .t insert end "abcdefgh"
+    .t tag add T0 1.6 end
+    .t mark set current 1.0
+    .t mark set insert 1.6
+    .t edit separator
+    .t replace 1.4 end "xyz"
+    .t edit separator
+    set res [list [.t index insert]]
+    foreach op {undo redo undo} {
+	.t edit $op
+	lappend res [.t index insert]
+    }
+    .t debug 0
+    lappend res [.t get 1.0 end-1c] [.t tag ranges T0]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res op
+} -result {1.6 1.8 1.7 1.8 abcdefgh {1.6 2.0}}
+
+test btree-14r.140 {delete to end with tagged final newline, marks, -steadymarks} -setup {
+    destroy .t
+    text .t -undo 1 -steadymarks 1
+} -body {
+    .t debug 1
+    .t insert end "abcdefgh"
+    .t tag add T0 1.6 end
+    .t mark set current 1.0
+    .t mark set insert 1.6
+    .t mark set m1 1.5
+    .t mark set m2 1.7
+    .t mark gravity m2 left
+    .t edit reset
+    .t delete 1.4 end
+    set res [list [.t index insert] [.t index m1] [.t index m2]]
+    foreach op {undo redo undo} {
+	.t edit $op
+	lappend res [.t index insert] [.t index m1] [.t index m2]
+    }
+    .t debug 0
+    set res
+} -cleanup {
+    destroy .t
+    unset -nocomplain res op
+} -result {1.4 1.4 1.4 1.8 1.5 1.7 1.4 1.4 1.4 1.8 1.5 1.7}
+
+test btree-14r.141 {delete to end with elided final newline, marks} -setup {
+    destroy .t
+    text .t -undo 1
+} -body {
+    .t debug 1
+    .t insert end "abcdefgh"
+    .t tag configure E0 -elide 1
+    .t tag add E0 1.6 end
+    .t mark set current 1.0
+    .t mark set insert 1.5
+    .t delete 1.4 end
+    set res [list [.t index insert]]
+    foreach op {undo redo undo} {
+	.t edit $op
+	lappend res [.t index insert]
+    }
+    .t debug 0
+    lappend res [.t get 1.0 end-1c] [.t tag ranges E0]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res op
+} -result {1.4 1.6 1.4 1.6 abcdefgh {1.6 2.0}}
+
+test btree-14r.142 {delete to end with tagged final newline, 7 chars are kept} -setup {
+    destroy .t
+    text .t
+} -body {
+    # The surrogate newline was appended to the kept chars while they were
+    # protected: their segment was read after free (ASan reports it).
+    .t debug 1
+    .t insert end "abcdefghij"
+    .t tag add T0 1.9 end
+    .t delete 1.7 end
+    .t debug 0
+    list [.t get 1.0 end-1c] [.t index insert]
+} -cleanup {
+    destroy .t
+} -result {abcdefg 1.7}
+
+test btree-14r.143 {delete to end with tagged final newline, peer with -endline} -setup {
+    destroy .t .p
+    text .t -undo 1
+} -body {
+    # The end marker shared with this peer left the last line.
+    .t insert end "abc\ndef\nghi"
+    .t tag add T0 3.0 end
+    .t peer create .p -startline 1 -endline 4
+    .t debug 1
+    .t delete 2.1 end
+    set res [list [.p get 1.0 end-1c] [.p cget -endline]]
+    foreach op {undo redo undo} {
+	.t edit $op
+	lappend res [.p get 1.0 end-1c] [.p cget -endline]
+    }
+    .t debug 0
+    set res
+} -cleanup {
+    destroy .t .p
+    unset -nocomplain res op
+} -result [list "abc\nd" 3 "abc\ndef\nghi" 4 "abc\nd" 3 "abc\ndef\nghi" 4]
+
+test btree-14r.144 {two joined deletions, the second one to end with tagged final newline} -setup {
+    destroy .t
+    text .t -undo 1 -autoseparators 0
+} -body {
+    .t debug 1
+    .t insert end "ab\n\ncd\nef"
+    .t tag add T0 end-1c end
+    .t mark set current 1.0
+    .t edit reset
+    .t delete 1.0 2.0
+    .t delete 1.0 end
+    set res [list [.t index insert]]
+    foreach op {undo redo undo} {
+	.t edit $op
+	lappend res [.t index insert]
+    }
+    .t debug 0
+    lappend res [.t get 1.0 end-1c]
+} -cleanup {
+    destroy .t
+    unset -nocomplain res op
+} -result [list 1.0 4.2 1.0 4.2 "ab\n\ncd\nef"]
+
 test btree-14r.59 {RebuildSections: no short unpinned section before a link} -setup {
     destroy .t
     text .t
