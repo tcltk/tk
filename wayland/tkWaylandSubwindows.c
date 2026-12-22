@@ -721,26 +721,9 @@ void updateClipRects(
     clipRect bounds = getBounds(winPtr, scale);
     clipRect effectiveBounds = bounds;
 
-    /* Own extraRect (Tk_ClipDrawableToRect) */
-    clipRect extraRect = winPtr->privatePtr->boundsRect;
-    if (extraRect.w > 0 && extraRect.h > 0) {
-        TkWindow *winPtr2 = winPtr;
-        while (winPtr2 != NULL && !Tk_IsTopLevel(winPtr2)) {
-            extraRect.x += winPtr2->changes.x;
-            extraRect.y += winPtr2->changes.y;
-            winPtr2 = winPtr2->parentPtr;
-        }
-        /* The toplevel is below its menubar in the GLFW window. */
-        if (winPtr2 != NULL) {
-            extraRect.y += TkWaylandMenubarOffset(winPtr2);
-        }
-        extraRect.x *= scale;
-        extraRect.y *= scale;
-        extraRect.w *= scale;
-        extraRect.h *= scale;
-        intersectRectWithRect(&effectiveBounds, extraRect);
-    }
-
+    /* boundsRect (Tk_ClipDrawableToRect) is enforced by per-draw
+     * nvgScissor in tkWaylandInit.c, not by this mask. Folding it
+     * in here forced updateClipRects on every bounds change. */
     /*
      * If the window is a non-toplevel child, clip to the bounds of its
      * logical Tk parent.  A window which lies entirely outside its parent

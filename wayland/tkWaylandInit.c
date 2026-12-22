@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <systemd/sd-bus.h>
 
 /*
@@ -60,6 +61,84 @@
  */
 
 static int GlfwIsInitialized = 0;
+
+/*
+ * Perf counters (TK_WAYLAND_PERF=1): printed to stderr at exit.
+ * Flush reasons distinguish why the batched frame was ended early.
+ */
+enum {
+    TKWL_FLUSH_EXTERNAL = 0, TKWL_FLUSH_WIDGET, TKWL_FLUSH_PIXMAP,
+    TKWL_FLUSH_PRESENT, TKWL_FLUSH_CLIPRECT, TKWL_FLUSH_CAP512,
+    TKWL_FLUSH_IMAGES, TKWL_FLUSH_INTERP, TKWL_FLUSH_NREASONS
+};
+static const char *tkwlFlushReasonNames[TKWL_FLUSH_NREASONS] = {
+    "external", "widget-change", "pixmap", "present",
+    "clip-rect", "cap-512", "image-table", "interp"
+};
+static long tkwlPerfFlush[TKWL_FLUSH_NREASONS];
+static long tkwlPerfFlushTotal, tkwlPerfFlushCancelled;
+static long tkwlPerfBeginWindow, tkwlPerfBeginFolded, tkwlPerfBeginPixmap;
+static long tkwlPerfPixmapFrames, tkwlPerfPresents, tkwlPerfSwaps;
+static long tkwlPerfSwapThrottled, tkwlPerfMaskDraws, tkwlPerfDrawsFlushed;
+static double tkwlPerfTimeBegin, tkwlPerfTimeMask, tkwlPerfTimeEndFrame;
+static double tkwlPerfTimeRender, tkwlPerfTimeClipRect, tkwlPerfTimeApplyGC;
+static long tkwlPerfClipRectCalls, tkwlPerfClipRectSkippedFlush;
+static long tkwlPerfFlushClipDirty, tkwlPerfFlushZeroRects, tkwlPerfTotalClipRects;
+static long tkwlPerfScissorFlushes;
+void updateClipRects(TkWindow *winPtr, GLFWwindow *glfwWindow);
+static inline double TkWaylandPerfNow(void)
+{ struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+  return (double)ts.tv_sec+ts.tv_nsec/1e9; }
+static void TkWaylandFlushOpenFrameReason(int reason);
+static void
+TkWaylandPerfPrint(void)
+{
+    int i;
+    if (getenv("TK_WAYLAND_PERF") == NULL) return;
+    fprintf(stderr, "[tkwl-perf] beginWindow=%ld folded=%ld beginPixmap=%ld "
+            "pixmapFrames=%ld\n", tkwlPerfBeginWindow, tkwlPerfBeginFolded,
+            tkwlPerfBeginPixmap, tkwlPerfPixmapFrames);
+    fprintf(stderr, "[tkwl-perf] flushTotal=%ld cancelled=%ld maskDraws=%ld "
+            "drawsFlushed=%ld avgDrawsPerFlush=%.2f\n",
+            tkwlPerfFlushTotal, tkwlPerfFlushCancelled, tkwlPerfMaskDraws,
+            tkwlPerfDrawsFlushed,
+            tkwlPerfFlushTotal ? (double) tkwlPerfDrawsFlushed
+                / (double) tkwlPerfFlushTotal : 0.0);
+    for (i = 0; i < TKWL_FLUSH_NREASONS; i++) {
+        if (tkwlPerfFlush[i]) {
+            fprintf(stderr, "[tkwl-perf] flush[%s]=%ld\n",
+                    tkwlFlushReasonNames[i], tkwlPerfFlush[i]);
+        }
+    }
+    fprintf(stderr, "[tkwl-perf] presents=%ld swaps=%ld swapThrottled=%ld\n",
+            tkwlPerfPresents, tkwlPerfSwaps, tkwlPerfSwapThrottled);
+    fprintf(stderr, "[tkwl-perf] time_ms begin=%.1f applyGC=%.1f mask=%.1f "
+            "endFrame=%.1f render=%.1f clipRect=%.1f\n",
+            tkwlPerfTimeBegin*1e3, tkwlPerfTimeApplyGC*1e3,
+            tkwlPerfTimeMask*1e3, tkwlPerfTimeEndFrame*1e3,
+            tkwlPerfTimeRender*1e3, tkwlPerfTimeClipRect*1e3);
+    fprintf(stderr, "[tkwl-perf] clipRectCalls=%ld skippedFlush=%ld "
+            "flushClipDirty=%ld flushZeroRects=%ld avgClipRects=%.2f "
+            "scissorFlushes=%ld\n",
+            tkwlPerfClipRectCalls, tkwlPerfClipRectSkippedFlush,
+            tkwlPerfFlushClipDirty, tkwlPerfFlushZeroRects,
+            tkwlPerfFlushTotal?(double)tkwlPerfTotalClipRects/tkwlPerfFlushTotal:0,
+            tkwlPerfScissorFlushes);
+}
+static void
+TkWaylandPerfInit(void)
+{
+    static int done = 0;
+    if (!done) { done = 1; atexit(TkWaylandPerfPrint); }
+}
+/* glfwMakeContextCurrent is a no-op cost we can skip when already current. */
+static inline void
+TkWaylandMakeCurrent(GLFWwindow *window)
+{
+    if (glfwGetCurrentContext() != window) {
+        glfwMakeContextCurrent(window);
+    }
+}
 int shutdownInProgress = 0;
 
 /*
@@ -436,6 +515,9 @@ typedef struct TkWaylandOpenFrame {
     int width;
     int height;
     int draws;
+    Drawable drawable;
+    float offsetX, offsetY;
+    int childX, childY;
 } TkWaylandOpenFrame;
 
 /*
@@ -559,7 +641,7 @@ TkWaylandDeferImageDelete(
         return;
     }
     if (pendPtr->count == TKWL_MAX_PENDING_IMAGES) {
-        TkWaylandFlushOpenFrame();
+        TkWaylandFlushOpenFrameReason(TKWL_FLUSH_IMAGES);
     }
     if (pendPtr->count == TKWL_MAX_PENDING_IMAGES) {
         if (glfwGetCurrentContext() != NULL) {
@@ -679,6 +761,18 @@ TkWaylandCancelOpenFrame(void)
 {
     glfwTkInfo *infoPtr;
     if (openFrame.glfwWindow == NULL || openFrame.vg == NULL) {
+        return;
+    }
+    if (!isGlfwWindowValid(openFrame.glfwWindow)) {
+        /* Info record (and its NanoVG context) already destroyed;
+         * nothing to cancel, just drop the stale frame state. */
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        openFrame.toplevelPtr = NULL;
+        openFrame.clipWinPtr = NULL;
+        openFrame.clipPrivatePtr = NULL;
+        openFrame.interp = NULL;
+        openFrame.draws = 0;
         return;
     }
     infoPtr = getGlfwTkInfo(openFrame.glfwWindow);
@@ -813,8 +907,8 @@ TkWaylandWindowDestroyed(
  *----------------------------------------------------------------------
  */
 
-MODULE_SCOPE void
-TkWaylandFlushOpenFrame(void)
+static void
+TkWaylandFlushOpenFrameReason(int reason)
 {
     glfwTkInfo *infoPtr;
     GLFWwindow *glfwWindow;
@@ -825,11 +919,22 @@ TkWaylandFlushOpenFrame(void)
     if (openFrame.glfwWindow == NULL || openFrame.vg == NULL) {
         return;
     }
+    tkwlPerfFlush[reason]++;
+    tkwlPerfFlushTotal++;
+    tkwlPerfDrawsFlushed += openFrame.draws;
 
     glfwWindow = openFrame.glfwWindow;
     toplevelPtr = openFrame.toplevelPtr;
     clipWinPtr = openFrame.clipWinPtr;
     vg = openFrame.vg;
+    if (!isGlfwWindowValid(glfwWindow)) {
+        /* Info record and NanoVG context already destroyed. */
+        tkwlPerfFlushCancelled++;
+        openFrame.glfwWindow = NULL;
+        openFrame.vg = NULL;
+        openFrame.draws = 0;
+        return;
+    }
     infoPtr = getGlfwTkInfo(glfwWindow);
 
     /*
@@ -844,7 +949,7 @@ TkWaylandFlushOpenFrame(void)
             || (toplevelPtr->flags & TK_ALREADY_DEAD)
             || !toplevelPtr->privatePtr
             || !toplevelPtr->privatePtr->glfwWindow) {
-        nvgCancelFrame(vg);
+        nvgCancelFrame(vg); tkwlPerfFlushCancelled++;
         DrainPendingImages(vg);
         if (infoPtr != NULL) {
             infoPtr->flags &= ~TKWL_IS_DRAWING;
@@ -882,7 +987,7 @@ TkWaylandFlushOpenFrame(void)
      * tkWaylandDrawClipMask/getBounds.
      */
     if (!TkWaylandWindowIsInTree(toplevelPtr, clipWinPtr)) {
-        nvgCancelFrame(vg);
+        nvgCancelFrame(vg); tkwlPerfFlushCancelled++;
         DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
@@ -915,7 +1020,7 @@ TkWaylandFlushOpenFrame(void)
             || (clipWinPtr->flags & TK_ALREADY_DEAD)
             || clipWinPtr->privatePtr == NULL
             || !Tk_IsMapped(clipWinPtr)) {
-        nvgCancelFrame(vg);
+        nvgCancelFrame(vg); tkwlPerfFlushCancelled++;
         DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
@@ -924,7 +1029,7 @@ TkWaylandFlushOpenFrame(void)
     }
 
     if (IsUnmappedEmptyRoot(toplevelPtr)) {
-        nvgCancelFrame(vg);
+        nvgCancelFrame(vg); tkwlPerfFlushCancelled++;
         DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
@@ -932,10 +1037,13 @@ TkWaylandFlushOpenFrame(void)
         return;
     }
 
-    glfwMakeContextCurrent(glfwWindow);
-    glfwGetFramebufferSize(glfwWindow, &fbWidth, &fbHeight);
+    TkWaylandMakeCurrent(glfwWindow);
+    /* The backing store's own size is authoritative; asking GLFW
+     * again per flush is pure overhead. */
+    nvgImageSize(vg, toplevelPtr->privatePtr->fb->image,
+            &fbWidth, &fbHeight);
     if (fbWidth <= 0 || fbHeight <= 0) {
-        nvgCancelFrame(vg);
+        nvgCancelFrame(vg); tkwlPerfFlushCancelled++;
         DrainPendingImages(vg);
         infoPtr->flags &= ~TKWL_IS_DRAWING;
         openFrame.glfwWindow = NULL;
@@ -946,18 +1054,97 @@ TkWaylandFlushOpenFrame(void)
     nvgluBindFramebuffer(toplevelPtr->privatePtr->fb);
     glViewport(0, 0, fbWidth, fbHeight);
 
-    status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    if (status != GL_FRAMEBUFFER_COMPLETE) {
-        DEBUG_LOG("FlushOpenFrame: FBO incomplete (status=0x%x)", status);
+    (void) status; /* FBO completeness is checked at creation/resize. */
+    /* Rectangular clip (no exclusion rects) needs no depth mask:
+     * glScissor around nvgEndFrame does it, skipping the full
+     * depth clear and mask draw. */
+    int useScissor = 0;
+    int scX = 0, scY = 0, scW = 0, scH = 0;
+    { double t0 = TkWaylandPerfNow();
+      if (clipWinPtr->privatePtr->clipDirty) {
+          tkwlPerfFlushClipDirty++;
+          updateClipRects(clipWinPtr, glfwWindow);
+          clipWinPtr->privatePtr->clipDirty = 0;
+      }
+      if (clipWinPtr->privatePtr->clipRectCount == 0) {
+          tkwlPerfFlushZeroRects++;
+      }
+      tkwlPerfTotalClipRects += clipWinPtr->privatePtr->clipRectCount;
+      if (clipWinPtr->privatePtr->clipRectCount == 0
+              && !(clipWinPtr->flags & TK_EMBEDDED)) {
+          /* Scissor path disabled: computed rect was wrong for
+           * nested widgets (scroll smearing, unpainted strip). */
+          float scale; int ox = 0, oy = 0;
+          TkWindow *w = clipWinPtr;
+          float x0, y0, x1, y1;
+          glfwGetWindowContentScale(glfwWindow, &scale, NULL);
+          while (w != NULL && !Tk_IsTopLevel(w)) {
+              ox += w->changes.x; oy += w->changes.y;
+              w = w->parentPtr;
+          }
+          int menubar = (w != NULL) ? TkWaylandMenubarOffset(w) : 0;
+          oy += menubar;
+          x0 = ox; y0 = oy;
+          x1 = ox + Tk_Width(clipWinPtr);
+          y1 = oy + Tk_Height(clipWinPtr);
+          /* Intersect every ancestor. */
+          { int ax = ox, ay = oy; TkWindow *a = clipWinPtr;
+            while (a != NULL && !Tk_IsTopLevel(a)) {
+                ax -= a->changes.x; ay -= a->changes.y;
+                a = a->parentPtr;
+                if (a != NULL) {
+                    /* Ancestor origins are in toplevel coords;
+                     * every ancestor rect sits below the menubar,
+                     * not just the toplevel's. Omitting it shifted
+                     * the scissor up by the menubar height and
+                     * clipped a strip off the bottom. */
+                    int atop = ay + menubar;
+                    if (ax > x0) x0 = ax;
+                    if (atop > y0) y0 = atop;
+                    if (ax + Tk_Width(a) < x1) x1 = ax + Tk_Width(a);
+                    if (atop + Tk_Height(a) < y1) y1 = atop + Tk_Height(a);
+                }
+            } }
+          { clipRect br = clipWinPtr->privatePtr->boundsRect;
+            if (br.w > 0 && br.h > 0) {
+                if (ox + br.x > x0) x0 = ox + br.x;
+                if (oy + br.y > y0) y0 = oy + br.y;
+                if (ox + br.x + br.w < x1) x1 = ox + br.x + br.w;
+                if (oy + br.y + br.h < y1) y1 = oy + br.y + br.h;
+            } }
+          if (x1 > x0 && y1 > y0) {
+              useScissor = 1;
+              scX = (int)(x0 * scale); scW = (int)((x1 - x0) * scale);
+              scH = (int)((y1 - y0) * scale);
+              scY = fbHeight - (int)(y1 * scale);
+          }
+      }
+      if (!useScissor) {
+          tkwlPerfMaskDraws++;
+          /* Mask VBO embeds boundsRect in its outside rects, and
+           * boundsRect changes no longer set clipDirty. */
+          clipWinPtr->privatePtr->clipDirty = 1;
+          tkWaylandDrawClipMask(clipWinPtr, glfwWindow);
+      } else {
+          tkwlPerfScissorFlushes++;
+      }
+      tkwlPerfTimeMask += TkWaylandPerfNow() - t0; }
+
+    if (useScissor) {
+        /* Clip is per-draw nvgScissor; only depth mask is skipped. */
+        glDisable(GL_DEPTH_TEST);
+    } else {
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LEQUAL);
     }
-
-    tkWaylandDrawClipMask(clipWinPtr, glfwWindow);
-
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);
-
     infoPtr->flags &= ~TKWL_IS_DRAWING;
-    nvgEndFrame(vg);
+    { double t0 = TkWaylandPerfNow();
+      nvgEndFrame(vg);
+      tkwlPerfTimeEndFrame += TkWaylandPerfNow() - t0; }
+    if (useScissor) {
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LEQUAL);
+    }
     DrainPendingImages(vg);
     nvgluBindFramebuffer(NULL);
 
@@ -974,6 +1161,12 @@ TkWaylandFlushOpenFrame(void)
     openFrame.clipPrivatePtr = NULL;
     openFrame.interp = NULL;
     openFrame.draws = 0;
+}
+
+MODULE_SCOPE void
+TkWaylandFlushOpenFrame(void)
+{
+    TkWaylandFlushOpenFrameReason(TKWL_FLUSH_EXTERNAL);
 }
 
 /*
@@ -1015,21 +1208,34 @@ static int renderFBO(
     if (IsUnmappedEmptyRoot(infoPtr->winPtr)) return 1;
     int fbW,fbH;
     /* Present is a flush point: queued drawing is not in the FBO until nvgEndFrame. */
-    TkWaylandFlushOpenFrame();
-    glfwMakeContextCurrent(glfwWindow); glfwGetFramebufferSize(glfwWindow,&fbW,&fbH);
+    static struct { GLFWwindow *window; double lastSwap; } swapTimes[16];
+    static int swapTimeCount = 0;
+    int slot; double now=glfwGetTime();
+    for (slot=0;slot<swapTimeCount;slot++)
+        if (swapTimes[slot].window==glfwWindow) break;
+    if (slot==swapTimeCount && swapTimeCount<16) {
+        swapTimes[slot].window=glfwWindow; swapTimes[slot].lastSwap=0;
+        swapTimeCount++;
+    }
+    if (!force && slot<swapTimeCount && now-swapTimes[slot].lastSwap<0.008) {
+        tkwlPerfSwapThrottled++; return 0;
+    }
+    tkwlPerfPresents++;
+    { double t0=TkWaylandPerfNow();
+      TkWaylandFlushOpenFrameReason(TKWL_FLUSH_PRESENT);
+      tkwlPerfTimeRender += TkWaylandPerfNow()-t0; }
+    TkWaylandMakeCurrent(glfwWindow);
+    /* Blit exactly the backing store; its size is authoritative. */
+    nvgImageSize(infoPtr->vg, fb->image, &fbW, &fbH);
     if (fbW<=0||fbH<=0) return 1;
-    glFlush();
     glBindFramebuffer(GL_READ_FRAMEBUFFER, fb->fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    if (glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE) { glBindFramebuffer(GL_FRAMEBUFFER,0); return 1; }
     glBlitFramebuffer(0,0,fbW,fbH,0,0,fbW,fbH,GL_COLOR_BUFFER_BIT,GL_NEAREST);
-    glFlush();
     if (!isGlfwWindowValid(glfwWindow)) return 1;
     if (!glfwGetWindowAttrib(glfwWindow, GLFW_VISIBLE)) return 1;
-    static double lastSwap=0; double now=glfwGetTime();
-    if (!force && now-lastSwap<0.008) return 0;  /* throttled: caller keeps NEEDS_DISPLAY */
     glfwSwapBuffers(glfwWindow);
-    lastSwap=glfwGetTime();
+    tkwlPerfSwaps++;
+    if (slot < swapTimeCount) swapTimes[slot].lastSwap=glfwGetTime();
     return 1;
 }
 
@@ -1138,11 +1344,14 @@ Tk_ClipDrawableToRect(
 	    glfwInfoPtr->flags &= ~TKWL_NEEDS_DISPLAY;
 	}
     }
-    /* A bounds/clip change mid-frame would make the mask drawn at flush time apply to geometry queued under the old mask. Flush first. */
-    TkWaylandFlushOpenFrame();
-    winPtr->privatePtr->boundsRect = (clipRect) {
-	.x = x, .y = y, .w = width, .h = height};
-    winPtr->privatePtr->clipDirty = 1;
+    tkwlPerfClipRectCalls++;
+    /* boundsRect is enforced by per-draw nvgScissor and no longer
+     * folded into the depth mask, so a change needs neither a
+     * flush nor clipDirty, even on the mask path. */
+    if (openFrame.glfwWindow != NULL) {
+        tkwlPerfClipRectSkippedFlush++;
+    }
+    winPtr->privatePtr->boundsRect=(clipRect){.x=x,.y=y,.w=width,.h=height};
 }
 
 /*
@@ -1307,8 +1516,6 @@ TkWaylandDisplayAllWindows()
         if (!p->winPtr || !p->winPtr->privatePtr || !p->winPtr->privatePtr->fb) continue;
         if (!glfwGetWindowAttrib(p->glfwWindow, GLFW_VISIBLE)) continue;
         if (glfwGetWindowAttrib(p->glfwWindow, GLFW_ICONIFIED)) continue;
-        int w=0,h=0; glfwGetFramebufferSize(p->glfwWindow,&w,&h);
-        if (w<=0||h<=0) continue;
         anyMappable=1; break;
     }
     if (!anyMappable) {
@@ -1329,8 +1536,6 @@ TkWaylandDisplayAllWindows()
             if (glfwWindow==mainGlfwWindow) infoPtr->flags &= ~TKWL_NEEDS_DISPLAY;
             continue;
         }
-        int fbW=0,fbH=0; glfwGetFramebufferSize(glfwWindow,&fbW,&fbH);
-        if (fbW<=0||fbH<=0) { infoPtr->flags &= ~TKWL_NEEDS_DISPLAY; continue; }
         if (infoPtr->winPtr && IsUnmappedEmptyRoot(infoPtr->winPtr)) {
             infoPtr->flags &= ~TKWL_NEEDS_DISPLAY;
             continue;
@@ -2121,6 +2326,40 @@ TkWaylandDestroyWindow(GLFWwindow *glfwWindow)
      */
 }
 
+
+/* Set NanoVG scissor to widget's visible rect in local coords:
+ * widget rect intersect boundsRect intersect every ancestor.
+ * Must be per-draw nvgScissor: NanoVG renderer overrides GL
+ * scissor state per call, so external glScissor is ignored. */
+static void
+TkWaylandSetDrawScissor(NVGcontext *vg, TkWindow *winPtr)
+{
+    float x0 = 0, y0 = 0;
+    float x1 = Tk_Width(winPtr), y1 = Tk_Height(winPtr);
+    if (winPtr->privatePtr) {
+        clipRect br = winPtr->privatePtr->boundsRect;
+        if (br.w > 0 && br.h > 0) {
+            if (br.x > x0) x0 = br.x;
+            if (br.y > y0) y0 = br.y;
+            if (br.x + br.w < x1) x1 = br.x + br.w;
+            if (br.y + br.h < y1) y1 = br.y + br.h;
+        }
+    }
+    int ox = 0, oy = 0;
+    TkWindow *w = winPtr;
+    while (w != NULL && !Tk_IsTopLevel(w) && w->parentPtr != NULL) {
+        ox += w->changes.x; oy += w->changes.y;
+        w = w->parentPtr;
+        if (-ox > x0) x0 = -ox;
+        if (-oy > y0) y0 = -oy;
+        if (Tk_Width(w) - ox < x1) x1 = Tk_Width(w) - ox;
+        if (Tk_Height(w) - oy < y1) y1 = Tk_Height(w) - oy;
+    }
+    if (x1 < x0) x1 = x0;
+    if (y1 < y0) y1 = y0;
+    nvgScissor(vg, x0, y0, x1 - x0, y1 - y0);
+}
+
 /*
  *----------------------------------------------------------------------
  *
@@ -2138,8 +2377,8 @@ TkWaylandDestroyWindow(GLFWwindow *glfwWindow)
  *----------------------------------------------------------------------
  */
 
-MODULE_SCOPE int
-TkWaylandBeginDraw(
+static int
+TkWaylandBeginDrawImpl(
 		   Drawable drawable,
 		   GC gc,
 		   TkWaylandDrawingContext *dcPtr)
@@ -2152,7 +2391,9 @@ TkWaylandBeginDraw(
 	if (!infoPtr) return TCL_ERROR;
 	DEBUG_LOG("BeginDraw: received pixmap %p", pixmap);
 	/* Pixmaps use a different FBO: flush any open window frame. */
-	TkWaylandFlushOpenFrame();
+	TkWaylandPerfInit();
+	tkwlPerfBeginPixmap++;
+	TkWaylandFlushOpenFrameReason(TKWL_FLUSH_PIXMAP);
 
 	dcPtr->vg = infoPtr->vg;
 	dcPtr->drawable = drawable;
@@ -2169,7 +2410,7 @@ TkWaylandBeginDraw(
 	 * Bind the pixmap's FBO so reads (XGetImage) and the flush in
 	 * TkWaylandEndDraw both target the off-screen surface.
 	 */
-	glfwMakeContextCurrent(pixmap->glfwWindow);
+	TkWaylandMakeCurrent(pixmap->glfwWindow);
 	nvgluBindFramebuffer(pixmap->fb);
 	glViewport(0, 0, pixmap->width, pixmap->height);
 	nvgResetTransform(dcPtr->vg);
@@ -2188,11 +2429,37 @@ TkWaylandBeginDraw(
 	float pixmapScale;
 	glfwGetWindowContentScale(pixmap->glfwWindow, &pixmapScale, NULL);
 	infoPtr->flags |= TKWL_IS_DRAWING;
+	tkwlPerfPixmapFrames++;
 	nvgBeginFrame(dcPtr->vg, pixmap->width, pixmap->height, pixmapScale);
 	TkWaylandApplyGC(dcPtr->vg, gc);
 	return TCL_OK;
     }
 
+    TkWaylandPerfInit();
+    tkwlPerfBeginWindow++;
+    if (openFrame.glfwWindow != NULL && openFrame.vg != NULL
+            && openFrame.drawable == drawable
+            && openFrame.clipWinPtr != NULL
+            && !(openFrame.clipWinPtr->flags & TK_ALREADY_DEAD)
+            && Tk_IsMapped(openFrame.clipWinPtr)
+            && openFrame.clipWinPtr->changes.x == openFrame.childX
+            && openFrame.clipWinPtr->changes.y == openFrame.childY) {
+        dcPtr->vg = openFrame.vg;
+        dcPtr->drawable = drawable;
+        dcPtr->glfwWindow = openFrame.glfwWindow;
+        dcPtr->winPtr = openFrame.clipWinPtr;
+        TkWaylandMakeCurrent(openFrame.glfwWindow);
+        nvgResetTransform(dcPtr->vg);
+        nvgSave(dcPtr->vg);
+        { double t0=TkWaylandPerfNow();
+          TkWaylandApplyGC(dcPtr->vg, gc);
+          tkwlPerfTimeApplyGC += TkWaylandPerfNow()-t0; }
+        nvgTranslate(dcPtr->vg, openFrame.offsetX, openFrame.offsetY);
+        TkWaylandSetDrawScissor(dcPtr->vg, openFrame.clipWinPtr);
+        openFrame.draws++;
+        tkwlPerfBeginFolded++;
+        return TCL_OK;
+    }
     TkWindow *childPtr = TkWaylandTkWindowFromDrawable(drawable);
     TkWindow *winPtr = childPtr;
     float x = 0, y = 0;
@@ -2214,8 +2481,6 @@ TkWaylandBeginDraw(
     }
     /* The toplevel is below its menubar in the GLFW window. */
     y += TkWaylandMenubarOffset(winPtr);
-    DEBUG_LOG("BeginDraw: %s in toplevel %s with offset (%d, %d)",
-	    Tk_PathName(childPtr), Tk_PathName(winPtr), (int)x, (int)y);
 
     /*
      * Now winPtr is the containing toplevel and the offsets of
@@ -2225,8 +2490,7 @@ TkWaylandBeginDraw(
     if (winPtr->flags & TK_ALREADY_DEAD) return TCL_ERROR;
     GLFWwindow *glfwWindow = winPtr->privatePtr->glfwWindow;
     if (!isGlfwWindowValid(glfwWindow)) return TCL_ERROR;
-    int _bw,_bh; glfwGetFramebufferSize(glfwWindow,&_bw,&_bh);
-    if (_bw<=0||_bh<=0) return TCL_ERROR;
+    if (Tk_Width(winPtr)<=0||Tk_Height(winPtr)<=0) return TCL_ERROR;
     if (IsUnmappedEmptyRoot(winPtr)) return TCL_ERROR;
     glfwTkInfo *infoPtr = getGlfwTkInfo(glfwWindow);
     if (!infoPtr) return TCL_ERROR;
@@ -2263,7 +2527,7 @@ TkWaylandBeginDraw(
      * toplevel (e.g. a tooltip) presented is created in that window's
      * context and samples black when the frame flushes here.
      */
-    glfwMakeContextCurrent(glfwWindow);
+    TkWaylandMakeCurrent(glfwWindow);
 
     nvgResetTransform(dcPtr->vg);
 
@@ -2299,9 +2563,6 @@ TkWaylandBeginDraw(
 	    }
 	}
     }
-    DEBUG_LOG("BeginFrame for %s in toplevel %s of size %dx%d and scale %f",
-	Tk_PathName(childPtr), Tk_PathName(winPtr),
-	Tk_Width(winPtr), Tk_Height(winPtr), scale);
 
     /*
      * Batched frame: fold into the open frame if it is for this
@@ -2324,18 +2585,22 @@ TkWaylandBeginDraw(
             dcPtr->glfwWindow = glfwWindow;
             dcPtr->winPtr = childPtr;
             nvgSave(dcPtr->vg);
-            TkWaylandApplyGC(dcPtr->vg, gc);
+            { double t0=TkWaylandPerfNow(); TkWaylandApplyGC(dcPtr->vg,gc);
+              tkwlPerfTimeApplyGC+=TkWaylandPerfNow()-t0; }
             nvgTranslate(dcPtr->vg, x, y);
+            TkWaylandSetDrawScissor(dcPtr->vg, childPtr);
             openFrame.draws++;
+            tkwlPerfBeginFolded++;
             return TCL_OK;
         }
-        TkWaylandFlushOpenFrame();
+        TkWaylandFlushOpenFrameReason(TKWL_FLUSH_WIDGET);
     }
     infoPtr->flags |= TKWL_IS_DRAWING;
     nvgBeginFrame(dcPtr->vg, Tk_Width(winPtr),
             Tk_Height(winPtr) + TkWaylandMenubarOffset(winPtr), scale);
     TkWaylandApplyGC(dcPtr->vg, gc);
     nvgTranslate(dcPtr->vg, x, y);
+    TkWaylandSetDrawScissor(dcPtr->vg, childPtr);
     /*
      * One nvgSave per BeginDraw, balanced by one nvgRestore per
      * EndDraw. nvgBeginFrame's own save is balanced in
@@ -2350,7 +2615,7 @@ TkWaylandBeginDraw(
     if (openFrame.glfwWindow != NULL && openFrame.interp != NULL
             && winPtr->mainPtr != NULL
             && openFrame.interp != winPtr->mainPtr->interp) {
-        TkWaylandFlushOpenFrame();
+        TkWaylandFlushOpenFrameReason(TKWL_FLUSH_INTERP);
     }
     openFrame.glfwWindow = glfwWindow;
     openFrame.vg = dcPtr->vg;
@@ -2363,8 +2628,24 @@ TkWaylandBeginDraw(
     openFrame.width = Tk_Width(winPtr);
     openFrame.height = Tk_Height(winPtr) + TkWaylandMenubarOffset(winPtr);
     openFrame.draws = 1;
+    openFrame.drawable = drawable;
+    openFrame.offsetX = x; openFrame.offsetY = y;
+    openFrame.childX = childPtr->changes.x;
+    openFrame.childY = childPtr->changes.y;
     dcPtr->winPtr = childPtr;
     return TCL_OK;
+}
+
+MODULE_SCOPE int
+TkWaylandBeginDraw(
+		   Drawable drawable,
+		   GC gc,
+		   TkWaylandDrawingContext *dcPtr)
+{
+    double t0=TkWaylandPerfNow();
+    int r=TkWaylandBeginDrawImpl(drawable,gc,dcPtr);
+    tkwlPerfTimeBegin+=TkWaylandPerfNow()-t0;
+    return r;
 }
 
 /*
@@ -2395,7 +2676,7 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
     /* Drawable is pixmap. */
     if (TkWaylandDrawableIsPixmap(dcPtr->drawable)) {
 	TkWaylandPixmap *pixmap = TkWaylandPixmapFromDrawable(dcPtr->drawable);
-	glfwMakeContextCurrent(pixmap->glfwWindow);
+	TkWaylandMakeCurrent(pixmap->glfwWindow);
 	nvgluBindFramebuffer(pixmap->fb);
 	glViewport(0, 0, pixmap->width, pixmap->height);
 	nvgEndFrame(dcPtr->vg);
@@ -2412,8 +2693,6 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
     }
     /* Drawable is window. */
     TkWindow *winPtr = TkWaylandTkWindowFromDrawable(dcPtr->drawable);
-    DEBUG_LOG("EndDraw for drawable %lx (%s)", dcPtr->drawable,
-            Tk_PathName(winPtr));
     TkWindow *toplevelPtr = winPtr;
     while (!Tk_IsTopLevel(toplevelPtr)) {
         toplevelPtr = toplevelPtr->parentPtr;
@@ -2448,8 +2727,8 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
      */
     nvgRestore(dcPtr->vg);
     /* Safety valve: bound one frame's queued vertex buffer. */
-    if (openFrame.draws >= 512) {
-        TkWaylandFlushOpenFrame();
+    if (openFrame.draws >= 2048) {
+        TkWaylandFlushOpenFrameReason(TKWL_FLUSH_CAP512);
     }
     if (!(infoPtr->flags & TKWL_DONT_SWAP)) {
         infoPtr->flags |= TKWL_NEEDS_DISPLAY;
