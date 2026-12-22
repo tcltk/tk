@@ -5020,6 +5020,34 @@ rename postMenubarCascade {}
 rename otherAppTakesFocus {}
 testutils forget child
 
+test menu-50.1 {the special menus of a menubar on macOS} -constraints {
+    aqua
+} -setup {
+    toplevel .t
+    menu .t.m
+    set res {}
+} -body {
+    foreach name {apple window help} {
+	menu .t.m.$name
+	.t.m add cascade -menu .t.m.$name -label $name
+	.t.m.$name add command -label first -command [list lappend res $name]
+    }
+    .t configure -menu .t.m
+    raise .t
+    update
+    foreach name {apple window help} {
+	# Changing a menu which is already in the menubar.
+	.t.m.$name add command -label second
+	update
+	.t.m.$name invoke first
+	lappend res [.t.m.$name index end]
+    }
+    set res
+} -cleanup {
+    destroy .t
+    unset -nocomplain res name
+} -result {apple 1 window 1 help 1}
+
 #
 # TESTFILE CLEANUP
 #

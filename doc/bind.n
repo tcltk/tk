@@ -112,8 +112,8 @@ manual page for each widget for details.
 Modifiers consist of any of the following values:
 .DS
 .ta 6c
-\fBControl\fR	\fBMod1\fR, \fBM1\fR, \fBCommand\fR
-\fBAlt\fR	\fBMod2\fR, \fBM2\fR, \fBOption\fR
+\fBControl\fR	\fBMod1\fR, \fBM1\fR
+\fBAlt\fR	\fBMod2\fR, \fBM2\fR
 \fBShift\fR	\fBMod3\fR, \fBM3\fR, \fBNum\fR
 \fBLock\fR	\fBMod4\fR, \fBM4\fR, \fBFn\fR
 \fBExtended\fR	\fBMod5\fR, \fBM5\fR
@@ -121,7 +121,8 @@ Modifiers consist of any of the following values:
 \fBButton2\fR, \fBB2\fR	\fBDouble\fR
 \fBButton3\fR, \fBB3\fR	\fBTriple\fR
 \fBButton4\fR, \fBB4\fR	\fBQuadruple\fR
-\fBButton5\fR, \fBB5\fR
+\fBButton5\fR, \fBB5\fR	\fBCommand\fR
+	\fBOption\fR
 .DE
 Where more than one value is listed, separated by commas, the values
 are equivalent.
@@ -157,9 +158,15 @@ substantial mouse motion in between.  For example, \fB<Double\-Button\-1>\fR
 is equivalent to \fB<Button\-1><Button\-1>\fR with the extra time and space
 requirement.
 .PP
-The \fBCommand\fR, \fBOption\fR, \fBNum\fR and \fBFn\fRmodifiers are
-equivalents of \fBMod1\fR up to \fBMod4\fR; they correspond to
-Macintosh-specific modifier keys.
+The \fBCommand\fR, \fBOption\fR, \fBNum\fR and \fBFn\fR modifiers
+correspond to Macintosh-specific modifier keys.
+On macOS, \fBCommand\fR is equivalent to \fBMod1\fR and \fBOption\fR
+to \fBMod2\fR.
+On other platforms, \fBOption\fR is equivalent to \fBAlt\fR, and
+\fBCommand\fR is equivalent to \fBControl\fR on Windows and to
+\fBMeta\fR on X11.
+\fBNum\fR and \fBFn\fR are equivalent to \fBMod3\fR and \fBMod4\fR on
+all platforms.
 .PP
 The \fBExtended\fR modifier is, at present, specific to Windows.  It
 appears on events that are associated with the keys on the

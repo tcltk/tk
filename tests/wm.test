@@ -2951,6 +2951,132 @@ test wm-forget-3 {bug [9ab6e37e1ac] - [wm forget] segfault} -setup {
     wm forget .
 } -returnCodes error -result {window "." can not be forgotten}
 
+test wm-attributes-1.7.1 {-class} -constraints aqua -setup {
+    set res {}
+} -body {
+    toplevel .t
+    lappend res [wm attributes .t -class]
+    destroy .t
+    foreach class {nswindow nspanel} {
+	toplevel .t
+	wm attributes .t -class $class
+	update
+	lappend res [wm attributes .t -class]
+	destroy .t
+    }
+    set res
+} -cleanup {
+    deleteWindows
+    unset -nocomplain res class
+} -result {nswindow nswindow nspanel}
+
+test wm-attributes-1.7.2 {-class, a value which is not one} -constraints {
+    aqua
+} -body {
+    toplevel .t
+    wm attributes .t -class foo
+} -cleanup {
+    deleteWindows
+} -returnCodes error -result {bad NSWindow subclass "foo": must be nswindow or nspanel}
+
+test wm-attributes-1.7.3 {-stylemask of a window} -constraints aqua -setup {
+    set res {}
+} -body {
+    toplevel .t
+    update
+    wm attributes .t -stylemask {titled closable}
+    lappend res [wm attributes .t -stylemask]
+    wm attributes .t -stylemask {titled resizable}
+    lappend res [wm attributes .t -stylemask]
+} -cleanup {
+    deleteWindows
+    unset -nocomplain res
+} -result {{titled closable} {titled resizable}}
+
+test wm-attributes-1.7.4 {-stylemask of a panel} -constraints aqua -setup {
+    toplevel .t
+} -body {
+    wm attributes .t -class nspanel
+    update
+    wm attributes .t -stylemask {titled utility}
+    wm attributes .t -stylemask
+} -cleanup {
+    deleteWindows
+} -result {titled utility}
+
+test wm-attributes-1.7.5 {-stylemask, a bit for panels only} -constraints {
+    aqua
+} -setup {
+    toplevel .t
+    update
+} -body {
+    wm attributes .t -stylemask utility
+} -cleanup {
+    deleteWindows
+} -returnCodes error -result {styleMask bit "utility" can only be used with an NSPanel}
+
+test wm-attributes-1.7.6 {-tabbingid} -constraints aqua -setup {
+    toplevel .t
+} -body {
+    wm attributes .t -tabbingid first
+    update
+    set res [list [wm attributes .t -tabbingid]]
+    wm attributes .t -tabbingid second
+    lappend res [wm attributes .t -tabbingid]
+} -cleanup {
+    deleteWindows
+    unset -nocomplain res
+} -result {first second}
+
+test wm-attributes-1.7.7 {-tabbingmode} -constraints aqua -setup {
+    toplevel .t
+} -body {
+    wm attributes .t -tabbingmode disallowed
+    update
+    set res [list [wm attributes .t -tabbingmode]]
+    wm attributes .t -tabbingmode auto
+    lappend res [wm attributes .t -tabbingmode]
+} -cleanup {
+    deleteWindows
+    unset -nocomplain res
+} -result {disallowed auto}
+
+test wm-attributes-1.7.8 {-modified, -notify and -transparent} -constraints {
+    aqua
+} -setup {
+    toplevel .t
+    update
+    set res {}
+} -body {
+    foreach option {-modified -notify -transparent} {
+	lappend res [wm attributes .t $option]
+	wm attributes .t $option 1
+	lappend res [wm attributes .t $option]
+	wm attributes .t $option 0
+	lappend res [wm attributes .t $option]
+    }
+    set res
+} -cleanup {
+    catch {wm attributes .t -notify 0}
+    deleteWindows
+    unset -nocomplain res option
+} -result {0 1 0 0 1 0 0 1 0}
+
+test wm-attributes-1.7.9 {-titlepath} -constraints aqua -setup {
+    toplevel .t
+    update
+    set path [file normalize [info nameofexecutable]]
+} -body {
+    set res [list [wm attributes .t -titlepath]]
+    wm attributes .t -titlepath $path
+    lappend res [expr {[wm attributes .t -titlepath] eq $path}]
+    wm attributes .t -titlepath {}
+    lappend res [wm attributes .t -titlepath]
+} -cleanup {
+    deleteWindows
+    unset -nocomplain res path
+} -result {{} 1 {}}
+
 #
 # TESTFILE CLEANUP
 #

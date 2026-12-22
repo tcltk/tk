@@ -1010,6 +1010,19 @@ test ttk-22.5 "-padding option of ttk::frame: content position" -setup {
     destroy .fr
 } -result {1 2 4 6}
 
+test ttk-23.1 "a button style specific to macOS" -constraints aqua -setup {
+    set oldTheme [ttk::style theme use]
+    ttk::style theme use aqua
+} -body {
+    pack [ttk::button .b -text Button -style GradientButton]
+    update
+    list [.b cget -style] [expr {[ttk::style layout GradientButton] ne ""}]
+} -cleanup {
+    destroy .b
+    ttk::style theme use $oldTheme
+    unset oldTheme
+} -result {GradientButton 1}
+
 #
 # TESTFILE CLEANUP
 #
