@@ -755,6 +755,43 @@ wrong # args: should be ".nb identify ?what? x y"
 bad option "bogus": must be element or tab
 expected integer but got "a"}
 
+# The tabs are centered in the aqua theme, and start at the left in the others.
+test notebook-12.1 "the default -tabposition in the built-in themes" -setup {
+    set oldTheme [ttk::style theme use]
+    set res {}
+} -body {
+    foreach theme {default alt clam classic winnative vista aqua} {
+	if {$theme ni [ttk::style theme names]} {
+	    continue
+	}
+	ttk::style theme use $theme
+	ttk::notebook .nb -width 400 -height 50
+	.nb add [ttk::frame .nb.f] -text Tab
+	pack .nb
+	update
+	# The space at the left and at the right of the tab.
+	set width [winfo width .nb]
+	set inside {}
+	for {set x 0} {$x < $width} {incr x} {
+	    if {[.nb identify tab $x 12] eq "0"} {
+		lappend inside $x
+	    }
+	}
+	set left [lindex $inside 0]
+	set right [expr {$width - [lindex $inside end]}]
+	set position [expr {abs($left - $right) < 10 ? "n" : "nw"}]
+	if {$position ne ($theme eq "aqua" ? "n" : "nw")} {
+	    lappend res $theme $left $right
+	}
+	destroy .nb
+    }
+    set res
+} -cleanup {
+    destroy .nb
+    ttk::style theme use $oldTheme
+    unset -nocomplain oldTheme res theme width inside x left right position
+} -result {}
+
 #
 # TESTFILE CLEANUP
 #
