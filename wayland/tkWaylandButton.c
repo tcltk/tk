@@ -292,11 +292,15 @@ TkpDisplayButton(void *clientData)
     int imageXOffset = 0, imageYOffset = 0;
     int padX, padY, bd, hl;
 
+    /*
+     * Clear this before any early return: if it stays set, no later Expose
+     * or configure can ever schedule another redraw.
+     */
+    butPtr->flags &= ~REDRAW_PENDING;
+
     if (!tkwin || !Tk_IsMapped(tkwin)) {
         return;
     }
-
-    butPtr->flags &= ~REDRAW_PENDING;
 
     /* Background fill. */
     if (butPtr->state == STATE_ACTIVE && !Tk_StrictMotif(butPtr->tkwin)) {
@@ -388,6 +392,24 @@ TkpDisplayButton(void *clientData)
 
         /* Draw text with offset. */
         DrawButtonText(butPtr, x + textXOffset, y + textYOffset);
+
+        /*
+         * Disabled with no -disabledforeground: stipple over the
+         * image and text, as on X11. StippleFill in tkWaylandDraw.c
+         * renders the gray50 pattern from the disabled GC.
+         */
+        if (butPtr->state == STATE_DISABLED) {
+            XFillRectangle(butPtr->display, drawable, butPtr->stippleGC,
+                    x + imageXOffset, y + imageYOffset,
+                    (unsigned int) width, (unsigned int) height);
+            if (!butPtr->disabledFg) {
+                XFillRectangle(butPtr->display, drawable,
+                        butPtr->disabledGC,
+                        x + textXOffset, y + textYOffset,
+                        (unsigned int) butPtr->textWidth,
+                        (unsigned int) butPtr->textHeight);
+            }
+        }
     }
 
     /* Image only. */
@@ -402,6 +424,11 @@ TkpDisplayButton(void *clientData)
 
         DrawButtonImage(butPtr, x, y, width, height,
                         (butPtr->flags & SELECTED));
+
+        if (butPtr->state == STATE_DISABLED) {
+            XFillRectangle(butPtr->display, drawable, butPtr->stippleGC,
+                    x, y, (unsigned int) width, (unsigned int) height);
+        }
     }
 
     /* Text only. */
@@ -413,6 +440,12 @@ TkpDisplayButton(void *clientData)
         ShiftByOffset(butPtr, relief, &x, &y,
                       butPtr->textWidth, butPtr->textHeight);
         DrawButtonText(butPtr, x, y);
+
+        if (butPtr->state == STATE_DISABLED && !butPtr->disabledFg) {
+            XFillRectangle(butPtr->display, drawable, butPtr->disabledGC,
+                    x, y, (unsigned int) butPtr->textWidth,
+                    (unsigned int) butPtr->textHeight);
+        }
     }
 
     /* Draw indicator (check/radio button). */
@@ -715,8 +748,9 @@ TkpComputeButtonGeometry(
  * TkpButtonWorldChanged --
  *
  *      Wayland replacement for TkButtonWorldChanged. Sets up GCs for text
- *      and image drawing without touching any X11 bitmap/stipple machinery.
- *      Uses Wayland/NanoVG drawing primitives.
+ *      and image drawing. The disabled GC carries a gray50 stipple when
+ *      no -disabledforeground is set, as on X11; the stipple is rendered
+ *      by StippleFill in tkWaylandDraw.c.
  *
  * Results:
  *      None.
@@ -759,41 +793,57 @@ TkpButtonWorldChanged(void *instanceData)
     butPtr->activeTextGC = newGC;
 
     /*
-     * Disabled text GC - Wayland implementation
+     * Disabled GC.
      *
-     * On Wayland, we cannot use X11 stipple bitmaps.
-     * The disabled state will be handled by the compositor
-     * or through visual effects. We use the disabledFg color
-     * if specified, otherwise fall back to normal colors.
+     * With -disabledforeground, text is drawn in that color. Without
+     * it, the GC carries a gray50 stipple whose foreground is the
+     * button background color: TkpDisplayButton draws the image/text
+     * normally, then fills over it with this GC, erasing alternate
+     * pixels. This is the X11 mechanism; StippleFill in
+     * tkWaylandDraw.c renders the pattern with NanoVG.
+     *
+     * Stipple GC for disabled images/bitmaps: always created, as on
+     * X11, regardless of -disabledforeground. That option only
+     * controls how disabled text is drawn.
      */
+    gcValues.foreground = Tk_3DBorderColor(butPtr->normalBorder)->pixel;
+    gcValues.background = butPtr->normalFg->pixel;
+    gcValues.fill_style = FillStippled;
+    gcValues.stipple = Tk_GetBitmap(NULL, butPtr->tkwin,
+            Tk_GetUid("gray50"));
+    mask = GCForeground | GCBackground | GCFont
+            | GCFillStyle | GCStipple;
+    newGC = Tk_GetGC(butPtr->tkwin, mask, &gcValues);
+    if (butPtr->gray != None) {
+        Tk_FreeBitmap(butPtr->display, butPtr->gray);
+    }
+    butPtr->gray = gcValues.stipple;
+    if (butPtr->stippleGC != NULL) {
+        Tk_FreeGC(butPtr->display, butPtr->stippleGC);
+    }
+    butPtr->stippleGC = newGC;
+
     if (butPtr->disabledFg != NULL) {
         gcValues.foreground = butPtr->disabledFg->pixel;
         gcValues.background = Tk_3DBorderColor(butPtr->normalBorder)->pixel;
+        mask = GCForeground | GCBackground | GCFont;
         newGC = Tk_GetGC(butPtr->tkwin, mask, &gcValues);
     } else {
-        /* No disabledFg: use normal colors */
-        gcValues.foreground = butPtr->normalFg->pixel;
-        gcValues.background = Tk_3DBorderColor(butPtr->normalBorder)->pixel;
+        gcValues.foreground = Tk_3DBorderColor(butPtr->normalBorder)->pixel;
+        gcValues.background = butPtr->normalFg->pixel;
+        gcValues.fill_style = FillStippled;
+        gcValues.stipple = Tk_GetBitmap(NULL, butPtr->tkwin,
+                Tk_GetUid("gray50"));
+        mask = GCForeground | GCBackground | GCFont
+                | GCFillStyle | GCStipple;
         newGC = Tk_GetGC(butPtr->tkwin, mask, &gcValues);
     }
 
     if (butPtr->disabledGC != NULL) {
         Tk_FreeGC(butPtr->display, butPtr->disabledGC);
-		butPtr->disabledGC = NULL;
+        butPtr->disabledGC = NULL;
     }
     butPtr->disabledGC = newGC;
-
-    /*
-     * Do NOT create gray50 stipple bitmap.
-     * Set butPtr->gray to None to indicate no stipple available.
-     * The stipple effect for disabled buttons will be handled
-     * by the Wayland compositor or through NanoVG effects.
-     */
-    if (butPtr->gray != None) {
-        /* If there was a previous stipple bitmap, free it */
-        Tk_FreeBitmap(butPtr->display, butPtr->gray);
-        butPtr->gray = None;
-    }
 
     /* Recompute geometry with new settings. */
     TkpComputeButtonGeometry(butPtr);

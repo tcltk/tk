@@ -204,7 +204,6 @@ AC_CHECK_HEADERS_ONCE([sys/time.h])
 
 AC_TYPE_MODE_T
 AC_TYPE_PID_T
-AC_TYPE_SIZE_T
 
 AC_CHECK_TYPES([intptr_t, uintptr_t],,,[[
 #include <stdint.h>
@@ -343,6 +342,10 @@ Please install libwayland development package:
         # Check for wayland-egl headers (must be present)
         #--------------------------------------------------------------------
         AC_MSG_CHECKING([for wayland-egl.h header])
+        tk_oldCFlags=$CFLAGS
+        CFLAGS="$CFLAGS $WAYLAND_EGL_CFLAGS"
+        tk_oldLibs=$LIBS
+        LIBS="$LIBS $WAYLAND_EGL_LIBS"
         AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
             #include <wayland-egl.h>
         ]], [[
@@ -359,6 +362,8 @@ Please install libwayland-egl development package:
   - Fedora/RHEL:     sudo dnf install wayland-devel
   - Arch:            sudo pacman -S wayland])
         ])
+        CFLAGS=$tk_oldCFlags
+        LIBS=$tk_oldLibs
 
         # Wayland-related dependencies (client, cursor, protocols)
         AC_MSG_CHECKING([for wayland-client and wayland-cursor >= 1.18])

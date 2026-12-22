@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: tk
-      - name: Check out Tcl 9.1
+      - name: Check out Tcl 9.2
         uses: actions/checkout@v7
         with:
           repository: tcltk/tcl
@@ -76,7 +76,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: tk
-      - name: Check out Tcl 9.1
+      - name: Check out Tcl 9.2
         uses: actions/checkout@v7
         with:
           repository: tcltk/tcl

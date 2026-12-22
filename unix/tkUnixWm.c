@@ -50,13 +50,17 @@ typedef struct {
 } WmAttributes;
 
 typedef enum {
-    WMATT_ALPHA, WMATT_FULLSCREEN, WMATT_TOPMOST, WMATT_TYPE,
-    WMATT_ZOOMED, _WMATT_LAST_ATTRIBUTE
+    WMATT_ALPHA, WMATT_APPEARANCE, WMATT_FULLSCREEN, WMATT_TOPMOST,
+    WMATT_TYPE, WMATT_ZOOMED, _WMATT_LAST_ATTRIBUTE
 } WmAttribute;
 
 static const char *const WmAttributeNames[] = {
-    "-alpha", "-fullscreen", "-topmost", "-type",
-    "-zoomed", NULL
+    "-alpha", "-appearance", "-fullscreen", "-topmost",
+    "-type", "-zoomed", NULL
+};
+
+static const char *const WmAppearanceNames[] = {
+    "light", "dark", "auto", NULL
 };
 
 /*
@@ -1394,6 +1398,33 @@ WmSetAttribute(
 
 	break;
     }
+    case WMATT_APPEARANCE: {
+	int index;
+	Tcl_Obj *cmd;
+	int code;
+
+	if (Tcl_GetIndexFromObjStruct(interp, value, WmAppearanceNames,
+		sizeof(char *), "appearancename", 0, &index) != TCL_OK) {
+	    return TCL_ERROR;
+	}
+
+	/*
+	 * X11 gives a window no appearance of its own, so the appearance of a
+	 * window here is the colour it is painted.  Setting it is a matter of
+	 * palette, which belongs in the script library; and because the
+	 * option database a palette is written to has no per-window scope,
+	 * this sets the appearance of the whole application.
+	 */
+
+	cmd = Tcl_ObjPrintf("::tk::SetAppearance %s", WmAppearanceNames[index]);
+	Tcl_IncrRefCount(cmd);
+	code = Tcl_EvalObjEx(interp, cmd, TCL_EVAL_GLOBAL);
+	Tcl_DecrRefCount(cmd);
+	if (code != TCL_OK) {
+	    return TCL_ERROR;
+	}
+	break;
+    }
     case WMATT_TOPMOST:
 	if (Tcl_GetBooleanFromObj(interp, value,
 		&wmPtr->reqState.topmost) != TCL_OK) {
@@ -1451,6 +1482,20 @@ WmGetAttribute(
     switch (attribute) {
     case WMATT_ALPHA:
 	return Tcl_NewDoubleObj(wmPtr->attributes.alpha);
+    case WMATT_APPEARANCE: {
+	Tcl_Obj *appearance = Tcl_GetVar2Ex(winPtr->mainPtr->interp,
+		"::tk::appearance", NULL, TCL_GLOBAL_ONLY);
+
+	/*
+	 * The value last set, which is the default until one is set.  It is
+	 * the application's, not this window's: see WmSetAttribute.
+	 */
+
+	if (appearance == NULL) {
+	    appearance = Tcl_NewStringObj("auto", TCL_INDEX_NONE);
+	}
+	return appearance;
+    }
     case WMATT_TOPMOST:
 	return Tcl_NewBooleanObj(wmPtr->attributes.topmost);
     case WMATT_ZOOMED:
@@ -6080,12 +6125,20 @@ SetNetWmType(
     }
 
     for (n = 0; n < objc; ++n) {
-	Tcl_DString ds, dsName;
+	Tcl_DString ds, dsName, dsUpper;
 	Tcl_Size len;
-	char *name = Tcl_GetStringFromObj(objv[n], &len);
+	const char *name = Tcl_GetStringFromObj(objv[n], &len);
 
-	Tcl_UtfToUpper(name);
-	(void)Tcl_UtfToExternalDString(NULL, name, len, &dsName);
+	/*
+	 * Convert a copy: the string belongs to the caller's object.
+	 */
+
+	Tcl_DStringInit(&dsUpper);
+	Tcl_DStringAppend(&dsUpper, name, len);
+	len = Tcl_UtfToUpper(Tcl_DStringValue(&dsUpper));
+	(void)Tcl_UtfToExternalDString(NULL, Tcl_DStringValue(&dsUpper), len,
+		&dsName);
+	Tcl_DStringFree(&dsUpper);
 	Tcl_DStringInit(&ds);
 	Tcl_DStringAppend(&ds, "_NET_WM_WINDOW_TYPE_", 20);
 	Tcl_DStringAppend(&ds, Tcl_DStringValue(&dsName),

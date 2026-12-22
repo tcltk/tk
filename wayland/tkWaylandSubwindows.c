@@ -44,19 +44,19 @@
  * modifying nanoVG to ensure that an external framebuffer always has a depth
  * buffer.)  Before drawing any widget, rectangles corresponding to the
  * widget's clipping region are drawn at height z=-0.5 (depth 0.25), causing
- * them to have smaller depth than the plane z=0 (depth 0.25), where nanoVG
+ * them to have smaller depth than the plane z=0 (depth 0.5), where nanoVG
  * does all of its drawing.  The color buffer is disabled while drawing these
  * rectangles but the depth buffer is enabled, so every fragment inside a
- * clipping rectange in the plane z=0 ends up above a fragment at a lower
+ * clipping rectangle in the plane z=0 ends up above a fragment at a lower
  * depth.  Before calling nvgEndFrame the GL_LEQUAL depth test is enabled.
  * This causes every nanoVG fragment inside of a clipping rectangle * to be
  * discarded when the nanoVG fragment shader runs. (So this requires another
- * modification to nanoVG to to prevent it from disabling the depth buffer
+ * modification to nanoVG to prevent it from disabling the depth buffer
  * when drawing.)
  *
  * Each Tk window owns a VAO in the GL context of its toplevel window.  The
  * VAO manages a VBO that stores the vertices used to fill the rectangular
- * regions of the stencil corresponding to subwindows.  (Each rectangle is
+ * regions of the depth buffer corresponding to subwindows.  (Each rectangle is
  * triangulated with two triangles, described by 6 vertices in the VBO.)
  */
 
@@ -226,13 +226,14 @@ void createClipShaders(TkWindow *winPtr) {
  *----------------------------------------------------------------------
  */
 
+MODULE_SCOPE void tkWaylandInvalidateClipRectsForTree(TkWindow *winPtr);
+
 MODULE_SCOPE void
 tkWaylandInvalidateClipRects(TkWindow *winPtr)
 {
     if (!winPtr) return;
-    if (winPtr->privatePtr) {
-        winPtr->privatePtr->clipDirty = 1;
-    }
+    /* Descendants are clipped to winPtr, so their masks are stale too. */
+    tkWaylandInvalidateClipRectsForTree(winPtr);
     TkWindow *parent = winPtr->parentPtr;
     while (parent) {
         if (parent->privatePtr) {
@@ -397,6 +398,40 @@ void intersectRectWithRect(
 /*
  *----------------------------------------------------------------------
  *
+ * getVisibleBounds --
+ *
+ *	Like getBounds, but clipped to every ancestor up to the toplevel,
+ *	which is the part of the window that can actually appear on screen.
+ *
+ * Results:
+ *	The clipped rectangle; its width or height is 0 if nothing shows.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static clipRect
+getVisibleBounds(
+    TkWindow *winPtr,
+    float scale)
+{
+    clipRect rect = getBounds(winPtr, scale);
+    TkWindow *p;
+
+    for (p = winPtr; p != NULL && !Tk_IsTopLevel(p) && p->parentPtr != NULL;
+	    p = p->parentPtr) {
+	intersectRectWithRect(&rect, getBounds(p->parentPtr, scale));
+    }
+    rect.w = fmaxf(rect.w, 0);
+    rect.h = fmaxf(rect.h, 0);
+    return rect;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * addClipRect --
  *
  *	Adds a clipping rectangle for a subwindow to the buffer of the
@@ -434,7 +469,8 @@ addClipRect(
      * can use Tk coordinates with origin at the upper left corner.
      */
     int n = data->clipRectCount;
-    data->clipRectBuffer[data->clipRectCount++] = getBounds(subwinPtr, scale);
+    data->clipRectBuffer[data->clipRectCount++] =
+	    getVisibleBounds(subwinPtr, scale);
     DEBUG_LOG("    Adding clipRect for %s in %s: %.0fx%.0f+%.0f+%.0f",
 	   Tk_PathName(subwinPtr), Tk_PathName(winPtr),
 	   data->clipRectBuffer[n].w, data->clipRectBuffer[n].h,
@@ -465,7 +501,7 @@ addClipRect(
         }
         if (!keepExisting) {
             subwinPtr->privatePtr->container = Tk_WindowId(winPtr);
-            subwinPtr->privatePtr->containerRect = data->clipRectBuffer[n];
+            subwinPtr->privatePtr->containerRect = getBounds(subwinPtr, scale);
         }
     }
 }
@@ -714,7 +750,7 @@ void updateClipRects(
     int outsideParent = 0;
     if (!Tk_IsTopLevel(winPtr) && winPtr->parentPtr != NULL) {
         TkWindow *parentPtr = winPtr->parentPtr;
-        clipRect parentBounds = getBounds(parentPtr, scale);
+        clipRect parentBounds = getVisibleBounds(parentPtr, scale);
         if (Tk_IsMapped(parentPtr) && Tk_Width(parentPtr) > 1
                 && Tk_Height(parentPtr) > 1 && bounds.w > 0 && bounds.h > 0
                 && disjoint(bounds, parentBounds)) {
@@ -763,7 +799,7 @@ void updateClipRects(
 		 Tk_PathName(childPtr));
 	     continue;
 	    }
-	if (!disjoint(bounds, getBounds(childPtr, scale))) {
+	if (!disjoint(bounds, getVisibleBounds(childPtr, scale))) {
 	    addClipRect(childPtr, winPtr, scale);
 	} else {
 	     DEBUG_LOG("    UpdateClipRects: Not clipping disjoint child %s",
@@ -830,7 +866,7 @@ void updateClipRects(
                 if (Tk_IsTopLevel(cur) || !WindowIsViewable(cur)
                         || IsInputOnly(cur)) continue;
                 {
-                    clipRect cb = getBounds(cur, scale);
+                    clipRect cb = getVisibleBounds(cur, scale);
                     if (cb.x >= bounds.x && cb.y >= bounds.y
                             && cb.x + cb.w <= bounds.x + bounds.w
                             && cb.y + cb.h <= bounds.y + bounds.h
@@ -849,7 +885,7 @@ void updateClipRects(
 	     sibPtr = sibPtr->nextPtr) {
 	    if (!Tk_IsTopLevel(sibPtr) &&
 		Tk_IsMapped(sibPtr) && !IsInputOnly(sibPtr) &&
-		!disjoint(bounds, getBounds(sibPtr, scale))) {
+		!disjoint(bounds, getVisibleBounds(sibPtr, scale))) {
 	        addClipRect(sibPtr, winPtr, scale);
 	    }
 	}

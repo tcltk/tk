@@ -3651,9 +3651,25 @@ TTK_LAYOUT("Searchbox",
 	TTK_GROUP("Entry.padding", TTK_FILL_BOTH,
 	    TTK_NODE("Entry.textarea", TTK_FILL_BOTH))))
 
-/* Progress bars -- track only */
+/*
+ * Progress bars -- the track element draws both trough and bar, and
+ * ctext is overlaid on it (as in the Heading layout above) so that
+ * -text is displayed and the -font, whether from the style or the
+ * widget, contributes to the requested size.  Without a ctext node
+ * the text options have no element to size, and reqheight is just
+ * the track thickness regardless of font (progressbar-3.4).
+ */
+TTK_LAYOUT("Horizontal.TProgressbar",
+    TTK_NODE("Horizontal.Progressbar.track", TTK_FILL_BOTH)
+    TTK_NODE("Horizontal.Progressbar.ctext", TTK_FILL_BOTH))
+
+TTK_LAYOUT("Vertical.TProgressbar",
+    TTK_NODE("Vertical.Progressbar.track", TTK_FILL_BOTH)
+    TTK_NODE("Vertical.Progressbar.ctext", TTK_FILL_BOTH))
+
 TTK_LAYOUT("TProgressbar",
-    TTK_NODE("Progressbar.track", TTK_FILL_BOTH))
+    TTK_NODE("Progressbar.track", TTK_FILL_BOTH)
+    TTK_NODE("Progressbar.ctext", TTK_FILL_BOTH))
 
 /* Treeview -- no border. */
 TTK_LAYOUT("Treeview",

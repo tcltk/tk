@@ -315,10 +315,10 @@ TkWaylandDisplayIdleCallback(TCL_UNUSED(void *))
 /*
  * Interactive-resize presentation.
  *
- * To avoid lag in a resize operation (where the window interior trails the edge), 
+ * To avoid lag in a resize operation (where the window interior trails the edge),
  * SetupProc drains idle work before presenting, but only
  * while a drag is in progress, recognised as several logical-size changes of
- * one window in quick succession.  
+ * one window in quick succession.
  */
 
 #define TKWL_DRAG_MIN_CHANGES   4	/* size changes that make a drag */

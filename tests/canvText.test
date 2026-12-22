@@ -108,6 +108,52 @@ test canvasText-1.19 {configuration options: bounding of "angle"} -body {
     .c itemconfigure test -angle -360
     lappend result [.c itemcget test -angle]
 } -result {30.0 330.0 0.0}
+test canvText-1.20 {configuration options: good value for "activefill"} -body {
+    .c itemconfigure test -activefill #00ff00
+    list [lindex [.c itemconfigure test -activefill] 4] \
+	    [.c itemcget test -activefill]
+} -result {{#00ff00} #00ff00}
+test canvText-1.21 {configuration options: bad value for "activefill"} -body {
+    .c itemconfigure test -activefill xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvText-1.22 {configuration options: good value for "activestipple"} \
+	-body {
+    .c itemconfigure test -activestipple gray25
+    list [lindex [.c itemconfigure test -activestipple] 4] \
+	    [.c itemcget test -activestipple]
+} -result {gray25 gray25}
+test canvText-1.23 {configuration options: bad value for "activestipple"} \
+	-body {
+    .c itemconfigure test -activestipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvText-1.24 {configuration options: good value for "disabledfill"} \
+	-body {
+    .c itemconfigure test -disabledfill #0000ff
+    list [lindex [.c itemconfigure test -disabledfill] 4] \
+	    [.c itemcget test -disabledfill]
+} -result {{#0000ff} #0000ff}
+test canvText-1.25 {configuration options: bad value for "disabledfill"} \
+	-body {
+    .c itemconfigure test -disabledfill xyz
+} -returnCodes error -result {unknown color name "xyz"}
+test canvText-1.26 {configuration options: good value for "disabledstipple"} \
+	-body {
+    .c itemconfigure test -disabledstipple gray75
+    list [lindex [.c itemconfigure test -disabledstipple] 4] \
+	    [.c itemcget test -disabledstipple]
+} -result {gray75 gray75}
+test canvText-1.27 {configuration options: bad value for "disabledstipple"} \
+	-body {
+    .c itemconfigure test -disabledstipple abcxyz
+} -returnCodes error -result {bitmap "abcxyz" not defined}
+test canvText-1.28 {configuration options: good value for "offset"} -body {
+    .c itemconfigure test -offset 2,3
+    list [lindex [.c itemconfigure test -offset] 4] [.c itemcget test -offset]
+} -result {2,3 2,3}
+test canvText-1.29 {configuration options: bad value for "offset"} -body {
+    .c itemconfigure test -offset xyz
+} -returnCodes error -result {bad offset "xyz": expected "x,y", "#x,y",\
+	n, ne, e, se, s, sw, w, nw, or center}
 
 #
 # COMMON TEST CLEANUP
@@ -1028,7 +1074,7 @@ proc countPixels {w x1 y1 x2 y2} {
 }
 
 test canvText-21.1 {stippled text - bug 220796} -constraints {
-    testpixel && !withXft && notWayland
+    testpixel
 } -setup {
     destroy .c
     canvas .c -width 200 -height 200 -background white -highlightthickness 0
@@ -1097,6 +1143,31 @@ test canvText-22.2 {very long text item scrolled far away - bug 770578} -constra
 } -cleanup {
     destroy .c
 } -result {1 1 1}
+
+test canvText-23.1 {font overstrike/underline is drawn, bug 8b9d2600} -constraints {
+    testpixel
+} -setup {
+    destroy .c
+    canvas .c -width 200 -height 200 -background white -highlightthickness 0
+    pack .c
+} -body {
+    .c create text 100 100 -anchor center -fill black -text {      }
+    set res {}
+    foreach angle {0 45} {
+	foreach optionName {overstrike underline} {
+	    .c itemconfigure 1 -angle $angle \
+		    -font [list Courier 30 $optionName]
+	    update
+	    # Overly simplistic test: check middle column of pixels
+	    # for whether overstrike/underline was drawn at all.
+	    lappend res [expr {[countPixels .c 99 0 100 199] > 0}]
+	}
+    }
+    set res
+} -cleanup {
+    destroy .c
+    unset -nocomplain res angle optionName
+} -result {1 1 1 1}
 
 #
 # TESTFILE CLEANUP

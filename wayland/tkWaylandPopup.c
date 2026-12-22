@@ -268,7 +268,7 @@ TkWaylandPopupCreateRenderer(
     }
 
     /* Create a NanoVG context using the GLES3 backend. */
-    renderer->vg = nvgCreateGLES3(NVG_STENCIL_STROKES | NVG_DEBUG);
+    renderer->vg = nvgCreateGLES3(NVG_STENCIL_STROKES);
     if (!renderer->vg) {
         DEBUG_LOG("TkWaylandPopupCreateRenderer: nvgCreateGLES3 failed, trying fallback");
         renderer->vg = nvgCreateGLES3(0);

@@ -89,5 +89,22 @@ pack [button $w.f.c -text "Print Canvas" -command [list tk print $w.m.c]] \
 pack [button $w.f.t -text "Print Text" -command [list tk print $w.m.t]] \
 	-side right -anchor e -padx 3p
 
+if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
+    set f [frame $w.style]
+    foreach {value text} {
+	1 "Desktop Dialog"
+	0 "Tk Dialog"
+    } {
+	radiobutton $f.r$value -text $text -value $value \
+		-variable tk_useNativeDialogs
+	pack $f.r$value -side left -padx 3p
+    }
+    pack $f -side bottom -anchor c
+
+    # This binding ensures that we don't run the rest of the demos
+    # with Tk dialogs
+    bind $f <Destroy> {set tk_useNativeDialogs 1}
+}
+
 pack $w.f -side bottom -fill x
 pack $w.m -expand yes -fill both -side top

@@ -297,6 +297,7 @@ typedef struct {
 
 typedef enum {
     WMATT_ALPHA,
+    WMATT_APPEARANCE,
     WMATT_FULLSCREEN,
     WMATT_TOPMOST,
     WMATT_TYPE,
@@ -432,6 +433,20 @@ MODULE_SCOPE int   TkWaylandGetStippleImage(NVGcontext *vg,
                        TkWaylandPixmap *pixmapPtr);
 MODULE_SCOPE void  TkWaylandFreeStippleImage(TkWaylandPixmap *pixmapPtr);
 MODULE_SCOPE float TkWaylandStippleDensity(GC gc);
+/*
+ * Exact stippled drawing (shapes and text): GCStippleOrigin reports
+ * whether a GC is stippled and where its pattern origin is, in
+ * drawable coordinates.  StipplePaintAt builds the pattern paint with
+ * the origin given in the caller's current user space, so rotated
+ * text can pass the drawable origin transformed into text space and
+ * keep the pattern anchored to the drawable.
+ */
+MODULE_SCOPE int   TkWaylandGCStippleOrigin(GC gc,
+                       float *xPtr, float *yPtr);
+MODULE_SCOPE int   TkWaylandStipplePaintAt(NVGcontext *vg, GC gc,
+                       float originX, float originY,
+                       NVGpaint *paintPtr, NVGcolor *bgPtr,
+                       int *opaquePtr);
 
 /*
  *----------------------------------------------------------------------
@@ -971,6 +986,7 @@ MODULE_SCOPE void XSetWMIconName(Display *display, Window window, XTextProperty 
 
 MODULE_SCOPE int Tktray_Init(Tcl_Interp *interp);
 MODULE_SCOPE int SysNotify_Init(Tcl_Interp *interp);
+MODULE_SCOPE int Portal_Init(Tcl_Interp *interp);
 MODULE_SCOPE int Cups_Init(Tcl_Interp *interp);
 MODULE_SCOPE int TkWaylandAccessibility_Init(Tcl_Interp *interp);
 MODULE_SCOPE  void       Icu_Init(Tcl_Interp* interp);

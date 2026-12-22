@@ -65,6 +65,10 @@ if {[info exists ::auto_path] && ($::tk_library ne "")
 
 set ::tk_strictMotif 0
 
+# Use the dialogs of the platform, where Tk has them, as a default.
+
+set ::tk_useNativeDialogs 1
+
 # Turn on useinputmethods (X Input Methods) by default.
 # We catch this because safe interpreters may not allow the call.
 
@@ -371,33 +375,54 @@ if {![llength [info commands tk_chooseColor]]} {
 	return [::tk::dialog::color:: {*}$args]
     }
 }
-if {![llength [info commands tk_getOpenFile]]} {
-    proc ::tk_getOpenFile {args} {
-	if {$::tk_strictMotif} {
-	    return [::tk::MotifFDialog open {*}$args]
-	} else {
-	    return [::tk::dialog::file:: open {*}$args]
+# The file dialogs are the same command on every platform: the dialog of
+# the platform where there is one and the application wants it, the Motif
+# one where the application asked for Motif look and feel, and the dialog
+# implemented in Tk otherwise.  The dialog of the platform is a command of
+# its own, ::tk::NativeGetOpenFile and the like on Windows and macOS, and
+# the XDG desktop portal on X11 and Wayland.
+
+proc ::tk_getOpenFile {args} {
+    if {$::tk_useNativeDialogs} {
+	if {[info commands ::tk::NativeGetOpenFile] ne ""} {
+	    return [::tk::NativeGetOpenFile {*}$args]
+	} elseif {[::tk::portal::Available FileChooser]} {
+	    return [::tk::portal::FileDialog open {*}$args]
 	}
     }
+    if {$::tk_strictMotif} {
+	return [::tk::MotifFDialog open {*}$args]
+    }
+    return [::tk::dialog::file:: open {*}$args]
 }
-if {![llength [info commands tk_getSaveFile]]} {
-    proc ::tk_getSaveFile {args} {
-	if {$::tk_strictMotif} {
-	    return [::tk::MotifFDialog save {*}$args]
-	} else {
-	    return [::tk::dialog::file:: save {*}$args]
+proc ::tk_getSaveFile {args} {
+    if {$::tk_useNativeDialogs} {
+	if {[info commands ::tk::NativeGetSaveFile] ne ""} {
+	    return [::tk::NativeGetSaveFile {*}$args]
+	} elseif {[::tk::portal::Available FileChooser]} {
+	    return [::tk::portal::FileDialog save {*}$args]
 	}
     }
+    if {$::tk_strictMotif} {
+	return [::tk::MotifFDialog save {*}$args]
+    }
+    return [::tk::dialog::file:: save {*}$args]
 }
 if {![llength [info commands tk_messageBox]]} {
     proc ::tk_messageBox {args} {
 	return [::tk::MessageBox {*}$args]
     }
 }
-if {![llength [info command tk_chooseDirectory]]} {
-    proc ::tk_chooseDirectory {args} {
-	return [::tk::dialog::file::chooseDir:: {*}$args]
+# There is no Motif directory chooser to ask for.
+proc ::tk_chooseDirectory {args} {
+    if {$::tk_useNativeDialogs} {
+	if {[info commands ::tk::NativeChooseDirectory] ne ""} {
+	    return [::tk::NativeChooseDirectory {*}$args]
+	} elseif {[::tk::portal::Available FileChooser 3]} {
+	    return [::tk::portal::ChooseDirectory {*}$args]
+	}
     }
+    return [::tk::dialog::file::chooseDir:: {*}$args]
 }
 
 #----------------------------------------------------------------------
@@ -973,9 +998,32 @@ if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
     option add *Scrollbar.width		8.25p widgetDefault
 }
 
+# Add [tk appearance] to the tk command ensemble.
+namespace ensemble configure tk -map \
+    [dict merge [namespace ensemble configure tk -map] \
+	 {appearance ::tk::Appearance}]
+
 # Run the Ttk themed widget set initialization
 if {$::ttk::library ne ""} {
     uplevel \#0 [list source $::ttk::library/ttk.tcl]
+}
+
+# Follow the appearance the desktop asks for, now that both the classic
+# widgets and the themed ones are there to be coloured.  Where the desktop
+# asks for nothing, or cannot be asked, this does nothing at all.
+if {[tk windowingsystem] in {x11 wayland}} {
+    # Not here but once the application is up: applying a palette makes a
+    # window of its own, and making one while Tk is still initialising
+    # disturbs what the application does next.
+    after idle {
+	# Not if "." was destroyed in the meantime: then even [winfo] fails.
+	if {[catch {winfo exists .}]} {
+	    # Nothing to colour.
+	} elseif {![info exists ::tk::appearance]
+		|| $::tk::appearance eq "auto"} {
+	    ::tk::SetAppearance auto
+	}
+    }
 }
 
 # Local Variables:

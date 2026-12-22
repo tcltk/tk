@@ -170,6 +170,21 @@ XDrawString(
 
     if (!string || length <= 0) return Success;
 
+    /*
+     * Stippled text is drawn exactly (pattern-filled glyph outlines)
+     * by the font code; the glyph atlas used below can only scale the
+     * alpha by the stipple density.  Delegate when the GC carries a
+     * real Tk font to shape with.
+     */
+    if (TkWaylandGCStippleOrigin(gc, NULL, NULL)) {
+	XGCValues v;
+	if (TkWaylandGetGCValues(gc, GCFont, &v) && v.font != None) {
+	    Tk_DrawChars(NULL, drawable, gc, (Tk_Font)(intptr_t)v.font,
+			 string, length, x, y);
+	    return Success;
+	}
+    }
+
     int rc = TkWaylandBeginDraw(drawable, gc, &dc);
     if (rc != TCL_OK)
         return BadDrawable;
@@ -227,8 +242,17 @@ XDrawImageString(
     float fontSize;
     float bounds[4];
     char *buf;
+    Tk_Font stippleFont = NULL;
 
     if (!string || length <= 0) return Success;
+
+    /* See XDrawString: stippled glyphs go through the font code. */
+    if (TkWaylandGCStippleOrigin(gc, NULL, NULL)) {
+	XGCValues v;
+	if (TkWaylandGetGCValues(gc, GCFont, &v) && v.font != None) {
+	    stippleFont = (Tk_Font)(intptr_t)v.font;
+	}
+    }
 
     int rc = TkWaylandBeginDraw(drawable, gc, &dc);
     if (rc != TCL_OK)
@@ -257,6 +281,14 @@ XDrawImageString(
             nvgFillColor(dc.vg, bg);
             nvgFill(dc.vg);
         }
+    }
+
+    if (stippleFont != NULL) {
+	/* Background is filled above; draw exact stippled glyphs. */
+	Tcl_Free(buf);
+	TkWaylandEndDraw(&dc);
+	Tk_DrawChars(NULL, drawable, gc, stippleFont, string, length, x, y);
+	return Success;
     }
 
     /* Draw text in foreground color (restored by ApplyGC). */
@@ -363,9 +395,16 @@ StrokeBias(
 /*
  *----------------------------------------------------------------------
  *
- * SetupStipple --
+ * TkWaylandGCStippleOrigin / TkWaylandStipplePaintAt / SetupStipple --
  *
- *	Build the paint for a stippled GC.
+ *	Build the paint for a stippled GC.  The pattern origin is given
+ *	in the caller's current user space: shapes pass the GC's
+ *	(ts_x_origin, ts_y_origin) (less the stroke bias), while rotated
+ *	text passes that point transformed into text space, so the
+ *	pattern stays anchored to the drawable while glyphs rotate.
+ *	TkWaylandGCStippleOrigin only reports whether the GC is
+ *	stippled (and where its origin is); PaintAt also requires a
+ *	usable stipple image.
  *
  * Results:
  *	1 if gc is stippled and a usable stipple exists (paintPtr, bgPtr
@@ -377,11 +416,35 @@ StrokeBias(
  *----------------------------------------------------------------------
  */
 
-static int
-SetupStipple(
+MODULE_SCOPE int
+TkWaylandGCStippleOrigin(
+    GC     gc,
+    float *xPtr,
+    float *yPtr)
+{
+    TkWaylandGC *gcPtr = (TkWaylandGC *)gc;
+
+    if (gcPtr == NULL || (gcPtr->fill_style != FillStippled
+	    && gcPtr->fill_style != FillOpaqueStippled)
+	    || gcPtr->stipple == None
+	    || !TkWaylandDrawableIsPixmap(gcPtr->stipple)) {
+	return 0;
+    }
+    if (xPtr != NULL) {
+	*xPtr = (float)gcPtr->ts_x_origin;
+    }
+    if (yPtr != NULL) {
+	*yPtr = (float)gcPtr->ts_y_origin;
+    }
+    return 1;
+}
+
+MODULE_SCOPE int
+TkWaylandStipplePaintAt(
     NVGcontext *vg,
     GC          gc,
-    float       bias,
+    float       originX,
+    float       originY,
     NVGpaint   *paintPtr,
     NVGcolor   *bgPtr,
     int        *opaquePtr)
@@ -391,10 +454,7 @@ SetupStipple(
     NVGcolor fg;
     int image;
 
-    if (gcPtr == NULL || (gcPtr->fill_style != FillStippled
-	    && gcPtr->fill_style != FillOpaqueStippled)
-	    || gcPtr->stipple == None
-	    || !TkWaylandDrawableIsPixmap(gcPtr->stipple)) {
+    if (!TkWaylandGCStippleOrigin(gc, NULL, NULL)) {
 	return 0;
     }
     pm = TkWaylandPixmapFromPixmap(gcPtr->stipple);
@@ -402,10 +462,7 @@ SetupStipple(
     if (image <= 0) {
 	return 0;
     }
-
-    *paintPtr = nvgImagePattern(vg,
-	    (float)gcPtr->ts_x_origin - bias,
-	    (float)gcPtr->ts_y_origin - bias,
+    *paintPtr = nvgImagePattern(vg, originX, originY,
 	    (float)pm->width, (float)pm->height, 0.0f, image, 1.0f);
     fg = TkWaylandPixelToNVG(gcPtr->foreground);
     paintPtr->innerColor = fg;	/* Tint the white mask with the foreground. */
@@ -413,6 +470,24 @@ SetupStipple(
     *bgPtr = TkWaylandPixelToNVG(gcPtr->background);
     *opaquePtr = (gcPtr->fill_style == FillOpaqueStippled);
     return 1;
+}
+
+static int
+SetupStipple(
+    NVGcontext *vg,
+    GC          gc,
+    float       bias,
+    NVGpaint   *paintPtr,
+    NVGcolor   *bgPtr,
+    int        *opaquePtr)
+{
+    float originX, originY;
+
+    if (!TkWaylandGCStippleOrigin(gc, &originX, &originY)) {
+	return 0;
+    }
+    return TkWaylandStipplePaintAt(vg, gc, originX - bias, originY - bias,
+	    paintPtr, bgPtr, opaquePtr);
 }
 
 /*
@@ -1031,7 +1106,7 @@ DrawHorizOrVertDottedLine(
  *
  *----------------------------------------------------------------------
  */
- 
+
 int
 XDrawLine(
     Display *display,

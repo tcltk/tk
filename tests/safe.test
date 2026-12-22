@@ -63,8 +63,12 @@ set hidden_cmds [apply { {} {
 lappend hidden_cmds \
 	bell clipboard grab menu selection toplevel wm
 if {[tk windowingsystem] ne "x11"} {
-    lappend hidden_cmds tk_chooseColor tk_chooseDirectory \
-	tk_getOpenFile tk_getSaveFile tk_messageBox
+    # The file dialogs of the platform are commands of the ::tk namespace,
+    # which a safe interpreter does not get at all: Tcl can hide only a
+    # global name.  tk_getOpenFile and the like are the same procedure on
+    # every platform, and in a safe interpreter they reach the dialogs
+    # implemented in Tk.
+    lappend hidden_cmds tk_chooseColor tk_messageBox
 }
 if {[llength [info commands send]]} {
     lappend hidden_cmds send
