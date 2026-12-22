@@ -2881,7 +2881,7 @@ TkpPostMenu(
      * This is the same approach used by right-click context menus.
      */
     {
-        Tk_Window hitWin = Tk_CoordsToWindow(hitX, hitY, menuPtr->tkwin);
+        Tk_Window hitWin = TkWaylandCoordsToWindowIn(hitX, hitY, menuPtr->tkwin);
         if (hitWin) {
             gw = TkWaylandResolveGLFWwindow(hitWin);
             if (gw) {

@@ -824,6 +824,9 @@ typedef struct OverrideInfo {
 static Tcl_HashTable overridePopupTable;
 static int overridePopupTableReady = 0;
 
+/* The window last under the pointer, defined in tkWaylandMouseEvent.c. */
+extern TkWindow *tkWaylandLastPointerWinPtr;
+
 /*
  *----------------------------------------------------------------------
  *
@@ -1403,9 +1406,9 @@ TkWaylandPointerTarget(
 	}
     }
     if (best != NULL) {
-	return Tk_CoordsToWindow(x - bx, y - by, (Tk_Window) best);
+	return TkWaylandCoordsToWindowIn(x - bx, y - by, (Tk_Window) best);
     }
-    return Tk_CoordsToWindow(x, y, tkwin);
+    return TkWaylandCoordsToWindowIn(x, y, tkwin);
 }
 
 /*
@@ -2100,7 +2103,6 @@ TkWmDeadWindow(
             /* These globals are defined in tkWaylandMouseEvent.c */
             extern int tkWaylandLastRootX;
             extern int tkWaylandLastRootY;
-            extern void *tkWaylandLastPointerWinPtr;
             if ((void*)winPtr == tkWaylandLastPointerWinPtr) {
                 targetRootX = tkWaylandLastRootX;
                 targetRootY = tkWaylandLastRootY;
@@ -2670,12 +2672,14 @@ Tk_GetRootCoords(
 /*
  *----------------------------------------------------------------------
  *
- * Tk_CoordsToWindow --
+ * TkWaylandCoordsToWindowIn --
  *
- *	Find the window at the given root coordinates.
+ *	Find the window at the given coordinates in a toplevel, which are
+ *	in the space of that toplevel.
  *
  * Results:
- *	Returns the Tk_Window at the specified coordinates, or NULL.
+ *	Returns the deepest mapped descendant of toplevel at the specified
+ *	coordinates, or toplevel itself.
  *
  * Side effects:
  *	None.
@@ -2683,8 +2687,8 @@ Tk_GetRootCoords(
  *----------------------------------------------------------------------
  */
 
-Tk_Window
-Tk_CoordsToWindow(
+MODULE_SCOPE Tk_Window
+TkWaylandCoordsToWindowIn(
 		  int        rootX,
 		  int        rootY,
 		  Tk_Window  tkwin)
@@ -2727,6 +2731,97 @@ Tk_CoordsToWindow(
     }
 
     return (Tk_Window)winPtr;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * Tk_CoordsToWindow --
+ *
+ *	Find the window of the application at the given root coordinates,
+ *	as "winfo containing" does.  tkwin only selects the application.
+ *
+ *	A Wayland client does not know where its toplevels are on the
+ *	screen, so each toplevel has its own coordinate space, and the
+ *	root coordinates of the pointer are in the space of the toplevel
+ *	under the pointer (or of its parent, for an override-redirect
+ *	popup).  Search that toplevel and its popups.
+ *
+ * Results:
+ *	Returns the Tk_Window at the specified coordinates, or NULL if they
+ *	are not in a window of the application.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+Tk_Window
+Tk_CoordsToWindow(
+    int rootX,
+    int rootY,
+    Tk_Window tkwin)
+{
+    TkWindow *winPtr = (TkWindow *) tkwin;
+    TkWindow *topPtr = tkWaylandLastPointerWinPtr, *foundTopPtr;
+    Tk_Window found;
+    int width, height;
+
+    if (topPtr == NULL || topPtr->mainPtr != winPtr->mainPtr) {
+	/* The pointer is not in this application: use tkwin's toplevel. */
+	topPtr = winPtr;
+    }
+    while (topPtr != NULL && !Tk_IsTopLevel(topPtr)) {
+	topPtr = topPtr->parentPtr;
+    }
+    if (topPtr == NULL) {
+	return NULL;
+    }
+
+    /*
+     * An override-redirect popup is drawn in the GLFW window of its parent,
+     * whose space the coordinates are in.
+     */
+
+    if (overridePopupTableReady) {
+	Tcl_HashEntry *hPtr = Tcl_FindHashEntry(&overridePopupTable,
+		(char *) topPtr);
+
+	if (hPtr != NULL) {
+	    OverrideInfo *info = (OverrideInfo *) Tcl_GetHashValue(hPtr);
+	    TkWindow *parentPtr = (info->parent != NULL)
+		    ? TkWaylandGetTkWindow(info->parent) : NULL;
+
+	    if (parentPtr != NULL) {
+		topPtr = parentPtr;
+	    }
+	}
+    }
+    if (!Tk_IsMapped((Tk_Window) topPtr)) {
+	return NULL;
+    }
+
+    /*
+     * Popups first; they may extend beyond their parent.  Then the point
+     * must be inside the toplevel, below its menubar.
+     */
+
+    found = TkWaylandPointerTarget(rootX, rootY, (Tk_Window) topPtr);
+    for (foundTopPtr = (TkWindow *) found;
+	    foundTopPtr != NULL && !Tk_IsTopLevel(foundTopPtr);
+	    foundTopPtr = foundTopPtr->parentPtr) {
+	/* Empty loop body. */
+    }
+    if (found != NULL && foundTopPtr != topPtr) {
+	return found;
+    }
+    width = Tk_Width(topPtr);
+    height = Tk_Height(topPtr) + TkWaylandMenubarOffset(topPtr);
+    if (rootX < 0 || rootY < 0 || rootX >= width || rootY >= height) {
+	return NULL;
+    }
+    return TkWaylandCoordsToWindowIn(rootX, rootY, (Tk_Window) topPtr);
 }
 
 /*
@@ -7617,6 +7712,16 @@ XDestroyWindow(
 
 	ExposeVacatedArea(winPtr);
 	TkPointerDeadWindow(winPtr);
+
+	/*
+	 * The pointer is now over the parent of a destroyed child window;
+	 * a destroyed toplevel is handled in TkWmDeadWindow.
+	 */
+
+	if (tkWaylandLastPointerWinPtr == winPtr) {
+	    tkWaylandLastPointerWinPtr = Tk_IsTopLevel(winPtr)
+		    ? NULL : winPtr->parentPtr;
+	}
     }
     return Success;
 }

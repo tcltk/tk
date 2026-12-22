@@ -848,6 +848,11 @@ MODULE_SCOPE void         TkWaylandPopupPresentPixels(TkWaylandPopup *popup,
  */
 MODULE_SCOPE TkWaylandPopup *TkWaylandWmGetOverridePopup(TkWindow *winPtr);
 MODULE_SCOPE Tk_Window    TkWaylandPointerTarget(int x, int y, Tk_Window tkwin);
+MODULE_SCOPE Tk_Window    TkWaylandCoordsToWindowIn(int x, int y,
+			    Tk_Window toplevel);
+MODULE_SCOPE void        TkWaylandUpdatePointerState(int rootX, int rootY,
+			    int winX, int winY, unsigned int buttonState,
+			    TkWindow *winPtr);
 MODULE_SCOPE void         TkWaylandPopupSetBorder(
     TkWaylandPopup *popup,
     int enabled,
