@@ -1720,6 +1720,20 @@ proc textWithLabel {} {
     .t window create 1.1 -window [label .t.w -text hello]
     update
 }
+test textWind-20r.1 {typing just after an embedded window, with undo} -setup {
+    destroy .t
+    pack [text .t -undo 1 -autoseparators 0]
+} -body {
+    # The undo token of the window was joined with the insertion, but in a release
+    # build only a memory checker sees the error.
+    .t insert end abc
+    .t window create end-1c -window [label .t.w -text hello]
+    .t insert end-1c def
+    .t edit undo
+    list [.t get 1.0 end-1c] [.t window names]
+} -cleanup {
+    destroy .t
+} -result {{} {}}
 test textWind-20r.2 {destroy the text after undo and redo of an embedded window} -setup {
     destroy .t
     textWithLabel

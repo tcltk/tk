@@ -962,6 +962,7 @@ TkTextPushUndoToken(
     }
 
     PushRetainedUndoTokens(sharedTextPtr);
+    sharedTextPtr->lastUndoTokenType = ((TkTextUndoToken *) token)->undoType->action;
     TkTextUndoPushItem(sharedTextPtr->undoStack, token, byteSize);
 }
 
@@ -5324,7 +5325,6 @@ InsertChars(
 	assert(undoInfo.token->undoType->rangeProc);
 	sharedTextPtr->prevUndoStartIndex = ((TkTextUndoTokenRange *) undoInfo.token)->startIndex;
 	sharedTextPtr->prevUndoEndIndex = ((TkTextUndoTokenRange *) undoInfo.token)->endIndex;
-	sharedTextPtr->lastUndoTokenType = TK_TEXT_UNDO_INSERT;
 	sharedTextPtr->lastEditMode = TK_TEXT_EDIT_INSERT;
 
 	if (pushToken) {
@@ -6115,7 +6115,6 @@ DeleteIndexRange(
 				    undoInfo.token, undoInfo.byteSize))) {
 		TkTextPushUndoToken(sharedTextPtr, undoInfo.token, undoInfo.byteSize);
 	    }
-	    sharedTextPtr->lastUndoTokenType = TK_TEXT_UNDO_DELETE;
 	    sharedTextPtr->prevUndoStartIndex =
 		    ((TkTextUndoTokenRange *) undoInfo.token)->startIndex;
 	    sharedTextPtr->prevUndoEndIndex = ((TkTextUndoTokenRange *) undoInfo.token)->endIndex;
