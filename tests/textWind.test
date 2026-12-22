@@ -1708,6 +1708,57 @@ test textWind-19r.1 {windows of a line scrolled out at the bottom are unmapped} 
     unset -nocomplain res
 } -result {1}
 
+test textWind-20r.17 {-create: every peer shows its window} -setup {
+    destroy .t .p
+    pack [text .t -height 3]
+    pack [.t peer create .p -height 3]
+    update
+} -body {
+    .t window create 1.0 -create {label %W.w -text hello}
+    update
+    lsort [.t window names]
+} -cleanup {
+    destroy .t .p
+} -result {.p.w .t.w}
+test textWind-20r.18 {-create: every peer shows its window after undo and redo} -setup {
+    destroy .t .p
+    pack [text .t -undo 1 -height 3]
+    pack [.t peer create .p -height 3]
+    .t window create 1.0 -create {label %W.w -text hello}
+    .p insert end x
+    .t edit separator
+    update
+} -body {
+    .t edit undo
+    .t edit undo
+    update
+    set res [list [.t window names]]
+    .t edit redo
+    update
+    lappend res [lsort [.t window names]]
+} -cleanup {
+    destroy .t .p
+    unset -nocomplain res
+} -result {{} {.p.w .t.w}}
+test textWind-20r.19 {"window configure" changes the layout of every peer} -setup {
+    destroy .t .p
+    pack [text .t -height 3]
+    pack [.t peer create .p -height 3]
+    .t insert end ab
+    .t window create 1.1 -create {label %W.w -text hello}
+    update
+    .p insert end x
+    update
+} -body {
+    .t window configure 1.1 -padx 20
+    update
+    set width [winfo reqwidth .t.w]
+    list [expr {[lindex [.t bbox 1.2] 0] - [lindex [.t bbox 1.1] 0] - $width}] \
+	    [expr {[lindex [.p bbox 1.2] 0] - [lindex [.p bbox 1.1] 0] - $width}]
+} -cleanup {
+    destroy .t .p
+    unset -nocomplain width
+} -result {20 20}
 
 #
 # TESTFILE CLEANUP

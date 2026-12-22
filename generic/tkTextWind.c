@@ -112,13 +112,11 @@ static const Tk_UndoType redoTokenLinkSegmentType = {
 typedef struct UndoTokenLinkSegment {
     const Tk_UndoType *undoType;
     TkTextSegment *segPtr;
-    TkTextEmbWindowClient *client;
 } UndoTokenLinkSegment;
 
 typedef struct RedoTokenLinkSegment {
     const Tk_UndoType *undoType;
     TkTextSegment *segPtr;
-    TkTextEmbWindowClient *client;
     TkTextUndoIndex index;
 } RedoTokenLinkSegment;
 
@@ -187,11 +185,10 @@ DEBUG_ALLOC(extern unsigned tkTextCountNewUndoToken);
 
 static void
 TextChanged(
+    TkSharedText *sharedTextPtr,
     TkTextIndex *indexPtr)
 {
-    assert(indexPtr->textPtr);
-
-    TkrTextChanged(NULL, indexPtr->textPtr, indexPtr, indexPtr);
+    TkrTextChanged(sharedTextPtr, NULL, indexPtr, indexPtr);
 
     /*
      * TODO: It's probably not true that all window configuration can change
@@ -199,7 +196,7 @@ TextChanged(
      * when necessary.
      */
 
-    TkTextInvalidateLineMetrics(NULL, indexPtr->textPtr,
+    TkTextInvalidateLineMetrics(sharedTextPtr, NULL,
 	    TkTextIndexGetLine(indexPtr), 0, TK_TEXT_INVALIDATE_ONLY);
 }
 
@@ -259,7 +256,6 @@ UndoLinkSegmentPerform(
 	RedoTokenLinkSegment *redoToken;
 	redoToken = (RedoTokenLinkSegment *)Tcl_Alloc(sizeof(RedoTokenLinkSegment));
 	redoToken->undoType = &redoTokenLinkSegmentType;
-	redoToken->client = token->client;
 	TkBTreeMakeUndoIndex(sharedTextPtr, segPtr, &redoToken->index);
 	redoInfo->token = (TkTextUndoToken *) redoToken;
 	(redoToken->segPtr = segPtr)->refCount += 1;
@@ -267,8 +263,7 @@ UndoLinkSegmentPerform(
     }
 
     GetIndex(sharedTextPtr, segPtr, &index);
-    index.textPtr = token->client->textPtr;
-    TextChanged(&index);
+    TextChanged(sharedTextPtr, &index);
     TkBTreeUnlinkSegment(sharedTextPtr, segPtr);
     EmbWinDeleteProc(sharedTextPtr, segPtr, 0);
     TK_BTREE_DEBUG(TkBTreeCheck(sharedTextPtr->tree));
@@ -338,8 +333,7 @@ RedoLinkSegmentPerform(
     }
 
     GetIndex(sharedTextPtr, token->segPtr, &index);
-    index.textPtr = token->client->textPtr;
-    TextChanged(&index);
+    TextChanged(sharedTextPtr, &index);
     token->segPtr->refCount += 1;
     TK_BTREE_DEBUG(TkBTreeCheck(sharedTextPtr->tree));
 }
@@ -522,7 +516,7 @@ TkTextWindowCmd(
 	    Tcl_SetObjResult(interp, objPtr);
 	    return TCL_OK;
 	} else {
-	    TextChanged(&index);
+	    TextChanged(textPtr->sharedTextPtr, &index);
 	    return EmbWinConfigure(textPtr, ewPtr, 1, objc - 4, objv + 4);
 	}
     }
@@ -580,7 +574,7 @@ TkTextWindowCmd(
 	    ReleaseEmbeddedWindow(ewPtr);
 	    return TCL_ERROR;
 	}
-	TextChanged(&index);
+	TextChanged(sharedTextPtr, &index);
 
 	if (sharedTextPtr->undoStack) {
 	    UndoTokenLinkSegment *token;
@@ -591,7 +585,6 @@ TkTextWindowCmd(
 	    token = (UndoTokenLinkSegment *)Tcl_Alloc(sizeof(UndoTokenLinkSegment));
 	    token->undoType = &undoTokenLinkSegmentType;
 	    token->segPtr = ewPtr;
-	    token->client = client;
 	    ewPtr->refCount += 1;
 	    DEBUG_ALLOC(tkTextCountNewUndoToken++);
 
@@ -1012,7 +1005,7 @@ EmbWinRequestProc(
     } else {
 	TkTextIndexSetByteIndex2(&index, ewPtr->sectionPtr->linePtr, 0);
     }
-    TextChanged(&index);
+    TextChanged(ewPtr->body.ew.sharedTextPtr, &index);
 }
 
 /*
@@ -1077,7 +1070,7 @@ EmbWinLostContentProc(
 
     TkTextIndexClear(&index, textPtr);
     TkTextIndexSetSegment(&index, ewPtr);
-    TextChanged(&index);
+    TextChanged(ewPtr->body.ew.sharedTextPtr, &index);
 
     if (textPtr->watchCmd) {
 	TriggerWatchCmd(textPtr, ewPtr, tkwin, NULL, NULL);
