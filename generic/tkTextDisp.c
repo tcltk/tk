@@ -6298,7 +6298,8 @@ UpdateDisplayInfo(
 	if (!dlPtr
 		|| TkTextIndexGetLine(&dlPtr->index) != linePtr
 		|| !LineIsUpToDate(textPtr, dlPtr, epoch)
-		|| (cmp = TkTextIndexCompare(&index, &dlPtr->index)) < 0) {
+		|| (cmp = TkTextIndexCompare(&index, &dlPtr->index)) < 0
+		|| (cmp == 0 && dlPtr->displayLineNo != displayLineNo)) {
 	    /*
 	     * Case (b) -- must make new DLine.
 	     */
@@ -10659,6 +10660,13 @@ TkTextRelayoutWindow(
     dInfoPtr->flags |= REDRAW_BORDERS|DINFO_OUT_OF_DATE|REPICK_NEEDED;
 
     /*
+     * A layout may happen before the next redisplay, and the default style
+     * still refers to the replaced tab array.
+     */
+
+    UpdateDefaultStyle(textPtr);
+
+    /*
      * (Re-)create the graphics context for drawing the traversal highlight.
      */
 
@@ -14440,7 +14448,6 @@ MeasureBackwards(
 
 		fit = MeasureChars(stylePtr->sValuePtr->tkfont,
 			str, length, 0, length, 0, maxX, 0, &nextX);
-		FreeStyle(data->textPtr, stylePtr);
 
 		if (fit < (int) length && maxX - nextX > 0)
 		{
@@ -14448,6 +14455,7 @@ MeasureBackwards(
 		    MeasureChars(stylePtr->sValuePtr->tkfont, str + fit, 1, 0, 1, 0, -1, 0, &x);
 		    data->tabOverhang = MAX(0, x - (maxX - nextX));
 		}
+		FreeStyle(data->textPtr, stylePtr);
 		if (fit) {
 		    if (*e == '\n') {
 			fit += 1;

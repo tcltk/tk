@@ -7280,6 +7280,20 @@ test textDisp-53r.10 {"+ N displaylines" in a wrapped line, the end of the text 
 } -cleanup {
     destroy .t1
 } -result {1.10 1.20 2}
+test textDisp-53r.11 {number of a display line which has not changed} -setup {
+    text .t1 -font $fixedFont -width 10 -height 10 -wrap char -borderwidth 0 -highlightthickness 0
+    pack .t1
+} -body {
+    # The larger margin needs one display line more, and the next line is reused.
+    .t1 tag configure margin -lmargin1 0 -lmargin2 0
+    .t1 insert end 0123456789 margin "[string repeat 0123456789 2]\nabc"
+    update
+    .t1 tag configure margin -lmargin1 [expr {5*$fixedWidth}] -lmargin2 [expr {5*$fixedWidth}]
+    update
+    expr {[.t1 count -update -ypixels 1.0 2.0] / $fixedHeight}
+} -cleanup {
+    destroy .t1
+} -result 4
 test textDisp-53r.12 {undo of several insertions at the top of the view} -setup {
     text .t1 -font $fixedFont -width 20 -height 4 -undo 1 -autoseparators 0
     pack .t1
@@ -7305,6 +7319,47 @@ test textDisp-53r.12 {undo of several insertions at the top of the view} -setup 
     destroy .t1
     unset -nocomplain i ch cmd res
 } -result {50.0 {line 50} 50.0 f}
+test textDisp-53r.13 {layout between a font change and the next redisplay} -setup {
+    text .t1 -font $fixedFont -width 40 -height 10
+    pack .t1
+} -body {
+    .t1 insert end abcdef
+    update
+    .t1 configure -font $bigFont
+    set res [expr {[.t1 count -update -xpixels 1.0 1.6] == [font measure $bigFont abcdef]}]
+    update
+    lappend res [expr {[lindex [.t1 dlineinfo 1.0] 3] == $bigHeight}]
+} -cleanup {
+    destroy .t1
+    unset -nocomplain res
+} -result {1 1}
+test textDisp-53r.14 {layout between "configure" and the next redisplay, with -tabs} -setup {
+    text .t1 -font $fixedFont -width 40 -height 10 -tabs {60 120 180}
+    pack .t1
+} -body {
+    # The replaced tab array was still in use, but only a memory checker sees the error.
+    .t1 insert end "a\tb\tc"
+    update
+    .t1 configure -insertwidth 3
+    .t1 insert 1.0 "x\ty\n"
+    .t1 count -update -xpixels 2.0 2.2
+} -cleanup {
+    destroy .t1
+} -result 60
+test textDisp-53r.15 {right-aligned tab beyond the width of the text} -setup {
+    text .t1 -font $fixedFont -width 20 -height 4 -wrap char -padx 0 -borderwidth 0 \
+	    -highlightthickness 0 -tabs [list [expr {30*$fixedWidth + $fixedWidth/2}] right]
+    pack .t1
+    update
+} -body {
+    # The style of the text after the tab was used after its release, but only a memory
+    # checker sees the error.
+    .t1 tag configure underline -underline 1
+    .t1 insert end "a\t" {} [string repeat x 24] underline
+    .t1 count -update -displaylines 1.0 end
+} -cleanup {
+    destroy .t1
+} -result 2
 test textDisp-53r.16 {"yview moveto", wrapped line after an elided line} -setup {
     text .t1 -font $fixedFont -width 20 -height 4 -wrap char -borderwidth 0 -highlightthickness 0
     pack .t1
