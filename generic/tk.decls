@@ -567,12 +567,12 @@ declare 147 {
 declare 149 {
     void Tk_PhotoGetSize(Tk_PhotoHandle handle, int *widthPtr, int *heightPtr)
 }
-declare 150 {
-    Tcl_Size Tk_PointToChar(Tk_TextLayout layout, int x, int y)
+# Just a stub entry, for binary compatibility with Tk 9.1.
+declare 150 {deprecated {MODULE_SCOPE, only for internal use}} {
+    Tcl_Size TkPointToChar(Tk_TextLayout layout, int x, int y)
 }
-# Just a stub entry, for binary compatibility with Tk 9.0.
 declare 151 {
-    int TkPointToChar_(Tk_TextLayout layout, int x, int y)
+    int Tk_PointToChar(Tk_TextLayout layout, int x, int y)
 }
 declare 152 {
     int Tk_PostscriptFontName(Tk_Font tkfont, Tcl_DString *dsPtr)
@@ -777,7 +777,7 @@ declare 209 {
 }
 declare 210 {
     int	 Tk_GetScrollInfoObj(Tcl_Interp *interp,
-	    Tcl_Size objc, Tcl_Obj *const *objv, double *dblPtr, int *intPtr)
+	    Tcl_Size objc, Tcl_Obj *const objv[], double *dblPtr, int *intPtr)
 }
 declare 211 {
     int	 Tk_InitOptions(Tcl_Interp *interp, void *recordPtr,
@@ -789,7 +789,7 @@ declare 213 {
 declare 214 {
     int	 Tk_SetOptions(Tcl_Interp *interp, void *recordPtr,
 	    Tk_OptionTable optionTable, Tcl_Size objc,
-	    Tcl_Obj *const *objv, Tk_Window tkwin,
+	    Tcl_Obj *const objv[], Tk_Window tkwin,
 	    Tk_SavedOptions *savePtr, int *maskPtr)
 }
 declare 215 {
@@ -798,8 +798,8 @@ declare 215 {
 declare 217 {
     void Tk_CreateSmoothMethod(Tcl_Interp *interp, const Tk_SmoothMethod *method)
 }
-declare 218 {
-    long long Tk_GetUserInactiveTime(Display *dpy)
+declare 218 {deprecated {MODULE_SCOPE, only for internal use}} {
+    long long TkGetUserInactiveTime(Display *dpy)
 }
 #declare 219 {
 #    void *Tk_GetCanvasVisitor(Tcl_Interp *interp, const char *name)
@@ -995,7 +995,7 @@ declare 268 {
 }
 # TIP#245
 declare 269 {
-    long TkGetUserInactiveTime(Display *dpy)
+    long Tk_GetUserInactiveTime(Display *dpy)
 }
 declare 270 {
     void Tk_ResetUserInactiveTime(Display *dpy)

@@ -299,7 +299,7 @@ Tk_MacOSXGetCGContextForDrawable(
 void
 TkMacOSXDrawCGImage(
     Drawable d,
-    TCL_UNUSED(GC),
+    GC gc,
     CGContextRef context,
     CGImageRef image,
     unsigned long imageForeground,
@@ -324,12 +324,10 @@ TkMacOSXDrawCGImage(
 		CGContextSetRGBFillColor(context, 0.0, 0.0, 0.0, 1.0);
 	    } else {
 		if (imageBackground != transparentColor) {
-		    TkMacOSXSetColorInContext(imageBackground, context,
-			    TkMacOSXInDarkMode((Tk_Window)macDraw->winPtr));
+		    TkMacOSXSetColorInContext(gc, imageBackground, context);
 		    CGContextFillRect(context, dstBounds);
 		}
-		TkMacOSXSetColorInContext(imageForeground, context,
-			TkMacOSXInDarkMode((Tk_Window)macDraw->winPtr));
+		TkMacOSXSetColorInContext(gc, imageForeground, context);
 	    }
 	}
 
@@ -1168,6 +1166,30 @@ XFillArcs(
     return Success;
 }
 
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXSetUpGraphicsPort --
+ *
+ *	Set up the graphics port from the given GC.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+void
+TkMacOSXSetUpGraphicsPort(
+    TCL_UNUSED(GC),			/* GC to apply to current port. */
+    TCL_UNUSED(void *))
+{
+    Tcl_Panic("TkMacOSXSetUpGraphicsPort: Obsolete, no more QD!");
+}
+
 
 /*
  *----------------------------------------------------------------------
@@ -1265,7 +1287,7 @@ StippleReleaseInfo(
     CGImageRelease(info->mask);
     CGColorRelease(info->fg);
     CGColorRelease(info->bg);
-    Tcl_Free(info);
+    ckfree(info);
 }
 
 /*
@@ -1402,11 +1424,9 @@ SetStipplePattern(
     if (!gc->stipple || !(mask = CreateStippleMask(gc->stipple))) {
 	return;
     }
-
-    bool useDarkAppearance = TkMacOSXInDarkMode((Tk_Window)macDraw->winPtr);
-    TkSetMacColor2(gc->foreground, &fg, useDarkAppearance);
+    TkSetMacColor(gc->foreground, &fg);
     if (gc->fill_style == FillOpaqueStippled) {
-	TkSetMacColor2(gc->background, &bg, useDarkAppearance);
+	TkSetMacColor(gc->background, &bg);
     }
 
     /*
@@ -1421,7 +1441,7 @@ SetStipplePattern(
 	return;
     }
 
-    info = (StippleInfo *)Tcl_Alloc(sizeof(StippleInfo));
+    info = (StippleInfo *)ckalloc(sizeof(StippleInfo));
     info->mask = mask;
     info->fg = fg;
     info->bg = bg;
@@ -1557,6 +1577,54 @@ TkMacOSXSetupDrawingContext(
 	    HIShapeGetBounds(dc.clipRgn, &clipBounds);
 	    clipBounds = CGRectApplyAffineTransform(clipBounds, t);
 	}
+
+	/*
+	 * Workaround for an Apple bug.
+	 *
+	 * Without the block below, ttk frames, labelframes and labels do not
+	 * get the correct background color on macOS 12.5 after the appearance
+	 * changes.  This function is only called when drawing, so we know that
+	 * our view is the focus view. Even though the effective appearance of
+	 * the view has been changed, the currentAppearance, i.e. the
+	 * appearance that will be used for drawing, may not have been changed
+	 * to match.
+	 *
+	 * Prior to macOS 12.0 the currentAppearance property of NSAppearance
+	 * was settable.  In macOS 12.0 currentAppearance was deprecated and
+	 * replaced by the read-only property currentDrawingAppearance.  The
+	 * ttk color issues are fixed by setting the currentAppearance to
+	 * the effectiveAppearance of the view.  So we are forced to use this
+	 * deprecated function until Apple fixes this.
+	 *
+	 * It is a mystery why this only affects the ttk widgets.  A possible
+	 * clue is that when drawing a ttk widget this function is called with
+	 * a NULL gc, whereas the gc is non-null when it is called for drawing
+	 * a Tk widget.  This means that the CGContext setup below is not done
+	 * for ttk widgets.  Perhaps that setup triggers an update of the
+	 * currentAppearance property, but that has not been verified.
+	 */
+
+	if (@available(macOS 12.0, *)) {
+#if MAC_OS_X_VERSION_MAX_ALLOWED > 120000
+	    NSAppearance *current = NSAppearance.currentDrawingAppearance;
+	    NSAppearance *effective = view.effectiveAppearance;
+	    if( current != effective) {
+		// printf("Appearances are out of sync!\n");
+		// Deprecations be damned!
+		NSAppearance.currentAppearance = effective;
+	    }
+#endif
+	} else {
+	    /*
+	     *It is not clear if this is a problem before macos 12.0, but
+	     * we might as well do the update anyway.
+	     */
+
+#if MAC_OS_X_VERSION_MIN_REQUIRED < 120000
+/* currentAppearance is not deprecated. */
+	    NSAppearance.currentAppearance = view.effectiveAppearance;
+#endif
+	}
     }
 
     /*
@@ -1644,9 +1712,8 @@ TkMacOSXSetupDrawingContext(
 	bool shouldAntialias = !notAA(gc->line_width);
 	double w = gc->line_width;
 
-	bool useDarkAppearance = TkMacOSXInDarkMode((Tk_Window)macDraw->winPtr);
-	TkMacOSXSetColorInContext(gc->foreground, dc.context, useDarkAppearance);
-	TkSetMacColor2(gc->foreground, &dc.color, useDarkAppearance);
+	TkMacOSXSetColorInContext(gc, gc->foreground, dc.context);
+	TkSetMacColor(gc->foreground, &dc.color);
 	if (view) {
 	    CGSize size = NSSizeToCGSize([view bounds].size);
 	    CGContextSetPatternPhase(dc.context, size);
@@ -1919,6 +1986,32 @@ ClipToGC(
 	CFRelease(gcClipRgn);
 	XOffsetRegion(gcClip, -xOffset, -yOffset);
     }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXMakeStippleMap --
+ *
+ *	Given a drawable and a stipple pattern this function draws the pattern
+ *	repeatedly over the drawable. The drawable can then be used as a mask
+ *	for bit-bliting a stipple pattern over an object.
+ *
+ * Results:
+ *	A BitMap data structure.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+void *
+TkMacOSXMakeStippleMap(
+    TCL_UNUSED(Drawable),	/* Window to apply stipple. */
+    TCL_UNUSED(Drawable))	/* The stipple pattern. */
+{
+    return NULL;
 }
 
 /*

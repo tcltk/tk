@@ -67,10 +67,6 @@ namespace eval ttk::theme::aqua {
 
 	option add *Listbox.selectBackground	$selectedBg widgetDefault
 	option add *Listbox.selectForeground	$selectedFg widgetDefault
-	option add *Listbox.inactiveSelectBackground \
-	    $inactiveSelBg widgetDefault
-	option add *Listbox.inactiveSelectForeground \
-	    $inactiveSelFg widgetDefault
     }
 
     ttk::style theme settings aqua {
@@ -198,20 +194,10 @@ namespace eval ttk::theme::aqua {
 
 	# Treeview
 	ttk::style configure Heading \
-	    -font TkHeadingFont -padding {2.25p 0 2.25p 7} \
-	    -foreground systemPopupArrowInactive \
+	    -font TkHeadingFont \
+	    -foreground systemTextColor \
 	    -background systemWindowBackgroundColor
-	ttk::style map Heading \
-	    -foreground {
-		selected systemControlTextColor
-		alternate systemControlTextColor} \
-	    -background {
-		selected systemListViewSortColumnBackground
-		alternate systemListViewSortColumnBackground}
-	ttk::style configure Row -focuscolor systemSelectedTextBackgroundColor \
-	    -focussolid 1 -focusthickness 0 -padding {0 0 0 0.75p}
-	ttk::style map Row -focusthickness {focus 1} -padding {focus 0}
-	ttk::style configure Treeview \
+	ttk::style configure Treeview -rowheight 18 \
 	    -background systemControlBackgroundColor \
 	    -stripedbackground systemControlAlternatingRowColor \
 	    -foreground systemTextColor \

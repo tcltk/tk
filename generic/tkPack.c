@@ -119,7 +119,7 @@ static const Tk_GeomMgr packerType = {
 
 static void		ArrangePacking(void *clientData);
 static int		ConfigureContent(Tcl_Interp *interp, Tk_Window tkwin,
-			    Tcl_Size objc, Tcl_Obj *const objv[]);
+			    int objc, Tcl_Obj *const objv[]);
 static Tcl_FreeProc	DestroyPacker;
 static Packer *		GetPacker(Tk_Window tkwin);
 static void		PackStructureProc(void *clientData,
@@ -189,7 +189,7 @@ int
 Tk_PackObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
@@ -240,7 +240,7 @@ Tk_PackObjCmd(
     case PACK_FORGET: {
 	Tk_Window content;
 	Packer *contentPtr;
-	Tcl_Size i;
+	int i;
 
 	for (i = 2; i < objc; i++) {
 	    if (TkGetWindowFromObj(interp, tkwin, objv[i], &content) != TCL_OK) {
@@ -277,7 +277,10 @@ Tk_PackObjCmd(
 	    return TCL_OK;
 	}
 	if (contentPtr->containerPtr == NULL) {
-	    return TCL_OK;
+	    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+		    "window \"%s\" isn't packed", argv2));
+	    Tcl_SetErrorCode(interp, "TK", "PACK", "NOT_PACKED", (char *)NULL);
+	    return TCL_ERROR;
 	}
 
 	infoObj = Tcl_NewObj();
@@ -967,7 +970,7 @@ GetPacker(
     if (!isNew) {
 	return (Packer *)Tcl_GetHashValue(hPtr);
     }
-    packPtr = (Packer *)Tcl_Alloc(sizeof(Packer));
+    packPtr = (Packer *)ckalloc(sizeof(Packer));
     packPtr->tkwin = tkwin;
     packPtr->containerPtr = NULL;
     packPtr->nextPtr = NULL;
@@ -1078,7 +1081,7 @@ DestroyPacker(
     if (packPtr->flags & REQUESTED_REPACK) {
 	Tcl_CancelIdleCall(ArrangePacking, packPtr);
     }
-    Tcl_Free(packPtr);
+    ckfree(packPtr);
 }
 
 /*
@@ -1198,7 +1201,7 @@ ConfigureContent(
     Tcl_Interp *interp,		/* Interpreter for error reporting. */
     Tk_Window tkwin,		/* Any window in application containing
 				 * content. Used to look up content names. */
-    Tcl_Size objc,			/* Number of elements in argv. */
+    int objc,			/* Number of elements in argv. */
     Tcl_Obj *const objv[])	/* Argument objects: contains one or more
 				 * window names followed by any number of
 				 * "option value" pairs. Caller must make sure
@@ -1207,8 +1210,7 @@ ConfigureContent(
     Packer *containerPtr, *contentPtr, *prevPtr, *otherPtr;
     Tk_Window other, content, parent, ancestor;
     TkWindow *container;
-    int tmp, positionGiven;
-    Tcl_Size i, j, numWindows;
+    int i, j, numWindows, tmp, positionGiven;
     const char *string;
     static const char *const optionStrings[] = {
 	"-after", "-anchor", "-before", "-expand", "-fill",

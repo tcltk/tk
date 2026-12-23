@@ -49,6 +49,10 @@ MODULE_SCOPE void	TkpDrawCheckIndicator(Tk_Window tkwin,
  */
 
 static void		SetHelpMenu(TkMenu *menuPtr);
+static void		DrawMenuEntryAccelerator(TkMenu *menuPtr,
+			    TkMenuEntry *mePtr, Drawable d, GC gc,
+			    Tk_Font tkfont, const Tk_FontMetrics *fmPtr,
+			    int x, int y, int width, int height, int drawArrow);
 static void		DrawMenuEntryBackground(TkMenu *menuPtr,
 			    TkMenuEntry *mePtr, Drawable d,
 			    Tk_3DBorder activeBorder, Tk_3DBorder bgBorder,
@@ -396,7 +400,7 @@ GetMenuAccelGeometry(
     *heightPtr = fmPtr->linespace;
     if (mePtr->type == CASCADE_ENTRY) {
 	double scalingLevel = TkScalingLevel(menuPtr->tkwin);
-	int arrowWidth = (int)round(CASCADE_ARROW_SIZE * scalingLevel) + 1;
+	int arrowWidth = (int)(CASCADE_ARROW_SIZE * scalingLevel) + 1;
 
 	*widthPtr = 2 * arrowWidth;
     } else if ((menuPtr->menuType != MENUBAR) && (mePtr->accelPtr != NULL)) {
@@ -487,11 +491,11 @@ DrawMenuEntryAccelerator(
     int y,			/* Top coordinate of entry rect */
     int width,			/* Width of entry */
     int height,			/* Height of entry */
-    bool drawArrow)		/* Whether or not to draw arrow. */
+    int drawArrow)		/* Whether or not to draw arrow. */
 {
     int borderWidth, activeBorderWidth;
     double scalingLevel = TkScalingLevel(menuPtr->tkwin);
-    int arrowSize = (int)round(CASCADE_ARROW_SIZE * scalingLevel);
+    int arrowSize = (int)(CASCADE_ARROW_SIZE * scalingLevel);
     int arrowWidth = arrowSize + 1, arrowHeight = 2*arrowSize + 1;
     XPoint points[4];
 
@@ -699,7 +703,7 @@ DrawMenuEntryLabel(
     int indicatorSpace = mePtr->indicatorSpace;
     int activeBorderWidth, leftEdge, imageHeight, imageWidth;
     int textHeight = 0, textWidth = 0;	/* stop GCC warning */
-    bool haveImage = false, haveText = false;
+    int haveImage = 0, haveText = 0;
     int imageXOffset = 0, imageYOffset = 0;
     int textXOffset = 0, textYOffset = 0;
 
@@ -717,20 +721,20 @@ DrawMenuEntryLabel(
 
     if (mePtr->image != NULL) {
 	Tk_SizeOfImage(mePtr->image, &imageWidth, &imageHeight);
-	haveImage = true;
+	haveImage = 1;
     } else if (mePtr->bitmapPtr != NULL) {
 	Pixmap bitmap = Tk_GetBitmapFromObj(menuPtr->tkwin, mePtr->bitmapPtr);
 
 	Tk_SizeOfBitmap(menuPtr->display, bitmap, &imageWidth, &imageHeight);
-	haveImage = true;
+	haveImage = 1;
     }
-    if (!haveImage || mePtr->compound != COMPOUND_NONE) {
+    if (!haveImage || (mePtr->compound != COMPOUND_NONE)) {
 	if (mePtr->labelLength > 0) {
 	    const char *label = Tcl_GetString(mePtr->labelPtr);
 
 	    textWidth = Tk_TextWidth(tkfont, label, mePtr->labelLength);
 	    textHeight = fmPtr->linespace;
-	    haveText = true;
+	    haveText = 1;
 	}
     }
 
@@ -987,16 +991,8 @@ TkpPostTearoffMenu(
     if (index >= menuPtr->numEntries) {
 	index = menuPtr->numEntries - 1;
     }
-
-    /*
-     * A menu higher than the screen is posted scrolled to the top, or so
-     * that the specified entry is visible.
-     */
-
-    TkMenuSetScrollOffset(menuPtr, 0);
     if (index >= 0) {
-	TkMenuSeeEntry(menuPtr, menuPtr->entries[index]);
-	y -= menuPtr->entries[index]->y + TkMenuScrollDelta(menuPtr);
+	y -= menuPtr->entries[index]->y;
     }
 
     /*
@@ -1413,7 +1409,7 @@ SetHelpMenu(
 		&& (cascadeEntryPtr->menuPtr->mainMenuPtr->tkwin != NULL)
 		&& (menuPtr->mainMenuPtr->tkwin != NULL)) {
 	    TkMenu *mainMenuPtr = cascadeEntryPtr->menuPtr->mainMenuPtr;
-	    char *helpMenuName = (char *)Tcl_Alloc(strlen(Tk_PathName(
+	    char *helpMenuName = (char *)ckalloc(strlen(Tk_PathName(
 		    mainMenuPtr->tkwin)) + strlen(".help") + 1);
 
 	    strcpy(helpMenuName, Tk_PathName(mainMenuPtr->tkwin));
@@ -1424,7 +1420,7 @@ SetHelpMenu(
 	    } else {
 		cascadeEntryPtr->entryFlags &= ~ENTRY_HELP_MENU;
 	    }
-	    Tcl_Free(helpMenuName);
+	    ckfree(helpMenuName);
 	}
     }
 }
@@ -1457,7 +1453,9 @@ TkpDrawMenuEntry(
     int y,			/* Y-coordinate of topleft of entry */
     int width,			/* Width of the entry rectangle */
     int height,			/* Height of the current rectangle */
-    DrawMenuFlags drawingParameters)	/* Flags */
+    int strictMotif,		/* Boolean flag */
+    int drawArrow)		/* Whether or not to draw the cascade arrow
+				 * for cascade items. */
 {
     GC gc, indicatorGC;
     XColor *indicatorColor, *disableColor = NULL;
@@ -1473,7 +1471,7 @@ TkpDrawMenuEntry(
      * Choose the gc for drawing the foreground part of the entry.
      */
 
-    if ((mePtr->state == ENTRY_ACTIVE) && !(drawingParameters & DRAW_MENU_ENTRY_STRICTMOTIF)) {
+    if ((mePtr->state == ENTRY_ACTIVE) && !strictMotif) {
 	gc = mePtr->activeGC;
 	if (gc == NULL) {
 	    gc = menuPtr->activeGC;
@@ -1530,7 +1528,7 @@ TkpDrawMenuEntry(
     bgBorder = Tk_Get3DBorderFromObj(menuPtr->tkwin,
 	    (mePtr->borderPtr == NULL)
 	    ? menuPtr->borderPtr : mePtr->borderPtr);
-    if (drawingParameters & DRAW_MENU_ENTRY_STRICTMOTIF) {
+    if (strictMotif) {
 	activeBorder = bgBorder;
     } else {
 	activeBorder = Tk_Get3DBorderFromObj(menuPtr->tkwin,
@@ -1566,7 +1564,7 @@ TkpDrawMenuEntry(
 		width, adjustedHeight);
 	DrawMenuEntryAccelerator(menuPtr, mePtr, d, gc, tkfont, fmPtr,
 		x, adjustedY, width, adjustedHeight,
-		(drawingParameters & DRAW_MENU_ENTRY_ARROW) != 0);
+		drawArrow);
 	if (!mePtr->hideMargin) {
 	    if (mePtr->state == ENTRY_ACTIVE) {
 		bgBorder = activeBorder;
@@ -1605,16 +1603,16 @@ GetMenuLabelGeometry(
 				 * portion */
 {
     TkMenu *menuPtr = mePtr->menuPtr;
-    bool haveImage = false;
+    int haveImage = 0;
 
     if (mePtr->image != NULL) {
 	Tk_SizeOfImage(mePtr->image, widthPtr, heightPtr);
-	haveImage = true;
+	haveImage = 1;
     } else if (mePtr->bitmapPtr != NULL) {
 	Pixmap bitmap = Tk_GetBitmapFromObj(menuPtr->tkwin, mePtr->bitmapPtr);
 
 	Tk_SizeOfBitmap(menuPtr->display, bitmap, widthPtr, heightPtr);
-	haveImage = true;
+	haveImage = 1;
     } else {
 	*heightPtr = 0;
 	*widthPtr = 0;

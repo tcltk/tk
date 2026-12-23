@@ -42,8 +42,7 @@ namespace eval ::tk::systray {
 	wm overrideredirect $top 1
 	wm state $top withdrawn
 	if {[tk windowingsystem] eq "aqua"}  {
-	    update idletasks
-	    wm attributes $top -stylemask docmodal
+	    ::tk::unsupported::MacWindowStyle style $top help none
 	}
 	pack [message $top._txt -aspect 10000 -text $msg]
 
@@ -112,93 +111,6 @@ namespace eval ::tk::systray {
 	}
     }
 
-    # --- Wayland tray menu ----------------------------------------------
-    # Wayland has no usable popup-menu positioning from a system tray
-    # callback, so while a -button1/-button3 command runs, tk_popup is
-    # redirected to show the menu as a standalone tearoff menu instead.
-
-    # The torn-off menu which shows the tray menu, and the [after] which
-    # destroys it after it has been closed.
-    variable _traymenu ._traymenu
-    variable _traymenu_destroy ""
-
-    # Wraps a configured -button1/-button3 command. On Wayland, tk_popup is
-    # swapped for the tearoff version only for the duration of the command.
-    proc _dispatch_button {cmd} {
-	if {$cmd eq "" || [tk windowingsystem] ne "wayland"} {
-	    uplevel #0 $cmd
-	    return
-	}
-	rename ::tk_popup ::tk::systray::_tk_popup_orig
-	proc ::tk_popup {menu x y {entry {}}} {
-	    ::tk::systray::_tearoff_menu $menu $x $y
-	}
-	try {
-	    uplevel #0 $cmd
-	} finally {
-	    rename ::tk_popup {}
-	    rename ::tk::systray::_tk_popup_orig ::tk_popup
-	}
-    }
-
-    # Shows a copy of the menu as a torn-off menu at x y, replacing the
-    # previous one. It is a copy rather than a clone, so that the menu of
-    # the application is not changed and choosing an entry of the copy
-    # can close it, as a popup menu would be.
-    proc _tearoff_menu {menu x y} {
-	variable _traymenu
-	if {![winfo exists $menu]} {
-	    return
-	}
-	_destroy_traymenu
-	set w $_traymenu
-	::tk::MenuDup $menu $w tearoff
-	$w configure -tearoff 0
-	set last [$w index last]
-	for {set i 0} {$i <= $last} {incr i} {
-	    if {[$w type $i] in {command checkbutton radiobutton}} {
-		$w entryconfigure $i -command [list \
-			::tk::systray::_traymenu_invoke [$w entrycget $i -command]]
-	    }
-	}
-	if {[$menu cget -title] ne ""} {
-	    wm title $w [$menu cget -title]
-	} else {
-	    wm title $w [tk appname]
-	}
-	bind $w <Escape> ::tk::systray::_dismiss_traymenu
-	$w post $x $y
-    }
-
-    # Runs the command of the chosen entry after closing the tray menu.
-    proc _traymenu_invoke {cmd} {
-	_dismiss_traymenu
-	uplevel #0 $cmd
-    }
-
-    # Closes the tray menu. It is withdrawn at once, but destroyed later,
-    # because this is called while one of its entries is invoked.
-    proc _dismiss_traymenu {} {
-	variable _traymenu
-	variable _traymenu_destroy
-	if {[winfo exists $_traymenu] && $_traymenu_destroy eq ""} {
-	    wm withdraw $_traymenu
-	    set _traymenu_destroy [after idle ::tk::systray::_destroy_traymenu]
-	}
-    }
-
-    # Destroys the tray menu.
-    proc _destroy_traymenu {} {
-	variable _traymenu
-	variable _traymenu_destroy
-	after cancel $_traymenu_destroy
-	set _traymenu_destroy ""
-	if {[winfo exists $_traymenu]} {
-	    ::destroy $_traymenu
-	}
-    }
-    # ----------------------------------------------------------------------
-
     namespace export create configure destroy exists
     namespace ensemble create
 }
@@ -210,12 +122,12 @@ namespace eval ::tk::sysnotify:: {
     # These defaults mimic the default behaviour of gnome and xfce notifications.
     # These are hardcoded defaults.
     variable defaults {
-	padX	    3
-	padY	    3
+	padX            3
+	padY            3
 	background      gray15
 	foreground      white
-	delay	   10000
-	alpha	   0.85
+	delay           10000
+	alpha           0.85
     }
     # These options are meant to be "public". The user could tinker with
     # these values to adjust the system notification appearance/behaviour.
@@ -367,22 +279,22 @@ namespace eval ::tk::sysnotify:: {
 # Subcommands:
 #
 #     create - create systray icon.
-#	 Arguments:
-#	     -image - Tk image to display.
-#	     -text - string to display in tooltip over image.
-#	     -button1 - Tcl proc to invoke on <Button-1> event.
-#	     -button3 - Tcl proc to invoke on <Button-3> event.
+#         Arguments:
+#             -image - Tk image to display.
+#             -text - string to display in tooltip over image.
+#             -button1 - Tcl proc to invoke on <Button-1> event.
+#             -button3 - Tcl proc to invoke on <Button-3> event.
 #
 #     configure - change one of the systray properties.
-#	 Arguments (Any or all can be called):
-#	     -image - Tk image to update.
-#	     -text - string to update.
-#	     -button1 - Tcl proc to change for <Button-1> event.
-#	     -button3  - Tcl proc to change for <Button-3> event.
+#         Arguments (Any or all can be called):
+#             -image - Tk image to update.
+#             -text - string to update.
+#             -button1 - Tcl proc to change for <Button-1> event.
+#             -button3  - Tcl proc to change for <Button-3> event.
 #
 #     destroy - destroy systray icon.
-#	 Arguments:
-#	     none.
+#         Arguments:
+#             none.
 proc ::tk::systray::create {args} {
     variable _created
     variable _options
@@ -409,11 +321,6 @@ proc ::tk::systray::create {args} {
 		_balloon ._tray [dict get $values -text]
 		bind ._tray <Button-1> [dict get $values -button1]
 		bind ._tray <Button-3> [dict get $values -button3]
-	    }
-		"wayland" {
-		_systray create [dict get $values -image] [dict get $values -text] \
-	[list ::tk::systray::_dispatch_button [dict get $values -button1]] \
-	[list ::tk::systray::_dispatch_button [dict get $values -button3]]
 	    }
 	    "aqua" {
 		_systray create [dict get $values -image] [dict get $values -text] \
@@ -470,22 +377,6 @@ proc ::tk::systray::configure {args} {
 		    bind ._tray <Button-3> [dict get $args -button3]
 		}
 	    }
-		"wayland" {
-	   if {[dict exists $args -image]} {
-		_systray configure -image [dict get $args -image]
-	    }
-	    if {[dict exists $args -text]} {
-		_systray configure -text [dict get $args -text]
-	    }
-	    if {[dict exists $args -button1]} {
-		_systray configure -button1 \
-		    [list ::tk::systray::_dispatch_button [dict get $args -button1]]
-	    }
-	    if {[dict exists $args -button3]} {
-		_systray configure -button3 \
-		    [list ::tk::systray::_dispatch_button [dict get $args -button3]]
-	    }
-	    }
 	    "aqua" {
 		foreach {key opt} {image -image text \
 			-text b1_callback -button1 b3_callback -button3} {
@@ -519,9 +410,6 @@ proc ::tk::systray::destroy {} {
 	}
 	"x11" {
 	    ::destroy ._tray
-	}
-	"wayland" {
-    _systray destroy
 	}
 	"aqua" {
 	    _systray destroy
@@ -574,29 +462,10 @@ proc ::tk::sysnotify::sysnotify {title message} {
 	    _sysnotify notify $::tk::systray::_ico $title $message
 	}
 	"x11" {
-	    # libnotify goes first: for applications that are not sandboxed
-	    # the portal attributes the notification to the application that
-	    # started them (e.g. the terminal), while libnotify uses the Tk
-	    # application name.  In a sandbox libnotify uses the portal itself.
-	    if {[info commands ::tk::sysnotify::_sysnotify] ne ""} {
-		_sysnotify $title $message
-	    } elseif {[info commands ::tk::portal::_call] ne ""
-		    && [::tk::portal::Available Notification]
-		    && ![catch {::tk::portal::Notify $title $message}]} {
-		# Shown by the desktop through the portal.
-	    } else {
+	    if {[info commands ::tk::sysnotify::_sysnotify] eq ""} {
 		_notifywindow $title $message
-	    }
-	}
-	"wayland" {
-	    if {[info commands ::tk::sysnotify::_sysnotify] ne ""} {
-		_sysnotify $title $message
-	    } elseif {[info commands ::tk::portal::_call] ne ""
-		    && [::tk::portal::Available Notification]
-		    && ![catch {::tk::portal::Notify $title $message}]} {
-		# Shown by the desktop through the portal.
 	    } else {
-		_notifywindow $title $message
+		_sysnotify $title $message
 	    }
 	}
 	"aqua" {

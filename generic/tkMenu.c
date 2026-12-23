@@ -78,7 +78,7 @@
 #define MENU_HASH_KEY "tkMenus"
 
 typedef struct {
-    bool menusInitialized;	/* Flag indicates whether thread-specific
+    int menusInitialized;	/* Flag indicates whether thread-specific
 				 * elements of the Windows Menu module have
 				 * been initialized. */
     Tk_OptionTable menuOptionTable;
@@ -93,7 +93,7 @@ static Tcl_ThreadDataKey dataKey;
  * module has been initialized. The Mutex protects access to that flag.
  */
 
-static bool menusInitialized;
+static int menusInitialized;
 TCL_DECLARE_MUTEX(menuMutex)
 
 /*
@@ -123,7 +123,7 @@ static const Tk_OptionSpec tkBasicMenuEntryConfigSpecs[] = {
 	offsetof(TkMenuEntry, bitmapPtr), TCL_INDEX_NONE, TK_OPTION_NULL_OK, NULL, 0},
     {TK_OPTION_BOOLEAN, "-columnbreak", NULL, NULL,
 	DEF_MENU_ENTRY_COLUMN_BREAK,
-	TCL_INDEX_NONE, offsetof(TkMenuEntry, columnBreak), TK_OPTION_VAR(bool), NULL, 0},
+	TCL_INDEX_NONE, offsetof(TkMenuEntry, columnBreak), 0, NULL, 0},
     {TK_OPTION_STRING, "-command", NULL, NULL,
 	DEF_MENU_ENTRY_COMMAND,
 	offsetof(TkMenuEntry, commandPtr), TCL_INDEX_NONE, TK_OPTION_NULL_OK, NULL, 0},
@@ -138,7 +138,7 @@ static const Tk_OptionSpec tkBasicMenuEntryConfigSpecs[] = {
 	offsetof(TkMenuEntry, fgPtr), TCL_INDEX_NONE, TK_OPTION_NULL_OK, NULL, 0},
     {TK_OPTION_BOOLEAN, "-hidemargin", NULL, NULL,
 	DEF_MENU_ENTRY_HIDE_MARGIN,
-	TCL_INDEX_NONE, offsetof(TkMenuEntry, hideMargin), TK_OPTION_VAR(bool), NULL, 0},
+	TCL_INDEX_NONE, offsetof(TkMenuEntry, hideMargin), 0, NULL, 0},
     {TK_OPTION_STRING, "-image", NULL, NULL,
 	DEF_MENU_ENTRY_IMAGE,
 	offsetof(TkMenuEntry, imagePtr), TCL_INDEX_NONE, TK_OPTION_NULL_OK, NULL, 0},
@@ -164,7 +164,7 @@ static const Tk_OptionSpec tkSeparatorEntryConfigSpecs[] = {
 static const Tk_OptionSpec tkCheckButtonEntryConfigSpecs[] = {
     {TK_OPTION_BOOLEAN, "-indicatoron", NULL, NULL,
 	DEF_MENU_ENTRY_INDICATOR,
-	TCL_INDEX_NONE, offsetof(TkMenuEntry, indicatorOn), TK_OPTION_VAR(bool), NULL, 0},
+	TCL_INDEX_NONE, offsetof(TkMenuEntry, indicatorOn), 0, NULL, 0},
     {TK_OPTION_STRING, "-offvalue", NULL, NULL,
 	DEF_MENU_ENTRY_OFF_VALUE,
 	offsetof(TkMenuEntry, offValuePtr), TCL_INDEX_NONE, 0, NULL, 0},
@@ -187,7 +187,7 @@ static const Tk_OptionSpec tkCheckButtonEntryConfigSpecs[] = {
 static const Tk_OptionSpec tkRadioButtonEntryConfigSpecs[] = {
     {TK_OPTION_BOOLEAN, "-indicatoron", NULL, NULL,
 	DEF_MENU_ENTRY_INDICATOR,
-	TCL_INDEX_NONE, offsetof(TkMenuEntry, indicatorOn), TK_OPTION_VAR(bool), NULL, 0},
+	TCL_INDEX_NONE, offsetof(TkMenuEntry, indicatorOn), 0, NULL, 0},
     {TK_OPTION_COLOR, "-selectcolor", NULL, NULL,
 	DEF_MENU_ENTRY_SELECT,
 	offsetof(TkMenuEntry, indicatorFgPtr), TCL_INDEX_NONE, TK_OPTION_NULL_OK, NULL, 0},
@@ -286,7 +286,7 @@ static const Tk_OptionSpec tkMenuConfigSpecs[] = {
 	DEF_MENU_TAKE_FOCUS,
 	offsetof(TkMenu, takeFocusPtr), TCL_INDEX_NONE, TK_OPTION_NULL_OK, NULL, 0},
     {TK_OPTION_BOOLEAN, "-tearoff", "tearOff", "TearOff",
-	DEF_MENU_TEAROFF, TCL_INDEX_NONE, offsetof(TkMenu, tearoff), TK_OPTION_VAR(bool), NULL, 0},
+	DEF_MENU_TEAROFF, TCL_INDEX_NONE, offsetof(TkMenu, tearoff), 0, NULL, 0},
     {TK_OPTION_STRING, "-tearoffcommand", "tearOffCommand",
 	"TearOffCommand", DEF_MENU_TEAROFF_CMD,
 	offsetof(TkMenu, tearoffCommandPtr), TCL_INDEX_NONE, TK_OPTION_NULL_OK, NULL, 0},
@@ -307,22 +307,22 @@ static const Tk_OptionSpec tkMenuConfigSpecs[] = {
 static const char *const menuOptions[] = {
     "activate", "add", "cget", "clone", "configure", "delete", "entrycget",
     "entryconfigure", "id", "index", "insert", "invoke", "post", "postcascade",
-    "type", "unpost", "xposition", "yposition", "yview", NULL
+    "type", "unpost", "xposition", "yposition", NULL
 };
 enum options {
     MENU_ACTIVATE, MENU_ADD, MENU_CGET, MENU_CLONE, MENU_CONFIGURE,
     MENU_DELETE, MENU_ENTRYCGET, MENU_ENTRYCONFIGURE, MENU_ID, MENU_INDEX,
     MENU_INSERT, MENU_INVOKE, MENU_POST, MENU_POSTCASCADE, MENU_TYPE,
-    MENU_UNPOST, MENU_XPOSITION, MENU_YPOSITION, MENU_YVIEW
+    MENU_UNPOST, MENU_XPOSITION, MENU_YPOSITION
 };
 
 /*
  * Prototypes for static functions in this file:
  */
 
-static bool		CheckForLoops(Tcl_Interp *interp, const char *name,
+static int		CheckForLoops(Tcl_Interp *interp, const char *name,
 			    TkMenu *menuPtr);
-static bool		CheckForLoops0(Tcl_Interp *interp, const char *pathName,
+static int		CheckForLoops0(Tcl_Interp *interp, const char *pathName,
 			    const char *name);
 static int		CloneMenu(TkMenu *menuPtr, Tcl_Obj *newMenuName,
 			    Tcl_Obj *newMenuTypeString);
@@ -341,8 +341,6 @@ static Tcl_FreeProc	DestroyMenuEntry;
 static Tcl_Size	GetIndexFromCoords(Tcl_Interp *interp,
 			    TkMenu *menuPtr, const char *string,
 			    Tcl_Size *indexPtr);
-static int		MenuDoYView(Tcl_Interp *interp, TkMenu *menuPtr,
-			    Tcl_Size objc, Tcl_Obj *const objv[]);
 static int		MenuDoYPosition(Tcl_Interp *interp,
 			    TkMenu *menuPtr, Tcl_Obj *objPtr);
 static int		MenuDoXPosition(Tcl_Interp *interp,
@@ -355,7 +353,7 @@ static TkMenuEntry *	MenuNewEntry(TkMenu *menuPtr, Tcl_Size index, int type);
 static char *		MenuVarProc(void *clientData,
 			    Tcl_Interp *interp, const char *name1,
 			    const char *name2, int flags);
-static Tcl_ObjCmdProc2 MenuWidgetObjCmd;
+static Tcl_ObjCmdProc MenuWidgetObjCmd;
 static void		MenuWorldChanged(void *instanceData);
 static int		PostProcessEntry(TkMenuEntry *mePtr);
 static void		RecursivelyDeleteMenu(TkMenu *menuPtr);
@@ -398,7 +396,7 @@ int
 Tk_MenuObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument strings. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
@@ -444,12 +442,12 @@ Tk_MenuObjCmd(
      * Tcl_EventuallyFree is called.
      */
 
-    menuPtr = (TkMenu *)Tcl_Alloc(sizeof(TkMenu));
+    menuPtr = (TkMenu *)ckalloc(sizeof(TkMenu));
     memset(menuPtr, 0, sizeof(TkMenu));
     menuPtr->tkwin = newWin;
     menuPtr->display = Tk_Display(newWin);
     menuPtr->interp = interp;
-    menuPtr->widgetCmd = Tcl_CreateObjCommand2(interp,
+    menuPtr->widgetCmd = Tcl_CreateObjCommand(interp,
 	    Tk_PathName(menuPtr->tkwin), MenuWidgetObjCmd, menuPtr,
 	    MenuCmdDeletedProc);
     menuPtr->active = TCL_INDEX_NONE;
@@ -614,7 +612,7 @@ static int
 MenuWidgetObjCmd(
     void *clientData,	/* Information about menu widget. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument strings. */
 {
     TkMenu *menuPtr = (TkMenu *)clientData;
@@ -991,9 +989,6 @@ MenuWidgetObjCmd(
 	}
 	result = MenuDoYPosition(interp, menuPtr, objv[2]);
 	break;
-    case MENU_YVIEW:
-	result = MenuDoYView(interp, menuPtr, objc, objv);
-	break;
     }
   done:
     Tcl_Release(menuPtr);
@@ -1247,7 +1242,7 @@ DestroyMenuInstance(
     }
     menuPtr->active = -1;
     if (menuPtr->entries != NULL) {
-	Tcl_Free(menuPtr->entries);
+	ckfree(menuPtr->entries);
 	menuPtr->entries = NULL;
     }
     Tcl_DeleteHashTable(&menuPtr->items);
@@ -1523,7 +1518,7 @@ DestroyMenuEntry(
     TkpDestroyMenuEntry(mePtr);
     TkMenuEntryFreeDrawOptions(mePtr);
     Tk_FreeConfigOptions(mePtr, mePtr->optionTable, menuPtr->tkwin);
-    Tcl_Free(mePtr);
+    ckfree(mePtr);
 }
 
 /*
@@ -1595,7 +1590,7 @@ ConfigureMenu(
 
     for (menuListPtr = menuPtr->mainMenuPtr; menuListPtr != NULL;
 	    menuListPtr = menuListPtr->nextInstancePtr) {
-	menuListPtr->errorStructPtr = (Tk_SavedOptions *)Tcl_Alloc(sizeof(Tk_SavedOptions));
+	menuListPtr->errorStructPtr = (Tk_SavedOptions *)ckalloc(sizeof(Tk_SavedOptions));
 	result = Tk_SetOptions(interp, menuListPtr,
 		tsdPtr->menuOptionTable, objc, objv,
 		menuListPtr->tkwin, menuListPtr->errorStructPtr, NULL);
@@ -1604,12 +1599,12 @@ ConfigureMenu(
 		    cleanupPtr != menuListPtr;
 		    cleanupPtr = cleanupPtr->nextInstancePtr) {
 		Tk_RestoreSavedOptions(cleanupPtr->errorStructPtr);
-		Tcl_Free(cleanupPtr->errorStructPtr);
+		ckfree(cleanupPtr->errorStructPtr);
 		cleanupPtr->errorStructPtr = NULL;
 	    }
 	    if (menuListPtr->errorStructPtr != NULL) {
 		Tk_RestoreSavedOptions(menuListPtr->errorStructPtr);
-		Tcl_Free(menuListPtr->errorStructPtr);
+		ckfree(menuListPtr->errorStructPtr);
 		menuListPtr->errorStructPtr = NULL;
 	    }
 	    return TCL_ERROR;
@@ -1642,7 +1637,7 @@ ConfigureMenu(
 		 * Work out if we are the child of a menubar or a popup.
 		 */
 
-		while (true) {
+		while (1) {
 		    Tk_Window parent = Tk_Parent(tkwin);
 
 		    if (parent == NULL ||
@@ -1674,12 +1669,12 @@ ConfigureMenu(
 			    cleanupPtr != menuListPtr;
 			    cleanupPtr = cleanupPtr->nextInstancePtr) {
 			Tk_RestoreSavedOptions(cleanupPtr->errorStructPtr);
-			Tcl_Free(cleanupPtr->errorStructPtr);
+			ckfree(cleanupPtr->errorStructPtr);
 			cleanupPtr->errorStructPtr = NULL;
 		    }
 		    if (menuListPtr->errorStructPtr != NULL) {
 			Tk_RestoreSavedOptions(menuListPtr->errorStructPtr);
-			Tcl_Free(menuListPtr->errorStructPtr);
+			ckfree(menuListPtr->errorStructPtr);
 			menuListPtr->errorStructPtr = NULL;
 		    }
 		    return TCL_ERROR;
@@ -1695,7 +1690,7 @@ ConfigureMenu(
 		menuListPtr->entries[i]->index = i;
 	    }
 	    if (--menuListPtr->numEntries == 0) {
-		Tcl_Free(menuListPtr->entries);
+		ckfree(menuListPtr->entries);
 		menuListPtr->entries = NULL;
 	    }
 	}
@@ -1722,7 +1717,7 @@ ConfigureMenu(
     for (cleanupPtr = menuPtr->mainMenuPtr; cleanupPtr != NULL;
 	    cleanupPtr = cleanupPtr->nextInstancePtr) {
 	Tk_FreeSavedOptions(cleanupPtr->errorStructPtr);
-	Tcl_Free(cleanupPtr->errorStructPtr);
+	ckfree(cleanupPtr->errorStructPtr);
 	cleanupPtr->errorStructPtr = NULL;
     }
 
@@ -2043,7 +2038,7 @@ ConfigureMenuEntry(
  *----------------------------------------------------------------------
  */
 
-static bool
+static int
 CheckForLoops0(
     Tcl_Interp *interp,		/* Used for lookups. */
     const char *pathName,	/* Current menu to look for cascade. */
@@ -2053,7 +2048,7 @@ CheckForLoops0(
 
     menuRefPtr = TkFindMenuReferences(interp, pathName);
     if (menuRefPtr == NULL) {
-	return false;
+	return 0;
     }
     if (menuRefPtr->menuPtr != NULL) {
 	TkMenu *menuPtr = menuRefPtr->menuPtr;
@@ -2062,13 +2057,13 @@ CheckForLoops0(
 	if (menuPtr->tkwin != NULL) {
 	    parentName = Tk_PathName(menuPtr->tkwin);
 	    if (strcmp(name, parentName) == 0) {
-		return true;
+		return 1;
 	    }
 	    if ((menuPtr->mainMenuPtr != menuPtr) &&
 		    (menuPtr->mainMenuPtr->tkwin != NULL)) {
 		parentName = Tk_PathName(menuPtr->mainMenuPtr->tkwin);
 		if (strcmp(name, parentName) == 0) {
-		    return true;
+		    return 1;
 		}
 	    }
 	}
@@ -2081,14 +2076,14 @@ CheckForLoops0(
 	    cascadeName = Tcl_GetString(cascadePtr->namePtr);
 	    if ((strcmp(pathName, cascadeName) != 0) &&
 		    CheckForLoops0(interp, cascadeName, name)) {
-		return true;
+		return 1;
 	    }
 	    if ((cascadePtr->menuPtr != NULL) &&
 		    (cascadePtr->menuPtr->tkwin != NULL)) {
 		cascadeName = Tk_PathName(cascadePtr->menuPtr->tkwin);
 		if ((strcmp(pathName, cascadeName) != 0) &&
 			CheckForLoops0(interp, cascadeName, name)) {
-		    return true;
+		    return 1;
 		}
 	    }
 	    if (cascadePtr->menuPtr != NULL) {
@@ -2099,7 +2094,7 @@ CheckForLoops0(
 		    cascadeName = Tk_PathName(mainMenuPtr->tkwin);
 		    if ((strcmp(pathName, cascadeName) != 0) &&
 			    CheckForLoops0(interp, cascadeName, name)) {
-			return true;
+			return 1;
 		    }
 		}
 	    }
@@ -2107,10 +2102,10 @@ CheckForLoops0(
 	    cascadePtr = cascadePtr->nextCascadePtr;
 	}
     }
-    return false;
+    return 0;
 }
 
-static bool
+static int
 CheckForLoops(
     Tcl_Interp *interp,		/* Used for lookups. */
     const char *name,		/* Value of -menu option to check. */
@@ -2121,12 +2116,12 @@ CheckForLoops(
     if (menuPtr->tkwin != NULL) {
 	pathName = Tk_PathName(menuPtr->tkwin);
 	if (strcmp(name, pathName) == 0) {
-	    return true;
+	    return 1;
 	}
     }
     if (pathName != NULL) {
 if (CheckForLoops0(interp, pathName, name)) {
-	    return true;
+	    return 1;
 	}
     }
     pathName = NULL;
@@ -2134,15 +2129,15 @@ if (CheckForLoops0(interp, pathName, name)) {
 	    (menuPtr->mainMenuPtr->tkwin != NULL)) {
 	pathName = Tk_PathName(menuPtr->mainMenuPtr->tkwin);
 	if (strcmp(name, pathName) == 0) {
-	    return true;
+	    return 1;
 	}
     }
     if (pathName != NULL) {
 	if (CheckForLoops0(interp, pathName, name)) {
-	    return true;
+	    return 1;
 	}
     }
-    return false;
+    return 0;
 }
 
 /*
@@ -2171,10 +2166,10 @@ ConfigureMenuCloneEntries(
 {
     TkMenuEntry *mePtr;
     TkMenu *menuListPtr;
+    int cascadeEntryChanged = 0;
     TkMenuReferences *oldCascadeMenuRefPtr, *cascadeMenuRefPtr = NULL;
     Tcl_Obj *oldCascadePtr = NULL;
     const char *newCascadeName;
-    bool cascadeEntryChanged = false;
     Tcl_Obj **cloneObjv = (Tcl_Obj **)objv;
     Tcl_Size cloneObjc = objc;
 
@@ -2209,11 +2204,11 @@ ConfigureMenuCloneEntries(
 	}
 
 	if ((oldCascadePtr == NULL) && (mePtr->namePtr == NULL)) {
-	    cascadeEntryChanged = false;
+	    cascadeEntryChanged = 0;
 	} else if (((oldCascadePtr == NULL) && (mePtr->namePtr != NULL))
 		|| ((oldCascadePtr != NULL)
 		&& (mePtr->namePtr == NULL))) {
-	    cascadeEntryChanged = true;
+	    cascadeEntryChanged = 1;
 	} else {
 	    oldCascadeName = Tcl_GetString(oldCascadePtr);
 	    cascadeEntryChanged = (strcmp(oldCascadeName, newCascadeName)
@@ -2242,7 +2237,7 @@ ConfigureMenuCloneEntries(
     if ((mePtr->type == CASCADE_ENTRY) && !cascadeEntryChanged && (objc > 0)) {
 	Tcl_Size i;
 
-	cloneObjv = (Tcl_Obj **)Tcl_Alloc(objc * sizeof(Tcl_Obj *));
+	cloneObjv = (Tcl_Obj **)ckalloc(objc * sizeof(Tcl_Obj *));
 	cloneObjc = 0;
 	for (i = 0; i < objc; i += 2) {
 	    if (strcmp(Tcl_GetString(objv[i]), "-menu") != 0) {
@@ -2272,7 +2267,7 @@ ConfigureMenuCloneEntries(
 
 	if (ConfigureMenuEntry(mePtr, cloneObjc, cloneObjv) != TCL_OK) {
 	    if (cloneObjv != objv) {
-		Tcl_Free(cloneObjv);
+		ckfree(cloneObjv);
 	    }
 	    return TCL_ERROR;
 	}
@@ -2307,7 +2302,7 @@ ConfigureMenuCloneEntries(
 	}
     }
     if (cloneObjv != objv) {
-	Tcl_Free(cloneObjv);
+	ckfree(cloneObjv);
     }
     return TCL_OK;
 }
@@ -2488,7 +2483,7 @@ MenuNewEntry(
      * Create a new array of entries with an empty slot for the new entry.
      */
 
-    newEntries = (TkMenuEntry **)Tcl_Alloc((menuPtr->numEntries+1) * sizeof(TkMenuEntry *));
+    newEntries = (TkMenuEntry **)ckalloc((menuPtr->numEntries+1) * sizeof(TkMenuEntry *));
     for (i = 0; i < index; i++) {
 	newEntries[i] = menuPtr->entries[i];
     }
@@ -2497,11 +2492,11 @@ MenuNewEntry(
 	newEntries[i+1]->index = i + 1;
     }
     if (menuPtr->numEntries != 0) {
-	Tcl_Free(menuPtr->entries);
+	ckfree(menuPtr->entries);
     }
     menuPtr->entries = newEntries;
     menuPtr->numEntries++;
-    mePtr = (TkMenuEntry *)Tcl_Alloc(sizeof(TkMenuEntry));
+    mePtr = (TkMenuEntry *)ckalloc(sizeof(TkMenuEntry));
     menuPtr->entries[index] = mePtr;
     mePtr->type = type;
     mePtr->optionTable = tsdPtr->entryOptionTables[type];
@@ -2522,10 +2517,10 @@ MenuNewEntry(
     mePtr->activeBorderPtr = NULL;
     mePtr->activeFgPtr = NULL;
     mePtr->fontPtr = NULL;
-    mePtr->indicatorOn = false;
+    mePtr->indicatorOn = 0;
     mePtr->indicatorFgPtr = NULL;
-    mePtr->columnBreak = false;
-    mePtr->hideMargin = false;
+    mePtr->columnBreak = 0;
+    mePtr->hideMargin = 0;
     mePtr->commandPtr = NULL;
     mePtr->namePtr = NULL;
     mePtr->childMenuRefPtr = NULL;
@@ -2553,13 +2548,13 @@ MenuNewEntry(
      */
 
   error:
-    Tcl_Free(mePtr);
+    ckfree(mePtr);
     for (i = index; i < menuPtr->numEntries - 1; i++) {
 	menuPtr->entries[i] = menuPtr->entries[i + 1];
 	menuPtr->entries[i]->index = i;
     }
     if (--menuPtr->numEntries == 0) {
-	Tcl_Free(menuPtr->entries);
+	ckfree(menuPtr->entries);
 	menuPtr->entries = NULL;
     }
     return NULL;
@@ -2665,7 +2660,7 @@ MenuAddOrInsert(
 		    errorMenuPtr->entries[i]->index = i;
 		}
 		if (--errorMenuPtr->numEntries == 0) {
-		    Tcl_Free(errorMenuPtr->entries);
+		    ckfree(errorMenuPtr->entries);
 		    errorMenuPtr->entries = NULL;
 		}
 		if (errorMenuPtr == menuListPtr) {
@@ -2898,7 +2893,6 @@ TkActivateMenuEntry(
 	mePtr = menuPtr->entries[index];
 	mePtr->state = ENTRY_ACTIVE;
 	TkEventuallyRedrawMenu(menuPtr, mePtr);
-	TkMenuSeeEntry(menuPtr, mePtr);
     }
     return result;
 }
@@ -3210,80 +3204,6 @@ MenuDoYPosition(
 /*
  *----------------------------------------------------------------------
  *
- * MenuDoYView --
- *
- *	This function handles the "yview" widget command, which queries or
- *	changes the scrolling of the entries of a menu higher than the
- *	screen.
- *
- * Results:
- *	A standard Tcl result.  Without arguments, the fractions of the
- *	entries at the top and the bottom of the visible area are returned.
- *
- * Side effects:
- *	The menu may be scrolled.
- *
- *----------------------------------------------------------------------
- */
-
-static int
-MenuDoYView(
-    Tcl_Interp *interp,
-    TkMenu *menuPtr,
-    Tcl_Size objc,
-    Tcl_Obj *const objv[])
-{
-    int content, visible, count, unit, offset, borderWidth;
-    double fraction;
-
-    TkRecomputeMenu(menuPtr);
-    TkMenuGetScrollRange(menuPtr, &content, &visible);
-    if (objc == 2) {
-	Tcl_Obj *results[2];
-	double first = 0.0, last = 1.0;
-
-	if (content > 0 && visible < content) {
-	    first = menuPtr->scrollOffset / (double) content;
-	    last = (menuPtr->scrollOffset + visible) / (double) content;
-	}
-	results[0] = Tcl_NewDoubleObj(first);
-	results[1] = Tcl_NewDoubleObj(last);
-	Tcl_SetObjResult(interp, Tcl_NewListObj(2, results));
-	return TCL_OK;
-    }
-
-    /*
-     * A unit is the height of a line of the menu font, which is also the
-     * height of the areas with the scroll arrows without the border.
-     */
-
-    Tk_GetPixelsFromObj(NULL, menuPtr->tkwin, menuPtr->borderWidthObj,
-	    &borderWidth);
-    unit = menuPtr->scrollArrowHeight - borderWidth;
-    if (unit <= 0) {
-	unit = 1;
-    }
-    switch (Tk_GetScrollInfoObj(interp, objc, objv, &fraction, &count)) {
-    case TK_SCROLL_MOVETO:
-	offset = (int) (fraction * content + 0.5);
-	break;
-    case TK_SCROLL_PAGES:
-	offset = menuPtr->scrollOffset + count * (visible > 2 * unit
-		? visible - unit : visible);
-	break;
-    case TK_SCROLL_UNITS:
-	offset = menuPtr->scrollOffset + count * unit;
-	break;
-    default:
-	return TCL_ERROR;
-    }
-    TkMenuSetScrollOffset(menuPtr, offset);
-    return TCL_OK;
-}
-
-/*
- *----------------------------------------------------------------------
- *
  * GetIndexFromCoords --
  *
  *	Given a string of the form "@integer", return the menu item
@@ -3336,22 +3256,6 @@ GetIndexFromCoords(
 	}
 
     *indexPtr = -1;
-
-    /*
-     * In a menu higher than the screen, there are no entries in the areas
-     * with the scroll arrows, and the entries are scrolled.
-     */
-
-    if (menuPtr->scrollArrowHeight > 0) {
-	int height = Tk_IsMapped(menuPtr->tkwin)
-		? Tk_Height(menuPtr->tkwin) : Tk_ReqHeight(menuPtr->tkwin);
-
-	if ((y < menuPtr->scrollArrowHeight)
-		|| (y >= height - menuPtr->scrollArrowHeight)) {
-	    return TCL_OK;
-	}
-	y -= TkMenuScrollDelta(menuPtr);
-    }
 
     /* set the width of the final column to the remainder of the window
      * being aware of windows that may not be mapped yet.
@@ -3633,7 +3537,7 @@ Tk_SetWindowMenubar(
 		} else {
 		    prevTopLevelPtr->nextPtr = topLevelListPtr->nextPtr;
 		}
-		Tcl_Free(topLevelListPtr);
+		ckfree(topLevelListPtr);
 		TkFreeMenuReferences(menuRefPtr);
 	    }
 	}
@@ -3699,7 +3603,7 @@ Tk_SetWindowMenubar(
 	 * menu.
 	 */
 
-	topLevelListPtr = (TkMenuTopLevelList *)Tcl_Alloc(sizeof(TkMenuTopLevelList));
+	topLevelListPtr = (TkMenuTopLevelList *)ckalloc(sizeof(TkMenuTopLevelList));
 	topLevelListPtr->tkwin = tkwin;
 	topLevelListPtr->nextPtr = menuRefPtr->topLevelListPtr;
 	menuRefPtr->topLevelListPtr = topLevelListPtr;
@@ -3732,7 +3636,7 @@ DestroyMenuHashTable(
     TCL_UNUSED(Tcl_Interp *))		/* The interpreter we are destroying. */
 {
     Tcl_DeleteHashTable((Tcl_HashTable *)clientData);
-    Tcl_Free(clientData);
+    ckfree(clientData);
 }
 
 /*
@@ -3761,7 +3665,7 @@ TkGetMenuHashTable(
 	    Tcl_GetAssocData(interp, MENU_HASH_KEY, NULL);
 
     if (menuTablePtr == NULL) {
-	menuTablePtr = (Tcl_HashTable *)Tcl_Alloc(sizeof(Tcl_HashTable));
+	menuTablePtr = (Tcl_HashTable *)ckalloc(sizeof(Tcl_HashTable));
 	Tcl_InitHashTable(menuTablePtr, TCL_STRING_KEYS);
 	Tcl_SetAssocData(interp, MENU_HASH_KEY, DestroyMenuHashTable,
 		menuTablePtr);
@@ -3802,7 +3706,7 @@ TkCreateMenuReferences(
 
     hashEntryPtr = Tcl_CreateHashEntry(menuTablePtr, pathName, &newEntry);
     if (newEntry) {
-	menuRefPtr = (TkMenuReferences *)Tcl_Alloc(sizeof(TkMenuReferences));
+	menuRefPtr = (TkMenuReferences *)ckalloc(sizeof(TkMenuReferences));
 	menuRefPtr->menuPtr = NULL;
 	menuRefPtr->topLevelListPtr = NULL;
 	menuRefPtr->parentEntryPtr = NULL;
@@ -3890,7 +3794,7 @@ TkFindMenuReferencesObj(
  *	It cleans up the ref if it is now empty.
  *
  * Results:
- *	Returns true if the references structure was freed, and false otherwise.
+ *	Returns 1 if the references structure was freed, and 0 otherwise.
  *
  * Side effects:
  *	If this is the last field to be cleared, the menu ref is taken out of
@@ -3899,7 +3803,7 @@ TkFindMenuReferencesObj(
  *----------------------------------------------------------------------
  */
 
-bool
+int
 TkFreeMenuReferences(
     TkMenuReferences *menuRefPtr)
 				/* The menu reference to free. */
@@ -3908,10 +3812,10 @@ TkFreeMenuReferences(
 	    && (menuRefPtr->parentEntryPtr == NULL)
 	    && (menuRefPtr->topLevelListPtr == NULL)) {
 	Tcl_DeleteHashEntry(menuRefPtr->hashEntryPtr);
-	Tcl_Free(menuRefPtr);
-	return true;
+	ckfree(menuRefPtr);
+	return 1;
     }
-    return false;
+    return 0;
 }
 
 /*
@@ -3943,7 +3847,7 @@ DeleteMenuCloneEntries(
     Tcl_Size numDeleted, i, j;
 
     numDeleted = last + 1 - first;
-    deletedEntries = (TkMenuEntry **)Tcl_Alloc(numDeleted * sizeof(TkMenuEntry *));
+    deletedEntries = (TkMenuEntry **)ckalloc(numDeleted * sizeof(TkMenuEntry *));
     for (menuListPtr = menuPtr->mainMenuPtr; menuListPtr != NULL;
 	    menuListPtr = menuListPtr->nextInstancePtr) {
 	/*
@@ -3964,7 +3868,7 @@ DeleteMenuCloneEntries(
 	}
 	menuListPtr->numEntries -= numDeleted;
 	if (menuListPtr->numEntries == 0) {
-	    Tcl_Free(menuListPtr->entries);
+	    ckfree(menuListPtr->entries);
 	    menuListPtr->entries = NULL;
 	}
 	if (((int)menuListPtr->active >= first)
@@ -3978,7 +3882,7 @@ DeleteMenuCloneEntries(
 	    Tcl_EventuallyFree(deletedEntries[i], DestroyMenuEntry);
 	}
     }
-    Tcl_Free(deletedEntries);
+    ckfree(deletedEntries);
 }
 
 /*
@@ -4002,7 +3906,7 @@ static void
 MenuCleanup(
     TCL_UNUSED(void *))
 {
-    menusInitialized = false;
+    menusInitialized = 0;
 }
 
 /*
@@ -4032,7 +3936,7 @@ TkMenuInit(void)
 	Tcl_MutexLock(&menuMutex);
 	if (!menusInitialized) {
 	    TkpMenuInit();
-	    menusInitialized = true;
+	    menusInitialized = 1;
 	}
 
 	/*
@@ -4058,7 +3962,7 @@ TkMenuInit(void)
 		Tk_CreateOptionTable(NULL, specsArray[RADIO_BUTTON_ENTRY]);
 	tsdPtr->entryOptionTables[CHECK_BUTTON_ENTRY] =
 		Tk_CreateOptionTable(NULL, specsArray[CHECK_BUTTON_ENTRY]);
-	tsdPtr->menusInitialized = true;
+	tsdPtr->menusInitialized = 1;
     }
 }
 

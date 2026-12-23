@@ -97,6 +97,7 @@ static const Tk_ObjCustomOption lineOption = {
     NULL,			/* freeProc */
     0
 };
+
 /*
  * Information used to parse text configuration options:
  */
@@ -105,7 +106,7 @@ static const Tk_OptionSpec optionSpecs[] = {
     {TK_OPTION_BOOLEAN, "-autoseparators", "autoSeparators",
 	"AutoSeparators", DEF_TEXT_AUTO_SEPARATORS, TCL_INDEX_NONE,
 	offsetof(TkText, autoSeparators),
-	TK_OPTION_DONT_SET_DEFAULT|TK_OPTION_VAR(bool), 0, 0},
+	TK_OPTION_DONT_SET_DEFAULT, 0, 0},
     {TK_OPTION_BORDER, "-background", "background", "Background",
 	DEF_TEXT_BG_COLOR, TCL_INDEX_NONE, offsetof(TkText, border),
 	0, DEF_TEXT_BG_MONO, 0},
@@ -116,7 +117,7 @@ static const Tk_OptionSpec optionSpecs[] = {
 	NULL, 0, TCL_INDEX_NONE, 0, "-background", 0},
     {TK_OPTION_BOOLEAN, "-blockcursor", "blockCursor",
 	"BlockCursor", DEF_TEXT_BLOCK_CURSOR, TCL_INDEX_NONE,
-	offsetof(TkText, insertCursorType), TK_OPTION_VAR(bool), 0, 0},
+	offsetof(TkText, insertCursorType), 0, 0, 0},
     {TK_OPTION_PIXELS, "-borderwidth", "borderWidth", "BorderWidth",
 	DEF_TEXT_BORDER_WIDTH, offsetof(TkText, borderWidthObj), TCL_INDEX_NONE,
 	0, 0, TK_TEXT_LINE_GEOMETRY},
@@ -128,7 +129,7 @@ static const Tk_OptionSpec optionSpecs[] = {
 	 &lineOption, TK_TEXT_LINE_RANGE},
     {TK_OPTION_BOOLEAN, "-exportselection", "exportSelection",
 	"ExportSelection", DEF_TEXT_EXPORT_SELECTION, TCL_INDEX_NONE,
-	offsetof(TkText, exportSelection), TK_OPTION_VAR(bool), 0, 0},
+	offsetof(TkText, exportSelection), 0, 0, 0},
     {TK_OPTION_SYNONYM, "-fg", "foreground", NULL,
 	NULL, 0, TCL_INDEX_NONE, 0, "-foreground", 0},
     {TK_OPTION_FONT, "-font", "font", "Font",
@@ -175,8 +176,6 @@ static const Tk_OptionSpec optionSpecs[] = {
     {TK_OPTION_PIXELS, "-insertwidth", "insertWidth", "InsertWidth",
 	DEF_TEXT_INSERT_WIDTH, offsetof(TkText, insertWidthObj), TCL_INDEX_NONE,
 	0, 0, 0},
-    {TK_OPTION_CUSTOM, "-locale", "locale", "Locale",
-	"C", TCL_INDEX_NONE, offsetof(TkText, locale), 0, &TkLocaleOption, 0},
     {TK_OPTION_INT, "-maxundo", "maxUndo", "MaxUndo",
 	DEF_TEXT_MAX_UNDO, TCL_INDEX_NONE, offsetof(TkText, maxUndo),
 	TK_OPTION_DONT_SET_DEFAULT, 0, 0},
@@ -198,7 +197,7 @@ static const Tk_OptionSpec optionSpecs[] = {
 	DEF_TEXT_SELECT_FG_COLOR, TCL_INDEX_NONE, offsetof(TkText, selFgColorPtr),
 	TK_OPTION_NULL_OK, DEF_TEXT_SELECT_FG_MONO, 0},
     {TK_OPTION_BOOLEAN, "-setgrid", "setGrid", "SetGrid",
-	DEF_TEXT_SET_GRID, TCL_INDEX_NONE, offsetof(TkText, setGrid), TK_OPTION_VAR(bool), 0, 0},
+	DEF_TEXT_SET_GRID, TCL_INDEX_NONE, offsetof(TkText, setGrid), 0, 0, 0},
     {TK_OPTION_PIXELS, "-spacing1", "spacing1", "Spacing",
 	DEF_TEXT_SPACING1, offsetof(TkText, spacing1Obj), TCL_INDEX_NONE,
 	0, 0, TK_TEXT_LINE_GEOMETRY },
@@ -225,7 +224,7 @@ static const Tk_OptionSpec optionSpecs[] = {
 	TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_BOOLEAN, "-undo", "undo", "Undo",
 	DEF_TEXT_UNDO, TCL_INDEX_NONE, offsetof(TkText, undo),
-	TK_OPTION_DONT_SET_DEFAULT|TK_OPTION_VAR(bool), 0 , 0},
+	TK_OPTION_DONT_SET_DEFAULT, 0 , 0},
     {TK_OPTION_INT, "-width", "width", "Width",
 	DEF_TEXT_WIDTH, TCL_INDEX_NONE, offsetof(TkText, width), 0, 0,
 	TK_TEXT_LINE_GEOMETRY},
@@ -255,44 +254,44 @@ static const Tk_OptionSpec optionSpecs[] = {
 
 struct SearchSpec;	/* Forward declaration. */
 
-typedef void *SearchAddLineProc(Tcl_Size lineNum,
+typedef void *SearchAddLineProc(int lineNum,
 			    struct SearchSpec *searchSpecPtr,
-			    Tcl_Obj *theLine, Tcl_Size *lenPtr,
+			    Tcl_Obj *theLine, int *lenPtr,
 			    int *extraLinesPtr);
-typedef bool		SearchMatchProc(Tcl_Size lineNum,
+typedef int		SearchMatchProc(int lineNum,
 			    struct SearchSpec *searchSpecPtr,
 			    void *clientData, Tcl_Obj *theLine,
 			    Tcl_Size matchOffset, Tcl_Size matchLength);
 typedef int		SearchLineIndexProc(Tcl_Interp *interp,
 			    Tcl_Obj *objPtr, struct SearchSpec *searchSpecPtr,
-			    Tcl_Size *linePosPtr, Tcl_Size *offsetPosPtr);
+			    int *linePosPtr, Tcl_Size *offsetPosPtr);
 
 typedef struct SearchSpec {
-    bool exact;			/* Whether search is exact or regexp. */
-    bool noCase;			/* Case-insenstivive? */
-    bool noLineStop;		/* If not set, a regexp search will use the
+    int exact;			/* Whether search is exact or regexp. */
+    int noCase;			/* Case-insenstivive? */
+    int noLineStop;		/* If not set, a regexp search will use the
 				 * TCL_REG_NLSTOP flag. */
-    bool overlap;		/* If set, results from multiple searches
+    int overlap;		/* If set, results from multiple searches
 				 * (-all) are allowed to overlap each
 				 * other. */
-    bool strictLimits;		/* If set, matches must be completely inside
+    int strictLimits;		/* If set, matches must be completely inside
 				 * the from,to range. Otherwise the limits
 				 * only apply to the start of each match. */
-    bool all;			/* Whether all or the first match should be
+    int all;			/* Whether all or the first match should be
 				 * reported. */
-    bool backwards;		/* Searching forwards or backwards. */
-    int searchElide;		/* Search in hidden text as well. */
-    Tcl_Size startLine;		/* First line to examine. */
+    int startLine;		/* First line to examine. */
     Tcl_Size startOffset;		/* Index in first line to start at. */
-    Tcl_Size stopLine;		/* Last line to examine, or -1 when we search
+    int stopLine;		/* Last line to examine, or -1 when we search
 				 * all available text. */
     Tcl_Size stopOffset;		/* Index to stop at, provided stopLine is not
 				 * -1. */
-    Tcl_Size numLines;		/* Total lines which are available. */
+    int numLines;		/* Total lines which are available. */
+    int backwards;		/* Searching forwards or backwards. */
     Tcl_Obj *varPtr;		/* If non-NULL, store length(s) of match(es)
 				 * in this variable. */
     Tcl_Obj *countPtr;		/* Keeps track of currently found lengths. */
     Tcl_Obj *resPtr;		/* Keeps track of currently found locations */
+    int searchElide;		/* Search in hidden text as well. */
     SearchAddLineProc *addLineProc;
 				/* Function to call when we need to add
 				 * another line to the search string so far */
@@ -322,7 +321,7 @@ static int		SearchPerform(Tcl_Interp *interp,
  * executed.
  */
 
-bool tkTextDebug = false;
+int tkTextDebug = 0;
 
 /*
  * Forward declarations for functions defined later in this file:
@@ -333,14 +332,14 @@ static int		ConfigureText(Tcl_Interp *interp,
 static int		DeleteIndexRange(TkSharedText *sharedPtr,
 			    TkText *textPtr, const TkTextIndex *indexPtr1,
 			    const TkTextIndex *indexPtr2, int viewUpdate);
-static Tcl_Size		CountIndices(const TkText *textPtr,
+static int		CountIndices(const TkText *textPtr,
 			    const TkTextIndex *indexPtr1,
 			    const TkTextIndex *indexPtr2,
 			    TkTextCountType type);
 static void		DestroyText(TkText *textPtr);
-static Tcl_Size		InsertChars(TkSharedText *sharedTextPtr,
+static int		InsertChars(TkSharedText *sharedTextPtr,
 			    TkText *textPtr, TkTextIndex *indexPtr,
-			    Tcl_Obj *stringPtr, bool viewUpdate);
+			    Tcl_Obj *stringPtr, int viewUpdate);
 static void		TextBlinkProc(void *clientData);
 static Tcl_CmdDeleteProc TextCmdDeletedProc;
 static int		CreateWidget(TkSharedText *sharedPtr, Tk_Window tkwin,
@@ -364,16 +363,16 @@ static int		TextSearchCmd(TkText *textPtr, Tcl_Interp *interp,
 			    Tcl_Size objc, Tcl_Obj *const objv[]);
 static int		TextEditCmd(TkText *textPtr, Tcl_Interp *interp,
 			    Tcl_Size objc, Tcl_Obj *const objv[]);
-static Tcl_ObjCmdProc2 TextWidgetObjCmd;
+static Tcl_ObjCmdProc TextWidgetObjCmd;
 static Tcl_ObjCmdProc2 SharedTextObjCmd;
 static void		TextWorldChangedCallback(void *instanceData);
 static void		TextWorldChanged(TkText *textPtr, int mask);
 static int		TextDumpCmd(TkText *textPtr, Tcl_Interp *interp,
 			    Tcl_Size objc, Tcl_Obj *const objv[]);
-static bool		DumpLine(Tcl_Interp *interp, TkText *textPtr,
-			    int what, TkTextLine *linePtr, Tcl_Size start, Tcl_Size end,
-			    Tcl_Size lineno, Tcl_Obj *command);
-static bool		DumpSegment(TkText *textPtr, Tcl_Interp *interp,
+static int		DumpLine(Tcl_Interp *interp, TkText *textPtr,
+			    int what, TkTextLine *linePtr, int start, int end,
+			    int lineno, Tcl_Obj *command);
+static int		DumpSegment(TkText *textPtr, Tcl_Interp *interp,
 			    const char *key, const char *value,
 			    Tcl_Obj *command, const TkTextIndex *index,
 			    int what);
@@ -437,7 +436,7 @@ int
 Tk_TextObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
@@ -486,7 +485,6 @@ CreateWidget(
     TkTextIndex startIndex;
     Tk_Window newWin;
 
-
     /*
      * Create the window.
      */
@@ -503,18 +501,18 @@ CreateWidget(
      * and 'insert', 'current' mark pointers are all NULL to start.
      */
 
-    textPtr = (TkText *)Tcl_Alloc(sizeof(TkText));
+    textPtr = (TkText *)ckalloc(sizeof(TkText));
     memset(textPtr, 0, sizeof(TkText));
 
     textPtr->tkwin = newWin;
     textPtr->display = Tk_Display(newWin);
     textPtr->interp = interp;
-    textPtr->widgetCmd = Tcl_CreateObjCommand2(interp,
+    textPtr->widgetCmd = Tcl_CreateObjCommand(interp,
 	    Tk_PathName(textPtr->tkwin), TextWidgetObjCmd,
 	    textPtr, TextCmdDeletedProc);
 
     if (sharedPtr == NULL) {
-	sharedPtr = (TkSharedText *)Tcl_Alloc(sizeof(TkSharedText));
+	sharedPtr = (TkSharedText *)ckalloc(sizeof(TkSharedText));
 	memset(sharedPtr, 0, sizeof(TkSharedText));
 
 	sharedPtr->refCount = 0;
@@ -526,10 +524,10 @@ CreateWidget(
 	Tcl_InitHashTable(&sharedPtr->windowTable, TCL_STRING_KEYS);
 	Tcl_InitHashTable(&sharedPtr->imageTable, TCL_STRING_KEYS);
 	sharedPtr->undoStack = TkUndoInitStack(interp,0);
-	sharedPtr->undo = false;
+	sharedPtr->undo = 0;
 	sharedPtr->isDirty = 0;
 	sharedPtr->dirtyMode = TK_TEXT_DIRTY_NORMAL;
-	sharedPtr->autoSeparators = true;
+	sharedPtr->autoSeparators = 1;
 	sharedPtr->lastEditMode = TK_TEXT_EDIT_OTHER;
 	sharedPtr->stateEpoch = 0;
 	sharedPtr->imageCount = 0;
@@ -590,7 +588,7 @@ CreateWidget(
     TkTextMakeByteIndex(textPtr->sharedTextPtr->tree, textPtr, 0, 0,
 	    &startIndex);
     TkTextSetYView(textPtr, &startIndex, 0);
-    textPtr->exportSelection = true;
+    textPtr->exportSelection = 1;
     textPtr->pickEvent.type = LeaveNotify;
     textPtr->undo = textPtr->sharedTextPtr->undo;
     textPtr->maxUndo = textPtr->sharedTextPtr->maxUndo;
@@ -673,27 +671,24 @@ static int
 TextWidgetObjCmd(
     void *clientData,	/* Information about text widget. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     TkText *textPtr = (TkText *)clientData;
     int result = TCL_OK;
     int idx;
 
-    /* Make sure the grapheme dictionary is initialized. */
-    mojibake_dict_init();
-
     static const char *const optionStrings[] = {
 	"bbox", "cget", "compare", "configure", "count", "debug", "delete",
 	"dlineinfo", "dump", "edit", "get", "image", "index", "insert",
-	"locale", "mark", "peer", "pendingsync", "replace", "scan", "search",
+	"mark", "peer", "pendingsync", "replace", "scan", "search",
 	"see", "sync", "tag", "window", "xview", "yview", NULL
     };
     enum options {
 	TEXT_BBOX, TEXT_CGET, TEXT_COMPARE, TEXT_CONFIGURE, TEXT_COUNT,
 	TEXT_DEBUG, TEXT_DELETE, TEXT_DLINEINFO, TEXT_DUMP, TEXT_EDIT,
-	TEXT_GET, TEXT_IMAGE, TEXT_INDEX, TEXT_INSERT, TEXT_LOCALE,
-	TEXT_MARK, TEXT_PEER, TEXT_PENDINGSYNC, TEXT_REPLACE, TEXT_SCAN,
+	TEXT_GET, TEXT_IMAGE, TEXT_INDEX, TEXT_INSERT, TEXT_MARK,
+	TEXT_PEER, TEXT_PENDINGSYNC, TEXT_REPLACE, TEXT_SCAN,
 	TEXT_SEARCH, TEXT_SEE, TEXT_SYNC, TEXT_TAG, TEXT_WINDOW,
 	TEXT_XVIEW, TEXT_YVIEW
     };
@@ -822,8 +817,7 @@ TextWidgetObjCmd(
     case TEXT_COUNT: {
 	const TkTextIndex *indexFromPtr, *indexToPtr;
 	Tcl_Size i;
-	int found = 0;
-	bool update = false;
+	int found = 0, update = 0;
 	Tcl_Obj *objPtr = NULL;
 
 	if (objc < 4) {
@@ -845,7 +839,7 @@ TextWidgetObjCmd(
 	}
 
 	for (i = 2; i < objc-2; i++) {
-	    Tcl_Size value;
+	    int value;
 	    Tcl_Size length;
 	    const char *option = Tcl_GetStringFromObj(objv[i], &length);
 	    char c;
@@ -854,19 +848,19 @@ TextWidgetObjCmd(
 		goto badOption;
 	    }
 	    c = option[1];
-	    if (c == 'c' && !strncmp("-chars", option, (size_t)length)) {
+	    if (c == 'c' && !strncmp("-chars", option, length)) {
 		value = CountIndices(textPtr, indexFromPtr, indexToPtr,
 			COUNT_CHARS);
 	    } else if (c == 'd' && (length > 8)
-		    && !strncmp("-displaychars", option, (size_t)length)) {
+		    && !strncmp("-displaychars", option, length)) {
 		value = CountIndices(textPtr, indexFromPtr, indexToPtr,
 			COUNT_DISPLAY_CHARS);
 	    } else if (c == 'd' && (length > 8)
-		    && !strncmp("-displayindices", option, (size_t)length)) {
+		    && !strncmp("-displayindices", option,length)) {
 		value = CountIndices(textPtr, indexFromPtr, indexToPtr,
 			COUNT_DISPLAY_INDICES);
 	    } else if (c == 'd' && (length > 8)
-		    && !strncmp("-displaylines", option, (size_t)length)) {
+		    && !strncmp("-displaylines", option, length)) {
 		TkTextLine *fromPtr, *lastPtr;
 		TkTextIndex index, index2;
 
@@ -938,7 +932,7 @@ TextWidgetObjCmd(
 		}
 		index.linePtr = indexFromPtr->linePtr;
 		index.byteIndex = 0;
-		while (true) {
+		while (1) {
 		    TkTextFindDisplayLineEnd(textPtr, &index, 1, NULL);
 		    if (TkTextIndexCmp(&index,indexFromPtr) >= 0) {
 			break;
@@ -950,7 +944,7 @@ TextWidgetObjCmd(
 		if (indexToPtr->linePtr != lastPtr) {
 		    index.linePtr = indexToPtr->linePtr;
 		    index.byteIndex = 0;
-		    while (true) {
+		    while (1) {
 			TkTextFindDisplayLineEnd(textPtr, &index, 1, NULL);
 			if (TkTextIndexCmp(&index,indexToPtr) >= 0) {
 			    break;
@@ -964,19 +958,19 @@ TextWidgetObjCmd(
 		    value = -value;
 		}
 	    } else if (c == 'i'
-		    && !strncmp("-indices", option, (size_t)length)) {
+		    && !strncmp("-indices", option, length)) {
 		value = CountIndices(textPtr, indexFromPtr, indexToPtr,
 			COUNT_INDICES);
 	    } else if (c == 'l'
-		    && !strncmp("-lines", option, (size_t)length)) {
+		    && !strncmp("-lines", option, length)) {
 		value = TkBTreeLinesTo(textPtr, indexToPtr->linePtr)
 			- TkBTreeLinesTo(textPtr, indexFromPtr->linePtr);
 	    } else if (c == 'u'
-		    && !strncmp("-update", option, (size_t)length)) {
-		update = true;
+		    && !strncmp("-update", option, length)) {
+		update = 1;
 		continue;
 	    } else if (c == 'x'
-		    && !strncmp("-xpixels", option, (size_t)length)) {
+		    && !strncmp("-xpixels", option, length)) {
 		int x1, x2;
 		TkTextIndex index;
 
@@ -986,7 +980,7 @@ TextWidgetObjCmd(
 		TkTextFindDisplayLineEnd(textPtr, &index, 0, &x2);
 		value = x2 - x1;
 	    } else if (c == 'y'
-		    && !strncmp("-ypixels", option, (size_t)length)) {
+		    && !strncmp("-ypixels", option, length)) {
 		if (update) {
 		    TkTextUpdateLineMetrics(textPtr,
 			    TkBTreeLinesTo(textPtr, indexFromPtr->linePtr),
@@ -1022,7 +1016,7 @@ TextWidgetObjCmd(
 	     * Use the default '-indices'.
 	     */
 
-	    Tcl_Size value = CountIndices(textPtr, indexFromPtr, indexToPtr,
+	    int value = CountIndices(textPtr, indexFromPtr, indexToPtr,
 		    COUNT_INDICES);
 
 	    Tcl_SetObjResult(interp, Tcl_NewWideIntObj(value));
@@ -1107,7 +1101,7 @@ TextWidgetObjCmd(
 
 		objc -= 2;
 		objv += 2;
-		indices = (TkTextIndex *)Tcl_Alloc(((size_t)objc + 1) * sizeof(TkTextIndex));
+		indices = (TkTextIndex *)ckalloc((objc + 1) * sizeof(TkTextIndex));
 
 		/*
 		 * First pass verifies that all indices are valid.
@@ -1119,7 +1113,7 @@ TextWidgetObjCmd(
 
 		    if (indexPtr == NULL) {
 			result = TCL_ERROR;
-			Tcl_Free(indices);
+			ckfree(indices);
 			goto done;
 		    }
 		    indices[i] = *indexPtr;
@@ -1135,8 +1129,8 @@ TextWidgetObjCmd(
 			    COUNT_INDICES);
 		    objc++;
 		}
-		useIdx = (char *)Tcl_Alloc(((size_t)objc));
-		memset(useIdx, 0, (size_t)objc);
+		useIdx = (char *)ckalloc(objc);
+		memset(useIdx, 0, objc);
 
 		/*
 		 * Do a decreasing order sort so that we delete the end ranges
@@ -1199,7 +1193,7 @@ TextWidgetObjCmd(
 				&indices[i+1], 1);
 		    }
 		}
-		Tcl_Free(indices);
+		ckfree(indices);
 	    }
 	}
 	break;
@@ -1217,7 +1211,8 @@ TextWidgetObjCmd(
 	    result = TCL_ERROR;
 	    goto done;
 	}
-	if (TkTextDLineInfo(textPtr, indexPtr, &x, &y, &width, &height, &base)) {
+	if (TkTextDLineInfo(textPtr, indexPtr, &x, &y, &width, &height,
+		&base) == 0) {
 	    Tcl_Obj *listObj = Tcl_NewListObj(0, NULL);
 
 	    Tcl_ListObjAppendElement(interp, listObj, Tcl_NewWideIntObj(x));
@@ -1259,7 +1254,7 @@ TextWidgetObjCmd(
 	if (objc > 3) {
 	    name = Tcl_GetStringFromObj(objv[i], &length);
 	    if (length > 1 && name[0] == '-') {
-		if (strncmp("-displaychars", name, (size_t)length) == 0) {
+		if (strncmp("-displaychars", name, length) == 0) {
 		    i++;
 		    visible = 1;
 		    name = Tcl_GetStringFromObj(objv[i], &length);
@@ -1371,26 +1366,6 @@ TextWidgetObjCmd(
 	}
 	break;
     }
-    case TEXT_LOCALE: {
-	Tcl_Obj *localeObj;
-	const TkTextIndex *indexPtr;
-
-	if (objc != 3) {
-	    Tcl_WrongNumArgs(interp, 2, objv, "index");
-	    result = TCL_ERROR;
-	    goto done;
-	}
-	indexPtr = TkTextGetIndexFromObj(interp, textPtr, objv[2]);
-	if (indexPtr == NULL) {
-	    result = TCL_ERROR;
-	    goto done;
-	}
-	localeObj = TkTextIndexLocale(textPtr, indexPtr);
-	if (localeObj) {
-	    Tcl_SetObjResult(interp, localeObj);
-	}
-	break;
-    }
     case TEXT_MARK:
 	result = TkTextMarkCmd(textPtr, interp, objc, objv);
 	break;
@@ -1435,7 +1410,7 @@ TextWidgetObjCmd(
 	    goto done;
 	}
 	if (textPtr->state != TK_TEXT_STATE_DISABLED) {
-	    Tcl_Size lineNum;
+	    int lineNum;
 	    Tcl_Size byteIndex;
 	    TkTextIndex index;
 
@@ -1465,7 +1440,7 @@ TextWidgetObjCmd(
 		 * unnecessarily.
 		 */
 
-		Tcl_Size deleteInsertOffset, insertLength, indexFromLine, indexFromByteOffset;
+		int deleteInsertOffset, insertLength, indexFromLine, indexFromByteOffset;
 		Tcl_Size j;
 
 		insertLength = 0;
@@ -1533,9 +1508,8 @@ TextWidgetObjCmd(
     case TEXT_SYNC: {
 	if (objc == 4) {
 	    Tcl_Obj *cmd = objv[3];
-	    Tcl_Size len;
-	    const char *option = Tcl_GetStringFromObj(objv[2], &len);
-	    if (strncmp(option, "-command", (size_t)len)) {
+	    const char *option = Tcl_GetString(objv[2]);
+	    if (strncmp(option, "-command", objv[2]->length)) {
 		Tcl_AppendResult(interp, "wrong option \"", option, "\": should be \"-command\"", (char *)NULL);
 		result = TCL_ERROR;
 		goto done;
@@ -1581,7 +1555,7 @@ TextWidgetObjCmd(
 
   done:
     if (textPtr->refCount-- <= 1) {
-	Tcl_Free(textPtr);
+	ckfree(textPtr);
     }
     return result;
 }
@@ -1811,13 +1785,12 @@ TextReplaceCmd(
      * undo-separator between the delete and insert.
      */
 
-    bool origAutoSep = textPtr->sharedTextPtr->autoSeparators;
-    int result;
-	Tcl_Size lineNumber;
+    int origAutoSep = textPtr->sharedTextPtr->autoSeparators;
+    int result, lineNumber;
     TkTextIndex indexTmp;
 
     if (textPtr->sharedTextPtr->undo) {
-	textPtr->sharedTextPtr->autoSeparators = false;
+	textPtr->sharedTextPtr->autoSeparators = 0;
 	if (origAutoSep &&
 		textPtr->sharedTextPtr->lastEditMode!=TK_TEXT_EDIT_REPLACE) {
 	    TkUndoInsertUndoSeparator(textPtr->sharedTextPtr->undoStack);
@@ -1961,10 +1934,10 @@ DestroyText(
     TkTextDeleteTag(textPtr, textPtr->selTagPtr);
     TkBTreeUnlinkSegment(textPtr->insertMarkPtr,
 	    textPtr->insertMarkPtr->body.mark.linePtr);
-    Tcl_Free(textPtr->insertMarkPtr);
+    ckfree(textPtr->insertMarkPtr);
     TkBTreeUnlinkSegment(textPtr->currentMarkPtr,
 	    textPtr->currentMarkPtr->body.mark.linePtr);
-    Tcl_Free(textPtr->currentMarkPtr);
+    ckfree(textPtr->currentMarkPtr);
 
     /*
      * Now we've cleaned up everything of relevance to us in the B-tree, so we
@@ -2028,7 +2001,7 @@ DestroyText(
 	Tcl_DeleteHashTable(&sharedTextPtr->tagTable);
 	for (hPtr = Tcl_FirstHashEntry(&sharedTextPtr->markTable, &search);
 	     hPtr != NULL; hPtr = Tcl_NextHashEntry(&search)) {
-	    Tcl_Free(Tcl_GetHashValue(hPtr));
+	    ckfree(Tcl_GetHashValue(hPtr));
 	}
 	Tcl_DeleteHashTable(&sharedTextPtr->markTable);
 	TkUndoFreeStack(sharedTextPtr->undoStack);
@@ -2039,11 +2012,11 @@ DestroyText(
 	if (sharedTextPtr->bindingTable != NULL) {
 	    Tk_DeleteBindingTable(sharedTextPtr->bindingTable);
 	}
-	Tcl_Free(sharedTextPtr);
+	ckfree(sharedTextPtr);
     }
 
     if (textPtr->tabArrayPtr != NULL) {
-	Tcl_Free(textPtr->tabArrayPtr);
+	ckfree(textPtr->tabArrayPtr);
     }
     if (textPtr->insertBlinkHandler != NULL) {
 	Tcl_DeleteTimerHandler(textPtr->insertBlinkHandler);
@@ -2056,7 +2029,7 @@ DestroyText(
 	textPtr->afterSyncCmd = NULL;
     }
     if (textPtr->refCount-- <= 1) {
-	Tcl_Free(textPtr);
+	ckfree(textPtr);
     }
 }
 
@@ -2088,8 +2061,10 @@ ConfigureText(
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Tk_SavedOptions savedOptions;
-    bool oldExport = (textPtr->exportSelection) && (!Tcl_IsSafe(textPtr->interp));
-    int mask = 0;
+    int oldExport = (textPtr->exportSelection) && (!Tcl_IsSafe(textPtr->interp));
+    int mask = 0, selBorderWidth = 0, height, highlightWidth;
+    int borderWidth, spacing1, spacing2, spacing3;
+    int insertBorderWidth, insertWidth, padX, padY;
 
     if (Tk_SetOptions(interp, (char *) textPtr, textPtr->optionTable,
 	    objc, objv, textPtr->tkwin, &savedOptions, &mask) != TCL_OK) {
@@ -2115,7 +2090,7 @@ ConfigureText(
     Tk_SetBackgroundFromBorder(textPtr->tkwin, textPtr->border);
 
     if (mask & TK_TEXT_LINE_RANGE) {
-	Tcl_Size start, end, current;
+	int start, end, current;
 	TkTextIndex index1, index2, index3;
 
 	/*
@@ -2150,7 +2125,7 @@ ConfigureText(
 	if (current < start || current > end) {
 	    TkTextSearch search;
 	    TkTextIndex first, last;
-	    bool selChanged = false;
+	    int selChanged = 0;
 
 	    TkTextSetYView(textPtr, &index1, 0);
 
@@ -2170,10 +2145,10 @@ ConfigureText(
 		    && !TkBTreeNextTag(&search)) {
 		/* Nothing tagged with "sel" */
 	    } else {
-		Tcl_Size line = TkBTreeLinesTo(NULL, search.curIndex.linePtr);
+		int line = TkBTreeLinesTo(NULL, search.curIndex.linePtr);
 
 		if (line < start) {
-		    selChanged = true;
+		    selChanged = 1;
 		} else {
 		    TkTextLine *linePtr = search.curIndex.linePtr;
 
@@ -2182,7 +2157,7 @@ ConfigureText(
 		    }
 		    line = TkBTreeLinesTo(NULL, linePtr);
 		    if (line >= end) {
-			selChanged = true;
+			selChanged = 1;
 		    }
 		}
 	    }
@@ -2193,7 +2168,7 @@ ConfigureText(
 		 */
 
 		TkTextSelectionEvent(textPtr);
-		textPtr->abortSelections = true;
+		textPtr->abortSelections = 1;
 	    }
 	}
 
@@ -2226,11 +2201,95 @@ ConfigureText(
     }
 
     /*
+     * Don't allow negative spacings.
+     */
+
+    Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->borderWidthObj, &borderWidth);
+    if (borderWidth < 0) {
+	borderWidth = 0;
+	Tcl_DecrRefCount(textPtr->borderWidthObj);
+	textPtr->borderWidthObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->borderWidthObj);
+    }
+    Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->heightObj, &height);
+    if (height < 0) {
+	height = 0;
+	Tcl_DecrRefCount(textPtr->heightObj);
+	textPtr->heightObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->heightObj);
+    }
+    Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->highlightWidthObj, &highlightWidth);
+    if (highlightWidth < 0) {
+	highlightWidth = 0;
+	Tcl_DecrRefCount(textPtr->highlightWidthObj);
+	textPtr->highlightWidthObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->highlightWidthObj);
+    }
+    Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->insertBorderWidthObj, &insertBorderWidth);
+    if (insertBorderWidth < 0) {
+	insertBorderWidth = 0;
+	Tcl_DecrRefCount(textPtr->insertBorderWidthObj);
+	textPtr->insertBorderWidthObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->insertBorderWidthObj);
+    }
+    Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->insertWidthObj, &insertWidth);
+    if (insertWidth < 0) {
+	insertWidth = 0;
+	Tcl_DecrRefCount(textPtr->insertWidthObj);
+	textPtr->insertWidthObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->insertWidthObj);
+    }
+    Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->padXObj, &padX);
+    if (padX < 0) {
+	Tcl_DecrRefCount(textPtr->padXObj);
+	textPtr->padXObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->padXObj);
+    }
+    Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->padYObj, &padY);
+    if (padY < 0) {
+	Tcl_DecrRefCount(textPtr->padYObj);
+	textPtr->padYObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->padYObj);
+    }
+    if (textPtr->selBorderWidthObj) {
+	Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->selBorderWidthObj, &selBorderWidth);
+    }
+    if (selBorderWidth < 0) {
+	selBorderWidth = 0;
+	if (textPtr->selBorderWidthObj) {
+	    Tcl_DecrRefCount(textPtr->selBorderWidthObj);
+	}
+	textPtr->selBorderWidthObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->selBorderWidthObj);
+    }
+    Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->spacing1Obj, &spacing1);
+    if (spacing1 < 0) {
+	spacing1 = 0;
+	Tcl_DecrRefCount(textPtr->spacing1Obj);
+	textPtr->spacing1Obj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->spacing1Obj);
+    }
+    Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->spacing2Obj, &spacing2);
+    if (spacing2 < 0) {
+	spacing2 = 0;
+	Tcl_DecrRefCount(textPtr->spacing2Obj);
+	textPtr->spacing2Obj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->spacing2Obj);
+    }
+    Tk_GetPixelsFromObj(NULL, textPtr->tkwin, textPtr->spacing3Obj, &spacing3);
+    if (spacing3 < 0) {
+	spacing3 = 0;
+	Tcl_DecrRefCount(textPtr->spacing3Obj);
+	textPtr->spacing3Obj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(textPtr->spacing3Obj);
+    }
+
+    /*
      * Parse tab stops.
      */
 
     if (textPtr->tabArrayPtr != NULL) {
-	Tcl_Free(textPtr->tabArrayPtr);
+	ckfree(textPtr->tabArrayPtr);
 	textPtr->tabArrayPtr = NULL;
     }
     if (textPtr->tabOptionObj != NULL) {
@@ -2263,8 +2322,8 @@ ConfigureText(
     } else {
 	textPtr->selTagPtr->selFgColor = textPtr->selFgColorPtr;
     }
-    textPtr->selTagPtr->affectsDisplay = false;
-    textPtr->selTagPtr->affectsDisplayGeometry = false;
+    textPtr->selTagPtr->affectsDisplay = 0;
+    textPtr->selTagPtr->affectsDisplayGeometry = 0;
     if ((textPtr->selTagPtr->elide >= 0)
 	    || (textPtr->selTagPtr->tkfont != NULL)
 	    || (textPtr->selTagPtr->justify != TK_JUSTIFY_NULL)
@@ -2281,8 +2340,8 @@ ConfigureText(
 	    || (textPtr->selTagPtr->wrapMode == TEXT_WRAPMODE_CHAR)
 	    || (textPtr->selTagPtr->wrapMode == TEXT_WRAPMODE_NONE)
 	    || (textPtr->selTagPtr->wrapMode == TEXT_WRAPMODE_WORD)) {
-	textPtr->selTagPtr->affectsDisplay = true;
-	textPtr->selTagPtr->affectsDisplayGeometry = true;
+	textPtr->selTagPtr->affectsDisplay = 1;
+	textPtr->selTagPtr->affectsDisplayGeometry = 1;
     }
     if ((textPtr->selTagPtr->border != NULL)
 	    || (textPtr->selTagPtr->selBorder != NULL)
@@ -2297,9 +2356,9 @@ ConfigureText(
 	    || (textPtr->selTagPtr->underlineColor != NULL)
 	    || (textPtr->selTagPtr->lMarginColor != NULL)
 	    || (textPtr->selTagPtr->rMarginColor != NULL)) {
-	textPtr->selTagPtr->affectsDisplay = true;
+	textPtr->selTagPtr->affectsDisplay = 1;
     }
-    TkTextRedrawTag(NULL, textPtr, NULL, NULL, textPtr->selTagPtr, true);
+    TkTextRedrawTag(NULL, textPtr, NULL, NULL, textPtr->selTagPtr, 1);
 
     /*
      * Claim the selection if we've suddenly started exporting it and there
@@ -2508,7 +2567,7 @@ TextEventProc(
 	textPtr->selFgColorPtr = NULL;
 	if (textPtr->setGrid) {
 	    Tk_UnsetGrid(textPtr->tkwin);
-	    textPtr->setGrid = false;
+	    textPtr->setGrid = 0;
 	}
 	if (!(textPtr->flags & OPTIONS_FREED)) {
 	    Tk_FreeConfigOptions(textPtr, textPtr->optionTable,
@@ -2542,7 +2601,7 @@ TextEventProc(
 	    }
 	    if (textPtr->inactiveSelBorder != textPtr->selBorder) {
 		TkTextRedrawTag(NULL, textPtr, NULL, NULL, textPtr->selTagPtr,
-			true);
+			1);
 	    }
 	    TkTextMarkSegToIndex(textPtr, textPtr->insertMarkPtr, &index);
 	    TkTextIndexForwChars(NULL, &index, 1, &index2, COUNT_INDICES);
@@ -2596,7 +2655,7 @@ TextCmdDeletedProc(
     if (!(textPtr->flags & DESTROYED)) {
 	if (textPtr->setGrid) {
 	    Tk_UnsetGrid(textPtr->tkwin);
-	    textPtr->setGrid = false;
+	    textPtr->setGrid = 0;
 	}
 	textPtr->flags |= DESTROYED;
 	Tk_DestroyWindow(tkwin);
@@ -2624,7 +2683,7 @@ TextCmdDeletedProc(
  *----------------------------------------------------------------------
  */
 
-static Tcl_Size
+static int
 InsertChars(
     TkSharedText *sharedTextPtr,
     TkText *textPtr,		/* Overall information about text widget. */
@@ -2633,9 +2692,9 @@ InsertChars(
 				 * insertion (e.g. if at "end"). */
     Tcl_Obj *stringPtr,		/* Null-terminated string containing new
 				 * information to add to text. */
-    bool viewUpdate)		/* Update the view if set. */
+    int viewUpdate)		/* Update the view if set. */
 {
-    Tcl_Size lineIndex;
+    int lineIndex;
     Tcl_Size length;
     TkText *tPtr;
     int *lineAndByteIndex;
@@ -2668,7 +2727,7 @@ InsertChars(
 
     resetViewCount = 0;
     if (sharedTextPtr->refCount > PIXEL_CLIENTS) {
-	lineAndByteIndex = (int *)Tcl_Alloc(sizeof(int) * 2 * sharedTextPtr->refCount);
+	lineAndByteIndex = (int *)ckalloc(sizeof(int) * 2 * sharedTextPtr->refCount);
     } else {
 	lineAndByteIndex = pixels;
     }
@@ -2730,7 +2789,7 @@ InsertChars(
 	resetViewCount += 2;
     }
     if (sharedTextPtr->refCount > PIXEL_CLIENTS) {
-	Tcl_Free(lineAndByteIndex);
+	ckfree(lineAndByteIndex);
     }
 
     /*
@@ -2742,7 +2801,7 @@ InsertChars(
 	if (TkBTreeCharTagged(indexPtr, tPtr->selTagPtr)) {
 	    TkTextSelectionEvent(tPtr);
 	}
-	tPtr->abortSelections = true;
+	tPtr->abortSelections = 1;
     }
 
     /*
@@ -2782,7 +2841,7 @@ TextPushUndoAction(
 				/* Index describing second location. */
 {
     TkUndoSubAtom *iAtom, *dAtom;
-    bool canUndo, canRedo;
+    int canUndo, canRedo;
     char lMarkName[16 + TCL_INTEGER_SPACE] = "tk::undoMarkL";
     char rMarkName[16 + TCL_INTEGER_SPACE] = "tk::undoMarkR";
     char stringUndoMarkId[TCL_INTEGER_SPACE] = "";
@@ -2857,7 +2916,7 @@ TextPushUndoAction(
 	    Tcl_NewStringObj("set", 3));
     markSetRUndoMarkCmdObj = Tcl_DuplicateObj(markSetLUndoMarkCmdObj);
     textPtr->sharedTextPtr->undoMarkId++;
-    snprintf(stringUndoMarkId, TCL_INTEGER_SPACE, "%" TCL_Z_MODIFIER "d", textPtr->sharedTextPtr->undoMarkId);
+    snprintf(stringUndoMarkId, TCL_INTEGER_SPACE, "%" TCL_SIZE_MODIFIER "d", textPtr->sharedTextPtr->undoMarkId);
     strcat(lMarkName, stringUndoMarkId);
     strcat(rMarkName, stringUndoMarkId);
     Tcl_ListObjAppendElement(NULL, markSetLUndoMarkCmdObj,
@@ -3056,7 +3115,7 @@ TextUndoRedoCallback(
  *----------------------------------------------------------------------
  */
 
-static Tcl_Size
+static int
 CountIndices(
     const TkText *textPtr,	/* Overall information about text widget. */
     const TkTextIndex *indexPtr1,
@@ -3125,7 +3184,7 @@ DeleteIndexRange(
 				 * given by indexPtr1. */
     int viewUpdate)		/* Update vertical view if set. */
 {
-    Tcl_Size line1, line2;
+    int line1, line2;
     TkTextIndex index1, index2;
     TkText *tPtr;
     int *lineAndByteIndex;
@@ -3192,9 +3251,9 @@ DeleteIndexRange(
 	arrayPtr = TkBTreeGetTags(&index2, NULL, &arraySize);
 	if (arrayPtr != NULL) {
 	    for (i = 0; i < arraySize; i++) {
-		TkBTreeTag(&index2, &oldIndex2, arrayPtr[i], false);
+		TkBTreeTag(&index2, &oldIndex2, arrayPtr[i], 0);
 	    }
-	    Tcl_Free(arrayPtr);
+	    ckfree(arrayPtr);
 	}
     }
 
@@ -3206,7 +3265,7 @@ DeleteIndexRange(
 
     for (i=0, hPtr=Tcl_FirstHashEntry(&sharedTextPtr->tagTable, &search);
 	    hPtr != NULL; i++, hPtr = Tcl_NextHashEntry(&search)) {
-	TkBTreeTag(&index1, &index2, (TkTextTag *)Tcl_GetHashValue(hPtr), false);
+	TkBTreeTag(&index1, &index2, (TkTextTag *)Tcl_GetHashValue(hPtr), 0);
     }
 
     /*
@@ -3216,7 +3275,7 @@ DeleteIndexRange(
 
     for (tPtr = sharedTextPtr->peers; tPtr != NULL ;
 	    tPtr = tPtr->next) {
-	if (TkBTreeTag(&index1, &index2, tPtr->selTagPtr, false)) {
+	if (TkBTreeTag(&index1, &index2, tPtr->selTagPtr, 0)) {
 	    /*
 	     * Send an event that the selection changed. This is
 	     * equivalent to:
@@ -3224,7 +3283,7 @@ DeleteIndexRange(
 	     */
 
 	    TkTextSelectionEvent(textPtr);
-	    tPtr->abortSelections = true;
+	    tPtr->abortSelections = 1;
 	}
     }
 
@@ -3240,14 +3299,14 @@ DeleteIndexRange(
 
     resetViewCount = 0;
     if (sharedTextPtr->refCount > PIXEL_CLIENTS) {
-	lineAndByteIndex = (int *)Tcl_Alloc(sizeof(int) * 2 * sharedTextPtr->refCount);
+	lineAndByteIndex = (int *)ckalloc(sizeof(int) * 2 * sharedTextPtr->refCount);
     } else {
 	lineAndByteIndex = pixels;
     }
     for (tPtr = sharedTextPtr->peers; tPtr != NULL ; tPtr = tPtr->next) {
-	Tcl_Size line = 0;
+	int line = 0;
 	Tcl_Size byteIndex = 0;
-	bool resetView = false;
+	int resetView = 0;
 
 	if (TkTextIndexCmp(&index2, &tPtr->topIndex) >= 0) {
 	    if (TkTextIndexCmp(&index1, &tPtr->topIndex) <= 0) {
@@ -3256,7 +3315,7 @@ DeleteIndexRange(
 		 * range as the new topIndex.
 		 */
 
-		resetView = true;
+		resetView = 1;
 		line = line1;
 		byteIndex = index1.byteIndex;
 	    } else if (index1.linePtr == tPtr->topIndex.linePtr) {
@@ -3265,7 +3324,7 @@ DeleteIndexRange(
 		 * the current topIndex as the new one.
 		 */
 
-		resetView = true;
+		resetView = 1;
 		line = line1;
 		byteIndex = tPtr->topIndex.byteIndex;
 	    } else {
@@ -3281,7 +3340,7 @@ DeleteIndexRange(
 	     * currently pointed to by topIndex.
 	     */
 
-	    resetView = true;
+	    resetView = 1;
 	    line = line2;
 	    byteIndex = tPtr->topIndex.byteIndex;
 	    if (index1.linePtr != index2.linePtr) {
@@ -3373,7 +3432,7 @@ DeleteIndexRange(
 	resetViewCount += 2;
     }
     if (sharedTextPtr->refCount > PIXEL_CLIENTS) {
-	Tcl_Free(lineAndByteIndex);
+	ckfree(lineAndByteIndex);
     }
 
     if (line1 >= line2) {
@@ -3383,7 +3442,7 @@ DeleteIndexRange(
 	 */
 
 	for (tPtr = sharedTextPtr->peers; tPtr != NULL ; tPtr = tPtr->next) {
-	    tPtr->abortSelections = true;
+	    tPtr->abortSelections = 1;
 	}
     }
 
@@ -3441,7 +3500,7 @@ TextFetchSelection(
     if (offset == 0) {
 	TkTextMakeByteIndex(textPtr->sharedTextPtr->tree, textPtr, 0, 0,
 		&textPtr->selIndex);
-	textPtr->abortSelections = false;
+	textPtr->abortSelections = 0;
     } else if (textPtr->abortSelections) {
 	return 0;
     }
@@ -3466,7 +3525,7 @@ TextFetchSelection(
      */
 
     count = 0;
-    while (true) {
+    while (1) {
 	/*
 	 * Find the end of the current range of selected text.
 	 */
@@ -3481,14 +3540,14 @@ TextFetchSelection(
 	 * this range of text.
 	 */
 
-	while (true) {
+	while (1) {
 	    if (maxBytes == 0) {
 		goto fetchDone;
 	    }
 	    segPtr = TkTextIndexToSeg(&textPtr->selIndex, &offsetInSeg);
 	    chunkSize = segPtr->size - offsetInSeg;
-	    if (chunkSize > maxBytes) {
-		chunkSize = maxBytes;
+	    if (chunkSize > (int)maxBytes) {
+		chunkSize = (int)maxBytes;
 	    }
 	    if (textPtr->selIndex.linePtr == search.curIndex.linePtr) {
 		Tcl_Size leftInRange;
@@ -3505,7 +3564,7 @@ TextFetchSelection(
 	    if ((segPtr->typePtr == &tkTextCharType)
 		    && !TkTextIsElided(textPtr, &textPtr->selIndex, NULL)) {
 		memcpy(buffer, segPtr->body.chars + offsetInSeg,
-			(size_t)chunkSize);
+			chunkSize);
 		buffer += chunkSize;
 		maxBytes -= chunkSize;
 		count += chunkSize;
@@ -3572,8 +3631,8 @@ TkTextLostSelection(
 	TkTextMakeByteIndex(textPtr->sharedTextPtr->tree, textPtr,
 		TkBTreeNumLines(textPtr->sharedTextPtr->tree, textPtr),
 		0, &end);
-	TkTextRedrawTag(NULL, textPtr, &start, &end, textPtr->selTagPtr, true);
-	TkBTreeTag(&start, &end, textPtr->selTagPtr, false);
+	TkTextRedrawTag(NULL, textPtr, &start, &end, textPtr->selTagPtr, 1);
+	TkBTreeTag(&start, &end, textPtr->selTagPtr, 0);
     }
 
     /*
@@ -3751,9 +3810,9 @@ TextInsertCmd(
 		Tcl_Size i;
 
 		for (i = 0; i < numTags; i++) {
-		    TkBTreeTag(&index1, &index2, oldTagArrayPtr[i], false);
+		    TkBTreeTag(&index1, &index2, oldTagArrayPtr[i], 0);
 		}
-		Tcl_Free(oldTagArrayPtr);
+		ckfree(oldTagArrayPtr);
 	    }
 	    if (Tcl_ListObjGetElements(interp, objv[j+1], &numTags,
 		    &tagNamePtrs) != TCL_OK) {
@@ -3765,7 +3824,7 @@ TextInsertCmd(
 		    const char *strTag = Tcl_GetString(tagNamePtrs[i]);
 
 		    TkBTreeTag(&index1, &index2,
-			    TkTextCreateTag(textPtr, strTag, NULL), true);
+			    TkTextCreateTag(textPtr, strTag, NULL), 1);
 		}
 		index1 = index2;
 	    }
@@ -3819,17 +3878,17 @@ TextSearchCmd(
      * text widget specific.
      */
 
-    searchSpec.exact = true;
-    searchSpec.noCase = false;
-    searchSpec.all = false;
-    searchSpec.backwards = false;
-    searchSpec.searchElide = false;
-    searchSpec.noLineStop = false;
-    searchSpec.overlap = false;
-    searchSpec.strictLimits = false;
+    searchSpec.exact = 1;
+    searchSpec.noCase = 0;
+    searchSpec.all = 0;
+    searchSpec.backwards = 0;
     searchSpec.varPtr = NULL;
     searchSpec.countPtr = NULL;
     searchSpec.resPtr = NULL;
+    searchSpec.searchElide = 0;
+    searchSpec.noLineStop = 0;
+    searchSpec.overlap = 0;
+    searchSpec.strictLimits = 0;
     searchSpec.numLines =
 	    TkBTreeNumLines(textPtr->sharedTextPtr->tree, textPtr);
     searchSpec.clientData = textPtr;
@@ -3865,10 +3924,10 @@ TextSearchCmd(
 	    i++;
 	    goto endOfSwitchProcessing;
 	case TK_TEXT_SEARCH_ALL:
-	    searchSpec.all = true;
+	    searchSpec.all = 1;
 	    break;
 	case TK_TEXT_SEARCH_BACK:
-	    searchSpec.backwards = true;
+	    searchSpec.backwards = 1;
 	    break;
 	case TK_TEXT_SEARCH_COUNT:
 	    if (i + 1 >= objc) {
@@ -3888,28 +3947,28 @@ TextSearchCmd(
 	    break;
 	case TK_TEXT_SEARCH_ELIDE:
 	case TK_TEXT_SEARCH_HIDDEN:
-	    searchSpec.searchElide = true;
+	    searchSpec.searchElide = 1;
 	    break;
 	case TK_TEXT_SEARCH_EXACT:
-	    searchSpec.exact = true;
+	    searchSpec.exact = 1;
 	    break;
 	case TK_TEXT_SEARCH_FWD:
-	    searchSpec.backwards = false;
+	    searchSpec.backwards = 0;
 	    break;
 	case TK_TEXT_SEARCH_NOCASE:
-	    searchSpec.noCase = true;
+	    searchSpec.noCase = 1;
 	    break;
 	case TK_TEXT_SEARCH_NOLINESTOP:
-	    searchSpec.noLineStop = true;
+	    searchSpec.noLineStop = 1;
 	    break;
 	case TK_TEXT_SEARCH_OVERLAP:
-	    searchSpec.overlap = true;
+	    searchSpec.overlap = 1;
 	    break;
 	case TK_TEXT_SEARCH_STRICTLIMITS:
-	    searchSpec.strictLimits = true;
+	    searchSpec.strictLimits = 1;
 	    break;
 	case TK_TEXT_SEARCH_REGEXP:
-	    searchSpec.exact = false;
+	    searchSpec.exact = 0;
 	    break;
 	default:
 	    Tcl_Panic("unexpected switch fallthrough");
@@ -4015,12 +4074,12 @@ TextSearchGetLineIndex(
     Tcl_Interp *interp,		/* For error messages. */
     Tcl_Obj *objPtr,		/* Contains a textual index like "1.2" */
     SearchSpec *searchSpecPtr,	/* Contains other search parameters. */
-    Tcl_Size *linePosPtr,		/* For returning the line number. */
+    int *linePosPtr,		/* For returning the line number. */
     Tcl_Size *offsetPosPtr)		/* For returning the text offset in the
 				 * line. */
 {
     const TkTextIndex *indexPtr;
-    Tcl_Size line;
+    int line;
     TkText *textPtr = (TkText *)searchSpecPtr->clientData;
 
     indexPtr = TkTextGetIndexFromObj(interp, textPtr, objPtr);
@@ -4031,7 +4090,7 @@ TextSearchGetLineIndex(
     line = TkBTreeLinesTo(textPtr, indexPtr->linePtr);
     if (line >= searchSpecPtr->numLines) {
 	TkTextLine *linePtr;
-	Tcl_Size count = 0;
+	int count = 0;
 	TkTextSegment *segPtr;
 
 	line = searchSpecPtr->numLines-1;
@@ -4086,7 +4145,7 @@ TextSearchIndexInLine(
     TkTextSegment *segPtr;
     TkTextIndex curIndex;
     Tcl_Size index;
-    Tcl_Size leftToScan;
+    int leftToScan;
     TkText *textPtr = (TkText *)searchSpecPtr->clientData;
 
     index = 0;
@@ -4145,10 +4204,10 @@ TextSearchIndexInLine(
 
 static void *
 TextSearchAddNextLine(
-    Tcl_Size lineNum,		/* Line we must add. */
+    int lineNum,		/* Line we must add. */
     SearchSpec *searchSpecPtr,	/* Search parameters. */
     Tcl_Obj *theLine,		/* Object to append to. */
-    Tcl_Size *lenPtr,		/* For returning the total length. */
+    int *lenPtr,		/* For returning the total length. */
     int *extraLinesPtr)		/* If non-NULL, will have its value
 				 * incremented by the number of additional
 				 * logical lines which are merged into this
@@ -4158,7 +4217,7 @@ TextSearchAddNextLine(
     TkTextIndex curIndex;
     TkTextSegment *segPtr;
     TkText *textPtr = (TkText *)searchSpecPtr->clientData;
-    bool nothingYet = true;
+    int nothingYet = 1;
 
     /*
      * Extract the text from the line.
@@ -4172,7 +4231,7 @@ TextSearchAddNextLine(
     thisLinePtr = linePtr;
 
     while (thisLinePtr != NULL) {
-	bool elideWraps = false;
+	int elideWraps = 0;
 
 	curIndex.linePtr = thisLinePtr;
 	curIndex.byteIndex = 0;
@@ -4190,7 +4249,7 @@ TextSearchAddNextLine(
 		 */
 
 		if (segPtr->nextPtr == NULL && !nothingYet) {
-		    elideWraps = true;
+		    elideWraps = 1;
 		}
 		continue;
 	    }
@@ -4198,7 +4257,7 @@ TextSearchAddNextLine(
 		continue;
 	    }
 	    Tcl_AppendToObj(theLine, segPtr->body.chars, segPtr->size);
-	    nothingYet = false;
+	    nothingYet = 0;
 	}
 	if (!elideWraps) {
 	    break;
@@ -4258,9 +4317,9 @@ TextSearchAddNextLine(
  *----------------------------------------------------------------------
  */
 
-static bool
+static int
 TextSearchFoundMatch(
-    Tcl_Size lineNum,		/* Line on which match was found. */
+    int lineNum,		/* Line on which match was found. */
     SearchSpec *searchSpecPtr,	/* Search parameters. */
     void *clientData,	/* Token returned by the 'addNextLineProc',
 				 * TextSearchAddNextLine. May be NULL, in
@@ -4275,7 +4334,7 @@ TextSearchFoundMatch(
 				 * type. */
 {
     Tcl_Size numChars;
-    Tcl_Size leftToScan;
+    int leftToScan;
     TkTextIndex curIndex, foundIndex;
     TkTextSegment *segPtr;
     TkTextLine *linePtr;
@@ -4288,9 +4347,9 @@ TextSearchFoundMatch(
 	 * and the search is over.
 	 */
 
-	if (searchSpecPtr->backwards !=
+	if (searchSpecPtr->backwards ^
 		(matchOffset >= searchSpecPtr->stopOffset)) {
-	    return false;
+	    return 0;
 	}
     }
 
@@ -4315,7 +4374,7 @@ TextSearchFoundMatch(
     if (searchSpecPtr->strictLimits && lineNum == searchSpecPtr->stopLine) {
 	if (searchSpecPtr->backwards ^
 		((matchOffset + numChars) > searchSpecPtr->stopOffset)) {
-	    return false;
+	    return 0;
 	}
     }
 
@@ -4343,7 +4402,7 @@ TextSearchFoundMatch(
      */
 
     leftToScan = matchOffset;
-    while (true) {
+    while (1) {
 	curIndex.linePtr = linePtr;
 	curIndex.byteIndex = 0;
 
@@ -4365,7 +4424,7 @@ TextSearchFoundMatch(
 		}
 	    } else {
 		if (searchSpecPtr->exact) {
-		    leftToScan -= segPtr->size;
+		    leftToScan -= (int)segPtr->size;
 		} else {
 		    leftToScan -= Tcl_NumUtfChars(segPtr->body.chars, -1);
 		}
@@ -4477,7 +4536,7 @@ TextSearchFoundMatch(
 	    searchSpecPtr->countPtr = tmpPtr;
 	}
     }
-    return true;
+    return 1;
 }
 
 /*
@@ -4506,8 +4565,7 @@ TkTextGetTabs(
     Tcl_Obj *stringPtr)		/* Description of the tab stops. See the text
 				 * manual entry for details. */
 {
-    Tcl_Size objc, i;
-    size_t count;
+    Tcl_Size objc, i, count;
     Tcl_Obj **objv;
     TkTextTabArray *tabArrayPtr;
     TkTextTab *tabPtr;
@@ -4541,7 +4599,7 @@ TkTextGetTabs(
      * Parse the elements of the list one at a time to fill in the array.
      */
 
-    tabArrayPtr = (TkTextTabArray *)Tcl_Alloc(offsetof(TkTextTabArray, tabs)
+    tabArrayPtr = (TkTextTabArray *)ckalloc(offsetof(TkTextTabArray, tabs)
 	    + count * sizeof(TkTextTab));
     tabArrayPtr->numTabs = 0;
     prevStop = 0.0;
@@ -4628,7 +4686,7 @@ TkTextGetTabs(
     return tabArrayPtr;
 
   error:
-    Tcl_Free(tabArrayPtr);
+    ckfree(tabArrayPtr);
     return NULL;
 }
 
@@ -4662,9 +4720,9 @@ TextDumpCmd(
 {
     TkTextIndex index1, index2;
     Tcl_Size arg;
-    Tcl_Size lineno;			/* Current line number. */
+    int lineno;			/* Current line number. */
     int what = 0;		/* bitfield to select segment types. */
-    bool atEnd;			/* True if dumping up to logical end. */
+    int atEnd;			/* True if dumping up to logical end. */
     TkTextLine *linePtr;
     Tcl_Obj *command = NULL;	/* Script callback to apply to segments. */
 #define TK_DUMP_TEXT	0x1
@@ -4736,7 +4794,7 @@ TextDumpCmd(
 	return TCL_ERROR;
     }
     arg++;
-    atEnd = false;
+    atEnd = 0;
     if (objc == arg) {
 	TkTextIndexForwChars(NULL, &index1, 1, &index2, COUNT_INDICES);
     } else {
@@ -4747,8 +4805,8 @@ TextDumpCmd(
 	    return TCL_ERROR;
 	}
 	str = Tcl_GetStringFromObj(objv[arg], &length);
-	if (strncmp(str, "end", (size_t)length) == 0) {
-	    atEnd = true;
+	if (strncmp(str, "end", length) == 0) {
+	    atEnd = 1;
 	}
     }
     if (TkTextIndexCmp(&index1, &index2) >= 0) {
@@ -4759,9 +4817,9 @@ TextDumpCmd(
 	DumpLine(interp, textPtr, what, index1.linePtr,
 		index1.byteIndex, index2.byteIndex, lineno, command);
     } else {
-	bool textChanged;
-	Tcl_Size lineend = TkBTreeLinesTo(textPtr, index2.linePtr);
-	Tcl_Size endByteIndex = index2.byteIndex;
+	int textChanged;
+	int lineend = TkBTreeLinesTo(textPtr, index2.linePtr);
+	int endByteIndex = index2.byteIndex;
 
 	textChanged = DumpLine(interp, textPtr, what, index1.linePtr,
 		index1.byteIndex, 32000000, lineno, command);
@@ -4771,7 +4829,7 @@ TextDumpCmd(
 	    }
 	    linePtr = TkBTreeFindLine(textPtr->sharedTextPtr->tree,
 		    textPtr, lineno);
-	    textChanged = false;
+	    textChanged = 0;
 	} else {
 	    linePtr = index1.linePtr;
 	}
@@ -4788,7 +4846,7 @@ TextDumpCmd(
 		}
 		linePtr = TkBTreeFindLine(textPtr->sharedTextPtr->tree,
 			textPtr, lineno);
-		textChanged = false;
+		textChanged = 0;
 	    }
 	}
 	if (linePtr != NULL) {
@@ -4831,10 +4889,10 @@ TextDumpCmd(
  *	"start" up to, but not including, "end".
  *
  * Results:
- *	Returns true if the command callback made any changes to the text widget
+ *	Returns 1 if the command callback made any changes to the text widget
  *	which will have invalidated internal structures such as TkTextSegment,
  *	TkTextIndex, pointers. Our caller can then take action to recompute
- *	such entities. Returns false otherwise.
+ *	such entities. Returns 0 otherwise.
  *
  * Side effects:
  *	None, but see DumpSegment which can have arbitrary side-effects
@@ -4842,20 +4900,19 @@ TextDumpCmd(
  *----------------------------------------------------------------------
  */
 
-static bool
+static int
 DumpLine(
     Tcl_Interp *interp,
     TkText *textPtr,
     int what,			/* Bit flags to select segment types. */
     TkTextLine *linePtr,	/* The current line. */
-    Tcl_Size startByte, Tcl_Size endByte,	/* Byte range to dump. */
-    Tcl_Size lineno,			/* Line number for indices dump. */
+    int startByte, int endByte,	/* Byte range to dump. */
+    int lineno,			/* Line number for indices dump. */
     Tcl_Obj *command)		/* Script to apply to the segment. */
 {
     TkTextSegment *segPtr;
     TkTextIndex index;
-    Tcl_Size offset = 0;
-    bool textChanged = false;
+    int offset = 0, textChanged = 0;
 
     /*
      * Must loop through line looking at its segments.
@@ -4868,13 +4925,13 @@ DumpLine(
 
     segPtr = linePtr->segPtr;
     while ((offset < endByte) && (segPtr != NULL)) {
-	Tcl_Size currentSize = segPtr->size;
-	bool lineChanged = false;
+	int lineChanged = 0;
+	int currentSize = segPtr->size;
 
 	if ((what & TK_DUMP_TEXT) && (segPtr->typePtr == &tkTextCharType) &&
 		(offset + currentSize > startByte)) {
-	    Tcl_Size last = currentSize;	/* Index of last char in seg. */
-	    Tcl_Size first = 0;		/* Index of first char in seg. */
+	    int last = currentSize;	/* Index of last char in seg. */
+	    int first = 0;		/* Index of first char in seg. */
 
 	    if (offset + currentSize > endByte) {
 		last = endByte - offset;
@@ -4890,17 +4947,17 @@ DumpLine(
 		 * here.
 		 */
 
-		Tcl_Size length = last - first;
-		char *range = (char *)Tcl_Alloc((size_t)length + 1);
+		int length = last - first;
+		char *range = (char *)ckalloc(length + 1);
 
-		memcpy(range, segPtr->body.chars + first, (size_t)length);
+		memcpy(range, segPtr->body.chars + first, length);
 		range[length] = '\0';
 
 		TkTextMakeByteIndex(textPtr->sharedTextPtr->tree, textPtr,
 			lineno, offset + first, &index);
 		lineChanged = DumpSegment(textPtr, interp, "text", range,
 			command, &index, what);
-		Tcl_Free(range);
+		ckfree(range);
 	    } else {
 		TkTextMakeByteIndex(textPtr->sharedTextPtr->tree, textPtr,
 			lineno, offset + first, &index);
@@ -4974,9 +5031,9 @@ DumpLine(
 	offset += currentSize;
 	if (lineChanged) {
 	    TkTextSegment *newSegPtr;
-	    Tcl_Size newOffset = 0;
+	    int newOffset = 0;
 
-	    textChanged = true;
+	    textChanged = 1;
 
 	    /*
 	     * Our indices are no longer valid.
@@ -5040,7 +5097,7 @@ DumpLine(
  *----------------------------------------------------------------------
  */
 
-static bool
+static int
 DumpSegment(
     TkText *textPtr,
     Tcl_Interp *interp,
@@ -5061,7 +5118,7 @@ DumpSegment(
     if (command == NULL) {
 	Tcl_ListObjAppendList(NULL, Tcl_GetObjResult(interp), tuple);
 	Tcl_DecrRefCount(tuple);
-	return false;
+	return 0;
     } else {
 	Tcl_Size oldStateEpoch = TkBTreeEpoch(textPtr->sharedTextPtr->tree);
 	Tcl_DString buf;
@@ -5123,7 +5180,7 @@ TextEditUndo(
      * 'fixed').
      */
 
-    textPtr->sharedTextPtr->undo = false;
+    textPtr->sharedTextPtr->undo = 0;
     if (textPtr->sharedTextPtr->dirtyMode != TK_TEXT_DIRTY_FIXED) {
 	textPtr->sharedTextPtr->dirtyMode = TK_TEXT_DIRTY_UNDO;
     }
@@ -5133,7 +5190,7 @@ TextEditUndo(
     if (textPtr->sharedTextPtr->dirtyMode != TK_TEXT_DIRTY_FIXED) {
 	textPtr->sharedTextPtr->dirtyMode = TK_TEXT_DIRTY_NORMAL;
     }
-    textPtr->sharedTextPtr->undo = true;
+    textPtr->sharedTextPtr->undo = 1;
 
     if (textPtr->sharedTextPtr->autoSeparators) {
 	TkUndoInsertUndoSeparator(textPtr->sharedTextPtr->undoStack);
@@ -5193,7 +5250,7 @@ TextEditRedo(
      * duration (unless it is 'fixed').
      */
 
-    textPtr->sharedTextPtr->undo = false;
+    textPtr->sharedTextPtr->undo = 0;
     if (textPtr->sharedTextPtr->dirtyMode != TK_TEXT_DIRTY_FIXED) {
 	textPtr->sharedTextPtr->dirtyMode = TK_TEXT_DIRTY_REDO;
     }
@@ -5203,7 +5260,7 @@ TextEditRedo(
     if (textPtr->sharedTextPtr->dirtyMode != TK_TEXT_DIRTY_FIXED) {
 	textPtr->sharedTextPtr->dirtyMode = TK_TEXT_DIRTY_NORMAL;
     }
-    textPtr->sharedTextPtr->undo = true;
+    textPtr->sharedTextPtr->undo = 1;
 
     /*
      * Convert undo/redo temporary marks set by TkUndoApply() into
@@ -5249,8 +5306,8 @@ TextEditCmd(
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     int index, setModified, oldModified;
-    bool canRedo = false;
-    bool canUndo = false;
+    int canRedo = 0;
+    int canUndo = 0;
 
     static const char *const editOptionStrings[] = {
 	"canundo", "canredo", "modified", "redo", "reset", "separator",
@@ -5429,10 +5486,10 @@ TextGetText(
 	    indexPtr1->byteIndex, &tmpIndex);
 
     if (TkTextIndexCmp(indexPtr1, indexPtr2) < 0) {
-	while (true) {
+	while (1) {
 	    Tcl_Size offset;
 	    TkTextSegment *segPtr = TkTextIndexToSeg(&tmpIndex, &offset);
-	    Tcl_Size last = segPtr->size, last2;
+	    int last = segPtr->size, last2;
 
 	    if (tmpIndex.linePtr == indexPtr2->linePtr) {
 		/*
@@ -5604,7 +5661,7 @@ TkTextRunAfterSyncCmd(
 	*/
 
 	if (textPtr->refCount-- <= 1) {
-	    Tcl_Free(textPtr);
+	    ckfree(textPtr);
 	}
 	return;
     }
@@ -5750,16 +5807,16 @@ SearchCore(
      * they are Unicode char offsets.
      */
 
-    Tcl_Size firstOffset, lastOffset;
+    int firstOffset, lastOffset;
     Tcl_Size matchOffset,  matchLength;
     int passes;
-    Tcl_Size lineNum = searchSpecPtr->startLine;
+    int lineNum = searchSpecPtr->startLine;
     int code = TCL_OK;
     Tcl_Obj *theLine;
-    Tcl_Size alreadySearchOffset = -1;
+    int alreadySearchOffset = -1;
 
     const char *pattern = NULL;	/* For exact searches only. */
-    Tcl_Size firstNewLine = -1;	/* For exact searches only. */
+    int firstNewLine = -1;	/* For exact searches only. */
     Tcl_RegExp regexp = NULL;	/* For regexp searches only. */
 
     /*
@@ -5775,8 +5832,8 @@ SearchCore(
     Tcl_Size smArray[2 * LOTS_OF_MATCHES];
     Tcl_Size *storeMatch = smArray;
     Tcl_Size *storeLength = smArray + LOTS_OF_MATCHES;
-    Tcl_Size lastBackwardsLineMatch = -1;
-    Tcl_Size lastBackwardsMatchOffset = -1;
+    int lastBackwardsLineMatch = -1;
+    int lastBackwardsMatchOffset = -1;
 
     if (searchSpecPtr->exact) {
 	/*
@@ -5993,7 +6050,7 @@ SearchCore(
 			}
 			while (p >= startOfLine + firstOffset) {
 			    if (matchLength == 0 || (p[0] == c && !strncmp(
-				     p, pattern, (size_t)matchLength))) {
+				     p, pattern, matchLength))) {
 				goto backwardsMatch;
 			    }
 			    p--;
@@ -6022,7 +6079,7 @@ SearchCore(
 		     */
 
 		    p = startOfLine + lastOffset - firstNewLine - 1;
-		    if (strncmp(p, pattern, (size_t)firstNewLine + 1)) {
+		    if (strncmp(p, pattern, firstNewLine + 1)) {
 			/*
 			 * No match.
 			 */
@@ -6038,8 +6095,8 @@ SearchCore(
 			 * (to avoid overlapping results).
 			 */
 
-			Tcl_Size lastTotal = lastOffset;
-			Tcl_Size skipFirst = lastOffset - firstNewLine -1;
+			int lastTotal = lastOffset;
+			int skipFirst = lastOffset - firstNewLine -1;
 
 			/*
 			 * We may be able to match if given more text. The
@@ -6047,7 +6104,7 @@ SearchCore(
 			 * searches.
 			 */
 
-			while (true) {
+			while (1) {
 			    lastFullLine = lastTotal;
 
 			    if (lineNum+extraLines>=searchSpecPtr->numLines) {
@@ -6081,14 +6138,14 @@ SearchCore(
 			     * exact searches.
 			     */
 
-			    if (lastTotal - skipFirst >= matchLength) {
+			    if ((Tcl_Size)lastTotal - skipFirst >= matchLength) {
 				/*
 				 * We now have enough text to match, so we
 				 * make a final test and break whatever the
 				 * result.
 				 */
 
-				if (strncmp(p, pattern, (size_t)matchLength)) {
+				if (strncmp(p, pattern, matchLength)) {
 				    p = NULL;
 				}
 				break;
@@ -6163,7 +6220,7 @@ SearchCore(
 			}
 		    } else {
 			firstOffset = matchLength ? p - startOfLine + matchLength
-						  : p - startOfLine + 1;
+						  : p - startOfLine + (Tcl_Size)1;
 			if (firstOffset >= lastOffset) {
 			    /*
 			     * Now, we have to be careful not to find
@@ -6198,7 +6255,7 @@ SearchCore(
 	} else {
 	    int maxExtraLines = 0;
 	    int matches = 0;
-	    Tcl_Size lastNonOverlap = -1;
+	    int lastNonOverlap = -1;
 
 	    do {
 		Tcl_RegExpInfo info;
@@ -6221,7 +6278,7 @@ SearchCore(
 
 		if (!match ||
 			((info.extendStart == info.matches[0].start)
-			&& (info.matches[0].end == (lastOffset - firstOffset)))) {
+			&& (info.matches[0].end == (Tcl_Size) (lastOffset - firstOffset)))) {
 		    int extraLines = 0;
 		    Tcl_Size prevFullLine;
 
@@ -6232,7 +6289,7 @@ SearchCore(
 		     * overlapping results).
 		     */
 
-		    Tcl_Size lastTotal = lastOffset;
+		    int lastTotal = lastOffset;
 
 		    if ((lastBackwardsLineMatch != -1)
 			    && (lastBackwardsLineMatch == (lineNum + 1))) {
@@ -6253,7 +6310,7 @@ SearchCore(
 		     * searches.
 		     */
 
-		    while (true) {
+		    while (1) {
 			prevFullLine = lastTotal;
 
 			/*
@@ -6336,7 +6393,7 @@ SearchCore(
 			 */
 
 			if ((match &&
-				firstOffset + info.matches[0].end != lastTotal &&
+				firstOffset + info.matches[0].end != (Tcl_Size) lastTotal &&
 				firstOffset + info.matches[0].end < prevFullLine)
 				|| info.extendStart < 0) {
 			    break;
@@ -6398,7 +6455,7 @@ SearchCore(
 			     * Possible overlap or inclusion.
 			     */
 
-			    Tcl_Size thisOffset = firstOffset + info.matches[0].end
+			    int thisOffset = firstOffset + info.matches[0].end
 				    - info.matches[0].start;
 
 			    if (lastNonOverlap != -1) {
@@ -6406,7 +6463,7 @@ SearchCore(
 				 * Possible overlap or enclosure.
 				 */
 
-				if (thisOffset - lastNonOverlap >=
+				if ((Tcl_Size)thisOffset - lastNonOverlap >=
 					lastBackwardsMatchOffset + matchLength){
 				    /*
 				     * Totally encloses previous match, so
@@ -6512,12 +6569,12 @@ SearchCore(
 			     */
 
 			    Tcl_Size *newArray = (Tcl_Size *)
-				    Tcl_Alloc(4 * (size_t)matchNum * sizeof(Tcl_Size));
-			    memcpy(newArray, storeMatch, (size_t)matchNum*sizeof(Tcl_Size));
+				    ckalloc(4 * matchNum * sizeof(Tcl_Size));
+			    memcpy(newArray, storeMatch, matchNum*sizeof(Tcl_Size));
 			    memcpy(newArray + 2*matchNum, storeLength,
-				    (size_t)matchNum * sizeof(Tcl_Size));
+				    matchNum * sizeof(Tcl_Size));
 			    if (storeMatch != smArray) {
-				Tcl_Free(storeMatch);
+				ckfree(storeMatch);
 			    }
 			    matchNum *= 2;
 			    storeMatch = newArray;
@@ -6747,7 +6804,7 @@ SearchCore(
      */
 
     if (storeMatch != smArray) {
-	Tcl_Free(storeMatch);
+	ckfree(storeMatch);
     }
 
     return code;
@@ -6914,9 +6971,9 @@ TkpTesttextCmd(
     if (Tcl_GetCommandInfo(interp, Tcl_GetString(objv[1]), &info) == 0) {
 	return TCL_ERROR;
     }
-    textPtr = (TkText *)info.objClientData2;
-    Tcl_GetStringFromObj(objv[2], &len);
-    if (strncmp(Tcl_GetString(objv[2]), "byteindex", (size_t)len) == 0) {
+    textPtr = (TkText *)info.objClientData;
+    len = strlen(Tcl_GetString(objv[2]));
+    if (strncmp(Tcl_GetString(objv[2]), "byteindex", len) == 0) {
 	if (objc != 5) {
 	    return TCL_ERROR;
 	}
@@ -6930,7 +6987,7 @@ TkpTesttextCmd(
 
 	TkTextMakeByteIndex(textPtr->sharedTextPtr->tree, textPtr, lineIndex,
 		byteIndex, &index);
-    } else if (strncmp(Tcl_GetString(objv[2]), "forwbytes", (size_t)len) == 0) {
+    } else if (strncmp(Tcl_GetString(objv[2]), "forwbytes", len) == 0) {
 	if (objc != 5) {
 	    return TCL_ERROR;
 	}
@@ -6941,7 +6998,7 @@ TkpTesttextCmd(
 	    return TCL_ERROR;
 	}
 	TkTextIndexForwBytes(textPtr, &index, byteOffset, &index);
-    } else if (strncmp(Tcl_GetString(objv[2]), "backbytes", (size_t)len) == 0) {
+    } else if (strncmp(Tcl_GetString(objv[2]), "backbytes", len) == 0) {
 	if (objc != 5) {
 	    return TCL_ERROR;
 	}
@@ -6958,7 +7015,7 @@ TkpTesttextCmd(
 
     TkTextSetMark(textPtr, "insert", &index);
     TkTextPrintIndex(textPtr, &index, buf);
-    Tcl_SetObjResult(interp, Tcl_ObjPrintf("%s %" TCL_Z_MODIFIER "d", buf, index.byteIndex));
+    Tcl_SetObjResult(interp, Tcl_ObjPrintf("%s %" TCL_SIZE_MODIFIER "d", buf, index.byteIndex));
     return TCL_OK;
 }
 

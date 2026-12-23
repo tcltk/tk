@@ -55,10 +55,10 @@ typedef struct TkDisplayFocusInfo {
 				 * fact that X won't allow the focus on an
 				 * unmapped window). NULL means no delayed
 				 * focus op in progress for this display. */
-    bool forceFocus;		/* Associated with focusOnMapPtr: true
+    int forceFocus;		/* Associated with focusOnMapPtr: non-zero
 				 * means claim the focus even if some other
 				 * application currently has it. */
-    size_t focusSerial;	/* Serial number of last request this
+    unsigned long focusSerial;	/* Serial number of last request this
 				 * application made to change the focus on
 				 * this display. Used to identify stale focus
 				 * notifications coming from the X server. */
@@ -107,7 +107,7 @@ int
 Tk_FocusObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     static const char *const focusOptions[] = {
@@ -153,7 +153,7 @@ Tk_FocusObjCmd(
 	    if (newPtr == NULL) {
 		return TCL_ERROR;
 	    }
-	    TkSetFocusWin(newPtr, false);
+	    TkSetFocusWin(newPtr, 0);
 	    return TCL_OK;
 	}
     }
@@ -196,7 +196,7 @@ Tk_FocusObjCmd(
 	if (newPtr == NULL) {
 	    return TCL_ERROR;
 	}
-	TkSetFocusWin(newPtr, true);
+	TkSetFocusWin(newPtr, 1);
 	break;
     case 2:			/* -lastfor */
 	windowName = Tcl_GetString(objv[2]);
@@ -246,7 +246,7 @@ Tk_FocusObjCmd(
  *--------------------------------------------------------------
  */
 
-bool
+int
 TkFocusFilterEvent(
     TkWindow *winPtr,		/* Window that focus event is directed to. */
     XEvent *eventPtr)		/* FocusIn, FocusOut, Enter, or Leave
@@ -272,7 +272,7 @@ TkFocusFilterEvent(
     DisplayFocusInfo *displayFocusPtr;
     TkDisplay *dispPtr = winPtr->dispPtr;
     TkWindow *newFocusPtr;
-    bool retValue;
+    int retValue, delta;
 
     /*
      * If this was a generated event, just turn off the generated flag and
@@ -281,7 +281,7 @@ TkFocusFilterEvent(
 
     if ((eventPtr->xfocus.send_event & GENERATED_FOCUS_EVENT_MAGIC) == GENERATED_FOCUS_EVENT_MAGIC) {
 	eventPtr->xfocus.send_event &= ~GENERATED_FOCUS_EVENT_MAGIC;
-	return true;
+	return 1;
     }
 
     /*
@@ -294,8 +294,8 @@ TkFocusFilterEvent(
 
     if ((eventPtr->xfocus.mode == EMBEDDED_APP_WANTS_FOCUS)
 	    && (eventPtr->type == FocusIn)) {
-	TkSetFocusWin(winPtr, eventPtr->xfocus.detail != 0);
-	return false;
+	TkSetFocusWin(winPtr, eventPtr->xfocus.detail);
+	return 0;
     }
 
     /*
@@ -304,7 +304,7 @@ TkFocusFilterEvent(
      * won't be processed) if it's a FocusIn or FocusOut event.
      */
 
-    retValue = false;
+    retValue = 0;
     displayFocusPtr = FindDisplayFocusInfo(winPtr->mainPtr, winPtr->dispPtr);
     if (eventPtr->type == FocusIn) {
 	/*
@@ -369,7 +369,7 @@ TkFocusFilterEvent(
 	    return retValue;
 	}
     } else {
-	retValue = true;
+	retValue = 1;
 	if (eventPtr->xcrossing.detail == NotifyInferior) {
 	    return retValue;
 	}
@@ -411,7 +411,8 @@ TkFocusFilterEvent(
      * Tk 4.2 there was always a nop marker generated.
      */
 
-    if (eventPtr->xfocus.serial < displayFocusPtr->focusSerial) {
+    delta = eventPtr->xfocus.serial - displayFocusPtr->focusSerial;
+    if (delta < 0) {
 	return retValue;
     }
 
@@ -427,7 +428,7 @@ TkFocusFilterEvent(
 	}
     }
     if (tlFocusPtr == NULL) {
-	tlFocusPtr = (ToplevelFocusInfo *)Tcl_Alloc(sizeof(ToplevelFocusInfo));
+	tlFocusPtr = (ToplevelFocusInfo *)ckalloc(sizeof(ToplevelFocusInfo));
 	tlFocusPtr->topLevelPtr = tlFocusPtr->focusWinPtr = winPtr;
 	tlFocusPtr->nextPtr = winPtr->mainPtr->tlFocusPtr;
 	winPtr->mainPtr->tlFocusPtr = tlFocusPtr;
@@ -547,15 +548,13 @@ void
 TkSetFocusWin(
     TkWindow *winPtr,		/* Window that is to be the new focus for its
 				 * display and application. */
-    bool force)			/* If true, set the X focus to this window
+    int force)			/* If non-zero, set the X focus to this window
 				 * even if the application doesn't currently
 				 * have the X focus. */
 {
     ToplevelFocusInfo *tlFocusPtr;
     DisplayFocusInfo *displayFocusPtr;
     TkWindow *topLevelPtr, *wrapperPtr;
-    size_t serial;
-    bool allMapped;
 
     /*
      * Don't set focus if window is already dead. [Bug 3574708]
@@ -588,7 +587,7 @@ TkSetFocusWin(
      * mapped.
      */
 
-    allMapped = true;
+    bool allMapped = true;
     for (topLevelPtr = winPtr; ; topLevelPtr = topLevelPtr->parentPtr) {
 	if (topLevelPtr == NULL) {
 
@@ -636,7 +635,7 @@ TkSetFocusWin(
 	}
     }
     if (tlFocusPtr == NULL) {
-	tlFocusPtr = (ToplevelFocusInfo *)Tcl_Alloc(sizeof(ToplevelFocusInfo));
+	tlFocusPtr = (ToplevelFocusInfo *)ckalloc(sizeof(ToplevelFocusInfo));
 	tlFocusPtr->topLevelPtr = topLevelPtr;
 	tlFocusPtr->nextPtr = winPtr->mainPtr->tlFocusPtr;
 	winPtr->mainPtr->tlFocusPtr = tlFocusPtr;
@@ -654,7 +653,7 @@ TkSetFocusWin(
 	 */
 
 	TkpClaimFocus(topLevelPtr, force);
-    } else if ((displayFocusPtr->focusWinPtr != NULL) || force) {
+    } else if ((displayFocusPtr->focusWinPtr != NULL) || (force & 1)) {
 
 	/*
 	 * If we are forcing removal of focus from a container hosting a
@@ -681,7 +680,7 @@ TkSetFocusWin(
 	if (wrapperPtr == NULL) {
 	    wrapperPtr = topLevelPtr;
 	}
-	serial = TkpChangeFocus(wrapperPtr, force);
+	unsigned long serial = TkpChangeFocus_(wrapperPtr, force & 1);
 	if (serial != 0) {
 	    displayFocusPtr->focusSerial = serial;
 	}
@@ -690,7 +689,13 @@ TkSetFocusWin(
 	winPtr->dispPtr->focusPtr = winPtr;
     }
 }
-
+
+/* deprecated, not used any more */
+int TkpChangeFocus(TkWindow *winPtr, int force)
+{
+    return (int)TkpChangeFocus_(winPtr, force & 1);
+}
+
 /*
  *----------------------------------------------------------------------
  *
@@ -921,7 +926,7 @@ TkFocusDeadWindow(
 	    } else {
 		prevPtr->nextPtr = tlFocusPtr->nextPtr;
 	    }
-	    Tcl_Free(tlFocusPtr);
+	    ckfree(tlFocusPtr);
 	    noMatch = 0;
 	    break;
 	} else if (winPtr == tlFocusPtr->focusWinPtr) {
@@ -1092,7 +1097,7 @@ FindDisplayFocusInfo(
      * The record doesn't exist yet. Make a new one.
      */
 
-    displayFocusPtr = (DisplayFocusInfo *)Tcl_Alloc(sizeof(DisplayFocusInfo));
+    displayFocusPtr = (DisplayFocusInfo *)ckalloc(sizeof(DisplayFocusInfo));
     displayFocusPtr->dispPtr = dispPtr;
     displayFocusPtr->focusWinPtr = NULL;
     displayFocusPtr->focusOnMapPtr = NULL;
@@ -1128,13 +1133,13 @@ TkFocusFree(
 	DisplayFocusInfo *displayFocusPtr = mainPtr->displayFocusPtr;
 
 	mainPtr->displayFocusPtr = mainPtr->displayFocusPtr->nextPtr;
-	Tcl_Free(displayFocusPtr);
+	ckfree(displayFocusPtr);
     }
     while (mainPtr->tlFocusPtr != NULL) {
 	ToplevelFocusInfo *tlFocusPtr = mainPtr->tlFocusPtr;
 
 	mainPtr->tlFocusPtr = mainPtr->tlFocusPtr->nextPtr;
-	Tcl_Free(tlFocusPtr);
+	ckfree(tlFocusPtr);
     }
 }
 
@@ -1220,7 +1225,7 @@ TkFocusSplit(
 	 * Move focus to new toplevel.
 	 */
 
-	ToplevelFocusInfo *newTlFocusPtr = (ToplevelFocusInfo *)Tcl_Alloc(sizeof(ToplevelFocusInfo));
+	ToplevelFocusInfo *newTlFocusPtr = (ToplevelFocusInfo *)ckalloc(sizeof(ToplevelFocusInfo));
 
 	newTlFocusPtr->topLevelPtr = winPtr;
 	newTlFocusPtr->focusWinPtr = tlFocusPtr->focusWinPtr;
@@ -1269,7 +1274,7 @@ TkFocusJoin(
 	    && winPtr->mainPtr->tlFocusPtr->topLevelPtr == winPtr) {
 	tmpPtr = winPtr->mainPtr->tlFocusPtr;
 	winPtr->mainPtr->tlFocusPtr = tmpPtr->nextPtr;
-	Tcl_Free(tmpPtr);
+	ckfree(tmpPtr);
     } else if (winPtr && winPtr->mainPtr) {
 	for (tlFocusPtr = winPtr->mainPtr->tlFocusPtr; tlFocusPtr != NULL;
 		tlFocusPtr = tlFocusPtr->nextPtr) {
@@ -1277,7 +1282,7 @@ TkFocusJoin(
 		    tlFocusPtr->nextPtr->topLevelPtr == winPtr) {
 		tmpPtr = tlFocusPtr->nextPtr;
 		tlFocusPtr->nextPtr = tmpPtr->nextPtr;
-		Tcl_Free(tmpPtr);
+		ckfree(tmpPtr);
 		break;
 	    }
 	}

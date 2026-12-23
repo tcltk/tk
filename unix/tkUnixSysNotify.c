@@ -47,7 +47,7 @@ TCL_DECLARE_MUTEX(ln_mutex);
  */
 
 static Tcl_CmdDeleteProc SysNotifyDeleteCmd;
-static Tcl_ObjCmdProc2 SysNotifyCmd;
+static Tcl_ObjCmdProc SysNotifyCmd;
 
 /*
  *----------------------------------------------------------------------
@@ -103,7 +103,7 @@ static int
 SysNotifyCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,
-    Tcl_Size objc,
+    int objc,
     Tcl_Obj *const *objv)
 {
     const char *title;
@@ -219,7 +219,7 @@ SysNotify_Init(
     Tcl_MutexUnlock(&ln_mutex);
     if (!notify_init) return TCL_OK;
 
-    Tcl_CreateObjCommand2(interp, "::tk::sysnotify::_sysnotify", SysNotifyCmd,
+    Tcl_CreateObjCommand(interp, "::tk::sysnotify::_sysnotify", SysNotifyCmd,
 	    interp, SysNotifyDeleteCmd);
     return TCL_OK;
 }

@@ -3,19 +3,19 @@
 # generate the file "configure", which is run during Tk installation
 # to configure the system for the local environment.
 
-AC_INIT([tk],[9.2])
+AC_INIT([tk],[9.0])
 AC_CONFIG_SRCDIR([../generic/tk.h])
-AC_PREREQ([2.73])
+AC_PREREQ([2.69])
 
 # The following define is needed when building with Cygwin since newer
 # versions of autoconf incorrectly set SHELL to /bin/bash instead of
 # /bin/sh. The bash shell seems to suffer from some strange failures.
 SHELL=/bin/sh
 
-TK_VERSION=9.2
+TK_VERSION=9.0
 TK_MAJOR_VERSION=9
-TK_MINOR_VERSION=2
-TK_PATCH_LEVEL="a0"
+TK_MINOR_VERSION=0
+TK_PATCH_LEVEL=".5"
 VER=$TK_MAJOR_VERSION$TK_MINOR_VERSION
 
 #------------------------------------------------------------------------
@@ -76,10 +76,10 @@ SC_ENABLE_SHARED
 SC_PATH_TCLCONFIG($TK_PATCH_LEVEL)
 SC_LOAD_TCLCONFIG
 
-AS_IF([test "${TCL_MAJOR_VERSION}" -lt 9 -o "${TCL_MINOR_VERSION}" -lt 1], [
+AS_IF([test "${TCL_MAJOR_VERSION}" -lt 9 ], [
     AC_MSG_ERROR([${TCL_BIN_DIR}/tclConfig.sh is for Tcl ${TCL_VERSION}.
-Tk ${TK_VERSION}${TK_PATCH_LEVEL} needs Tcl 9.1+.
-Use --with-tcl= option to indicate location of tclConfig.sh file for Tcl 9.1 or better.])
+Tk ${TK_VERSION}${TK_PATCH_LEVEL} needs Tcl 9.0+.
+Use --with-tcl= option to indicate location of tclConfig.sh file for Tcl 9.0 or better.])
 ])
 
 #------------------------------------------------------------------------
@@ -135,7 +135,7 @@ AC_CHECK_TYPE([intptr_t], [
 	    AC_COMPILE_IFELSE([AC_LANG_BOOL_COMPILE_TRY([AC_INCLUDES_DEFAULT],
 		    [[sizeof (void *) <= sizeof ($tcl_cv_intptr_t)]])],
 		[tcl_ok=yes], [tcl_ok=no])
-	    AS_IF([test "$tcl_ok" = yes], [break])
+	    test "$tcl_ok" = yes && break
 	])
     done])
     AS_IF([test "$tcl_cv_intptr_t" != none], [
@@ -152,7 +152,7 @@ AC_CHECK_TYPE([uintptr_t], [
 	    AC_COMPILE_IFELSE([AC_LANG_BOOL_COMPILE_TRY([AC_INCLUDES_DEFAULT],
 		    [[sizeof (void *) <= sizeof ($tcl_cv_uintptr_t)]])],
 		[tcl_ok=yes], [tcl_ok=no])
-	    AS_IF([test "$tcl_ok" = yes], [break])
+	    test "$tcl_ok" = yes && break
 	])
     done])
     AS_IF([test "$tcl_cv_uintptr_t" != none], [
@@ -168,6 +168,12 @@ AC_CHECK_TYPE([uintptr_t], [
 #--------------------------------------------------------------------
 
 SC_ENABLE_SYMBOLS
+
+#--------------------------------------------------------------------
+# Embed the manifest if we can determine how
+#--------------------------------------------------------------------
+
+SC_EMBED_MANIFEST(wish.exe.manifest)
 
 SC_BUILD_TCLSH
 SC_PROG_TCLSH
@@ -233,23 +239,45 @@ TK_UNSHARED_LIB_SUFFIX="\${NODOT_VERSION}${LIBSUFFIX}"
 
 eval "TK_SRC_DIR=\"`cd $srcdir/..; $CYGPATH $(pwd)`\""
 
+eval "TK_DLL_FILE_TCL8=tk$VER${DLLSUFFIX}"
+eval "TK_DLL_FILE_TCL9=tcl9tk$VER${DLLSUFFIX}"
+AS_IF([test ${TCL_MAJOR_VERSION} = 8 ], [
+eval "TK_DLL_FILE=tk$VER${DLLSUFFIX}"
+AS_IF([test ${SHARED_BUILD} = 0 -o "$GCC" != "yes" ], [
+ eval "TK_LIB_FILE=${LIBPREFIX}tk${VER}${LIBSUFFIX}"
+], [
+ eval "TK_LIB_FILE=${LIBPREFIX}tk${VER}${DLLSUFFIX}.a"
+])
+], [
 eval "TK_DLL_FILE=tcl9tk$VER${DLLSUFFIX}"
 AS_IF([test ${SHARED_BUILD} = 0 -o "$GCC" != "yes" ], [
  eval "TK_LIB_FILE=${LIBPREFIX}tcl9tk${VER}${LIBSUFFIX}"
 ], [
  eval "TK_LIB_FILE=${LIBPREFIX}tcl9tk${VER}${DLLSUFFIX}.a"
 ])
+])
 
-eval "TK_STUB_LIB_FILE=${LIBPREFIX}tkstub${LIBSUFFIX}" ;
+AS_IF([test "${TCL_MAJOR_VERSION}" -gt 8 ], [
+    eval "TK_STUB_LIB_FILE=${LIBPREFIX}tkstub${LIBSUFFIX}" ;
+], [
+    eval "TK_STUB_LIB_FILE=${LIBPREFIX}tkstub${VER}${LIBSUFFIX}" ;
+])
 # FIXME: All of this var junk needs to be done in tcl.m4 !!!!
 # I left out the other vars that also need to get defined here.
 # we also need to double check about spaces in path names
-TK_LIB_FLAG="-ltcl9"
+TK_LIB_FLAG="-l"
+AS_IF([test "${TCL_MAJOR_VERSION}" -gt 8 ], [
+    TK_LIB_FLAG="${TK_LIB_FLAG}tcl9"
+])
 eval "TK_LIB_FLAG=\"${TK_LIB_FLAG}tk${VER}${LIBFLAGSUFFIX}\""
 TK_LIB_SPEC="-L${libdir} ${TK_LIB_FLAG}"
 eval "TK_BUILD_LIB_SPEC=\"-L`$CYGPATH $(pwd)` ${TK_LIB_FLAG}\""
 
-eval "TK_STUB_LIB_FLAG=\"-ltkstub${LIBFLAGSUFFIX}\""
+AS_IF([test "${TCL_MAJOR_VERSION}" -gt 8 ], [
+    eval "TK_STUB_LIB_FLAG=\"-ltkstub${LIBFLAGSUFFIX}\""
+], [
+    eval "TK_STUB_LIB_FLAG=\"-ltkstub${VER}${LIBFLAGSUFFIX}\""
+])
 eval "TK_BUILD_STUB_LIB_SPEC=\"-L`$CYGPATH $(pwd)` ${TK_STUB_LIB_FLAG}\""
 
 TK_STUB_LIB_SPEC="-L${libdir} ${TK_STUB_LIB_FLAG}"
@@ -296,6 +324,8 @@ AC_SUBST(TK_MINOR_VERSION)
 AC_SUBST(TK_PATCH_LEVEL)
 AC_SUBST(TK_LIB_FILE)
 AC_SUBST(TK_DLL_FILE)
+AC_SUBST(TK_DLL_FILE_TCL8)
+AC_SUBST(TK_DLL_FILE_TCL9)
 AC_SUBST(TK_STUB_LIB_FILE)
 AC_SUBST(TK_STUB_LIB_FLAG)
 AC_SUBST(TK_BUILD_STUB_LIB_SPEC)

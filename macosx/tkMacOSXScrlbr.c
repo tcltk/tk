@@ -48,8 +48,8 @@
 
 typedef struct MacScrollbar {
     TkScrollbar information;	/* Generic scrollbar info. */
-    bool buttonDown;            /* Is the mouse button down? */
-    bool mouseOver;             /* Is the pointer over the scrollbar. */
+    Bool buttonDown;            /* Is the mouse button down? */
+    Bool mouseOver;             /* Is the pointer over the scrollbar. */
     HIThemeTrackDrawInfo info;	/* Controls how the scrollbar is drawn. */
 } MacScrollbar;
 
@@ -119,11 +119,11 @@ TkScrollbar *
 TkpCreateScrollbar(
     Tk_Window tkwin)
 {
-    MacScrollbar *scrollPtr = (MacScrollbar *)Tcl_Alloc(sizeof(MacScrollbar));
+    MacScrollbar *scrollPtr = (MacScrollbar *)ckalloc(sizeof(MacScrollbar));
 
     scrollPtr->info = defaultInfo;
     scrollPtr->buttonDown = false;
-    scrollPtr->mouseOver = false;
+
     Tk_CreateEventHandler(tkwin,
 	    ExposureMask        |
 	    StructureNotifyMask |
@@ -756,7 +756,7 @@ ScrollbarEventProc(
 
     switch (eventPtr->type) {
     case UnmapNotify:
-	TkMacOSXSetScrollbarGrowOff((TkWindow *) scrollPtr->tkwin);
+	TkMacOSXSetScrollbarGrow((TkWindow *) scrollPtr->tkwin, false);
 	break;
     case ActivateNotify:
     case DeactivateNotify:

@@ -17,11 +17,6 @@
 #include "tkInt.h"
 #endif
 
-#ifdef HAVE_BIDI
-#  define TK_DRAW_IN_CONTEXT 1
-#  define TK_LAYOUT_WITH_BASE_CHUNKS 1
-#endif
-
 /*
  * Prototypes for procedures that are referenced in files other than the ones
  * they're defined in.
@@ -31,9 +26,7 @@
 
 MODULE_SCOPE  int       Tktray_Init (Tcl_Interp* interp);
 MODULE_SCOPE  int       SysNotify_Init (Tcl_Interp* interp);
-MODULE_SCOPE  int       Portal_Init (Tcl_Interp *interp);
 MODULE_SCOPE  int       Cups_Init (Tcl_Interp* interp);
-MODULE_SCOPE  int       TkAtkAccessibility_Init (Tcl_Interp *interp) ;
 
 #endif /* _TKUNIXINT */
 

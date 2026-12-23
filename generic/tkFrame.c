@@ -75,7 +75,7 @@ typedef struct {
     Tcl_Obj *takeFocusObj;	/* Value of -takefocus option; not used in the
 				 * C code, but used by keyboard traversal
 				 * scripts. May be NULL. */
-    bool isContainer;		/* True means this window is a container, false means
+    int isContainer;		/* 1 means this window is a container, 0 means
 				 * that it isn't. */
     Tcl_Obj *useThisObj;	/* If the window is embedded, this points to
 				 * the name of the window in which it is
@@ -94,7 +94,7 @@ typedef struct {
     Tk_Image bgimg;		/* Derived from bgimgPtr by calling
 				 * Tk_GetImage, or NULL if bgimgPtr is
 				 * NULL. */
-    bool tile;			/* Whether to tile the bgimg. */
+    int tile;			/* Whether to tile the bgimg. */
 #ifndef TK_NO_DOUBLE_BUFFERING
     GC copyGC;			/* GC for copying when double-buffering. */
 #endif /* TK_NO_DOUBLE_BUFFERING */
@@ -190,7 +190,7 @@ static const Tk_OptionSpec commonOptSpec[] = {
      * no border. It should be deprecated.
      */
     {TK_OPTION_BOOLEAN, "-container", "container", "Container",
-	DEF_FRAME_CONTAINER, TCL_INDEX_NONE, offsetof(Frame, isContainer), TK_OPTION_VAR(bool), 0, 0},
+	DEF_FRAME_CONTAINER, TCL_INDEX_NONE, offsetof(Frame, isContainer), 0, 0, 0},
     {TK_OPTION_CURSOR, "-cursor", "cursor", "Cursor",
 	DEF_FRAME_CURSOR, TCL_INDEX_NONE, offsetof(Frame, cursor),
 	TK_OPTION_NULL_OK, 0, 0},
@@ -235,7 +235,7 @@ static const Tk_OptionSpec frameOptSpec[] = {
     {TK_OPTION_RELIEF, "-relief", "relief", "Relief",
 	DEF_FRAME_RELIEF, TCL_INDEX_NONE, offsetof(Frame, relief), 0, 0, 0},
     {TK_OPTION_BOOLEAN, "-tile", "tile", "Tile",
-	DEF_FRAME_BG_TILE, TCL_INDEX_NONE, offsetof(Frame, tile), TK_OPTION_VAR(bool), 0, 0},
+	DEF_FRAME_BG_TILE, TCL_INDEX_NONE, offsetof(Frame, tile), 0, 0, 0},
     {TK_OPTION_END, NULL, NULL, NULL,
 	NULL, 0, 0, 0, commonOptSpec, 0}
 };
@@ -261,7 +261,7 @@ static const Tk_OptionSpec toplevelOptSpec[] = {
 	DEF_TOPLEVEL_SCREEN, offsetof(Frame, screenNameObj), TCL_INDEX_NONE,
 	TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_BOOLEAN, "-tile", "tile", "Tile",
-	DEF_FRAME_BG_TILE, TCL_INDEX_NONE, offsetof(Frame, tile), TK_OPTION_VAR(bool), 0, 0},
+	DEF_FRAME_BG_TILE, TCL_INDEX_NONE, offsetof(Frame, tile), 0, 0, 0},
     {TK_OPTION_STRING, "-use", "use", "Use",
 	DEF_TOPLEVEL_USE, offsetof(Frame, useThisObj), TCL_INDEX_NONE,
 	TK_OPTION_NULL_OK, 0, 0},
@@ -326,7 +326,7 @@ static void		DestroyFramePartly(Frame *framePtr);
 static void		DisplayFrame(void *clientData);
 static void		DrawFrameBackground(Tk_Window tkwin, Pixmap pixmap,
 			    int highlightWidth, int borderWidth,
-			    Tk_Image bgimg, bool bgtile);
+			    Tk_Image bgimg, int bgtile);
 static void		FrameBgImageProc(void *clientData,
 			    int x, int y, int width, int height,
 			    int imgWidth, int imgHeight);
@@ -339,7 +339,7 @@ static void		FrameRequestProc(void *clientData,
 			    Tk_Window tkwin);
 static void		FrameStructureProc(void *clientData,
 			    XEvent *eventPtr);
-static Tcl_ObjCmdProc2 FrameWidgetObjCmd;
+static Tcl_ObjCmdProc FrameWidgetObjCmd;
 static void		FrameWorldChanged(void *instanceData);
 static void		MapFrame(void *clientData);
 
@@ -389,7 +389,7 @@ int
 Tk_FrameObjCmd(
     void *clientData,	/* Either NULL or pointer to option table. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     return TkCreateFrame(clientData, interp, objc, objv, TYPE_FRAME, NULL);
@@ -399,7 +399,7 @@ int
 Tk_ToplevelObjCmd(
     void *clientData,	/* Either NULL or pointer to option table. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     return TkCreateFrame(clientData, interp, objc, objv, TYPE_TOPLEVEL, NULL);
@@ -409,7 +409,7 @@ int
 Tk_LabelframeObjCmd(
     void *clientData,	/* Either NULL or pointer to option table. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     return TkCreateFrame(clientData, interp, objc, objv, TYPE_LABELFRAME, NULL);
@@ -612,16 +612,16 @@ TkCreateFrame(
      */
 
     if (type == TYPE_LABELFRAME) {
-	framePtr = (Frame *)Tcl_Alloc(sizeof(Labelframe));
+	framePtr = (Frame *)ckalloc(sizeof(Labelframe));
 	memset(framePtr, 0, sizeof(Labelframe));
     } else {
-	framePtr = (Frame *)Tcl_Alloc(sizeof(Frame));
+	framePtr = (Frame *)ckalloc(sizeof(Frame));
 	memset(framePtr, 0, sizeof(Frame));
     }
     framePtr->tkwin = newWin;
     framePtr->display = Tk_Display(newWin);
     framePtr->interp = interp;
-    framePtr->widgetCmd	= Tcl_CreateObjCommand2(interp, Tk_PathName(newWin),
+    framePtr->widgetCmd	= Tcl_CreateObjCommand(interp, Tk_PathName(newWin),
 	    FrameWidgetObjCmd, framePtr, FrameCmdDeletedProc);
     framePtr->optionTable = optionTable;
     framePtr->type = type;
@@ -697,7 +697,7 @@ static int
 FrameWidgetObjCmd(
     void *clientData,	/* Information about frame widget. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     static const char *const frameOptions[] = {
@@ -845,7 +845,7 @@ DestroyFrame(
     if (framePtr->bgimg) {
 	Tk_FreeImage(framePtr->bgimg);
     }
-    Tcl_Free(framePtr);
+    ckfree(framePtr);
 }
 
 /*
@@ -920,6 +920,8 @@ ConfigureFrame(
     Tk_Window oldWindow = NULL;
     Labelframe *labelframePtr = (Labelframe *) framePtr;
     Tk_Image image = NULL;
+    int padX, padY, width, height;
+    int borderWidth, highlightWidth;
 
     /*
      * Need the old menubar name for the menu code to delete it.
@@ -988,6 +990,43 @@ ConfigureFrame(
 	Tk_SetBackgroundFromBorder(framePtr->tkwin, framePtr->border);
     } else {
 	Tk_SetWindowBackgroundPixmap(framePtr->tkwin, None);
+    }
+
+    Tk_GetPixelsFromObj(NULL, framePtr->tkwin, framePtr->borderWidthObj, &borderWidth);
+    if (borderWidth < 0) {
+	Tcl_DecrRefCount(framePtr->borderWidthObj);
+	framePtr->borderWidthObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(framePtr->borderWidthObj);
+    }
+    Tk_GetPixelsFromObj(NULL, framePtr->tkwin, framePtr->heightObj, &height);
+    if (height < 0) {
+	Tcl_DecrRefCount(framePtr->heightObj);
+	framePtr->heightObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(framePtr->heightObj);
+    }
+    Tk_GetPixelsFromObj(NULL, framePtr->tkwin, framePtr->highlightWidthObj, &highlightWidth);
+    if (highlightWidth < 0) {
+	Tcl_DecrRefCount(framePtr->highlightWidthObj);
+	framePtr->highlightWidthObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(framePtr->highlightWidthObj);
+    }
+    Tk_GetPixelsFromObj(NULL, framePtr->tkwin, framePtr->padXObj, &padX);
+    if (padX < 0) {
+	Tcl_DecrRefCount(framePtr->padXObj);
+	framePtr->padXObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(framePtr->padXObj);
+    }
+    Tk_GetPixelsFromObj(NULL, framePtr->tkwin, framePtr->padYObj, &padY);
+    if (padY < 0) {
+	Tcl_DecrRefCount(framePtr->padYObj);
+	framePtr->padYObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(framePtr->padYObj);
+    }
+    Tk_GetPixelsFromObj(NULL, framePtr->tkwin, framePtr->widthObj, &width);
+    if (width < 0) {
+	Tcl_DecrRefCount(framePtr->widthObj);
+	framePtr->widthObj = Tcl_NewIntObj(0);
+	Tcl_IncrRefCount(framePtr->widthObj);
     }
 
     /*
@@ -1421,7 +1460,10 @@ DisplayFrame(
     Tk_Window tkwin = framePtr->tkwin;
     int bdX1, bdY1, bdX2, bdY2;
     Pixmap pixmap;
-    bool useClipping = false;
+    Bool useClipping = False;
+#ifndef TK_NO_DOUBLE_BUFFERING
+    Bool useBuffer;
+#endif /* TK_NO_DOUBLE_BUFFERING */
     int borderWidth, highlightWidth;
 
     framePtr->flags &= ~REDRAW_PENDING;
@@ -1466,12 +1508,12 @@ DisplayFrame(
      */
 
 #ifndef TK_NO_DOUBLE_BUFFERING
-    bool useBuffer = (framePtr->bgimg != NULL);
+    useBuffer = (framePtr->bgimg != NULL);
     if (framePtr->type == TYPE_LABELFRAME) {
 	Labelframe *labelframePtr = (Labelframe *) framePtr;
 
 	if (labelframePtr->textPtr != NULL || labelframePtr->labelWin != NULL) {
-	    useBuffer = true;
+	    useBuffer = True;
 	}
     }
 
@@ -1587,7 +1629,7 @@ DisplayFrame(
 	    if ((labelframePtr->labelBox.width < labelframePtr->labelReqWidth)
 		    || (labelframePtr->labelBox.height <
 			    labelframePtr->labelReqHeight)) {
-		useClipping = true;
+		useClipping = True;
 		XSetClipRectangles(framePtr->display, labelframePtr->textGC, 0, 0,
 			&labelframePtr->labelBox, 1, Unsorted);
 	    }
@@ -1863,7 +1905,7 @@ MapFrame(
      */
 
     Tcl_Preserve(framePtr);
-    while (true) {
+    while (1) {
 	if (Tcl_DoOneEvent(TCL_IDLE_EVENTS) == 0) {
 	    break;
 	}
@@ -2101,10 +2143,10 @@ TkToplevelWindowForCommand(
     if (Tcl_GetCommandInfo(interp, cmdName, &cmdInfo) == 0) {
 	return NULL;
     }
-    if (cmdInfo.objProc2 != FrameWidgetObjCmd) {
+    if (cmdInfo.objProc != FrameWidgetObjCmd) {
 	return NULL;
     }
-    framePtr = (Frame *)cmdInfo.objClientData2;
+    framePtr = (Frame *)cmdInfo.objClientData;
     if (framePtr->type != TYPE_TOPLEVEL) {
 	return NULL;
     }
@@ -2175,7 +2217,7 @@ DrawFrameBackground(
     int highlightWidth,
     int borderWidth,
     Tk_Image bgimg,
-    bool bgtile)
+    int bgtile)
 {
     int width, height;			/* Area to paint on. */
     int imageWidth, imageHeight;	/* Dimensions of image. */

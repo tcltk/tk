@@ -91,7 +91,7 @@ static const struct {
 #undef ACCEL
 #undef sl
 
-static bool   inPostMenu = false;
+static Bool   inPostMenu = false;
 static SInt32 menuMarkColumnWidth = 0, menuIconTrailingEdgeMargin = 0;
 static SInt32 menuTextLeadingEdgeMargin = 0, menuTextTrailingEdgeMargin = 0;
 static SInt16 menuItemExtraHeight = 0, menuItemExtraWidth = 0;
@@ -103,8 +103,6 @@ static int	GenerateMenuSelectEvent(TKMenu *menu, NSMenuItem *menuItem);
 static void	MenuSelectEvent(TkMenu *menuPtr);
 static void	RecursivelyClearActiveMenu(TkMenu *menuPtr);
 static int	ModifierCharWidth(Tk_Font tkfont);
-static void ClearMenubarActive(void);
-
 
 #pragma mark TkBackgroundLoop
 
@@ -182,7 +180,7 @@ static void invokeMenuIdleTask(void *clientData) {
     }
     Tcl_Release(args->menuPtr);
     Tcl_Release(args->menuPtr->interp);
-    Tcl_Free(clientData);
+    ckfree(clientData);
 }
 
 #pragma mark TKMenu
@@ -238,7 +236,7 @@ static void invokeMenuIdleTask(void *clientData) {
  * sets the flag and then calls super. See ticket [ead70921a9].
  */
 
-static bool runMenuCommand = true;
+static Bool runMenuCommand = true;
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
     if ([[event characters] length] == 0) {
@@ -384,7 +382,7 @@ static bool runMenuCommand = true;
 	TkMenu *menuPtr = (TkMenu *) _tkMenu;
 	TkMenuEntry *mePtr = (TkMenuEntry *) [menuItem tag];
 	if (menuPtr && mePtr) {
-	    invokeArgs *args = Tcl_Alloc(sizeof(invokeArgs));
+	    invokeArgs *args = ckalloc(sizeof(invokeArgs));
 	    args->menuPtr = menuPtr;
 	    args->itemIndex = mePtr->index;
 	    Tcl_Preserve(args->menuPtr);
@@ -545,7 +543,7 @@ static bool runMenuCommand = true;
 	backgroundLoop = nil;
     }
     if (!inPostMenu) {
-	ClearMenubarActive();
+	TkMacOSXClearMenubarActive();
     }
 }
 
@@ -750,13 +748,13 @@ TkpConfigureMenuEntry(
     GC gc = (mePtr->textGC ? mePtr->textGC : mePtr->menuPtr->textGC);
     Tcl_Obj *fontPtr = (mePtr->fontPtr ?
 			mePtr->fontPtr : mePtr->menuPtr->fontPtr);
-    static bool initialized = 0;
+    static bool initialized = false;
 
     if (!initialized) {
 	TkColor *tkColPtr = TkpGetColor(NULL, DEF_MENU_BG_COLOR);
-	Tcl_Free(tkColPtr);
+	ckfree(tkColPtr);
 	tkColPtr = TkpGetColor(NULL, DEF_MENU_FG);
-	Tcl_Free(tkColPtr);
+	ckfree(tkColPtr);
     }
 
     if (mePtr->image) {
@@ -819,20 +817,20 @@ TkpConfigureMenuEntry(
     if (defaultBg == 0) {
 	tkColor *tkColPtr = TkpGetColor(NULL, DEF_MENU_BG_COLOR);
 	defaultBg = tkColPtr->color.pixel;
-	Tcl_Free(tkColPtr);
+	ckfree(tkColPtr);
     }
     if (defaultFg == 0) {
 	tkColor *tkColPtr = TkpGetColor(NULL, DEF_MENU_FG);
 	defaultFg = tkColPtr->color.pixel;
-	Tcl_Free(tkColPtr);
+	ckfree(tkColPtr);
     }
     if (gc->foreground != defaultFg) {
-	NSColor *fgcolor = TkMacOSXGetNSColor(gc->foreground);
+	NSColor *fgcolor = TkMacOSXGetNSColor(gc, gc->foreground);
 	[attributes setObject:fgcolor
 		       forKey:NSForegroundColorAttributeName];
     }
     if (gc->background != defaultBg) {
-	NSColor *bgcolor = TkMacOSXGetNSColor(gc->background);
+	NSColor *bgcolor = TkMacOSXGetNSColor(gc, gc->background);
 	[attributes setObject:bgcolor
 		       forKey:NSBackgroundColorAttributeName];
     }
@@ -1014,17 +1012,24 @@ TkpPostMenu(
 	return TCL_OK;
     }
 
-    if (itemIndex >= numItems) {
+	if (itemIndex >= numItems) {
 	itemIndex = numItems - 1;
     }
     if (itemIndex >= 0) {
 	item = [menu itemAtIndex:itemIndex];
     }
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
+    if (@available(macOS 10.14, *)) {
+	[menu popUpMenuPositioningItem:item
+			    atLocation:location
+				inView:nil
+			    appearance:realWinView.effectiveAppearance];
+    } else
+#endif
     [menu popUpMenuPositioningItem:item
 			atLocation:location
-			    inView:nil
-			appearance:realWinView.effectiveAppearance];
+			    inView:nil];
     inPostMenu = false;
     return TCL_OK;
 }
@@ -1800,7 +1805,7 @@ MenuSelectEvent(
     event.virt.event = Tk_WindowId(menuPtr->tkwin);
     event.virt.root = XRootWindow(menuPtr->display, 0);
     event.virt.subwindow = None;
-    event.virt.time = TkGetMS();
+    event.virt.time = TkpGetMS();
     XQueryPointer(NULL, None, NULL, NULL, &event.virt.x_root, &event.virt.y_root, NULL,
 	    NULL, &event.virt.state);
     event.virt.same_screen = true;
@@ -1850,7 +1855,7 @@ RecursivelyClearActiveMenu(
 /*
  *----------------------------------------------------------------------
  *
- * ClearMenubarActive --
+ * TkMacOSXClearMenubarActive --
  *
  *	Recursively clears the active entry in the current menubar hierarchy.
  *
@@ -1864,7 +1869,7 @@ RecursivelyClearActiveMenu(
  */
 
 void
-ClearMenubarActive(void)
+TkMacOSXClearMenubarActive(void)
 {
     NSMenu *mainMenu = [NSApp mainMenu];
 
@@ -2064,7 +2069,155 @@ TkpDrawMenuEntry(
     TCL_UNUSED(int),			/* Y-coordinate of topleft of entry */
     TCL_UNUSED(int),			/* Width of the entry rectangle */
     TCL_UNUSED(int),			/* Height of the current rectangle */
-    TCL_UNUSED(DrawMenuFlags))		/* flags */
+    TCL_UNUSED(int),		/* Boolean flag */
+    TCL_UNUSED(int))		/* Whether or not to draw the cascade arrow
+				 * for cascade items. */
+{
+}
+
+#pragma mark Obsolete
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXPreprocessMenu --
+ *
+ *    Handle preprocessing of menubar if it exists.
+ *
+ * Results:
+ *    None.
+ *
+ * Side effects:
+ *    All post commands for the current menubar get executed.
+ *
+ *----------------------------------------------------------------------
+ */
+
+void
+TkMacOSXPreprocessMenu(void)
+{
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXUseID --
+ *
+ *	Take the ID out of the available list for new menus. Used by the
+ *	default menu bar's menus so that they do not get created at the Tk
+ *	level. See TkMacOSXGetNewMenuID for more information.
+ *
+ * Results:
+ *	Returns TCL_OK if the id was not in use. Returns TCL_ERROR if the id
+ *	was in use.
+ *
+ * Side effects:
+ *	A hash table entry in the command table is created with a NULL value.
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkMacOSXUseMenuID(
+    TCL_UNUSED(short))		/* The id to take out of the table */
+{
+    return TCL_OK;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXDispatchMenuEvent --
+ *
+ *	Given a menu id and an item, dispatches the command associated with it.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	Commands for the event are scheduled for execution at idle time.
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkMacOSXDispatchMenuEvent(
+    TCL_UNUSED(int),			/* The menu id of the menu we are invoking */
+    TCL_UNUSED(int))			/* The one-based index of the item that was
+				 * selected. */
+{
+    return TCL_ERROR;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXHandleTearoffMenu() --
+ *
+ *	This routine sees if the MDEF has set a menu and a mouse position for
+ *	tearing off and makes a tearoff menu if it has.
+ *
+ * Results:
+ *	menuPtr->interp will have the result of the tearoff command.
+ *
+ * Side effects:
+ *	A new tearoff menu is created if it is supposed to be.
+ *
+ *----------------------------------------------------------------------
+ */
+
+void
+TkMacOSXHandleTearoffMenu(void)
+{
+    /*
+     * Obsolete: Nothing to do.
+     */
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXSetHelpMenuItemCount --
+ *
+ *	Has to be called after the first call to InsertMenu. Sets up the global
+ *	variable for the number of items in the unmodified help menu.
+ *
+ *	NB: Nobody uses this any more, since you can get the number of system
+ *	help items from HMGetHelpMenu trivially. But it is in the stubs
+ *	table...
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	Nothing.
+ *
+ *----------------------------------------------------------------------
+ */
+
+void
+TkMacOSXSetHelpMenuItemCount(void)
+{
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXMenuClick --
+ *
+ *	Prepares a menubar for MenuSelect or MenuKey.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	Any pending configurations of the menubar are completed.
+ *
+ *----------------------------------------------------------------------
+ */
+
+void
+TkMacOSXMenuClick(void)
 {
 }
 

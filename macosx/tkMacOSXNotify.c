@@ -157,14 +157,14 @@ void DebugPrintQueue(void)
 
 #if MAC_OS_X_VERSION_MAX_ALLOWED >= 101500
     if ([theEvent type] == NSAppKitDefined) {
-	static bool aWindowIsMoving = false;
+	static Bool aWindowIsMoving = NO;
 	switch([theEvent subtype]) {
 	case 20:
-	    aWindowIsMoving = true;
+	    aWindowIsMoving = YES;
 	    break;
 	case 21:
 	    if (aWindowIsMoving) {
-		aWindowIsMoving = false;
+		aWindowIsMoving = NO;
 		break;
 	    } else {
 		// printf("Bug!!!!\n");

@@ -18,15 +18,8 @@
 #include "tkWinInt.h"
 #include "tkInt.h"
 #include <windows.h>
-#include <shobjidl.h>
-#include <propvarutil.h>
-#include <propkey.h>
 #include "tkWin.h"
 #include "tkWinIco.h"
-
-#ifndef NOTIFYICON_VERSION_4
-#   define NOTIFYICON_VERSION_4 4
-#endif
 
 /*
  * Based extensively on the winico extension and sample code from Microsoft.
@@ -41,8 +34,8 @@
 
 typedef struct IcoInfo {
     HICON hIcon;                /* icon handle returned by LoadIcon. */
-    int id;						/* Identifier for command;  used to
-								* cancel it. */
+    unsigned id;                /* Identifier for command;  used to
+				 * cancel it. */
     Tcl_Obj *taskbar_txt;       /* text to display in the taskbar */
     Tcl_Interp *interp;         /* interp which created the icon */
     Tcl_Obj *taskbar_command;   /* command to eval if events in the taskbar
@@ -168,7 +161,7 @@ DrawANDMask(
     }
 
     /* Need a bitmap header for the mono mask */
-    lpbi = (LPBITMAPINFO)Tcl_Alloc(sizeof(BITMAPINFO) + (2 * sizeof(RGBQUAD)));
+    lpbi = ckalloc(sizeof(BITMAPINFO) + (2 * sizeof(RGBQUAD)));
     lpbi->bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     lpbi->bmiHeader.biWidth = lpIcon->lpbi->bmiHeader.biWidth;
     lpbi->bmiHeader.biHeight = lpIcon->lpbi->bmiHeader.biHeight / 2;
@@ -201,7 +194,7 @@ DrawANDMask(
 	    lpIcon->lpAND, lpbi, DIB_RGB_COLORS);
 
     /* clean up */
-    Tcl_Free(lpbi);
+    ckfree(lpbi);
 
     return TRUE;
 }
@@ -286,13 +279,13 @@ NewIcon(
 {
     IcoInfo *icoPtr;
 
-    icoPtr = (IcoInfo *)Tcl_Alloc(sizeof(IcoInfo));
+    icoPtr = (IcoInfo *)ckalloc(sizeof(IcoInfo));
     memset(icoPtr, 0, sizeof(IcoInfo));
     icoPtr->id = ++icoInterpPtr->counter;
     icoPtr->hIcon = hIcon;
     icoPtr->taskbar_txt = NULL;
     icoPtr->interp = interp;
-	icoPtr->taskbar_command = NULL;
+    icoPtr->taskbar_command = NULL;
     icoPtr->taskbar_flags = 0;
     icoPtr->hwndFocus = NULL;
     icoPtr->nextPtr = icoInterpPtr->firstIcoPtr;
@@ -340,7 +333,7 @@ FreeIcoPtr(
     if (icoPtr->taskbar_command != NULL) {
 	Tcl_DecrRefCount(icoPtr->taskbar_command);
     }
-    Tcl_Free(icoPtr);
+    ckfree(icoPtr);
 }
 
 /*
@@ -366,7 +359,7 @@ GetIcoPtr(
     Tcl_Obj *obj)
 {
     IcoInfo *icoPtr;
-    int id;
+    unsigned id;
     const char *string = Tcl_GetString(obj);
     const char *start;
     char *end;
@@ -407,15 +400,15 @@ notfound:
  *----------------------------------------------------------------------
  */
 
-static size_t
+static int
 GetInt(
-    Tcl_Size theint,
+    long theint,
     char *buffer,
     size_t len)
 {
-    snprintf(buffer, len, "0x%" TCL_SIZE_MODIFIER "x", theint);
+    snprintf(buffer, len, "0x%lx", theint);
     buffer[len - 1] = 0;
-    return strlen(buffer);
+    return (int) strlen(buffer);
 }
 
 /*
@@ -469,7 +462,7 @@ TaskbarExpandPercents(
     LPARAM lParam,
     char *before,
     char *after,
-    size_t *aftersize)
+    int *aftersize)
 {
 #define SPACELEFT (*aftersize-(dst-after)-1)
 #define AFTERLEN ((*aftersize>0)?(*aftersize*2):1024)
@@ -479,7 +472,7 @@ TaskbarExpandPercents(
     dst = after;
     while (*before) {
 	const char *ptr = before;
-	size_t len = 1;
+	int len = 1;
 	if(*before == '%') {
 	    switch(before[1]){
 		case 'M':
@@ -491,7 +484,7 @@ TaskbarExpandPercents(
 		}
 		/* case 'W': {
 		   before++;
-		   len = strlen(winstring);
+		   len = (int)strlen(winstring);
 		   ptr = winstring;
 		   break;
 		   }
@@ -570,15 +563,15 @@ TaskbarExpandPercents(
 	if (SPACELEFT < len) {
 	    char *newspace;
 	    ptrdiff_t dist = dst - after;
-	    size_t alloclen = ALLOCLEN;
-	    newspace = (char *)Tcl_Alloc(alloclen);
+	    int alloclen = ALLOCLEN;
+	    newspace = (char *)ckalloc(alloclen);
 	    if (dist>0) {
 		memcpy(newspace, after, dist);
 	    }
 	    if (after && *aftersize) {
-		Tcl_Free(after);
+		ckfree(after);
 	    }
-	    *aftersize = alloclen;
+	    *aftersize =alloclen;
 	    after = newspace;
 	    dst = after + dist;
 	}
@@ -586,7 +579,7 @@ TaskbarExpandPercents(
 	    memcpy(dst, ptr, len);
 	}
 	dst += len;
-	if ((dst-after)>((Tcl_Size)*aftersize-1)) {
+	if ((dst-after)>(*aftersize-1)) {
 	    printf("oops\n");
 	}
 	before++;
@@ -619,9 +612,9 @@ TaskbarEval(
 {
     const char *msgstring = "none";
     char evalspace[200];
-    size_t evalsize = 200;
+    int evalsize = 200;
     char *expanded;
-    bool fixup = false;
+    int fixup = 0;
 
     switch (lParam) {
     case WM_MOUSEMOVE:
@@ -630,43 +623,43 @@ TaskbarEval(
 	break;
     case WM_LBUTTONDOWN:
 	msgstring = "WM_LBUTTONDOWN";
-	fixup = true;
+	fixup = 1;
 	break;
     case WM_LBUTTONUP:
 	msgstring = "WM_LBUTTONUP";
-	fixup = true;
+	fixup = 1;
 	break;
     case WM_LBUTTONDBLCLK:
 	msgstring = "WM_LBUTTONDBLCLK";
-	fixup = true;
+	fixup = 1;
 	break;
     case WM_RBUTTONDOWN:
 	msgstring = "WM_RBUTTONDOWN";
-	fixup = true;
+	fixup = 1;
 	break;
     case WM_RBUTTONUP:
 	msgstring = "WM_RBUTTONUP";
-	fixup = true;
+	fixup = 1;
 	break;
     case WM_RBUTTONDBLCLK:
 	msgstring = "WM_RBUTTONDBLCLK";
-	fixup = true;
+	fixup = 1;
 	break;
     case WM_MBUTTONDOWN:
 	msgstring = "WM_MBUTTONDOWN";
-	fixup = true;
+	fixup = 1;
 	break;
     case WM_MBUTTONUP:
 	msgstring = "WM_MBUTTONUP";
-	fixup = true;
+	fixup = 1;
 	break;
     case WM_MBUTTONDBLCLK:
 	msgstring = "WM_MBUTTONDBLCLK";
-	fixup = true;
+	fixup = 1;
 	break;
     default:
 	msgstring = "WM_NULL";
-	fixup = false;
+	fixup = 0;
     }
     expanded = TaskbarExpandPercents(icoPtr, msgstring, wParam, lParam,
 	    Tcl_GetString(icoPtr->taskbar_command), evalspace, &evalsize);
@@ -705,7 +698,7 @@ TaskbarEval(
 	}
     }
     if (expanded != evalspace) {
-	Tcl_Free(expanded);
+	ckfree(expanded);
     }
 }
 
@@ -746,7 +739,7 @@ TaskbarHandlerProc(
 	for (icoInterpPtr = firstIcoInterpPtr; icoInterpPtr != NULL; icoInterpPtr = icoInterpPtr->nextPtr) {
 	    if (icoInterpPtr->hwnd == hwnd) {
 		for (icoPtr = icoInterpPtr->firstIcoPtr; icoPtr != NULL; icoPtr = icoPtr->nextPtr) {
-		    if (icoPtr->id == (int)wParam) {
+		    if (icoPtr->id == wParam) {
 			if (icoPtr->taskbar_command != NULL) {
 			    TaskbarEval(icoPtr, wParam, lParam);
 			}
@@ -833,13 +826,13 @@ RegisterHandlerClass(
 
 static HWND
 CreateTaskbarHandlerWindow(void) {
-    static bool registered = false;
+    static int registered = 0;
     HINSTANCE hInstance = GETHINSTANCE;
     if (!registered) {
 	if (!RegisterHandlerClass(hInstance)) {
 	    return 0;
 	}
-	registered = true;
+	registered = 1;
     }
     return CreateWindow(HANDLER_CLASS, "", WS_OVERLAPPED, 0, 0,
 	    CW_USEDEFAULT, CW_USEDEFAULT, NULL, NULL, hInstance, NULL);
@@ -892,7 +885,7 @@ WinIcoDestroy(
 	    nextPtr = icoPtr->nextPtr;
 	FreeIcoPtr(icoInterpPtr, icoPtr);
     }
-    Tcl_Free(icoInterpPtr);
+    ckfree(icoInterpPtr);
 }
 
 /*
@@ -915,7 +908,7 @@ static int
 WinSystrayCmd(
     void *clientData,
     Tcl_Interp *interp,
-    Tcl_Size objc,
+    int objc,
     Tcl_Obj *const objv[])
 {
     static const char *const cmdStrings[] = {
@@ -929,7 +922,7 @@ WinSystrayCmd(
     int cmd, opt;
 
     HICON hIcon = NULL;
-    Tcl_Size i;
+    int i;
     IcoInterpInfo *icoInterpPtr = (IcoInterpInfo*) clientData;
     IcoInfo *icoPtr = NULL;
 
@@ -1078,19 +1071,24 @@ static int
 WinSysNotifyCmd(
     void *clientData,
     Tcl_Interp *interp,
-    Tcl_Size objc,
+    int objc,
     Tcl_Obj *const objv[])
 {
     IcoInterpInfo *icoInterpPtr = (IcoInterpInfo*) clientData;
     IcoInfo *icoPtr;
+    NOTIFYICONDATAW ni;
 
-    if (objc != 5) {
-	Tcl_WrongNumArgs(interp, 1, objv, "notify id title detail");
+    if (objc < 2) {
+	Tcl_WrongNumArgs(interp, 1, objv, "command ...");
 	return TCL_ERROR;
     }
     if (strcmp(Tcl_GetString(objv[1]), "notify") != 0) {
-	Tcl_AppendResult(interp, "unknown subcommand \"",
-	    Tcl_GetString(objv[1]), "\": must be notify", (char *)NULL);
+	Tcl_AppendResult(interp, "unknown subcommand \"", Tcl_GetString(objv[1]),
+		"\": must be notify", (char *)NULL);
+	return TCL_ERROR;
+    }
+    if (objc != 5) {
+	Tcl_WrongNumArgs(interp, 2, objv, "id title detail");
 	return TCL_ERROR;
     }
 
@@ -1099,90 +1097,29 @@ WinSysNotifyCmd(
 	return TCL_ERROR;
     }
 
-    /*
-     *  AppUserModelID setup.
-     *  We only set the AppID *once* the first time this routine runs.
-     *  Setting it after the tray icon exists breaks callbacks + image.
-     */
-    static bool appidSet = false;
-    if (!appidSet) {
-	Tk_Window mainWin = Tk_MainWindow(interp);
-	if (mainWin == NULL) {
-	    Tcl_AppendResult(interp, "No main window available", (char *)NULL);
-	    return TCL_ERROR;
-	}
-
-	if (Tcl_Eval(interp, "wm title .") != TCL_OK) {
-	    Tcl_AppendResult(interp, "Failed to obtain window title", (char *)NULL);
-	    return TCL_ERROR;
-	}
-
-	const char *titleUtf = Tcl_GetStringResult(interp);
-	Tcl_DString dsTitle;
-	Tcl_DStringInit(&dsTitle);
-	WCHAR *titleW = Tcl_UtfToWCharDString(titleUtf, TCL_INDEX_NONE, &dsTitle);
-
-	WCHAR appid[256];
-	if (titleW[0]) {
-	    wcsncpy_s(appid, 256, titleW, _TRUNCATE);
-	} else {
-	    wcscpy_s(appid, 256, L"TclApp");
-	}
-	Tcl_DStringFree(&dsTitle);
-
-	/* Sanitize the title string. appID cannot support spaces. */
-	for (WCHAR *p = appid; *p; p++) {
-	    if (*p == L' ' || *p == L'\t')
-		*p = L'_';
-	}
-
-	SetCurrentProcessExplicitAppUserModelID(appid);
-	appidSet = true;
-    }
-
-    /*
-     * Send the notification balloon.   DO NOT touch uCallbackMessage
-     * or NIF_MESSAGE - keep callbacks alive. Display
-     * the system tray icon with the NIIF_USER flag - it will
-     * display in the body of the notification window but NOT
-     * the titlebar. This is a limitation of this API when customizing
-     * the titlebar string with AppUserModelID.
-     */
-
-    NOTIFYICONDATAW ni;
-    ZeroMemory(&ni, sizeof(ni));
-    ni.cbSize = sizeof(ni);
-    ni.hWnd  = icoInterpPtr->hwnd;
-    ni.uID   = icoPtr->id;
+    ni.cbSize = sizeof(NOTIFYICONDATAW);
+    ni.hWnd = icoInterpPtr->hwnd;
+    ni.uID = icoPtr->id;
     ni.uFlags = NIF_INFO;
-    ni.dwInfoFlags = NIIF_USER;
+    ni.uCallbackMessage = ICON_MESSAGE;
+    ni.hIcon = icoPtr->hIcon;
+    ni.dwInfoFlags = NIIF_INFO; /* Use a sane platform-specific icon here.*/
 
-    Tcl_DString ds;
-    Tcl_DStringInit(&ds);
+    /* Balloon notification for system tray icon. */
+    Tcl_DString dst;
+    Tcl_DStringInit(&dst);
+    WCHAR *title = Tcl_UtfToWCharDString(Tcl_GetString(objv[3]), TCL_INDEX_NONE, &dst);
+    wcsncpy(ni.szInfoTitle, title, sizeof(ni.szInfoTitle) / sizeof(WCHAR) - 1);
+    ni.szInfoTitle[sizeof(ni.szInfoTitle) / sizeof(WCHAR) - 1] = '\0';
+    Tcl_DStringSetLength(&dst, 0);
+    WCHAR *info = Tcl_UtfToWCharDString(Tcl_GetString(objv[4]), TCL_INDEX_NONE, &dst);
+    wcsncpy(ni.szInfo, info, sizeof(ni.szInfo) / sizeof(WCHAR) - 1);
+    ni.szInfo[sizeof(ni.szInfo) / sizeof(WCHAR) - 1] = '\0';
+    Tcl_DStringFree(&dst);
 
-    WCHAR *wtitle = Tcl_UtfToWCharDString(Tcl_GetString(objv[3]), TCL_INDEX_NONE, &ds);
-    wcsncpy_s(ni.szInfoTitle, ARRAYSIZE(ni.szInfoTitle), wtitle, _TRUNCATE);
-    Tcl_DStringSetLength(&ds, 0);
-
-    WCHAR *wtext = Tcl_UtfToWCharDString(Tcl_GetString(objv[4]), TCL_INDEX_NONE, &ds);
-    wcsncpy_s(ni.szInfo, ARRAYSIZE(ni.szInfo), wtext, _TRUNCATE);
-    Tcl_DStringFree(&ds);
-
-    ni.uVersion = NOTIFYICON_VERSION_4;
-
-    if (!Shell_NotifyIconW(NIM_MODIFY, &ni)) {
-	char buf[64];
-	sprintf_s(buf, sizeof(buf),
-		  "Notification failed (error %lu)",
-		  GetLastError());
-	Tcl_AppendResult(interp, buf, (char *)NULL);
-	return TCL_ERROR;
-    }
-
+    Shell_NotifyIconW(NIM_MODIFY, &ni);
     return TCL_OK;
 }
-
-
 
 /*
  *----------------------------------------------------------------------
@@ -1213,22 +1150,16 @@ WinIcoInit(
 	return TCL_ERROR;
     }
 
-    icoInterpPtr = (IcoInterpInfo*)Tcl_Alloc(sizeof(IcoInterpInfo));
+    icoInterpPtr = (IcoInterpInfo*)ckalloc(sizeof(IcoInterpInfo));
     icoInterpPtr->counter = 0;
     icoInterpPtr->firstIcoPtr = NULL;
     icoInterpPtr->hwnd = CreateTaskbarHandlerWindow();
     icoInterpPtr->nextPtr = firstIcoInterpPtr;
     firstIcoInterpPtr = icoInterpPtr;
-    Tcl_CreateObjCommand2(interp, "::tk::systray::_systray", WinSystrayCmd,
+    Tcl_CreateObjCommand(interp, "::tk::systray::_systray", WinSystrayCmd,
 	    icoInterpPtr, NULL);
-    Tcl_CreateObjCommand2(interp, "::tk::sysnotify::_sysnotify", WinSysNotifyCmd,
+    Tcl_CreateObjCommand(interp, "::tk::sysnotify::_sysnotify", WinSysNotifyCmd,
 	    icoInterpPtr, NULL);
-	/*
-	* This command is defined in tkWinIco.c, but that file does not have
-	* any hooks for script command creation.
-	*/
-	Tcl_CreateObjCommand2(interp, "::tk:::fileicon::_getwinicon", GetFileIcon,
-	    NULL, NULL);
 
     Tk_CreateEventHandler(mainWindow, StructureNotifyMask,
 	    WinIcoDestroy, icoInterpPtr);
@@ -1237,9 +1168,8 @@ WinIcoInit(
 }
 
 /*
- * Local Variables:
+ * Local variables:
  * mode: c
- * c-basic-offset: 4
- * fill-column: 78
+ * indent-tabs-mode: nil
  * End:
  */

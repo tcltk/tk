@@ -67,38 +67,7 @@ should see the notes below):
 Specifies the alpha transparency level of the toplevel. It accepts a value
 from \fB0.0\fR (fully transparent) to \fB1.0\fR (opaque).  Values outside that
 range will be constrained.  Where not supported, the \fB\-alpha\fR value
-remains at \fB1.0\fR. This setting may not be honored on Wayland.
-.\" OPTION: -appearance
-.TP
-\fB\-appearance\fR
-.
-Specifies whether the window is rendered in "dark mode".  Allowed values are
-\fBauto\fR, \fBlight\fR and \fBdark\fR, and may be abbreviated.  If the
-setting is \fBauto\fR then the appearance of the window is controlled by
-the System Settings.
-.RS
-.PP
-On X11 and Wayland the system gives a window no appearance of its own, so the
-appearance of a window is the color it is painted: \fBlight\fR and \fBdark\fR
-apply a palette, as \fBtk_setPalette\fR does, and the colours which go with
-the selection are left alone.  The option database which a palette is written
-to has no per-window scope, so on X11 and Wayland this attribute belongs to
-the application: setting it on any window sets the appearance of them all.
-.PP
-\fBauto\fR is the default, and follows the desktop: the color scheme it asks
-for through the XDG desktop portal, and the accent color it offers, which
-then becomes the colour of the selection.  A color the user has chosen in X
-resources outranks both, and where the desktop asks for nothing, or cannot
-be asked, \fBauto\fR is the palette Tk started with.  The appearance events
-described below are sent when the desktop changes what it asks for.  See
-\fBtk appearance\fR for the settings themselves.
-.PP
-On X11 and Wayland the color of the window decorations are generally controlled by the
-system. The window decorations on X11 may update dynamically if switched in the system
-settings by the user, as they do on macOS and Windows. On Wayland, the window decoration
-color is determined at app startup, and will require a re-launch of the application to
-update if the system settings are changed.
-.RE
+remains at \fB1.0\fR.
 .\" OPTION: -fullscreen
 .TP
 \fB\-fullscreen\fR
@@ -110,7 +79,7 @@ Windows, dock and menubar on macOS, general window decorations on X11).
 .TP
 \fB\-topmost\fR
 .
-Specifies whether this is a topmost window (displays above all other windows). This setting may not be honored on Wayland.
+Specifies whether this is a topmost window (displays above all other windows).
 .PP
 On Windows, the following attributes may be set.
 .\" OPTION: -disabled
@@ -134,6 +103,14 @@ value accepted by \fBTk_GetColor\fR.  If the empty string is specified
 at \fB{}\fR.
 .PP
 On macOS, the following attributes may be set.
+.\" OPTION: -appearance
+.TP
+\fB\-appearance\fR
+.
+Specifies whether the window is rendered in "dark mode".  Allowed
+values are \fBauto\fR, \fBaqua\fR and \fBdarkaqua\fR.  If the setting
+is auto then the appearance of the window is controlled by the
+System Settings.
 .\" OPTION: -class
 .TP
 \fB\-class\fR
@@ -143,40 +120,17 @@ object of the NSWindow class or the NSPanel class.  The two allowed
 values for this option are \fBnswindow\fR and \fBnspanel\fR.  It is
 not possible to change the class of the underlying Aqua window once
 that window has been instantiated, and attempting to do that is an
-error.  This attribute should be set immediately after the toplevel
-command, so it will be executed before Tk reenters its event loop,
-in order to ensure that it will be applied before the NSWindow
-is created.
-.\" OPTION: -hidden
+error.  However it is allowed to set this option for a pathname that
+does not correspond to an existing window.  Doing that causes the
+class name to be cached for later use.  When a toplevel with that
+pathname is eventually created, the cached class name will determine which
+class is used for the underlying Aqua window.
+.\" OPTION: -isdark
 .TP
-\fB\-hidden\fR
+\fB\-isdark\fR
 .
-On macOS, setting this boolean attribute to true causes the toplevel
-\fIwindow\fR not to be displayed on the screen, but does not change
-any aspect of its Tk state.  All normal Tk operations are allowed for
-a hidden window, including configuring, withdrawing or iconifying the
-window. Drawing operations take place while a window is hidden,
-provided that the window is not \fI withdrawn\fR, but their effect is
-not visible to the user until the hidden attribut is set to false.
-This makes setting the hidden attribute very different from calling
-\fBwm withdraw\fR, because that command marks the toplevel and all of
-its widgets as unmapped, and drawing operations are not scheduled or
-run for unmapped widgets.
-.PP
-.RS
-The purpose of this is to make it possible for a complex window with
-many child widgets to be presented to the user only after it is fully
-rendeered, avoiding the visual artifacts that arise when a partly
-rendered window is visible.  To do this, set the hidden attribute to
-true immediately after creating the toplevel, configure the toplevel,
-then set its hidden attribute to false.
-.PP
-A raise operation, or clicking the dock icon of an iconified hidden
-window, will unhide the window.
-.PP
-A hidden window never contains the mouse pointer for the purpose of
-the crossing events \fBEnter\fR and \fBLeave\fR.
-.RE
+Returns a boolean value which is true if the window is currently in
+dark mode.
 .\" OPTION: -modified
 .TP
 \fB\-modified\fR
@@ -212,11 +166,11 @@ in the same group must correspond to toplevels with the same
 tabbingid, which can be an arbitrary UTF8 string.  In the Tk
 implementation, changing the tabbingid of a toplevel in a tab group
 will cause it to be moved into a different group, in which all tabs
-have the new tabbingid or, if the new tabbingid is unique, to become a
-normal non-tabbed toplevel. This attribute should be set immediately
-after the toplevel command , so it will be executed before Tk reenters
-its event loop, in order to ensure that it is applied when the native
-NSWindow is created.
+have the new tabbingid or, if the new tabbingid is unique, to become
+a normal non-tabbed toplevel.   It is allowed to set the tabbingid before the
+toplevel is created.  If the pathname provided in the command does not
+correspond to a toplevel, the value will be cached and used later when
+the toplevel is actually created.
 .\" OPTION: -tabbingmode
 .TP
 \fB\-tabbingmode\fR
@@ -227,10 +181,10 @@ The allowed values are \fBauto\fR, \fBpreferred\fR or
 situations: if its tabbingmode is \fBpreferred\fR; or if its
 tabbingmode is \fBauto\fR and the user has selected "prefer tabs when
 opening documents" in the Desktop and Dock panel of the System
-Settings application.  This attribute should be set immediately after
-the toplevel command, so it will be executed before Tk reenters its
-event loop, in order to ensure that it will be applied when the native
-NSWindow is created.
+Settings application.  It is allowed to set the tabbingmode before the
+toplevel is created.  If the pathname provided in the command does not
+correspond to a toplevel, the value will be cached and used later when
+the toplevel is actually created.
 .\" OPTION: -titlepath
 .TP
 \fB\-titlepath\fR
@@ -440,7 +394,7 @@ may be omitted.  \fIWidth\fR and \fIheight\fR are positive integers
 specifying the desired dimensions of \fIwindow\fR.  If \fIwindow\fR
 is gridded (see \fBGRIDDED GEOMETRY MANAGEMENT\fR below) then the dimensions
 are specified in grid units;  otherwise they are specified in pixel
-units. On Wayland, this command will support the window width and height, but screen position may be ignored.
+units.
 .RS
 .PP
 \fIX\fR and \fIy\fR specify the desired location of
@@ -550,8 +504,6 @@ otherwise each button in the taskbar shows the badge it was assigned.
 Badge display on macOS is configured in the system preferences. App
 panel display behavior on X11 will depend on the window manager and/or
 desktop environment.
-.PP
-On Wayland, this command has no effect.
 .RE
 .\" METHOD: iconbitmap
 .TP
@@ -582,8 +534,6 @@ file for which the shell has assigned an icon.  Tcl will
 first test if the file contains an icon, then if it has an assigned
 icon, and finally, if that fails, test for
 a bitmap.
-.PP
-On Wayland, this command is not supported.
 .RE
 .\" METHOD: iconify
 .TP
@@ -642,7 +592,6 @@ most modern window managers support.  A \fBwm iconbitmap\fR may exist
 simultaneously.  It is recommended to use not more than 2 icons, placing
 the larger icon first. This command also sets the panel icon for the
 application if the window manager or desktop environment supports it.
-It overrides the icon from the .desktop file installed with Tk, if any.
 .PP
 On Macintosh, the first image called is loaded into an OS-native icon
 format, and becomes the application icon in dialogs, the Dock, and
@@ -651,15 +600,6 @@ script level the command will accept only the first image passed in the
 parameters as support for multiple sizes/resolutions on macOS is outside Tk's
 scope. Developers should use the largest icon they can support
 (preferably 512 pixels) to ensure smooth rendering on the Mac.
-.PP
-On Wayland, this command has no effect. The icon comes from
-the .desktop file matched against the window's app_id. For wish
-invocations without -name, the app_id is "tk", so the window matches
-the tk.desktop file installed with Tk, if it is installed in a
-directory searched by the desktop. An application that wants its own
-icon and taskbar grouping must be started with -name (see wish(1))
-or change its name with \fBtk appname\fR (see tk(n)) and ship its own
-.desktop file with a matching StartupWMClass.
 .RE
 .\" METHOD: iconposition
 .TP
@@ -691,7 +631,7 @@ an icon window;  this is needed in order to allow window managers to
 .QW own
 those events.
 Note that not all window managers support the notion of an icon window, and
-the concept is entirely meaningless on non-X11 platforms including Wayland.
+the concept is entirely meaningless on non-X11 platforms.
 .\" METHOD: manage
 .TP
 \fBwm manage \fIwidget\fR
@@ -760,8 +700,6 @@ Note that the override-redirect flag is only guaranteed to be taken notice of
 when the window is first mapped or when mapped after the state is changed from
 withdrawn to normal. Some, but not all, platforms will take notice at
 additional times.
-.PP
-On Wayland, overrideredirect is implemented as a subsurface of a toplevel window, and is not an independent toplevel.
 .RE
 .\" METHOD: positionfrom
 .TP
@@ -925,7 +863,7 @@ acyclic.  In particular, it is an error to attempt to make a window a
 transient of itself.  The window manager may also decorate a transient
 window differently, removing some features normally present (e.g.,
 minimize and maximize buttons) though this is entirely at the
-discretion of the window manager or compositor.
+discretion of the window manager.
 .\" METHOD: widthdraw
 .TP
 \fBwm withdraw \fIwindow\fR

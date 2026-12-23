@@ -36,19 +36,6 @@
 #endif
 */
 
-#ifdef TK_MAC_DEBUG
-#import <QuartzCore/QuartzCore.h>
-
-#define PRINT_STACK					\
-    for (NSWindow *w in [NSApp orderedWindows]) {		\
-    TkWindow *winPtr2 = TkMacOSXGetTkWindow(w);			\
-	if (winPtr2) {						\
-	    fprintf(stderr, "%s ", Tk_PathName(winPtr2));	\
-	}							\
-    }								\
-    fprintf(stderr, "\n");					\
-    fflush(stderr)
-#endif
 /*
  * Carbon window attributes and classes.
  */
@@ -167,34 +154,10 @@ static const struct {
  * Structures and data for the wm attributes command (macOS 10.13 and later):
  */
 
-/*
- * These hash tables are for looking up values of attributes which must be set
- * before a window exists, namely -class, -tabbingid, and -tabbingMode. Entries
- * Entries are created in WmAttributesObjCmd and used when a window is created
- * by TkMacOSXMakeRealWindowExist.  The class attribute determines which
- * Objective C class (TKWindow or TKPanel) should be used for the native window,
- * so it must be known before the window is created.  The tabbing data must
- * exist before the window is ordered front, since it may either be displayed as
- * a tab or as a standalone window.  The hash entries are removed as soon as
- * they are read.  Note that if the wm attributes command appears in a script
- * immediately after the toplevel command it will be executed before the
- * native window for the toplevel is created but after the TkWindow has been
- * created.
- */
+/* Hash tables for attributes which can be set before a window exists */
 static Tcl_HashTable pathnameToSubclass;
 static Tcl_HashTable pathnameToTabbingId;
 static Tcl_HashTable pathnameToTabbingMode;
-
-static void ensureHashTablesExist() {
-    static bool initialized = false;
-    /* Create the hash tables if they don't exist yet. */
-    if (!initialized) {
-	Tcl_InitHashTable(&pathnameToSubclass, TCL_STRING_KEYS);
-	Tcl_InitHashTable(&pathnameToTabbingId, TCL_STRING_KEYS);
-	Tcl_InitHashTable(&pathnameToTabbingMode, TCL_STRING_KEYS);
-	initialized = true;
-    }
-}
 
 enum NSWindowSubclass {
     subclassNSWindow = 0,
@@ -274,27 +237,27 @@ static const tabbingMode tabbingModes[] = {
 };
 
 static const char *const appearanceStrings[] = {
-    "light", "dark", "auto", NULL
+    "aqua", "auto", "darkaqua", NULL
 };
 enum appearances {
-    APPEARANCE_LIGHT, APPEARANCE_DARK, APPEARANCE_AUTO
+    APPEARANCE_AQUA, APPEARANCE_AUTO, APPEARANCE_DARKAQUA
 };
 
-static bool wantsToBeTab(NSWindow *macWindow) {
-    bool result;
+static Bool wantsToBeTab(NSWindow *macWindow) {
+    Bool result;
     switch ([macWindow tabbingMode]) {
     case NSWindowTabbingModeDisallowed:
-	result = false;
+	result = False;
 	break;
     case NSWindowTabbingModePreferred:
-	result = true;
+	result = True;
 	break;
     case NSWindowTabbingModeAutomatic:
 	result = ([NSWindow userTabbingPreference] ==
 		NSWindowUserTabbingPreferenceAlways);
 	break;
     default:
-	result = false;
+	result = False;
 	break;
     }
     return result;
@@ -312,6 +275,7 @@ static bool wantsToBeTab(NSWindow *macWindow) {
 static void syncLayout(NSWindow *macWindow)
 {
     TkWindow *winPtr = TkMacOSXGetTkWindow(macWindow);
+
     if (winPtr) {
 	// Using screen coordinates with origin at bottom left.
 	NSRect frameRect = [macWindow frame];
@@ -334,14 +298,13 @@ static void syncLayout(NSWindow *macWindow)
 
 typedef enum {
     WMATT_ALPHA, WMATT_APPEARANCE, WMATT_BUTTONS, WMATT_FULLSCREEN,
-    WMATT_HIDDEN, WMATT_MODIFIED, WMATT_NOTIFY, WMATT_TITLEPATH,
-    WMATT_TOPMOST, WMATT_TRANSPARENT, WMATT_STYLEMASK, WMATT_CLASS,
-    WMATT_TABBINGID, WMATT_TABBINGMODE, WMATT_TYPE,
-    _WMATT_LAST_ATTRIBUTE
+    WMATT_ISDARK, WMATT_MODIFIED, WMATT_NOTIFY, WMATT_TITLEPATH, WMATT_TOPMOST,
+    WMATT_TRANSPARENT, WMATT_STYLEMASK, WMATT_CLASS, WMATT_TABBINGID,
+    WMATT_TABBINGMODE, WMATT_TYPE, _WMATT_LAST_ATTRIBUTE
 } WmAttribute;
 
 static const char *const WmAttributeNames[] = {
-    "-alpha", "-appearance", "-buttons", "-fullscreen", "-hidden", "-modified",
+    "-alpha", "-appearance", "-buttons", "-fullscreen", "-isdark", "-modified",
     "-notify", "-titlepath", "-topmost", "-transparent", "-stylemask", "-class",
     "-tabbingid", "-tabbingmode", "-type", NULL
 };
@@ -386,6 +349,7 @@ static void		TopLevelEventProc(void *clientData,
 static void		WmStackorderToplevelWrapperMap(TkWindow *winPtr,
 			    Display *display, Tcl_HashTable *table);
 static void		UpdateGeometryInfo(void *clientData);
+static void		UpdatePointerWinAfterDestroy(TKWindow *deadNSWindow);
 static void		UpdateSizeHints(TkWindow *winPtr);
 static void		UpdateVRootGeometry(WmInfo *wmPtr);
 static int		WmAspectCmd(Tk_Window tkwin, TkWindow *winPtr,
@@ -488,12 +452,10 @@ static int		WmWithdrawCmd(Tk_Window tkwin, TkWindow *winPtr,
 			    Tcl_Interp *interp, Tcl_Size objc,
 			    Tcl_Obj *const objv[]);
 static void		WmUpdateGeom(WmInfo *wmPtr, TkWindow *winPtr);
-#if 0
 static int		WmWinStyle(Tcl_Interp *interp, TkWindow *winPtr,
 			    Tcl_Size objc, Tcl_Obj *const objv[]);
 static int		WmWinAppearance(Tcl_Interp *interp, TkWindow *winPtr,
 			    Tcl_Size objc, Tcl_Obj *const objv[]);
-#endif
 static void		ApplyWindowAttributeFlagChanges(TkWindow *winPtr,
 			    NSWindow *macWindow, UInt64 oldAttributes,
 			    int oldFlags, int create, int initial);
@@ -618,43 +580,6 @@ static void placeAsTab(TKWindow *macWindow) {
     syncLayout(self);
 }
 
-/*
- *  This TKPanel method calls orderFront if the WM_IS_HIDDEN flag is not set.
- *  Otherwise it does nothing.
- */
-
-static void orderPanelFrontLater(void *clientData) {
-    TKPanel *macWin = (TKPanel*)clientData;
-    TKContentView *view = [macWin contentView];
-    view.orderFrontCount += 1;
-    [macWin tkOrderFront];
-    [macWin release];
-}
-
-- (void) tkOrderFront
-{
-    TKContentView *view = (TKContentView*)[self contentView];
-    TkWindow *winPtr = TkMacOSXGetTkWindow(self);
-    if (winPtr && (winPtr->flags & TK_ALREADY_DEAD) == 0) {
-	/*
-	 * If we order a newly created panel front before any drawing has been
-	 * done then we get a very ugly black window or a flash of black before
-	 * the contents appear.  So we wait, by scheduling an idle task to call
-	 * to this method, until the first Expose event is received.  We only
-	 * allow 5 reschedulings, to avoid a loop.
-	 */
-	if (!view.hasBeenExposed && view.orderFrontCount < 5) {
-	    [self retain];
-	    Tcl_DoWhenIdle(orderPanelFrontLater, self);
-	    return;
-	}
-	WmInfo *wmPtr = winPtr->wmInfoPtr;
-	if (!wmPtr || (wmPtr->flags & WM_IS_HIDDEN) == 0) {
-	    [self makeKeyAndOrderFront:nil];
-	}
-    }
-}
-
 @end
 
 @implementation TKDrawerWindow: NSWindow
@@ -672,43 +597,6 @@ static void orderPanelFrontLater(void *clientData) {
 - (void) tkLayoutChanged
 {
     syncLayout(self);
-}
-
-/*
- *  This TKWindow method calls orderFront if the WM_IS_HIDDEN flag is not set.
- *  Otherwise it does nothing.
- */
-
-static void orderWindowFrontLater(void *clientData) {
-    TKWindow *macWin = (TKWindow *)clientData;
-    TKContentView *view = [macWin contentView];
-    view.orderFrontCount += 1;
-    [macWin tkOrderFront];
-    [macWin release];
-}
-
-- (void) tkOrderFront
-{
-    TKContentView *view = (TKContentView*)[self contentView];
-    TkWindow *winPtr = TkMacOSXGetTkWindow(self);
-    if (winPtr && (winPtr->flags & TK_ALREADY_DEAD) == 0) {
-	/*
-	 * If we order a newly created window front before any drawing has been
-	 * done then we get a very ugly black window or a flash of black before
-	 * the contents appear.  So we wait, by scheduling an idle task to call
-	 * to this method, until the first Expose event is received.  We only
-	 * allow 5 reschedulings, to avoid a loop.
-	 */
-	if (!view.hasBeenExposed && view.orderFrontCount < 5) {
-	    [self retain];
-	    Tcl_DoWhenIdle(orderWindowFrontLater, self);
-	    return;
-	}
-	WmInfo *wmPtr = winPtr->wmInfoPtr;
-	if (!wmPtr || (wmPtr->flags & WM_IS_HIDDEN) == 0) {
-	    [self makeKeyAndOrderFront:nil];
-	}
-    }
 }
 
 #if MAC_OS_X_VERSION_MAX_ALLOWED >= 101300
@@ -929,7 +817,7 @@ FrontMostToplevelAtPoint(
 
     for (NSWindow *w in [NSApp orderedWindows]) {
 	TkWindow *winPtr = TkMacOSXGetTkWindow(w);
-	if (winPtr && [w isVisible]) {
+	if (winPtr && Tk_IsMapped(winPtr)) {
 	    NSRect windowFrame = [w frame];
 	    NSRect contentFrame = windowFrame;
 
@@ -1041,7 +929,7 @@ void
 TkWmNewWindow(
     TkWindow *winPtr)		/* Newly-created top-level window. */
 {
-    WmInfo *wmPtr = (WmInfo *)Tcl_Alloc(sizeof(WmInfo));
+    WmInfo *wmPtr = (WmInfo *)ckalloc(sizeof(WmInfo));
 
     wmPtr->winPtr = winPtr;
     wmPtr->reparent = None;
@@ -1273,6 +1161,89 @@ TkWmUnmapWindow(
 /*
  *----------------------------------------------------------------------
  *
+ * UpdatePointerWinAfterDestroy --
+ *
+ *	Determine the new pointer window after the destruction of the old pointer
+ *      window, and notify Tk of it.
+ *
+ * Results:
+ *	None
+ *
+ * Side effects:
+ *	See description.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static void UpdatePointerWinAfterDestroy (
+    TKWindow *deadNSWindow)	/* Top-level window that's being deleted */
+{
+    Tk_Window target = NULL;
+    TkWindow *winPtr;
+    NSWindow *w;
+
+    NSPoint mouse = [NSEvent mouseLocation];
+    if (! NSPointInRect(mouse, [deadNSWindow frame])) {
+	return;
+    }
+
+    /*
+     * Determine the new window to contain the screen pointer (target window).
+     * In case that the procedure doesn't yield a result, let the root window
+     * of the screen be the new pointer window (target == NULL).
+     */
+
+    /* Step 1: Find the toplevel that will contain the screen pointer */
+    winPtr = NULL;
+    for (w in [NSApp orderedWindows]) {
+	if (w == deadNSWindow || w == NULL) {
+	    continue;
+	}
+	winPtr = TkMacOSXGetTkWindow(w);
+	if (winPtr == NULL || ! Tk_IsMapped((Tk_Window)winPtr)) {
+	    continue;
+	}
+	if (NSPointInRect(mouse, [w frame])) {
+	    target = (Tk_Window)winPtr;
+	    break;
+	}
+    }
+
+    NSPoint local = [w tkConvertPointFromScreen: mouse];
+    int top_x = floor(local.x),
+	top_y = floor(w.frame.size.height - local.y);
+    int root_x = floor(mouse.x),
+	root_y = floor(TkMacOSXZeroScreenHeight() - mouse.y);
+
+    Bool doUpdatePointer = True;
+    if (target) {
+	/*
+	 * Step 2: Find the Tk internal window within the toplevel that will contain
+	 *         the screen pointer.
+	 */
+	int dummy_x, dummy_y;
+	target = Tk_TopCoordsToWindow(target, top_x, top_y, &dummy_x, &dummy_y);
+	if (! Tk_IsTopLevel(target) && (Tk_Parent(target) == NULL)) {
+	   /*
+	    * The parent of the Tk internal window is in the process of being destroyed.
+	    * Don't call Tk_UpdatePointer in this case.
+	    */
+	    doUpdatePointer = False;
+	}
+    }
+    if (doUpdatePointer) {
+	Tk_UpdatePointer(target, root_x, root_y, [NSApp tkButtonState]);
+	if (target == NULL) {
+	    [NSApp setTkPointerWindow:nil];
+	} else {
+	    [NSApp setTkPointerWindow: (TkWindow *)target];
+	}
+    }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * TkWmDeadWindow --
  *
  *	This procedure is invoked when a top-level window is about to be
@@ -1301,8 +1272,6 @@ TkWmDeadWindow(
     } else {
 	deadNSWindow = (TKWindow *)TkMacOSXGetNSWindowForDrawable(Tk_WindowId(winPtr));
     }
-    [deadNSWindow orderOut:nil];
-
     /*
      *If the dead window is a transient, remove it from the container's list.
      */
@@ -1318,10 +1287,10 @@ TkWmDeadWindow(
 	Tk_FreeBitmap(winPtr->display, wmPtr->hints.icon_mask);
     }
     if (wmPtr->iconName != NULL) {
-	Tcl_Free(wmPtr->iconName);
+	ckfree(wmPtr->iconName);
     }
     if (wmPtr->leaderName != NULL) {
-	Tcl_Free(wmPtr->leaderName);
+	ckfree(wmPtr->leaderName);
     }
     if (wmPtr->icon != NULL) {
 	wmPtr2 = ((TkWindow *)wmPtr->icon)->wmInfoPtr;
@@ -1341,7 +1310,7 @@ TkWmDeadWindow(
 	Tcl_DecrRefCount(wmPtr->commandObj);
     }
     if (wmPtr->clientMachine != NULL) {
-	Tcl_Free(wmPtr->clientMachine);
+	ckfree(wmPtr->clientMachine);
     }
     if (wmPtr->flags & WM_UPDATE_PENDING) {
 	Tcl_CancelIdleCall(UpdateGeometryInfo, winPtr);
@@ -1366,9 +1335,11 @@ TkWmDeadWindow(
 	Transient *transientPtr = wmPtr->transientPtr;
 
 	wmPtr->transientPtr = transientPtr->nextPtr;
-	Tcl_Free(transientPtr);
+	ckfree(transientPtr);
     }
-    TkMacOSXUpdatePointerAfterDestroy(deadNSWindow);
+
+    UpdatePointerWinAfterDestroy(deadNSWindow);
+
     /*
      * Unregister the NSWindow and remove all references to it from the Tk
      * data structures.  If the NSWindow is a child, disassociate it from
@@ -1455,7 +1426,7 @@ TkWmDeadWindow(
      * Deallocate the wmInfo and clear the wmInfoPtr.
      */
 
-    Tcl_Free(wmPtr);
+    ckfree(wmPtr);
     winPtr->wmInfoPtr = NULL;
 }
 
@@ -1506,7 +1477,7 @@ int
 Tk_WmObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
@@ -1800,11 +1771,11 @@ WmSetAttribute(
 	    return TCL_ERROR;
 	}
 	switch ((enum appearances) index) {
-	case APPEARANCE_LIGHT:
+	case APPEARANCE_AQUA:
 	    macWindow.appearance = [NSAppearance appearanceNamed:
 		NSAppearanceNameAqua];
 	    break;
-	case APPEARANCE_DARK:
+	case APPEARANCE_DARKAQUA:
 #if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
 	    if (@available(macOS 10.14, *)) {
 		macWindow.appearance = [NSAppearance appearanceNamed:
@@ -1815,7 +1786,6 @@ WmSetAttribute(
 	default:
 	    macWindow.appearance = nil;
 	}
-	Tcl_SetObjResult(interp, Tcl_NewObj());
 	break;
     }
     case WMATT_BUTTONS: {
@@ -1854,21 +1824,6 @@ WmSetAttribute(
 	    [macWindow toggleFullScreen:macWindow];
 	}
 	break;
-    case WMATT_HIDDEN:
-	if (Tcl_GetBooleanFromObj(interp, value, &boolValue) != TCL_OK) {
-	    return TCL_ERROR;
-	}
-	if (boolValue != ((wmPtr->flags & WM_IS_HIDDEN) != 0)) {
-	    int oldFlags = wmPtr->flags;
-	    if (boolValue) {
-		wmPtr->flags |= WM_IS_HIDDEN;
-	    } else {
-		wmPtr->flags &= ~WM_IS_HIDDEN;
-	    }
-	    ApplyWindowAttributeFlagChanges(winPtr, macWindow,
-		wmPtr->attributes, oldFlags, 1, 0);
-	}
-	break;
     case WMATT_MODIFIED:
 	if (Tcl_GetBooleanFromObj(interp, value, &boolValue) != TCL_OK) {
 	    return TCL_ERROR;
@@ -1898,21 +1853,18 @@ WmSetAttribute(
 	unsigned long styleMaskValue = 0;
 	Tcl_Obj **elements;
 	Tcl_Size nElements, i;
-	if (Tcl_ListObjGetElements(interp, value, &nElements,
-				   &elements) == TCL_OK) {
+	if (Tcl_ListObjGetElements(interp, value, &nElements, &elements) == TCL_OK) {
 	    int index;
 	    for (i = 0; i < nElements; i++) {
-		if (Tcl_GetIndexFromObjStruct(interp, elements[i],
-		       styleMaskBits, sizeof(styleMaskBit), "styleMask bit",
-		       0, &index) != TCL_OK) {
+		if (Tcl_GetIndexFromObjStruct(interp, elements[i], styleMaskBits,
+		       sizeof(styleMaskBit), "styleMask bit", 0, &index) != TCL_OK) {
 		    return TCL_ERROR;
 		} else if (![macWindow isKindOfClass: [NSPanel class]] &&
-		    styleMaskBits[index].allowed == NSWindowClass_panel) {
+			   styleMaskBits[index].allowed == NSWindowClass_panel) {
 		    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-		      "styleMask bit \"%s\" can only be used with an NSPanel",
+			"styleMask bit \"%s\" can only be used with an NSPanel",
 			styleMaskBits[index].bitname));
-		    Tcl_SetErrorCode(interp, "TK", "INVALID_STYLEMASK_BIT",
-			(char *)NULL);
+		    Tcl_SetErrorCode(interp, "TK", "INVALID_STYLEMASK_BIT", (char *)NULL);
 		    return TCL_ERROR;
 		} else {
 		    styleMaskValue |= styleMaskBits[index].bitvalue;
@@ -1946,21 +1898,20 @@ WmSetAttribute(
 		    styleMaskValue |= NSWindowStyleMaskNonactivatingPanel;
 		}
 	    }
-	    macWindow.titlebarAppearsTransparent = (
-	       styleMaskValue & NSWindowStyleMaskFullSizeContentView) != 0;
-} else {
+	    if (styleMaskValue & NSWindowStyleMaskFullSizeContentView) {
+		macWindow.titlebarAppearsTransparent = YES;
+	    } else {
+		macWindow.titlebarAppearsTransparent = NO;
+	    }
+	} else {
 	    return TCL_ERROR;
 	}
 	NSRect oldFrame = [macWindow frame];
-	if (oldFrame.size.width == 1) {
-	    oldFrame.size = NSMakeSize(200, 200);
-	}
 #ifdef DEBUG
 	fprintf(stderr, "Current styleMask: %lx\n", [macWindow styleMask]);
 	fprintf(stderr, "Setting styleMask to %lx\n", styleMaskValue);
 #endif
 	macWindow.styleMask = (unsigned long) styleMaskValue;
-	[macWindow setFrame: oldFrame display:YES];
 	NSRect newFrame = [macWindow frame];
 	int heightDiff = newFrame.size.height - oldFrame.size.height;
 	int newHeight = heightDiff < 0 ? newFrame.size.height :
@@ -2014,6 +1965,9 @@ WmSetAttribute(
 	placeAsTab((TKWindow *)macWindow);
 	break;
     }
+    case WMATT_ISDARK: {
+	break;
+    }
     case WMATT_TITLEPATH: {
 	const char *path = (const char *)Tcl_FSGetNativePath(value);
 	NSString *filename = @"";
@@ -2060,7 +2014,7 @@ WmSetAttribute(
 	    [macWindow setBackgroundColor:boolValue ? [NSColor clearColor] : nil];
 	    [macWindow setOpaque:!boolValue];
 	    TkMacOSXInvalidateWindow((MacDrawable *)winPtr->window,
-		    true);
+		    TK_PARENT_WINDOW);
 	    }
 	break;
     case WMATT_CLASS:
@@ -2110,11 +2064,11 @@ WmGetAttribute(
 	if (appearance == nil) {
 	    resultString = appearanceStrings[APPEARANCE_AUTO];
 	} else if (appearance == NSAppearanceNameAqua) {
-	    resultString = appearanceStrings[APPEARANCE_LIGHT];
+	    resultString = appearanceStrings[APPEARANCE_AQUA];
 #if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
 	} else if (@available(macOS 10.14, *)) {
 	    if (appearance == NSAppearanceNameDarkAqua) {
-		resultString = appearanceStrings[APPEARANCE_DARK];
+		resultString = appearanceStrings[APPEARANCE_DARKAQUA];
 	    }
 #endif // MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
 	}
@@ -2144,8 +2098,8 @@ WmGetAttribute(
     case WMATT_FULLSCREEN:
 	result = Tcl_NewBooleanObj([macWindow styleMask] & NSFullScreenWindowMask);
 	break;
-    case WMATT_HIDDEN:
-	result = Tcl_NewBooleanObj((wmPtr->flags & WM_IS_HIDDEN) != 0);
+    case WMATT_ISDARK:
+	result = Tcl_NewBooleanObj(TkMacOSXInDarkMode((Tk_Window)winPtr));
 	break;
     case WMATT_MODIFIED:
 	result = Tcl_NewBooleanObj([macWindow isDocumentEdited]);
@@ -2220,7 +2174,7 @@ WmGetAttribute(
 
 static int
 WmAttributesCmd(
-    TCL_UNUSED(Tk_Window),      /* Main window of the application. */
+    TCL_UNUSED(Tk_Window),	/* Main window of the application. */
     TkWindow *winPtr,		/* Toplevel to work with */
     Tcl_Interp *interp,		/* Current interpreter. */
     Tcl_Size objc,			/* Number of arguments. */
@@ -2228,25 +2182,19 @@ WmAttributesCmd(
 {
     int attribute = 0;
     NSWindow *macWindow;
-    if (winPtr == NULL) {
-	Tcl_SetObjResult(interp, Tcl_NewStringObj("Window does not exist", -1));
-	    Tcl_SetErrorCode(interp, "TK", "NO_WINDOW", "ATTRIBUTES", (char *)NULL);
-	    return TCL_ERROR;
-    }
-    if (winPtr->window == None && objc == 5) {
+    if (winPtr == NULL && objc == 5) {
 	int index, isNew = 0;
 	Tcl_Size length;
-	ensureHashTablesExist();
 
 	/*
-	 * We are setting an atttribute of a future window. Save the value
+	 * If we are setting an atttribute of a future window, save the value
 	 * in a hash table so we can look it up when the window is actually
-	 * created below.
+	 * created.
 	 */
 
 	if (strcmp(Tcl_GetString(objv[3]), "-class") == 0) {
 	    if (Tcl_GetIndexFromObjStruct(interp, objv[4], subclassNames,
-		sizeof(char *), "NSWindow subclass", 0, &index) != TCL_OK) {
+		    sizeof(char *), "NSWindow subclass", 0, &index) != TCL_OK) {
 		return TCL_ERROR;
 	    }
 	    Tcl_HashEntry *hPtr = Tcl_CreateHashEntry(&pathnameToSubclass,
@@ -2257,7 +2205,7 @@ WmAttributesCmd(
 	    }
 	} else if (strcmp(Tcl_GetString(objv[3]), "-tabbingid") == 0) {
 	    char *identifier = Tcl_GetStringFromObj(objv[4], &length);
-	    char *value = (char *)Tcl_Alloc(length + 1);
+	    char *value = (char *)ckalloc(length + 1);
 	    strncpy(value, identifier, length + 1);
 	    Tcl_HashEntry *hPtr = Tcl_CreateHashEntry(&pathnameToTabbingId,
 				      Tcl_GetString(objv[2]), &isNew);
@@ -2269,8 +2217,7 @@ WmAttributesCmd(
 	    long value = NSWindowTabbingModeAutomatic;
 	    int modeIndex;
 	    if (Tcl_GetIndexFromObjStruct(interp, objv[4], tabbingModes,
-		sizeof(tabbingMode), "NSWindow Tabbing Mode", 0,
-		&modeIndex) == TCL_OK) {
+	       sizeof(tabbingMode), "NSWindow Tabbing Mode", 0, &modeIndex) == TCL_OK) {
 		value = tabbingModes[modeIndex].modeValue;
 	    }
 	    Tcl_HashEntry *hPtr = Tcl_CreateHashEntry(&pathnameToTabbingMode,
@@ -2281,7 +2228,13 @@ WmAttributesCmd(
 	    }
 	}
     }
-    if (winPtr->window == None) {
+    if (!winPtr) {
+	Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+	   "Only -class, -tabbingid, or -tabbingmode can be set before the window exists."));
+	Tcl_SetErrorCode(interp, "TK", "NO_WINDOW", (char *)NULL);
+	return TCL_ERROR;
+    }
+    if (winPtr && winPtr->window == None) {
 	Tk_MakeWindowExist((Tk_Window)winPtr);
     }
     if (!TkMacOSXHostToplevelExists(winPtr)) {
@@ -2368,15 +2321,15 @@ WmClientCmd(
     argv3 = Tcl_GetStringFromObj(objv[3], &length);
     if (argv3[0] == 0) {
 	if (wmPtr->clientMachine != NULL) {
-	    Tcl_Free(wmPtr->clientMachine);
+	    ckfree(wmPtr->clientMachine);
 	    wmPtr->clientMachine = NULL;
 	}
 	return TCL_OK;
     }
     if (wmPtr->clientMachine != NULL) {
-	Tcl_Free(wmPtr->clientMachine);
+	ckfree(wmPtr->clientMachine);
     }
-    wmPtr->clientMachine = (char *)Tcl_Alloc(length + 1);
+    wmPtr->clientMachine = (char *)ckalloc(length + 1);
     strcpy(wmPtr->clientMachine, argv3);
     return TCL_OK;
 }
@@ -2434,11 +2387,11 @@ WmColormapwindowsCmd(
 	    != TCL_OK) {
 	return TCL_ERROR;
     }
-    cmapList = (TkWindow **)Tcl_Alloc((windowObjc+1) * sizeof(TkWindow*));
+    cmapList = (TkWindow **)ckalloc((windowObjc+1) * sizeof(TkWindow*));
     for (i = 0; i < windowObjc; i++) {
 	if (TkGetWindowFromObj(interp, tkwin, windowObjv[i],
 		(Tk_Window *) &winPtr2) != TCL_OK) {
-	    Tcl_Free(cmapList);
+	    ckfree(cmapList);
 	    return TCL_ERROR;
 	}
 	if (winPtr2 == winPtr) {
@@ -2458,7 +2411,7 @@ WmColormapwindowsCmd(
     }
     wmPtr->flags |= WM_COLORMAPS_EXPLICIT;
     if (wmPtr->cmapList != NULL) {
-	Tcl_Free(wmPtr->cmapList);
+	ckfree(wmPtr->cmapList);
     }
     wmPtr->cmapList = cmapList;
     wmPtr->cmapCount = windowObjc;
@@ -2554,7 +2507,7 @@ WmDeiconifyCmd(
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     WmInfo *wmPtr = winPtr->wmInfoPtr;
-    TKWindow *macWin = nil;
+    NSWindow *win = nil;
     if (objc != 3) {
 	Tcl_WrongNumArgs(interp, 2, objv, "window");
 	return TCL_ERROR;
@@ -2574,14 +2527,14 @@ WmDeiconifyCmd(
     }
 
     if (winPtr->window) {
-	macWin = (TKWindow *)TkMacOSXGetNSWindowForDrawable(winPtr->window);
+	win = TkMacOSXGetNSWindowForDrawable(winPtr->window);
     }
     TkpWmSetState(winPtr, TkMacOSXIsWindowZoomed(winPtr) ?
 	    ZoomState : NormalState);
-    if (macWin) {
-	[macWin setExcludedFromWindowsMenu:NO];
-	TkMacOSXApplyWindowAttributes(winPtr, macWin);
-	[(TKWindow *) macWin tkOrderFront];
+    if (win) {
+	[win setExcludedFromWindowsMenu:NO];
+	TkMacOSXApplyWindowAttributes(winPtr, win);
+	[win orderFront:NSApp];
     }
     if (wmPtr->icon) {
 	Tk_UnmapWindow((Tk_Window)wmPtr->icon);
@@ -2998,7 +2951,7 @@ WmGroupCmd(
     if (*argv3 == '\0') {
 	wmPtr->hints.flags &= ~WindowGroupHint;
 	if (wmPtr->leaderName != NULL) {
-	    Tcl_Free(wmPtr->leaderName);
+	    ckfree(wmPtr->leaderName);
 	}
 	wmPtr->leaderName = NULL;
     } else {
@@ -3007,11 +2960,11 @@ WmGroupCmd(
 	}
 	Tk_MakeWindowExist(tkwin2);
 	if (wmPtr->leaderName != NULL) {
-	    Tcl_Free(wmPtr->leaderName);
+	    ckfree(wmPtr->leaderName);
 	}
 	wmPtr->hints.window_group = Tk_WindowId(tkwin2);
 	wmPtr->hints.flags |= WindowGroupHint;
-	wmPtr->leaderName = (char *)Tcl_Alloc(length + 1);
+	wmPtr->leaderName = (char *)ckalloc(length + 1);
 	strcpy(wmPtr->leaderName, argv3);
     }
     return TCL_OK;
@@ -3342,10 +3295,10 @@ WmIconnameCmd(
     }
 
     if (wmPtr->iconName != NULL) {
-	Tcl_Free(wmPtr->iconName);
+	ckfree(wmPtr->iconName);
     }
     argv3 = Tcl_GetStringFromObj(objv[3], &length);
-    wmPtr->iconName = (char *)Tcl_Alloc(length + 1);
+    wmPtr->iconName = (char *)ckalloc(length + 1);
     strcpy(wmPtr->iconName, argv3);
     if (!(wmPtr->flags & WM_NEVER_MAPPED)) {
 	XSetIconName(winPtr->display, winPtr->window, wmPtr->iconName);
@@ -3585,7 +3538,8 @@ WmIconwindowCmd(
 		    wmPtr3->iconFor = NULL;
 		}
 	    }
-	    [win orderOut:nil];
+	    [win orderOut:NSApp];
+	    [[win contentView] setOnScreen: NO];
 	    [win setExcludedFromWindowsMenu:YES];
 	}
 	Tk_MakeWindowExist(tkwin2);
@@ -4006,7 +3960,7 @@ WmProtocolCmd(
 	}
     }
     if (!TkObjIsEmpty(objv[4])) {
-	protPtr = (ProtocolHandler *)Tcl_Alloc(sizeof(ProtocolHandler));
+	protPtr = (ProtocolHandler *)ckalloc(sizeof(ProtocolHandler));
 	protPtr->protocol = protocol;
 	protPtr->nextPtr = wmPtr->protPtr;
 	wmPtr->protPtr = protPtr;
@@ -4209,7 +4163,7 @@ WmStackorderCmd(
 			Tk_NewWindowObj((Tk_Window)*windowPtr));
 	    }
 	    Tcl_SetObjResult(interp, resultObj);
-	    Tcl_Free(windows);
+	    ckfree(windows);
 	    return TCL_OK;
 	} else {
 	    return TCL_ERROR;
@@ -4270,7 +4224,7 @@ WmStackorderCmd(
 	    Tcl_Panic("winPtr2 window not found");
 	}
 
-	Tcl_Free(windows);
+	ckfree(windows);
 
 	if (Tcl_GetIndexFromObjStruct(interp, objv[3], optionStrings,
 		sizeof(char *), "argument", 0, &index) != TCL_OK) {
@@ -4554,7 +4508,7 @@ WmTransientCmd(
 	     transient != NULL && transient->winPtr != winPtr;
 	     transient = transient->nextPtr) {}
 	if (transient == NULL) {
-	    transient = (Transient *)Tcl_Alloc(sizeof(Transient));
+	    transient = (Transient *)ckalloc(sizeof(Transient));
 	    transient->winPtr = winPtr;
 	    transient->flags = 0;
 	    transient->nextPtr = wmPtr2->transientPtr;
@@ -4620,7 +4574,7 @@ RemoveTransient(
 	    break;
 	}
 	temp = transPtr->nextPtr;
-	Tcl_Free(transPtr);
+	ckfree(transPtr);
 	transPtr = temp;
     }
     wmPtr2->transientPtr = transPtr;
@@ -4628,7 +4582,7 @@ RemoveTransient(
 	if (transPtr->nextPtr && transPtr->nextPtr->winPtr == winPtr) {
 	    temp = transPtr->nextPtr;
 	    transPtr->nextPtr = temp->nextPtr;
-	    Tcl_Free(temp);
+	    ckfree(temp);
 	} else {
 	    transPtr = transPtr->nextPtr;
 	}
@@ -5816,6 +5770,15 @@ Tk_MoveToplevelWindow(
  *
  *----------------------------------------------------------------------
  */
+#define PRINT_STACK					\
+    for (NSWindow *w in [NSApp orderedWindows]) {		\
+    TkWindow *winPtr2 = TkMacOSXGetTkWindow(w);			\
+	if (winPtr2) {						\
+	    fprintf(stderr, "%s ", Tk_PathName(winPtr2));	\
+	}							\
+    }								\
+    fprintf(stderr, "\n");					\
+    fflush(stderr)
 
 void
 TkWmRestackToplevel(
@@ -5952,7 +5915,7 @@ TkWmAddToColormapWindows(
      * add the toplevel itself as the last element of the list.
      */
 
-    newPtr = (TkWindow **)Tcl_Alloc((count+2) * sizeof(TkWindow *));
+    newPtr = (TkWindow **)ckalloc((count+2) * sizeof(TkWindow *));
     if (count > 0) {
 	memcpy(newPtr, oldPtr, count * sizeof(TkWindow *));
     }
@@ -5962,7 +5925,7 @@ TkWmAddToColormapWindows(
     newPtr[count-1] = winPtr;
     newPtr[count] = topPtr;
     if (oldPtr != NULL) {
-	Tcl_Free(oldPtr);
+	ckfree(oldPtr);
     }
 
     topPtr->wmInfoPtr->cmapList = newPtr;
@@ -6114,6 +6077,73 @@ InitialWindowBounds(
 /*
  *----------------------------------------------------------------------
  *
+ * TkMacOSXResizable --
+ *
+ *	This function determines if the passed in window is part of a toplevel
+ *	window that is resizable. If the window is resizable in the x, y or
+ *	both directions, true is returned.
+ *
+ * Results:
+ *	True if resizable, false otherwise.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkMacOSXResizable(
+    TkWindow *winPtr)		/* Tk window or NULL. */
+{
+    WmInfo *wmPtr;
+
+    if (winPtr == NULL) {
+	return false;
+    }
+    while (winPtr->wmInfoPtr == NULL) {
+	winPtr = winPtr->parentPtr;
+    }
+
+    wmPtr = winPtr->wmInfoPtr;
+    if ((wmPtr->flags & WM_WIDTH_NOT_RESIZABLE) &&
+	    (wmPtr->flags & WM_HEIGHT_NOT_RESIZABLE)) {
+	return false;
+    } else {
+	return true;
+    }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXGrowToplevel --
+ *
+ *	The function is invoked when the user clicks in the grow region of a
+ *	Tk window. The function will handle the dragging procedure and not
+ *	return until completed. Finally, the function may place information
+ *	Tk's event queue is the window was resized.
+ *
+ * Results:
+ *	True if events were placed on event queue, false otherwise.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkMacOSXGrowToplevel(
+    TCL_UNUSED(void *),
+    TCL_UNUSED(XPoint))
+{
+    return false;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * TkSetWMName --
  *
  *	Set the title for a toplevel window. If the window is embedded, do not
@@ -6221,8 +6251,9 @@ Tk_Window
 Tk_MacOSXGetTkWindow(
     void *w)
 {
-    if (w && [(NSWindow *)w respondsToSelector: @selector (tkWindow)]) {
-	Window window = [(TKWindow *)w tkWindow];
+    Window window = None;
+    if ([(NSWindow *)w respondsToSelector: @selector (tkWindow)]) {
+	window = [(TKWindow *)w tkWindow];
 	TkDisplay *dispPtr = TkGetDisplayList();
 	if (window && dispPtr && dispPtr->display) {
 	    return Tk_IdToWindow(dispPtr->display, window);
@@ -6279,7 +6310,7 @@ TkMacOSXIsWindowZoomed(
  *----------------------------------------------------------------------
  */
 
-bool
+int
 TkMacOSXZoomToplevel(
     void *whichWindow,		/* The Macintosh window to zoom. */
     short zoomPart)		/* Either inZoomIn or inZoomOut */
@@ -6311,7 +6342,6 @@ TkMacOSXZoomToplevel(
     return true;
 }
 
-#if 0
 /*
  *----------------------------------------------------------------------
  *
@@ -6334,7 +6364,7 @@ int
 TkUnsupported1ObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     static const char *const subcmds[] = {
@@ -6400,7 +6430,7 @@ TkUnsupported1ObjCmd(
 	return TCL_ERROR;
     }
 }
-
+
 /*
  *----------------------------------------------------------------------
  *
@@ -6584,7 +6614,7 @@ WmWinStyle(
 
     return TCL_OK;
 }
-
+
 /*
  *----------------------------------------------------------------------
  *
@@ -6644,11 +6674,11 @@ WmWinAppearance(
 	if (appearance == nil) {
 	    resultString = appearanceStrings[APPEARANCE_AUTO];
 	} else if (appearance == NSAppearanceNameAqua) {
-	    resultString = appearanceStrings[APPEARANCE_LIGHT];
+	    resultString = appearanceStrings[APPEARANCE_AQUA];
 #if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
 	} else if (@available(macOS 10.14, *)) {
 	    if (appearance == NSAppearanceNameDarkAqua) {
-		resultString = appearanceStrings[APPEARANCE_DARK];
+		resultString = appearanceStrings[APPEARANCE_DARKAQUA];
 	    }
 #endif // MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
 	}
@@ -6665,11 +6695,11 @@ WmWinAppearance(
 	    return TCL_ERROR;
 	}
 	switch ((enum appearances) index) {
-	case APPEARANCE_LIGHT:
+	case APPEARANCE_AQUA:
 	    win.appearance = [NSAppearance appearanceNamed:
 		NSAppearanceNameAqua];
 	    break;
-	case APPEARANCE_DARK:
+	case APPEARANCE_DARKAQUA:
 #if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
 	    if (@available(macOS 10.14, *)) {
 		win.appearance = [NSAppearance appearanceNamed:
@@ -6685,7 +6715,6 @@ WmWinAppearance(
     return TCL_OK;
 #endif
 }
-#endif
 
 /*
  *----------------------------------------------------------------------
@@ -6756,6 +6785,7 @@ TkMacOSXMakeRealWindowExist(
     NSString *identifier;
     char *tabbingId = NULL;
     long tabbingMode = NSWindowTabbingModeAutomatic;
+    static bool initialized = false;
 
     if (TkMacOSXHostToplevelExists(winPtr)) {
 	return;
@@ -6792,8 +6822,13 @@ TkMacOSXMakeRealWindowExist(
 	 * onward, the styleMask can replace the Carbon window classes and
 	 * attributes.
 	 */
-	ensureHashTablesExist();
 	int index;
+	if (!initialized) {
+	    Tcl_InitHashTable(&pathnameToSubclass, TCL_STRING_KEYS);
+	    Tcl_InitHashTable(&pathnameToTabbingId, TCL_STRING_KEYS);
+	    Tcl_InitHashTable(&pathnameToTabbingMode, TCL_STRING_KEYS);
+	    initialized = true;
+	}
 	hPtr = Tcl_FindHashEntry(&pathnameToSubclass, Tk_PathName(winPtr));
 	index = hPtr ? PTR2INT(Tcl_GetHashValue(hPtr)) : subclassNSWindow;
 	switch(index) {
@@ -6836,8 +6871,8 @@ TkMacOSXMakeRealWindowExist(
     } else {
 
 	/*
-	 * If this is an override-redirect window, the NSWindow is created
-	 * first as a document window then converted to a simple window.
+	 * If this is an override-redirect window, the NSWindow is created first as
+	 * a document window then converted to a simple window.
 	 */
 
 	if (overrideRedirect) {
@@ -6875,38 +6910,13 @@ TkMacOSXMakeRealWindowExist(
 	    TkMacOSXZeroScreenHeight() - (TkMacOSXZeroScreenTop() + 5 +
 	    structureRect.origin.y + structureRect.size.height + 200), 200, 200);
     if (wmPtr->hints.initial_state == WithdrawnState) {
-	//// Do we need to do something here?
+	//// ???????
     }
     TKWindow *window = [[winClass alloc] initWithContentRect:contentRect
 	    styleMask:styleMask backing:NSBackingStoreBuffered defer:YES];
     if (!window) {
 	Tcl_Panic("couldn't allocate new Mac window");
     }
-    /*
-     * This is a hack to allow windows to be configured and drawn while off
-     * screen, which requires that updateLayer be called for the contentView of
-     * the off-screen window.
-     *
-     * Windows are normally created off screen and apparently the contentView
-     * of a window, or its CALayer, does not become fully initialized until the
-     * window is ordered front for the first time. Moreover, AppKit will not
-     * call the updateLayer method of a window's contentView until the
-     * initialization is complete.  So we must somehow force the initialization
-     * to happen if we want to draw the window.
-     *
-     * The hack is to order the window front and immediately order it out.  To
-     * avoid visual artifacts the window is made completely transparent and its
-     * animations are disabled before ordering it front.  The transparency and
-     * animation states are restored after it is ordered out.
-     */
-    NSWindowAnimationBehavior savedBehavior = [window animationBehavior];
-    [window setAnimationBehavior: NSWindowAnimationBehaviorNone];
-    [window setAlphaValue: 0.0];
-    [window orderFront:nil];
-    [window orderOut:nil];
-    [window setAlphaValue: 1.0];
-    [window setAnimationBehavior: savedBehavior];
-
 #if MAC_OS_X_VERSION_MAX_ALLOWED >= 101300
     if (tabbingId) {
 	identifier = [NSString stringWithUTF8String:tabbingId];
@@ -6917,7 +6927,7 @@ TkMacOSXMakeRealWindowExist(
     [window setTabbingMode: tabbingMode];
 #endif
     if (tabbingId) {
-	Tcl_Free(tabbingId);
+	ckfree(tabbingId);
     }
     TKContentView *contentView = [[TKContentView alloc]
 				     initWithFrame:NSZeroRect];
@@ -6982,10 +6992,56 @@ TkMacOSXMakeRealWindowExist(
 /*
  *----------------------------------------------------------------------
  *
- * TkMacOSXSetScrollbarGrowOff --
+ * TkpRedrawWidget --
  *
- *	Resets a flag for a toplevel window indicating that the passed Tk
- *	scrollbar window will not display the grow region for the toplevel window.
+ *      This is a stub called only from tkTextDisp.c.  It was introduced
+ *      to deal with an issue in macOS 10.14 and is not needed
+ *      even for that OS with updateLayer in use.  It would add the widget bounds
+ *      to the dirtyRect, which is not currently used, and set the
+ *      TkNeedsDisplay flag.  Now it is a no-op.
+ *
+ * Results:
+ *      None.
+ *
+ * Side effects:
+ *      The widget's bounding rectangle is marked as dirty.
+ *
+ *----------------------------------------------------------------------
+ */
+
+#undef TkpRedrawWidget
+void
+TkpRedrawWidget(Tk_Window tkwin) {
+    (void) tkwin;
+#if 0
+    TkWindow *winPtr = (TkWindow *)tkwin;
+    NSWindow *w = nil;
+    Rect tkBounds;
+    NSRect bounds;
+
+    if (winPtr && winPtr->window) {
+	w = TkMacOSXGetNSWindowForDrawable(winPtr->window);
+    }
+    if (w) {
+	TKContentView *view = [w contentView];
+	TkMacOSXWinBounds(winPtr, &tkBounds);
+	bounds = NSMakeRect(tkBounds.left,
+			    [view bounds].size.height - tkBounds.bottom,
+			    tkBounds.right - tkBounds.left,
+			    tkBounds.bottom - tkBounds.top);
+	[view setNeedsDisplay:YES];
+    }
+#endif
+}
+
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXSetScrollbarGrow --
+ *
+ *	Sets a flag for a toplevel window indicating that the passed Tk
+ *	scrollbar window will display the grow region for the toplevel window.
  *
  * Results:
  *	None.
@@ -6997,10 +7053,14 @@ TkMacOSXMakeRealWindowExist(
  */
 
 void
-TkMacOSXSetScrollbarGrowOff(
-    TkWindow *winPtr)		/* Tk scrollbar window. */
+TkMacOSXSetScrollbarGrow(
+    TkWindow *winPtr,		/* Tk scrollbar window. */
+    int flag)			/* Boolean value true or false. */
 {
-    if (winPtr->privatePtr->toplevel->winPtr->wmInfoPtr->scrollWinPtr
+    if (flag) {
+	winPtr->privatePtr->toplevel->flags |= TK_SCROLLBAR_GROW;
+	winPtr->privatePtr->toplevel->winPtr->wmInfoPtr->scrollWinPtr = winPtr;
+    } else if (winPtr->privatePtr->toplevel->winPtr->wmInfoPtr->scrollWinPtr
 	    == winPtr) {
 	winPtr->privatePtr->toplevel->flags &= ~TK_SCROLLBAR_GROW;
 	winPtr->privatePtr->toplevel->winPtr->wmInfoPtr->scrollWinPtr = NULL;
@@ -7087,23 +7147,23 @@ TkpGetWrapperWindow(
  *----------------------------------------------------------------------
  */
 
-bool
+int
 TkpWmSetState(
     TkWindow *winPtr,		/* Toplevel window to operate on. */
     int state)			/* One of IconicState, ZoomState, NormalState,
 				 * or WithdrawnState. */
 {
     WmInfo *wmPtr = winPtr->wmInfoPtr;
-    TKWindow *macWin = nil;
+    NSWindow *macWin = nil;
 
     wmPtr->hints.initial_state = state;
     if (wmPtr->flags & WM_NEVER_MAPPED) {
 	goto setStateEnd;
     }
     if (winPtr && winPtr->window) {
-	macWin = (TKWindow *)TkMacOSXGetNSWindowForDrawable(winPtr->window);
+	macWin = TkMacOSXGetNSWindowForDrawable(winPtr->window);
     }
-#if 0
+
     /*
      * Make sure windows are updated before the state change.  As an exception,
      * do not process idle tasks before withdrawing a window.  The purpose of
@@ -7117,7 +7177,6 @@ TkpWmSetState(
     if (state != WithdrawnState) {
 	while (Tcl_DoOneEvent(TCL_IDLE_EVENTS)) {};
     }
-#endif
     if (state == WithdrawnState) {
 	TkWmUnmapWindow(winPtr);
     } else if (state == IconicState) {
@@ -7134,7 +7193,8 @@ TkpWmSetState(
 	TkWmUnmapWindow(winPtr);
     } else if (state == NormalState || state == ZoomState) {
 	TkWmMapWindow(winPtr);
-	[(TKWindow *) macWin tkOrderFront];
+	[macWin deminiaturize:NSApp];
+	[macWin orderFront:NSApp];
 	TkMacOSXZoomToplevel(macWin, state == NormalState ? inZoomIn : inZoomOut);
     }
 
@@ -7145,7 +7205,30 @@ TkpWmSetState(
 
     while (Tcl_DoOneEvent(TCL_IDLE_EVENTS)){}
 setStateEnd:
-    return true;
+    return 1;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkpIsWindowFloating --
+ *
+ *	Returns 1 if a window is floating, 0 otherwise.
+ *
+ * Results:
+ *	1 or 0 depending on window's floating attribute.
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkpIsWindowFloating(
+    void *wRef)
+{
+    return [(NSWindow *)wRef level] == kCGFloatingWindowLevel;
 }
 
 /*
@@ -7186,7 +7269,7 @@ TkMacOSXWindowOffset(
 /*
  *----------------------------------------------------------------------
  *
- * TkGetMS --
+ * TkpGetMS --
  *
  *	Return a relative time in milliseconds. It doesn't matter when the
  *	epoch was.
@@ -7201,7 +7284,7 @@ TkMacOSXWindowOffset(
  */
 
 unsigned long
-TkGetMS(void)
+TkpGetMS(void)
 {
     Tcl_Time now;
 
@@ -7229,7 +7312,7 @@ TkGetMS(void)
 unsigned long
 TkpGetEventTime(void)
 {
-    return TkGetMS();
+    return TkpGetMS();
 }
 
 /*
@@ -7264,7 +7347,7 @@ XSetInputFocus(
 /*
  *----------------------------------------------------------------------
  *
- * TkpChangeFocus --
+ * TkpChangeFocus_ --
  *
  *	This function is called when Tk moves focus from one window to another.
  *      It should be passed a non-embedded TopLevel. That toplevel gets raised
@@ -7283,8 +7366,8 @@ XSetInputFocus(
  *----------------------------------------------------------------------
  */
 
-size_t
-TkpChangeFocus(
+unsigned long
+TkpChangeFocus_(
     TkWindow *winPtr,		/* Window that is to receive the X focus. */
     bool force)			/* True means claim the focus even if it
 				 * didn't originally belong to topLevelPtr's
@@ -7303,7 +7386,7 @@ TkpChangeFocus(
 	    [NSApp activateIgnoringOtherApps:YES];
 	}
 	if (win && [win canBecomeKeyWindow]) {
-	    [(TKWindow *) win tkOrderFront];
+	    [win makeKeyAndOrderFront:NSApp];
 	    [NSApp setTkEventTarget:TkMacOSXGetTkWindow(win)];
 	}
     }
@@ -7390,7 +7473,7 @@ TkWmStackorderToplevel(
     NSArray* backToFront = [[macWindows reverseObjectEnumerator] allObjects];
     NSInteger windowCount = [macWindows count];
 
-    windows = windowPtr = (TkWindow **)Tcl_Alloc((windowCount + 1) * sizeof(TkWindow *));
+    windows = windowPtr = (TkWindow **)ckalloc((windowCount + 1) * sizeof(TkWindow *));
     if (windows != NULL) {
 	Tcl_InitHashTable(&table, TCL_ONE_WORD_KEYS);
 	WmStackorderToplevelWrapperMap(parentPtr, parentPtr->display, &table);
@@ -7598,27 +7681,6 @@ ApplyWindowAttributeFlagChanges(
 	    }
 	    [macWindow setCollectionBehavior:b];
 	}
-	if ((wmPtr->flags & WM_IS_HIDDEN) != (oldFlags & WM_IS_HIDDEN)) {
-	    TKWindow *macWin = (TKWindow *)TkMacOSXGetNSWindowForDrawable(
-				   winPtr->window);
-	    if (wmPtr->flags & WM_IS_HIDDEN) {
-		TkMacOSXUpdatePointerBeforeUnmap(winPtr);
-		[macWin orderOut:nil];
-	    } else {
-		switch (wmPtr->hints.initial_state) {
-		case IconicState:
-		case WithdrawnState:
-		    TkMacOSXUpdatePointerBeforeUnmap(winPtr);
-		    [macWin orderOut:nil];
-		    break;
-		case NormalState:
-		case ZoomState:
-		    [(TKWindow *)macWin tkOrderFront];
-		    TkMacOSXUpdatePointerAfterMap(winPtr);
-		    break;
-		}
-	   }
-	}
 	if ((wmPtr->flags & WM_TOPMOST) != (oldFlags & WM_TOPMOST)) {
 	    [macWindow setLevel:(wmPtr->flags & WM_TOPMOST) ?
 		    kCGUtilityWindowLevel : ([macWindow isKindOfClass:
@@ -7723,7 +7785,7 @@ ApplyContainerOverrideChanges(
 	    [macWindow setExcludedFromWindowsMenu:YES];
 	    [macWindow setStyleMask:styleMask];
 	    if (wmPtr->hints.initial_state == NormalState) {
-		[(TKWindow *) macWindow tkOrderFront];
+		[macWindow orderFront:NSApp];
 	    }
 	    if (wmPtr->container != NULL) {
 		wmPtr->flags |= WM_TOPMOST;
@@ -7769,7 +7831,7 @@ ApplyContainerOverrideChanges(
 		    if (parentWindow && parentWindow != containerMacWin) {
 			[parentWindow removeChildWindow:macWindow];
 		    }
-		    [(TKWindow *)macWindow tkOrderFront];
+		    [macWindow orderFront:NSApp];
 		    [containerMacWin addChildWindow:macWindow
 					    ordered:NSWindowAbove];
 		}
@@ -7989,57 +8051,6 @@ RemapWindows(
 	    childPtr = childPtr->nextPtr) {
 	RemapWindows(childPtr, (MacDrawable *)winPtr->window);
     }
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * TkMacOSXInDarkMode --
- *
- *      Tests whether the given window's NSView has a DarkAqua Appearance.
- *
- * Results:
- *      Returns true if the NSView is in DarkMode, false if not.
- *
- * Side effects:
- *      None.
- *
- *----------------------------------------------------------------------
- */
-
-MODULE_SCOPE bool
-TkMacOSXInDarkMode(Tk_Window tkwin)
-{
-
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
-    if (@available(macOS 10.14, *)) {
-	TkWindow *winPtr = (TkWindow*) tkwin;
-	NSAppearanceName name;
-	NSView *view = nil;
-	if (winPtr && winPtr->privatePtr) {
-	    view = TkMacOSXGetNSViewForDrawable((Drawable)winPtr->privatePtr);
-	}
-	if (view) {
-	    name = [[view effectiveAppearance] name];
-	} else {
-	    name = [[NSApp effectiveAppearance] name];
-	}
-	return (name == NSAppearanceNameDarkAqua);
-    }
-#else
-    (void) tkwin;
-#endif
-    return false;
-}
-
-/*
- * This function is also used in the stub function TkpWindowIsDark, now
- * that dark mode is available on other platforms.
- */
-
-int TkpWindowIsDark(Tk_Window tkwin, bool *isdark) {
-    *isdark = TkMacOSXInDarkMode(tkwin);
-    return TCL_OK;
 }
 
 /*

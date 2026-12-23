@@ -23,47 +23,6 @@ application as a whole, or to a screen or display, rather than to a
 particular window.
 The command can take any of a number of different forms
 depending on the \fIoption\fR argument.  The legal forms are:
-.\" METHOD: accessible
-.TP
-\fBtk accessible \fIsubcommand\fR ...
-.
-This command makes Tk widgets accessible to screen readers.
-For
-more details see the \fBaccessible\fR manual page.
-.\" METHOD: appearance
-.TP
-\fBtk appearance \fR?\fIsetting\fR?
-.
-Returns what the desktop asks applications to make of their appearance.  It
-reports; it changes nothing.  With no argument it returns a dictionary, and
-with a \fIsetting\fR the value of that one.  The settings are:
-.RS
-.TP
-\fBcolorScheme\fR
-.
-\fBlight\fR, \fBdark\fR, or the empty string where the desktop expresses no
-preference.
-.TP
-\fBaccentColor\fR
-.
-A colour in \fB#\fIrrggbb\fR form, or the empty string where the desktop has
-chosen none.
-.TP
-\fBcontrast\fR
-.
-\fBnormal\fR or \fBhigh\fR.
-.TP
-\fBreducedMotion\fR
-.
-A boolean.
-.PP
-On X11 and Wayland the desktop is asked through the XDG desktop portal.
-Where it answers for a setting, its answer is reported; where it does not,
-and where there is no portal to ask, the setting takes the value above which
-expresses no preference.  On Windows and macOS the settings these systems
-report are returned and the rest are left out, so a \fIsetting\fR which is
-not among them is an error.
-.RE
 .\" METHOD: appname
 .TP
 \fBtk appname \fR?\fInewName\fR?
@@ -72,17 +31,7 @@ If \fInewName\fR is not specified, this command returns the name
 of the application (the name that may be used in \fBsend\fR
 commands to communicate with the application).
 If \fInewName\fR is specified, then the name of the application
-is changed to \fInewName\fR. The application name is also the
-application identity used for taskbar grouping and .desktop file
-matching: on X11 it is the res_name of WM_CLASS for toplevels
-created after the change, and on Wayland it is the app_id of
-toplevels created after the change. Toplevels created before the
-change keep their previous identity. A wish invocation started
-without -name is identified as "tk" until its name is changed
-with this command or it was started with -name (see wish(1)).
-An application that wants its own icon and taskbar grouping
-must set its own name and ship its own .desktop file with a
-matching StartupWMClass; a .desktop file alone is not enough.
+is changed to \fInewName\fR.
 If the given name is already in use, then a suffix of the form
 .QW "\fB #2\fR"
 or
@@ -96,21 +45,13 @@ be able to find some options for the application.
 If sends have been disabled by deleting the \fBsend\fR command,
 this command will reenable them and recreate the \fBsend\fR
 command.
-.\" METHOD: attribtable
-.TP
-\fBtk attribtable \fItableName\fR
-.
-This command creates an attribute table of the name \fItableName\fR as a
-command in the namespace of the calling context if not fully qualified.  An
-attribute table is used to query and modify arbitrary data attached to any
-widget.  For more details see the \fBattribtable\fR manual page.
 .\" METHOD: busy
 .TP
 \fBtk busy \fIsubcommand\fR ...
 .
 This command controls the marking of window hierarchies as
 .QW busy ,
-rendering them non-interactive while some other operation is proceeding.  For
+rendering them non-interactive while some other operation is proceeding. For
 more details see the \fBbusy\fR manual page.
 .\" METHOD: caret
 .TP
@@ -130,7 +71,7 @@ of the specified \fIwindow\fR if none is given.
 \fBtk inactive \fR?\fB\-displayof \fIwindow\fR? ?\fBreset\fR?
 .
 Returns a positive integer, the number of milliseconds since the last
-time the user interacted with the system.  If the \fB\-displayof\fR
+time the user interacted with the system. If the \fB\-displayof\fR
 option is given then the return value refers to the display of
 \fIwindow\fR; otherwise it refers to the display of the application's
 main window.
@@ -140,29 +81,23 @@ main window.
 is not supported by the system, and in safe interpreters.
 .PP
 If the literal string \fBreset\fR is given as an additional argument,
-the timer is reset and an empty string is returned.  Resetting the
+the timer is reset and an empty string is returned. Resetting the
 inactivity time is forbidden in safe interpreters and will throw an
 error if tried.
 .RE
-.\" METHOD: fileicon
-.TP
-\fBtk fileicon \fIfile size\fR
-.
-Displays a system-native file icon.  For more details see the
-\fBfileicon\fR manual page.
 .\" METHOD: fontchooser
 .TP
 \fBtk fontchooser \fIsubcommand\fR ...
 .
-Controls the Tk font selection dialog.  For more details see the
+Controls the Tk font selection dialog. For more details see the
 \fBfontchooser\fR manual page.
 .\" METHOD: print
 .TP
 \fBtk print \fIwindow\fR
 .
 The \fBtk print\fR command posts a dialog that allows users to print output
-from the \fBcanvas\fR and \fBtext\fR widgets.  The printing will be done using
-platform-native APIs and dialogs where available.  For more details see the
+from the \fBcanvas\fR and \fBtext\fR widgets. The printing will be done using
+platform-native APIs and dialogs where available. For more details see the
 \fBprint\fR manual page.
 .\" METHOD: scaling
 .TP
@@ -192,25 +127,25 @@ accommodate the new scaling factor.
 .RE
 .\" METHOD: sysnotify
 .TP
-\fBtk sysnotify \fItitle message\fR
+\fBtk sysnotify \fP \fItitle\fP? \fImessage\fP?
 .
 The \fBtk sysnotify\fP  command creates a platform-specific system
-notification alert.  Its intent is to provide a brief, unobtrusive
+notification alert. Its intent is to provide a brief, unobtrusive
 notification to the user by popping up a window that briefly appears in a
-corner of the screen.  For more details see the \fBsysnotify\fR manual page.
+corner of the screen. For more details see the \fBsysnotify\fR manual page.
 .\" METHOD: systray
 .TP
-\fBtk systray \fIsubcommand\fR ...
+\fBtk systray create\fP \fIsubcommand...\fP
 .
 The \fBtk systray\fP command creates an icon in the platform-specific
-tray.  For more details see the \fBsystray\fR manual page.
+tray. For more details see the \fBsystray\fR manual page.
 .\" METHOD: useinputmethods
 .TP
 \fBtk useinputmethods \fR?\fB\-displayof \fIwindow\fR? ?\fIboolean\fR?
 .
 Sets and queries the state of whether Tk should use XIM (X Input Methods)
 for filtering events.  The resulting state is returned.  XIM is used in
-some locales (i.e., Japanese, Korean), to handle special input devices.  This
+some locales (i.e., Japanese, Korean), to handle special input devices. This
 feature is only significant on X.  If XIM support is not available, this
 will always return 0.  If the \fIwindow\fR argument is omitted, it defaults
 to the main window.  If the \fIboolean\fR argument is omitted, the current
@@ -220,13 +155,12 @@ state is returned.  This is turned on by default for the main display.
 \fBtk windowingsystem\fR
 .
 Returns the current Tk windowing system, one of
-\fBx11\fR (X11-based), \fBwin32\fR (MS Windows), \fBwayland\fR (Wayland),
+\fBx11\fR (X11-based), \fBwin32\fR (MS Windows),
 or \fBaqua\fR (macOS Aqua).
 .SH "SEE ALSO"
-attribtable(n), busy(n), fontchooser(n), print(n), send(n), sysnotify(n),
-systray(n), winfo(n)
+busy(n), fontchooser(n), print(n), send(n), sysnotify(n), systray(n), winfo(n)
 .SH KEYWORDS
-application name, attribute, print, send, sysnotify, systray
+application name, print, send, sysnotify, systray
 '\" Local Variables:
 '\" mode: nroff
 '\" End:

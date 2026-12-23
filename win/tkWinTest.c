@@ -26,18 +26,16 @@ HWND tkWinCurrentDialog;
  * Forward declarations of functions defined later in this file:
  */
 
-static Tcl_ObjCmdProc2 TestclipboardObjCmd;
-static Tcl_ObjCmdProc2 TestwineventObjCmd;
-static Tcl_ObjCmdProc2 TestfindwindowObjCmd;
-static Tcl_ObjCmdProc2 TestgetwindowinfoObjCmd;
-static Tcl_ObjCmdProc2 TestwindowposchangedObjCmd;
-static Tcl_ObjCmdProc2 TestforeignwindowObjCmd;
-static Tcl_ObjCmdProc2 TestwinlocaleObjCmd;
-static Tcl_ObjCmdProc2 TestgetcaptureObjCmd;
-static Tcl_ObjCmdProc2 TestsendinputObjCmd;
-static Tcl_ObjCmdProc2 TestwinpixelObjCmd;
-static Tcl_ObjCmdProc2 TestwingdiobjectsObjCmd;
-static Tcl_ObjCmdProc2 TestalignimagedataObjCmd;
+static Tcl_ObjCmdProc TestclipboardObjCmd;
+static Tcl_ObjCmdProc TestwineventObjCmd;
+static Tcl_ObjCmdProc TestfindwindowObjCmd;
+static Tcl_ObjCmdProc TestgetwindowinfoObjCmd;
+static Tcl_ObjCmdProc TestwindowposchangedObjCmd;
+static Tcl_ObjCmdProc TestforeignwindowObjCmd;
+static Tcl_ObjCmdProc TestwinlocaleObjCmd;
+static Tcl_ObjCmdProc TestgetcaptureObjCmd;
+static Tcl_ObjCmdProc TestsendinputObjCmd;
+static Tcl_ObjCmdProc TestalignimagedataObjCmd;
 static Tk_GetSelProc SetSelectionResult;
 
 /*
@@ -65,125 +63,26 @@ TkplatformtestInit(
      * Add commands for platform specific tests on MacOS here.
      */
 
-    Tcl_CreateObjCommand2(interp, "testclipboard", TestclipboardObjCmd,
+    Tcl_CreateObjCommand(interp, "testclipboard", TestclipboardObjCmd,
 	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testwinevent", TestwineventObjCmd,
+    Tcl_CreateObjCommand(interp, "testwinevent", TestwineventObjCmd,
 	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testfindwindow", TestfindwindowObjCmd,
+    Tcl_CreateObjCommand(interp, "testfindwindow", TestfindwindowObjCmd,
 	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testgetwindowinfo", TestgetwindowinfoObjCmd,
+    Tcl_CreateObjCommand(interp, "testgetwindowinfo", TestgetwindowinfoObjCmd,
 	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testforeignwindow", TestforeignwindowObjCmd,
+    Tcl_CreateObjCommand(interp, "testforeignwindow", TestforeignwindowObjCmd,
 	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testwindowposchanged",
+    Tcl_CreateObjCommand(interp, "testwindowposchanged",
 	    TestwindowposchangedObjCmd, Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testwinlocale", TestwinlocaleObjCmd,
+    Tcl_CreateObjCommand(interp, "testwinlocale", TestwinlocaleObjCmd,
 	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testgetcapture", TestgetcaptureObjCmd,
+    Tcl_CreateObjCommand(interp, "testgetcapture", TestgetcaptureObjCmd,
 	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testsendinput", TestsendinputObjCmd,
+    Tcl_CreateObjCommand(interp, "testsendinput", TestsendinputObjCmd,
 	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testwinpixel", TestwinpixelObjCmd,
-	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testwingdiobjects", TestwingdiobjectsObjCmd,
-	    Tk_MainWindow(interp), NULL);
-    Tcl_CreateObjCommand2(interp, "testalignimagedata",
+    Tcl_CreateObjCommand(interp, "testalignimagedata",
 	    TestalignimagedataObjCmd, NULL, NULL);
-    return TCL_OK;
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * TestwingdiobjectsObjCmd --
- *
- *	"testwingdiobjects": number of GDI objects of the process, as the
- *	Task Manager counts them.  Lets a test check that drawing does not
- *	leak fonts, bitmaps or device contexts.
- *
- * Results:
- *	A standard Tcl result.
- *
- * Side effects:
- *	None.
- *
- *----------------------------------------------------------------------
- */
-
-static int
-TestwingdiobjectsObjCmd(
-    TCL_UNUSED(void *),
-    Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,		/* Number of arguments. */
-    Tcl_Obj *const objv[])	/* Argument values. */
-{
-    if (objc != 1) {
-	Tcl_WrongNumArgs(interp, 1, objv, NULL);
-	return TCL_ERROR;
-    }
-    Tcl_SetObjResult(interp, Tcl_NewWideIntObj(
-	    GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS)));
-    return TCL_OK;
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * TestwinpixelObjCmd --
- *
- *	"testwinpixel window x y": color of the pixel at (x, y) in the
- *	window, as #rrggbb, read back from its device context.  Tk has no
- *	way to read the screen; this is what lets a test see the color layers
- *	of an emoji.
- *
- * Results:
- *	A standard Tcl result.
- *
- * Side effects:
- *	None.
- *
- *----------------------------------------------------------------------
- */
-
-static int
-TestwinpixelObjCmd(
-    void *clientData,		/* Main window for application. */
-    Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,		/* Number of arguments. */
-    Tcl_Obj *const objv[])	/* Argument values. */
-{
-    Tk_Window tkwin;
-    HWND hwnd;
-    HDC hdc;
-    COLORREF color;
-    int x, y;
-    char buf[8];
-
-    if (objc != 4) {
-	Tcl_WrongNumArgs(interp, 1, objv, "window x y");
-	return TCL_ERROR;
-    }
-    tkwin = Tk_NameToWindow(interp, Tcl_GetString(objv[1]),
-	    (Tk_Window)clientData);
-    if (tkwin == NULL) {
-	return TCL_ERROR;
-    }
-    if (Tcl_GetIntFromObj(interp, objv[2], &x) != TCL_OK
-	    || Tcl_GetIntFromObj(interp, objv[3], &y) != TCL_OK) {
-	return TCL_ERROR;
-    }
-    Tk_MakeWindowExist(tkwin);
-    hwnd = Tk_GetHWND(Tk_WindowId(tkwin));
-    hdc = GetDC(hwnd);
-    color = GetPixel(hdc, x, y);
-    ReleaseDC(hwnd, hdc);
-    if (color == CLR_INVALID) {
-	Tcl_SetObjResult(interp, Tcl_NewStringObj("pixel outside the window", -1));
-	return TCL_ERROR;
-    }
-    snprintf(buf, sizeof(buf), "#%02x%02x%02x", GetRValue(color),
-	    GetGValue(color), GetBValue(color));
-    Tcl_SetObjResult(interp, Tcl_NewStringObj(buf, -1));
     return TCL_OK;
 }
 
@@ -245,7 +144,7 @@ AppendSystemError(
     Tcl_Interp *interp,		/* Current interpreter. */
     DWORD error)		/* Result code from error. */
 {
-    Tcl_Size length;
+    int length;
     WCHAR *wMsgPtr, **wMsgPtrPtr = &wMsgPtr;
     const char *msg;
     char id[TCL_INTEGER_SPACE], msgBuf[24 + TCL_INTEGER_SPACE];
@@ -270,8 +169,8 @@ AppendSystemError(
 		0, NULL);
 	if (length > 0) {
 	    wMsgPtr = (WCHAR *) LocalAlloc(LPTR, (length + 1) * sizeof(WCHAR));
-	    MultiByteToWideChar(CP_ACP, 0, msgPtr, (int)length + 1, wMsgPtr,
-		    (int)length + 1);
+	    MultiByteToWideChar(CP_ACP, 0, msgPtr, length + 1, wMsgPtr,
+		    length + 1);
 	    LocalFree(msgPtr);
 	}
     }
@@ -347,7 +246,7 @@ static int
 TestclipboardObjCmd(
     void *clientData,	/* Main window for application. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
@@ -381,7 +280,7 @@ static int
 TestwineventObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])		/* Argument strings. */
 {
     HWND hwnd = 0;
@@ -553,10 +452,10 @@ static int
 TestfindwindowObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
-    LPCWSTR title = NULL, windowClass = NULL;
+	LPCWSTR title = NULL, windowClass = NULL;
     Tcl_DString titleString, classString;
     HWND hwnd = NULL;
     int r = TCL_OK;
@@ -582,7 +481,7 @@ TestfindwindowObjCmd(
     /* We want find a window the belongs to us and not some other process */
     hwnd = NULL;
     myPid = GetCurrentProcessId();
-    while (true) {
+    while (1) {
 	DWORD pid, tid;
 	hwnd = FindWindowExW(NULL, hwnd, windowClass, title);
 	if (hwnd == NULL) {
@@ -646,7 +545,7 @@ static int
 TestwindowposchangedObjCmd(
     void *clientData,		/* Main window for application. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,		/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     Tk_Window tkwin;
@@ -701,7 +600,7 @@ static int
 TestforeignwindowObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,		/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     static HWND hwnd = NULL;
@@ -727,7 +626,7 @@ static int
 TestgetwindowinfoObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,
-    Tcl_Size objc,
+    int objc,
     Tcl_Obj *const objv[])
 {
     Tcl_WideInt hwnd;
@@ -788,7 +687,7 @@ static int
 TestwinlocaleObjCmd(
     TCL_UNUSED(void *),	/* Main window for application. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     if (objc != 1) {
@@ -815,7 +714,7 @@ static int
 TestgetcaptureObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,		/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     if (objc != 1) {
@@ -863,7 +762,7 @@ static int
 TestsendinputObjCmd(
     void *clientData,		/* Main window for application. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,		/* Number of arguments. */
+    int objc,		/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     static const char *const options[] = {
@@ -931,7 +830,7 @@ TestsendinputObjCmd(
 	wstr = (const WCHAR *) Tcl_UtfToWCharDString(Tcl_GetString(objv[2]),
 		TCL_INDEX_NONE, &ds);
 	len = Tcl_DStringLength(&ds) / sizeof(WCHAR);
-	input = (INPUT *) Tcl_Alloc(2 * len * sizeof(INPUT));
+	input = (INPUT *) ckalloc(2 * len * sizeof(INPUT));
 	memset(input, 0, 2 * len * sizeof(INPUT));
 	for (i = 0; i < len; i++) {
 	    input[2*i].type = input[2*i+1].type = INPUT_KEYBOARD;
@@ -943,11 +842,11 @@ TestsendinputObjCmd(
 		!= (UINT) (2 * len)) {
 	    Tcl_SetObjResult(interp, Tcl_NewStringObj("SendInput failed",
 		    TCL_INDEX_NONE));
-	    Tcl_Free(input);
+	    ckfree(input);
 	    Tcl_DStringFree(&ds);
 	    return TCL_ERROR;
 	}
-	Tcl_Free(input);
+	ckfree(input);
 	Tcl_DStringFree(&ds);
 	break;
     }
@@ -1050,7 +949,7 @@ static int
 TestalignimagedataObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,		/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     static const char *const bitOrders[] = {"lsb", "msb", NULL};
@@ -1075,13 +974,13 @@ TestalignimagedataObjCmd(
 		    &lineObjs) != TCL_OK) {
 	return TCL_ERROR;
     }
-    input = (char *)Tcl_Alloc(bytesPerLine * nLines + 1);
+    input = (char *)ckalloc(bytesPerLine * nLines + 1);
     for (i = 0; i < nLines; i++) {
 	const char *hex = Tcl_GetString(lineObjs[i]);
 
 	for (j = 0; j < bytesPerLine; j++) {
 	    if (sscanf(hex + 2 * j, "%2x", &byte) != 1) {
-		Tcl_Free(input);
+		ckfree(input);
 		Tcl_SetObjResult(interp, Tcl_ObjPrintf(
 			"bad line \"%s\"", hex));
 		return TCL_ERROR;
@@ -1111,8 +1010,8 @@ TestalignimagedataObjCmd(
 	}
 	Tcl_ListObjAppendElement(NULL, resultObj, lineObj);
     }
-    Tcl_Free(output);
-    Tcl_Free(input);
+    ckfree(output);
+    ckfree(input);
     Tcl_SetObjResult(interp, resultObj);
     return TCL_OK;
 }

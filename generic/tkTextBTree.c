@@ -134,7 +134,7 @@ typedef struct TagInfo {
  * Variable that indicates whether to enable consistency checks for debugging.
  */
 
-bool tkBTreeDebug = false;
+int tkBTreeDebug = 0;
 
 /*
  * Macros that determine how much space to allocate for new segments:
@@ -168,7 +168,7 @@ static void		DeleteSummaries(Summary *tagPtr);
 static void		DestroyNode(Node *nodePtr);
 static TkTextSegment *	FindTagEnd(TkTextBTree tree, TkTextTag *tagPtr,
 			    TkTextIndex *indexPtr);
-static void		IncCount(TkTextTag *tagPtr, Tcl_Size inc,
+static void		IncCount(TkTextTag *tagPtr, int inc,
 			    TagInfo *tagInfoPtr);
 static void		Rebalance(BTree *treePtr, Node *nodePtr);
 static void		RecomputeNodeCounts(BTree *treePtr, Node *nodePtr);
@@ -273,9 +273,9 @@ TkBTreeCreate(
      * of the tree.
      */
 
-    rootPtr = (Node *)Tcl_Alloc(sizeof(Node));
-    linePtr = (TkTextLine *)Tcl_Alloc(sizeof(TkTextLine));
-    linePtr2 = (TkTextLine *)Tcl_Alloc(sizeof(TkTextLine));
+    rootPtr = (Node *)ckalloc(sizeof(Node));
+    linePtr = (TkTextLine *)ckalloc(sizeof(TkTextLine));
+    linePtr2 = (TkTextLine *)ckalloc(sizeof(TkTextLine));
 
     rootPtr->parentPtr = NULL;
     rootPtr->nextPtr = NULL;
@@ -296,7 +296,7 @@ TkBTreeCreate(
 
     linePtr->parentPtr = rootPtr;
     linePtr->nextPtr = linePtr2;
-    segPtr = (TkTextSegment *)Tcl_Alloc(CSEG_SIZE(1));
+    segPtr = (TkTextSegment *)ckalloc(CSEG_SIZE(1));
     linePtr->segPtr = segPtr;
     segPtr->typePtr = &tkTextCharType;
     segPtr->nextPtr = NULL;
@@ -306,7 +306,7 @@ TkBTreeCreate(
 
     linePtr2->parentPtr = rootPtr;
     linePtr2->nextPtr = NULL;
-    segPtr = (TkTextSegment *)Tcl_Alloc(CSEG_SIZE(1));
+    segPtr = (TkTextSegment *)ckalloc(CSEG_SIZE(1));
     linePtr2->segPtr = segPtr;
     segPtr->typePtr = &tkTextCharType;
     segPtr->nextPtr = NULL;
@@ -314,7 +314,7 @@ TkBTreeCreate(
     segPtr->body.chars[0] = '\n';
     segPtr->body.chars[1] = 0;
 
-    treePtr = (BTree *)Tcl_Alloc(sizeof(BTree));
+    treePtr = (BTree *)ckalloc(sizeof(BTree));
     treePtr->sharedTextPtr = sharedTextPtr;
     treePtr->rootPtr = rootPtr;
     treePtr->clients = 0;
@@ -478,10 +478,10 @@ TkBTreeDestroy(
 
     DestroyNode(treePtr->rootPtr);
     if (treePtr->startEnd != NULL) {
-	Tcl_Free(treePtr->startEnd);
-	Tcl_Free(treePtr->startEndRef);
+	ckfree(treePtr->startEnd);
+	ckfree(treePtr->startEndRef);
     }
-    Tcl_Free(treePtr);
+    ckfree(treePtr);
 }
 
 /*
@@ -543,7 +543,7 @@ TkBTreeRemoveClient(
 	 */
 
 	DestroyNode(treePtr->rootPtr);
-	Tcl_Free(treePtr);
+	ckfree(treePtr);
 	return;
     } else if (pixelReference == -1) {
 	/*
@@ -633,15 +633,15 @@ AdjustStartEndRefs(
 	}
 	treePtr->startEndCount = count;
 	if (count > 0) {
-	    treePtr->startEnd = (TkTextLine**)Tcl_Realloc(treePtr->startEnd,
+	    treePtr->startEnd = (TkTextLine**)ckrealloc(treePtr->startEnd,
 		    sizeof(TkTextLine*) * count);
-	    treePtr->startEndRef = (TkText**)Tcl_Realloc(treePtr->startEndRef,
+	    treePtr->startEndRef = (TkText**)ckrealloc(treePtr->startEndRef,
 		    sizeof(TkText*) * count);
 	}
 	else {
-	    Tcl_Free(treePtr->startEndRef);
+	    ckfree(treePtr->startEndRef);
 	    treePtr->startEndRef = NULL;
-	    Tcl_Free(treePtr->startEnd);
+	    ckfree(treePtr->startEnd);
 	    treePtr->startEnd = NULL;
 	}
     }
@@ -658,9 +658,9 @@ AdjustStartEndRefs(
 
 	count = treePtr->startEndCount;
 
-	treePtr->startEnd = (TkTextLine **)Tcl_Realloc(treePtr->startEnd,
+	treePtr->startEnd = (TkTextLine **)ckrealloc(treePtr->startEnd,
 		sizeof(TkTextLine *) * count);
-	treePtr->startEndRef = (TkText **)Tcl_Realloc(treePtr->startEndRef,
+	treePtr->startEndRef = (TkText **)ckrealloc(treePtr->startEndRef,
 		sizeof(TkText *) * count);
 
 	if (textPtr->start != NULL) {
@@ -743,7 +743,7 @@ AdjustPixelClient(
 		*counting = 0;
 	    }
 	    if (newPixelReferences != treePtr->pixelReferences) {
-		linePtr->pixels = (int *)Tcl_Realloc(linePtr->pixels,
+		linePtr->pixels = (int *)ckrealloc(linePtr->pixels,
 			sizeof(int) * 2 * newPixelReferences);
 	    }
 
@@ -760,7 +760,7 @@ AdjustPixelClient(
 	}
     }
     if (newPixelReferences != treePtr->pixelReferences) {
-	nodePtr->numPixels = (int *)Tcl_Realloc(nodePtr->numPixels,
+	nodePtr->numPixels = (int *)ckrealloc(nodePtr->numPixels,
 		sizeof(int) * newPixelReferences);
     }
     nodePtr->numPixels[useReference] = pixelCount;
@@ -807,10 +807,10 @@ RemovePixelClient(
 		nodePtr->numPixels[treePtr->pixelReferences-1];
     }
     if (treePtr->pixelReferences == 1) {
-	Tcl_Free(nodePtr->numPixels);
+	ckfree(nodePtr->numPixels);
 	nodePtr->numPixels = NULL;
     } else {
-	nodePtr->numPixels = (int *)Tcl_Realloc(nodePtr->numPixels,
+	nodePtr->numPixels = (int *)ckrealloc(nodePtr->numPixels,
 		sizeof(int) * (treePtr->pixelReferences - 1));
     }
     if (nodePtr->level != 0) {
@@ -831,7 +831,7 @@ RemovePixelClient(
 	    if (treePtr->pixelReferences == 1) {
 		linePtr->pixels = NULL;
 	    } else {
-		linePtr->pixels = (int *)Tcl_Realloc(linePtr->pixels,
+		linePtr->pixels = (int *)ckrealloc(linePtr->pixels,
 			sizeof(int) * 2 * (treePtr->pixelReferences-1));
 	    }
 	    linePtr = linePtr->nextPtr;
@@ -872,8 +872,8 @@ DestroyNode(
 		linePtr->segPtr = segPtr->nextPtr;
 		segPtr->typePtr->deleteProc(segPtr, linePtr, 1);
 	    }
-	    Tcl_Free(linePtr->pixels);
-	    Tcl_Free(linePtr);
+	    ckfree(linePtr->pixels);
+	    ckfree(linePtr);
 	}
     } else {
 	Node *childPtr;
@@ -885,8 +885,8 @@ DestroyNode(
 	}
     }
     DeleteSummaries(nodePtr->summaryPtr);
-    Tcl_Free(nodePtr->numPixels);
-    Tcl_Free(nodePtr);
+    ckfree(nodePtr->numPixels);
+    ckfree(nodePtr);
 }
 
 /*
@@ -915,7 +915,7 @@ DeleteSummaries(
 
     while (summaryPtr != NULL) {
 	nextPtr = summaryPtr->nextPtr;
-	Tcl_Free(summaryPtr);
+	ckfree(summaryPtr);
 	summaryPtr = nextPtr;
     }
 }
@@ -1032,7 +1032,7 @@ TkBTreeInsertChars(
     size_t chunkSize;		/* # characters in current chunk. */
     const char *eol;	/* Pointer to character just after last one in
 				 * current chunk. */
-    Tcl_Size changeToLineCount;	/* Counts change to total number of lines in
+    int changeToLineCount;	/* Counts change to total number of lines in
 				 * file. */
     int *changeToPixelCount;	/* Counts change to total number of pixels in
 				 * file. */
@@ -1052,7 +1052,7 @@ TkBTreeInsertChars(
 
     changeToLineCount = 0;
     if (treePtr->pixelReferences > PIXEL_CLIENTS) {
-	changeToPixelCount = (int *)Tcl_Alloc(sizeof(int) * treePtr->pixelReferences);
+	changeToPixelCount = (int *)ckalloc(sizeof(int) * treePtr->pixelReferences);
     } else {
 	changeToPixelCount = pixels;
     }
@@ -1068,7 +1068,7 @@ TkBTreeInsertChars(
 	    }
 	}
 	chunkSize = eol-string;
-	segPtr = (TkTextSegment *)Tcl_Alloc(CSEG_SIZE(chunkSize));
+	segPtr = (TkTextSegment *)ckalloc(CSEG_SIZE(chunkSize));
 	segPtr->typePtr = &tkTextCharType;
 	if (curPtr == NULL) {
 	    segPtr->nextPtr = linePtr->segPtr;
@@ -1090,9 +1090,9 @@ TkBTreeInsertChars(
 	 * the remainder of the old line to it.
 	 */
 
-	newLinePtr = (TkTextLine *)Tcl_Alloc(sizeof(TkTextLine));
+	newLinePtr = (TkTextLine *)ckalloc(sizeof(TkTextLine));
 	newLinePtr->pixels = (int *)
-		Tcl_Alloc(sizeof(int) * 2 * treePtr->pixelReferences);
+		ckalloc(sizeof(int) * 2 * treePtr->pixelReferences);
 
 	newLinePtr->parentPtr = linePtr->parentPtr;
 	newLinePtr->nextPtr = linePtr->nextPtr;
@@ -1151,7 +1151,7 @@ TkBTreeInsertChars(
 	}
     }
     if (treePtr->pixelReferences > PIXEL_CLIENTS) {
-	Tcl_Free(changeToPixelCount);
+	ckfree(changeToPixelCount);
     }
 
     nodePtr = linePtr->parentPtr;
@@ -1279,7 +1279,7 @@ CleanupLine(
      * Repeat until eventually there are no changes.
      */
 
-    while (true) {
+    while (1) {
 	anyChanges = 0;
 	for (prevPtrPtr = &linePtr->segPtr, segPtr = *prevPtrPtr;
 		segPtr != NULL;
@@ -1423,8 +1423,8 @@ TkBTreeDeleteIndexRange(
 			checkCount++;
 		    }
 		}
-		Tcl_Free(curLinePtr->pixels);
-		Tcl_Free(curLinePtr);
+		ckfree(curLinePtr->pixels);
+		ckfree(curLinePtr);
 	    }
 	    curLinePtr = nextLinePtr;
 	    segPtr = curLinePtr->segPtr;
@@ -1449,8 +1449,8 @@ TkBTreeDeleteIndexRange(
 		}
 		parentPtr->numChildren--;
 		DeleteSummaries(curNodePtr->summaryPtr);
-		Tcl_Free(curNodePtr->numPixels);
-		Tcl_Free(curNodePtr);
+		ckfree(curNodePtr->numPixels);
+		ckfree(curNodePtr);
 		curNodePtr = parentPtr;
 	    }
 	    curNodePtr = curLinePtr->parentPtr;
@@ -1545,8 +1545,8 @@ TkBTreeDeleteIndexRange(
 		checkCount++;
 	    }
 	}
-	Tcl_Free(index2Ptr->linePtr->pixels);
-	Tcl_Free(index2Ptr->linePtr);
+	ckfree(index2Ptr->linePtr->pixels);
+	ckfree(index2Ptr->linePtr);
 
 	Rebalance((BTree *) index2Ptr->tree, curNodePtr);
     }
@@ -1601,7 +1601,7 @@ TkTextLine *
 TkBTreeFindLine(
     TkTextBTree tree,		/* B-tree in which to find line. */
     const TkText *textPtr,	/* Relative to this client of the B-tree. */
-    Tcl_Size line)			/* Index of desired line. */
+    int line)			/* Index of desired line. */
 {
     BTree *treePtr = (BTree *) tree;
     Node *nodePtr;
@@ -1741,14 +1741,14 @@ TkBTreeFindPixelLine(
      */
 
     if (textPtr->start != NULL) {
-	Tcl_Size lineBoundary = TkBTreeLinesTo(NULL, textPtr->start);
+	int lineBoundary = TkBTreeLinesTo(NULL, textPtr->start);
 
 	if (TkBTreeLinesTo(NULL, linePtr) < lineBoundary) {
 	    linePtr = TkBTreeFindLine(tree, NULL, lineBoundary);
 	}
     }
     if (textPtr->end != NULL) {
-	Tcl_Size lineBoundary = TkBTreeLinesTo(NULL, textPtr->end);
+	int lineBoundary = TkBTreeLinesTo(NULL, textPtr->end);
 
 	if (TkBTreeLinesTo(NULL, linePtr) > lineBoundary) {
 	    linePtr = TkBTreeFindLine(tree, NULL, lineBoundary);
@@ -1980,14 +1980,14 @@ TkBTreePixelsTo(
  *----------------------------------------------------------------------
  */
 
-Tcl_Size
+int
 TkBTreeLinesTo(
     const TkText *textPtr,	/* Relative to this client of the B-tree. */
     TkTextLine *linePtr)	/* Pointer to existing line in B-tree. */
 {
     TkTextLine *linePtr2;
     Node *nodePtr, *parentPtr, *nodePtr2;
-    Tcl_Size index;
+    int index;
 
     /*
      * First count how many lines precede this one in its level-0 node.
@@ -2026,7 +2026,7 @@ TkBTreeLinesTo(
 	 * number of lines in textPtr when linePtr is a line past -endline.
 	 */
 
-	Tcl_Size indexStart, indexEnd;
+	int indexStart, indexEnd;
 
 	if (textPtr->start != NULL) {
 	    indexStart = TkBTreeLinesTo(NULL, textPtr->start);
@@ -2167,14 +2167,14 @@ TkBTreeTag(
 				/* Indicates character just after the last one
 				 * in range. */
     TkTextTag *tagPtr,		/* Tag to add or remove. */
-    bool add)			/* True means add tag to the given range of
-				 * characters; false means remove the tag from
+    int add)			/* One means add tag to the given range of
+				 * characters; zero means remove the tag from
 				 * the range. */
 {
     TkTextSegment *segPtr, *prevPtr;
     TkTextSearch search;
     TkTextLine *cleanupLinePtr;
-    bool oldState, changed, anyChanges = false;
+    int oldState, changed, anyChanges = 0;
 
     /*
      * See whether the tag is present at the start of the range. If the state
@@ -2182,8 +2182,8 @@ TkBTreeTag(
      */
 
     oldState = TkBTreeCharTagged(index1Ptr, tagPtr);
-    if (add != oldState) {
-	segPtr = (TkTextSegment *)Tcl_Alloc(TSEG_SIZE);
+    if ((add != 0) ^ oldState) {
+	segPtr = (TkTextSegment *)ckalloc(TSEG_SIZE);
 	segPtr->typePtr = (add) ? &tkTextToggleOnType : &tkTextToggleOffType;
 	prevPtr = SplitSeg(index1Ptr);
 	if (prevPtr == NULL) {
@@ -2195,7 +2195,7 @@ TkBTreeTag(
 	}
 	segPtr->size = 0;
 	segPtr->body.toggle.tagPtr = tagPtr;
-	segPtr->body.toggle.inNodeCounts = false;
+	segPtr->body.toggle.inNodeCounts = 0;
 	anyChanges = 1;
     }
 
@@ -2223,12 +2223,12 @@ TkBTreeTag(
 	if (segPtr->body.toggle.inNodeCounts) {
 	    ChangeNodeToggleCount(search.curIndex.linePtr->parentPtr,
 		    segPtr->body.toggle.tagPtr, -1);
-	    segPtr->body.toggle.inNodeCounts = false;
+	    segPtr->body.toggle.inNodeCounts = 0;
 	    changed = 1;
 	} else {
 	    changed = 0;
 	}
-	Tcl_Free(segPtr);
+	ckfree(segPtr);
 
 	/*
 	 * The code below is a bit tricky. After deleting a toggle we
@@ -2254,7 +2254,7 @@ TkBTreeTag(
 	}
     }
     if ((add != 0) ^ oldState) {
-	segPtr = (TkTextSegment *)Tcl_Alloc(TSEG_SIZE);
+	segPtr = (TkTextSegment *)ckalloc(TSEG_SIZE);
 	segPtr->typePtr = (add) ? &tkTextToggleOffType : &tkTextToggleOnType;
 	prevPtr = SplitSeg(index2Ptr);
 	if (prevPtr == NULL) {
@@ -2266,7 +2266,7 @@ TkBTreeTag(
 	}
 	segPtr->size = 0;
 	segPtr->body.toggle.tagPtr = tagPtr;
-	segPtr->body.toggle.inNodeCounts = false;
+	segPtr->body.toggle.inNodeCounts = 0;
 	anyChanges = 1;
     }
 
@@ -2366,7 +2366,7 @@ ChangeNodeToggleCount(
 		 * first place).
 		 */
 
-		Tcl_Panic("ChangeNodeToggleCount: bad toggle count (%" TCL_Z_MODIFIER "d) max (%" TCL_Z_MODIFIER "d)",
+		Tcl_Panic("ChangeNodeToggleCount: bad toggle count (%" TCL_SIZE_MODIFIER "d) max (%" TCL_SIZE_MODIFIER "d)",
 		    summaryPtr->toggleCount, tagPtr->toggleCount);
 	    }
 
@@ -2379,7 +2379,7 @@ ChangeNodeToggleCount(
 	    } else {
 		prevPtr->nextPtr = summaryPtr->nextPtr;
 	    }
-	    Tcl_Free(summaryPtr);
+	    ckfree(summaryPtr);
 	} else {
 	    /*
 	     * This tag isn't currently in the summary information list.
@@ -2398,7 +2398,7 @@ ChangeNodeToggleCount(
 
 		Node *rootNodePtr = tagPtr->tagRootPtr;
 
-		summaryPtr = (Summary *)Tcl_Alloc(sizeof(Summary));
+		summaryPtr = (Summary *)ckalloc(sizeof(Summary));
 		summaryPtr->tagPtr = tagPtr;
 		summaryPtr->toggleCount = tagPtr->toggleCount - delta;
 		summaryPtr->nextPtr = rootNodePtr->summaryPtr;
@@ -2407,7 +2407,7 @@ ChangeNodeToggleCount(
 		rootLevel = rootNodePtr->level;
 		tagPtr->tagRootPtr = rootNodePtr;
 	    }
-	    summaryPtr = (Summary *)Tcl_Alloc(sizeof(Summary));
+	    summaryPtr = (Summary *)ckalloc(sizeof(Summary));
 	    summaryPtr->tagPtr = tagPtr;
 	    summaryPtr->toggleCount = delta;
 	    summaryPtr->nextPtr = nodePtr->summaryPtr;
@@ -2464,7 +2464,7 @@ ChangeNodeToggleCount(
 	    } else {
 		prevPtr->nextPtr = summaryPtr->nextPtr;
 	    }
-	    Tcl_Free(summaryPtr);
+	    ckfree(summaryPtr);
 	    tagPtr->tagRootPtr = node2Ptr;
 	    break;
 	}
@@ -2859,10 +2859,10 @@ TkBTreeStartSearchBack(
  *	the call to TkBTreeStartSearch.
  *
  * Results:
- *	The return value is true if another toggle was found that met the
+ *	The return value is 1 if another toggle was found that met the
  *	criteria specified in the call to TkBTreeStartSearch; in this case
  *	searchPtr->curIndex gives the toggle's position and
- *	searchPtr->curTagPtr points to its segment. false is returned if no more
+ *	searchPtr->curTagPtr points to its segment. 0 is returned if no more
  *	matching tag transitions were found; in this case searchPtr->curIndex
  *	is the same as searchPtr->stopIndex.
  *
@@ -2873,7 +2873,7 @@ TkBTreeStartSearchBack(
  *----------------------------------------------------------------------
  */
 
-bool
+int
 TkBTreeNextTag(
     TkTextSearch *searchPtr)
 				/* Information about search in progress; must
@@ -2895,7 +2895,7 @@ TkBTreeNextTag(
      */
 
     segPtr = searchPtr->nextPtr;
-    while (true) {
+    while (1) {
 	/*
 	 * Check for more tags on the current line.
 	 */
@@ -2911,7 +2911,7 @@ TkBTreeNextTag(
 		searchPtr->segPtr = segPtr;
 		searchPtr->nextPtr = segPtr->nextPtr;
 		searchPtr->tagPtr = segPtr->body.toggle.tagPtr;
-		return true;
+		return 1;
 	    }
 	    searchPtr->curIndex.byteIndex += segPtr->size;
 	}
@@ -2943,7 +2943,7 @@ TkBTreeNextTag(
 	 * chunks of lines.
 	 */
 
-	while (true) {
+	while (1) {
 	    while (nodePtr->nextPtr == NULL) {
 		if (nodePtr->parentPtr == NULL ||
 		    nodePtr->parentPtr == searchPtr->tagPtr->tagRootPtr) {
@@ -3010,7 +3010,7 @@ TkBTreeNextTag(
   searchOver:
     searchPtr->linesLeft = 0;
     searchPtr->segPtr = NULL;
-    return false;
+    return 0;
 }
 
 /*
@@ -3024,10 +3024,10 @@ TkBTreeNextTag(
  *	from the B-tree since the call to TkBTreeStartSearch.
  *
  * Results:
- *	The return value is true if another toggle was found that met the
+ *	The return value is 1 if another toggle was found that met the
  *	criteria specified in the call to TkBTreeStartSearch; in this case
  *	searchPtr->curIndex gives the toggle's position and
- *	searchPtr->curTagPtr points to its segment. false is returned if no more
+ *	searchPtr->curTagPtr points to its segment. 0 is returned if no more
  *	matching tag transitions were found; in this case searchPtr->curIndex
  *	is the same as searchPtr->stopIndex.
  *
@@ -3038,7 +3038,7 @@ TkBTreeNextTag(
  *----------------------------------------------------------------------
  */
 
-bool
+int
 TkBTreePrevTag(
     TkTextSearch *searchPtr)
 				/* Information about search in progress; must
@@ -3050,7 +3050,7 @@ TkBTreePrevTag(
     Node *nodePtr, *node2Ptr, *prevNodePtr;
     Summary *summaryPtr;
     int byteIndex, linesSkipped;
-    bool pastLast;		/* Saw last marker during scan. */
+    int pastLast;		/* Saw last marker during scan. */
 
     if (searchPtr->linesLeft <= 0) {
 	goto searchOver;
@@ -3063,7 +3063,7 @@ TkBTreePrevTag(
      * that we can look at.
      */
 
-    while (true) {
+    while (1) {
 	/*
 	 * Check for the last toggle before the current segment on this line.
 	 */
@@ -3074,9 +3074,9 @@ TkBTreePrevTag(
 	     * Search back to the very beginning, so pastLast is irrelevent.
 	     */
 
-	    pastLast = true;
+	    pastLast = 1;
 	} else {
-	    pastLast = false;
+	    pastLast = 0;
 	}
 
 	for (prevPtr = NULL, segPtr = searchPtr->curIndex.linePtr->segPtr ;
@@ -3092,7 +3092,7 @@ TkBTreePrevTag(
 	    if (segPtr == searchPtr->lastPtr) {
 		prevPtr = NULL;		/* Segments earlier than last don't
 					 * count. */
-		pastLast = true;
+		pastLast = 1;
 	    }
 	    byteIndex += segPtr->size;
 	}
@@ -3108,7 +3108,7 @@ TkBTreePrevTag(
 	    searchPtr->segPtr = prevPtr;
 	    searchPtr->nextPtr = prevPtr;
 	    searchPtr->tagPtr = prevPtr->body.toggle.tagPtr;
-	    return true;
+	    return 1;
 	}
 
 	searchPtr->linesLeft--;
@@ -3147,7 +3147,7 @@ TkBTreePrevTag(
 	 * prevNodePtr that don't have tag state increment linesSkipped.
 	 */
 
-	while (true) {
+	while (1) {
 	    for (prevNodePtr = NULL, linesSkipped = 0,
 		    node2Ptr = nodePtr->parentPtr->children.nodePtr ;
 		    node2Ptr != nodePtr;  node2Ptr = node2Ptr->nextPtr) {
@@ -3232,7 +3232,7 @@ TkBTreePrevTag(
   searchOver:
     searchPtr->linesLeft = 0;
     searchPtr->segPtr = NULL;
-    return false;
+    return 0;
 }
 
 /*
@@ -3252,7 +3252,7 @@ TkBTreePrevTag(
  *----------------------------------------------------------------------
  */
 
-bool
+int
 TkBTreeCharTagged(
     const TkTextIndex *indexPtr,/* Indicates a character position at which to
 				 * check for a tag. */
@@ -3262,8 +3262,7 @@ TkBTreeCharTagged(
     TkTextLine *siblingLinePtr;
     TkTextSegment *segPtr;
     TkTextSegment *toggleSegPtr;
-    int toggles;
-	Tcl_Size index;
+    int toggles, index;
 
     /*
      * Check for toggles for the tag in indexPtr's line but before indexPtr.
@@ -3273,7 +3272,7 @@ TkBTreeCharTagged(
 
     toggleSegPtr = NULL;
     for (index = 0, segPtr = indexPtr->linePtr->segPtr;
-	    (index + segPtr->size) <= indexPtr->byteIndex;
+	    (index + (int)segPtr->size) <= indexPtr->byteIndex;
 	    index += segPtr->size, segPtr = segPtr->nextPtr) {
 	if (((segPtr->typePtr == &tkTextToggleOnType)
 		|| (segPtr->typePtr == &tkTextToggleOffType))
@@ -3337,7 +3336,7 @@ TkBTreeCharTagged(
      * point.
      */
 
-    return (toggles & 1) != 0;
+    return toggles & 1;
 }
 
 /*
@@ -3377,14 +3376,14 @@ TkBTreeGetTags(
     TkTextLine *siblingLinePtr;
     TkTextSegment *segPtr;
     TkTextLine *linePtr;
-    Tcl_Size src, dst, index;
+    int src, dst, index;
     TagInfo tagInfo;
 #define NUM_TAG_INFOS 10
 
     tagInfo.numTags = 0;
     tagInfo.arraySize = NUM_TAG_INFOS;
-    tagInfo.tagPtrs = (TkTextTag **)Tcl_Alloc(NUM_TAG_INFOS * sizeof(TkTextTag *));
-    tagInfo.counts = (int *)Tcl_Alloc(NUM_TAG_INFOS * sizeof(int));
+    tagInfo.tagPtrs = (TkTextTag **)ckalloc(NUM_TAG_INFOS * sizeof(TkTextTag *));
+    tagInfo.counts = (int *)ckalloc(NUM_TAG_INFOS * sizeof(int));
 
     /*
      * Record tag toggles within the line of indexPtr but preceding indexPtr.
@@ -3393,7 +3392,7 @@ TkBTreeGetTags(
     linePtr = indexPtr->linePtr;
     index = 0;
     segPtr = linePtr->segPtr;
-    while ((index + segPtr->size) <= indexPtr->byteIndex) {
+    while ((index + (int)segPtr->size) <= indexPtr->byteIndex) {
 	if ((segPtr->typePtr == &tkTextToggleOnType)
 		|| (segPtr->typePtr == &tkTextToggleOffType)) {
 	    IncCount(segPtr->body.toggle.tagPtr, 1, &tagInfo);
@@ -3469,9 +3468,9 @@ TkBTreeGetTags(
 	}
     }
     *numTagsPtr = dst;
-    Tcl_Free(tagInfo.counts);
+    ckfree(tagInfo.counts);
     if (dst == 0) {
-	Tcl_Free(tagInfo.tagPtrs);
+	ckfree(tagInfo.tagPtrs);
 	return NULL;
     }
     return tagInfo.tagPtrs;
@@ -3525,15 +3524,15 @@ TkTextIsElided(
     TkTextElideInfo *infoPtr;
     TkTextLine *linePtr;
     bool elide;
-    Tcl_Size index;
+    int index;
 
     if (elideInfo == NULL) {
-	infoPtr = (TkTextElideInfo *)Tcl_Alloc(sizeof(TkTextElideInfo));
+	infoPtr = (TkTextElideInfo *)ckalloc(sizeof(TkTextElideInfo));
     } else {
 	infoPtr = elideInfo;
     }
 
-    infoPtr->elide = false;		/* If nobody says otherwise, it's visible. */
+    infoPtr->elide = 0;		/* If nobody says otherwise, it's visible. */
     infoPtr->tagCnts = infoPtr->deftagCnts;
     infoPtr->tagPtrs = infoPtr->deftagPtrs;
     infoPtr->numTags = textPtr->sharedTextPtr->numTags;
@@ -3543,8 +3542,8 @@ TkTextIsElided(
      */
 
     if (LOTSA_TAGS < infoPtr->numTags) {
-	infoPtr->tagCnts = (int *)Tcl_Alloc(sizeof(int) * infoPtr->numTags);
-	infoPtr->tagPtrs = (TkTextTag **)Tcl_Alloc(sizeof(TkTextTag *) * infoPtr->numTags);
+	infoPtr->tagCnts = (int *)ckalloc(sizeof(int) * infoPtr->numTags);
+	infoPtr->tagPtrs = (TkTextTag **)ckalloc(sizeof(TkTextTag *) * infoPtr->numTags);
     }
 
     for (i=0; i<infoPtr->numTags; i++) {
@@ -3558,7 +3557,7 @@ TkTextIsElided(
     index = 0;
     linePtr = indexPtr->linePtr;
     segPtr = linePtr->segPtr;
-    while ((index + segPtr->size) <= indexPtr->byteIndex) {
+    while ((index + (int)segPtr->size) <= indexPtr->byteIndex) {
 	if ((segPtr->typePtr == &tkTextToggleOnType)
 		|| (segPtr->typePtr == &tkTextToggleOffType)) {
 	    tagPtr = segPtr->body.toggle.tagPtr;
@@ -3655,15 +3654,15 @@ TkTextIsElided(
 	}
     }
 
-    elide = infoPtr->elide;
+    elide = infoPtr->elide != 0;
 
     if (elideInfo == NULL) {
 	if (LOTSA_TAGS < infoPtr->numTags) {
-	    Tcl_Free(infoPtr->tagCnts);
-	    Tcl_Free(infoPtr->tagPtrs);
+	    ckfree(infoPtr->tagCnts);
+	    ckfree(infoPtr->tagPtrs);
 	}
 
-	Tcl_Free(infoPtr);
+	ckfree(infoPtr);
     }
 
     return elide;
@@ -3692,8 +3691,8 @@ TkTextFreeElideInfo(
 				 * structure. */
 {
     if (LOTSA_TAGS < elideInfo->numTags) {
-	Tcl_Free(elideInfo->tagCnts);
-	Tcl_Free(elideInfo->tagPtrs);
+	ckfree(elideInfo->tagCnts);
+	ckfree(elideInfo->tagPtrs);
     }
 }
 
@@ -3719,12 +3718,12 @@ TkTextFreeElideInfo(
 static void
 IncCount(
     TkTextTag *tagPtr,		/* Handle for tag. */
-    Tcl_Size inc,			/* Amount by which to increment tag count. */
+    int inc,			/* Amount by which to increment tag count. */
     TagInfo *tagInfoPtr)	/* Holds cumulative information about tags;
 				 * increment count here. */
 {
     TkTextTag **tagPtrPtr;
-    Tcl_Size count;
+    int count;
 
     for (tagPtrPtr = tagInfoPtr->tagPtrs, count = tagInfoPtr->numTags;
 	    count > 0; tagPtrPtr++, count--) {
@@ -3744,15 +3743,15 @@ IncCount(
 	int *newCounts, newSize;
 
 	newSize = 2 * tagInfoPtr->arraySize;
-	newTags = (TkTextTag **)Tcl_Alloc(newSize * sizeof(TkTextTag *));
+	newTags = (TkTextTag **)ckalloc(newSize * sizeof(TkTextTag *));
 	memcpy(newTags, tagInfoPtr->tagPtrs,
 		tagInfoPtr->arraySize * sizeof(TkTextTag *));
-	Tcl_Free(tagInfoPtr->tagPtrs);
+	ckfree(tagInfoPtr->tagPtrs);
 	tagInfoPtr->tagPtrs = newTags;
-	newCounts = (int *)Tcl_Alloc(newSize * sizeof(int));
+	newCounts = (int *)ckalloc(newSize * sizeof(int));
 	memcpy(newCounts, tagInfoPtr->counts,
 		tagInfoPtr->arraySize * sizeof(int));
-	Tcl_Free(tagInfoPtr->counts);
+	ckfree(tagInfoPtr->counts);
 	tagInfoPtr->counts = newCounts;
 	tagInfoPtr->arraySize = newSize;
     }
@@ -3804,7 +3803,7 @@ TkBTreeCheck(
 	nodePtr = tagPtr->tagRootPtr;
 	if (nodePtr == NULL) {
 	    if (tagPtr->toggleCount != 0) {
-		Tcl_Panic("TkBTreeCheck found \"%s\" with toggles (%" TCL_Z_MODIFIER "d) but no root",
+		Tcl_Panic("TkBTreeCheck found \"%s\" with toggles (%" TCL_SIZE_MODIFIER "d) but no root",
 			tagPtr->name, tagPtr->toggleCount);
 	    }
 	    continue;		/* No ranges for the tag. */
@@ -3812,7 +3811,7 @@ TkBTreeCheck(
 	    Tcl_Panic("TkBTreeCheck found root for \"%s\" with no toggles",
 		    tagPtr->name);
 	} else if (tagPtr->toggleCount & 1) {
-	    Tcl_Panic("TkBTreeCheck found odd toggle count for \"%s\" (%" TCL_Z_MODIFIER "d)",
+	    Tcl_Panic("TkBTreeCheck found odd toggle count for \"%s\" (%" TCL_SIZE_MODIFIER "d)",
 		    tagPtr->name, tagPtr->toggleCount);
 	}
 	for (summaryPtr = nodePtr->summaryPtr; summaryPtr != NULL;
@@ -3846,7 +3845,7 @@ TkBTreeCheck(
 	    }
 	}
 	if (count != tagPtr->toggleCount) {
-	    Tcl_Panic("TkBTreeCheck toggleCount (%" TCL_Z_MODIFIER "d) wrong for \"%s\" should be (%" TCL_Z_MODIFIER "d)",
+	    Tcl_Panic("TkBTreeCheck toggleCount (%" TCL_SIZE_MODIFIER "d) wrong for \"%s\" should be (%" TCL_SIZE_MODIFIER "d)",
 		    tagPtr->toggleCount, tagPtr->name, count);
 	}
     }
@@ -3894,8 +3893,8 @@ TkBTreeCheck(
 	Tcl_Panic("TkBTreeCheck: last line has too many segments");
     }
     if (segPtr->size != 1) {
-	Tcl_Panic("TkBTreeCheck: last line has wrong # characters: % " TCL_Z_MODIFIER "d",
-		segPtr->size);
+	Tcl_Panic("TkBTreeCheck: last line has wrong # characters: %d",
+		(int)segPtr->size);
     }
     if ((segPtr->body.chars[0] != '\n') || (segPtr->body.chars[1] != 0)) {
 	Tcl_Panic("TkBTreeCheck: last line had bad value: %s",
@@ -3953,7 +3952,7 @@ CheckNodeConsistency(
     numChildren = 0;
     numLines = 0;
     if (references > PIXEL_CLIENTS) {
-	numPixels = (int *)Tcl_Alloc(sizeof(int) * references);
+	numPixels = (int *)ckalloc(sizeof(int) * references);
     } else {
 	numPixels = pixels;
     }
@@ -3999,7 +3998,7 @@ CheckNodeConsistency(
 		Tcl_Panic("CheckNodeConsistency: node doesn't point to parent");
 	    }
 	    if (childNodePtr->level != (nodePtr->level-1)) {
-		Tcl_Panic("CheckNodeConsistency: level mismatch (%" TCL_Z_MODIFIER "d %" TCL_Z_MODIFIER "d)",
+		Tcl_Panic("CheckNodeConsistency: level mismatch (%" TCL_SIZE_MODIFIER "d %" TCL_SIZE_MODIFIER "d)",
 			nodePtr->level, childNodePtr->level);
 	    }
 	    CheckNodeConsistency(childNodePtr, references);
@@ -4042,7 +4041,7 @@ CheckNodeConsistency(
 	}
     }
     if (references > PIXEL_CLIENTS) {
-	Tcl_Free(numPixels);
+	ckfree(numPixels);
     }
 
     for (summaryPtr = nodePtr->summaryPtr; summaryPtr != NULL;
@@ -4080,7 +4079,7 @@ CheckNodeConsistency(
 	    }
 	}
 	if (toggleCount != summaryPtr->toggleCount) {
-	    Tcl_Panic("CheckNodeConsistency: mismatch in toggleCount (%" TCL_Z_MODIFIER "d %" TCL_Z_MODIFIER "d)",
+	    Tcl_Panic("CheckNodeConsistency: mismatch in toggleCount (%" TCL_SIZE_MODIFIER "d %" TCL_SIZE_MODIFIER "d)",
 		    toggleCount, summaryPtr->toggleCount);
 	}
 	for (summaryPtr2 = summaryPtr->nextPtr; summaryPtr2 != NULL;
@@ -4134,14 +4133,14 @@ Rebalance(
 	 */
 
 	if (nodePtr->numChildren > MAX_CHILDREN) {
-	    while (true) {
+	    while (1) {
 		/*
 		 * If the node being split is the root node, then make a new
 		 * root node above it first.
 		 */
 
 		if (nodePtr->parentPtr == NULL) {
-		    newPtr = (Node *)Tcl_Alloc(sizeof(Node));
+		    newPtr = (Node *)ckalloc(sizeof(Node));
 		    newPtr->parentPtr = NULL;
 		    newPtr->nextPtr = NULL;
 		    newPtr->summaryPtr = NULL;
@@ -4150,16 +4149,16 @@ Rebalance(
 		    newPtr->numChildren = 1;
 		    newPtr->numLines = nodePtr->numLines;
 		    newPtr->numPixels = (int *)
-			    Tcl_Alloc(sizeof(int) * treePtr->pixelReferences);
+			    ckalloc(sizeof(int) * treePtr->pixelReferences);
 		    for (i=0; i<treePtr->pixelReferences; i++) {
 			newPtr->numPixels[i] = nodePtr->numPixels[i];
 		    }
 		    RecomputeNodeCounts(treePtr, newPtr);
 		    treePtr->rootPtr = newPtr;
 		}
-		newPtr = (Node *)Tcl_Alloc(sizeof(Node));
+		newPtr = (Node *)ckalloc(sizeof(Node));
 		newPtr->numPixels = (int *)
-			Tcl_Alloc(sizeof(int) * treePtr->pixelReferences);
+			ckalloc(sizeof(int) * treePtr->pixelReferences);
 		for (i=0; i<treePtr->pixelReferences; i++) {
 		    newPtr->numPixels[i] = 0;
 		}
@@ -4215,8 +4214,8 @@ Rebalance(
 		    treePtr->rootPtr = nodePtr->children.nodePtr;
 		    treePtr->rootPtr->parentPtr = NULL;
 		    DeleteSummaries(nodePtr->summaryPtr);
-		    Tcl_Free(nodePtr->numPixels);
-		    Tcl_Free(nodePtr);
+		    ckfree(nodePtr->numPixels);
+		    ckfree(nodePtr);
 		}
 		return;
 	    }
@@ -4301,8 +4300,8 @@ Rebalance(
 		nodePtr->nextPtr = otherPtr->nextPtr;
 		nodePtr->parentPtr->numChildren--;
 		DeleteSummaries(otherPtr->summaryPtr);
-		Tcl_Free(otherPtr->numPixels);
-		Tcl_Free(otherPtr);
+		ckfree(otherPtr->numPixels);
+		ckfree(otherPtr);
 		continue;
 	    }
 
@@ -4400,7 +4399,7 @@ RecomputeNodeCounts(
 		for (summaryPtr = nodePtr->summaryPtr; ;
 			summaryPtr = summaryPtr->nextPtr) {
 		    if (summaryPtr == NULL) {
-			summaryPtr = (Summary *)Tcl_Alloc(sizeof(Summary));
+			summaryPtr = (Summary *)ckalloc(sizeof(Summary));
 			summaryPtr->tagPtr = tagPtr;
 			summaryPtr->toggleCount = 1;
 			summaryPtr->nextPtr = nodePtr->summaryPtr;
@@ -4428,7 +4427,7 @@ RecomputeNodeCounts(
 		for (summaryPtr = nodePtr->summaryPtr; ;
 			summaryPtr = summaryPtr->nextPtr) {
 		    if (summaryPtr == NULL) {
-			summaryPtr = (Summary *)Tcl_Alloc(sizeof(Summary));
+			summaryPtr = (Summary *)ckalloc(sizeof(Summary));
 			summaryPtr->tagPtr = summaryPtr2->tagPtr;
 			summaryPtr->toggleCount = summaryPtr2->toggleCount;
 			summaryPtr->nextPtr = nodePtr->summaryPtr;
@@ -4477,11 +4476,11 @@ RecomputeNodeCounts(
 	}
 	if (summaryPtr2 != NULL) {
 	    summaryPtr2->nextPtr = summaryPtr->nextPtr;
-	    Tcl_Free(summaryPtr);
+	    ckfree(summaryPtr);
 	    summaryPtr = summaryPtr2->nextPtr;
 	} else {
 	    nodePtr->summaryPtr = summaryPtr->nextPtr;
-	    Tcl_Free(summaryPtr);
+	    ckfree(summaryPtr);
 	    summaryPtr = nodePtr->summaryPtr;
 	}
     }
@@ -4506,13 +4505,13 @@ RecomputeNodeCounts(
  *----------------------------------------------------------------------
  */
 
-Tcl_Size
+int
 TkBTreeNumLines(
     TkTextBTree tree,		/* Information about tree. */
     const TkText *textPtr)	/* Relative to this client of the B-tree. */
 {
     BTree *treePtr = (BTree *) tree;
-    Tcl_Size count;
+    int count;
 
     if (textPtr != NULL && textPtr->end != NULL) {
 	count = TkBTreeLinesTo(NULL, textPtr->end);
@@ -4581,8 +4580,8 @@ CharSplitProc(
 {
     TkTextSegment *newPtr1, *newPtr2;
 
-    newPtr1 = (TkTextSegment *)Tcl_Alloc(CSEG_SIZE(index));
-    newPtr2 = (TkTextSegment *)Tcl_Alloc(CSEG_SIZE(segPtr->size - index));
+    newPtr1 = (TkTextSegment *)ckalloc(CSEG_SIZE(index));
+    newPtr2 = (TkTextSegment *)ckalloc(CSEG_SIZE(segPtr->size - index));
     newPtr1->typePtr = &tkTextCharType;
     newPtr1->nextPtr = newPtr2;
     newPtr1->size = index;
@@ -4593,7 +4592,7 @@ CharSplitProc(
     newPtr2->size = segPtr->size - index;
     memcpy(newPtr2->body.chars, segPtr->body.chars + index, newPtr2->size);
     newPtr2->body.chars[newPtr2->size] = 0;
-    Tcl_Free(segPtr);
+    ckfree(segPtr);
     return newPtr1;
 }
 
@@ -4627,15 +4626,15 @@ CharCleanupProc(
     if ((segPtr2 == NULL) || (segPtr2->typePtr != &tkTextCharType)) {
 	return segPtr;
     }
-    newPtr = (TkTextSegment *)Tcl_Alloc(CSEG_SIZE(segPtr->size + segPtr2->size));
+    newPtr = (TkTextSegment *)ckalloc(CSEG_SIZE(segPtr->size + segPtr2->size));
     newPtr->typePtr = &tkTextCharType;
     newPtr->nextPtr = segPtr2->nextPtr;
     newPtr->size = segPtr->size + segPtr2->size;
     memcpy(newPtr->body.chars, segPtr->body.chars, segPtr->size);
     memcpy(newPtr->body.chars + segPtr->size, segPtr2->body.chars, segPtr2->size);
     newPtr->body.chars[newPtr->size] = 0;
-    Tcl_Free(segPtr);
-    Tcl_Free(segPtr2);
+    ckfree(segPtr);
+    ckfree(segPtr2);
     return newPtr;
 }
 
@@ -4663,7 +4662,7 @@ CharDeleteProc(
 				 * deleted, so everything must get cleaned
 				 * up. */
 {
-    Tcl_Free(segPtr);
+    ckfree(segPtr);
     return 0;
 }
 
@@ -4738,7 +4737,7 @@ ToggleDeleteProc(
 				 * up. */
 {
     if (treeGone) {
-	Tcl_Free(segPtr);
+	ckfree(segPtr);
 	return 0;
     }
 
@@ -4753,7 +4752,7 @@ ToggleDeleteProc(
     if (segPtr->body.toggle.inNodeCounts) {
 	ChangeNodeToggleCount(linePtr->parentPtr,
 		segPtr->body.toggle.tagPtr, -1);
-	segPtr->body.toggle.inNodeCounts = false;
+	segPtr->body.toggle.inNodeCounts = 0;
     }
     return 1;
 }
@@ -4805,16 +4804,16 @@ ToggleCleanupProc(
 	    if (segPtr2->body.toggle.tagPtr != segPtr->body.toggle.tagPtr) {
 		continue;
 	    }
-	    counts = (segPtr->body.toggle.inNodeCounts ? 1 : 0)
-		    + (segPtr2->body.toggle.inNodeCounts ? 1 : 0);
+	    counts = segPtr->body.toggle.inNodeCounts
+		    + segPtr2->body.toggle.inNodeCounts;
 	    if (counts != 0) {
 		ChangeNodeToggleCount(linePtr->parentPtr,
 			segPtr->body.toggle.tagPtr, -counts);
 	    }
 	    prevPtr->nextPtr = segPtr2->nextPtr;
-	    Tcl_Free(segPtr2);
+	    ckfree(segPtr2);
 	    segPtr2 = segPtr->nextPtr;
-	    Tcl_Free(segPtr);
+	    ckfree(segPtr);
 	    return segPtr2;
 	}
     }
@@ -4822,7 +4821,7 @@ ToggleCleanupProc(
     if (!segPtr->body.toggle.inNodeCounts) {
 	ChangeNodeToggleCount(linePtr->parentPtr,
 		segPtr->body.toggle.tagPtr, 1);
-	segPtr->body.toggle.inNodeCounts = true;
+	segPtr->body.toggle.inNodeCounts = 1;
     }
     return segPtr;
 }
@@ -4852,7 +4851,7 @@ ToggleLineChangeProc(
     if (segPtr->body.toggle.inNodeCounts) {
 	ChangeNodeToggleCount(linePtr->parentPtr,
 		segPtr->body.toggle.tagPtr, -1);
-	segPtr->body.toggle.inNodeCounts = false;
+	segPtr->body.toggle.inNodeCounts = 0;
     }
 }
 
@@ -4879,7 +4878,7 @@ ToggleCheckProc(
     TkTextLine *linePtr)	/* Line containing segment. */
 {
     Summary *summaryPtr;
-    bool needSummary;
+    int needSummary;
 
     if (segPtr->size != 0) {
 	Tcl_Panic("ToggleCheckProc: segment had non-zero size");

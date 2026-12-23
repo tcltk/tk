@@ -16,7 +16,7 @@ ttk::combobox \- text field with popdown selection list
 .PP
 A \fBttk::combobox\fR combines a text field with a pop-down list of values;
 the user may select the value of the text field from among the
-values in the list. On Wayland the pop-down box is bounded by the toplevel window
+values in the list.
 .SO ttk_widget
 \-class	\-cursor	\-takefocus
 \-style	\-placeholder	\-placeholderforeground
@@ -29,9 +29,6 @@ If set, the widget selection is linked to the X selection.
 .OP \-justify justify Justify
 Specifies how the text is aligned within the widget.
 Must be one of \fBleft\fR, \fBcenter\fR, or \fBright\fR.
-.OP \-locale locale Locale
-The locale which is used for determining word and character
-boundaries within the text. The default is "C".
 .OP \-height height Height
 Specifies the height of the pop-down listbox, in rows.
 .OP \-postcommand postCommand PostCommand
@@ -144,12 +141,11 @@ Can only be changed when using non-native and non-graphical themes.
 .br
 \fB\-selectbackground\fP \fIcolor\fP
 .RS
-Text entry select background.  If empty, the selected text has no distinct
-background.
+Text entry select background.
 .RE
 \fB\-selectforeground\fP \fIcolor\fP
 .RS
-Text entry select foreground.  If empty, the \fB\-foreground\fP color is used.
+Text entry select foreground.
 .RE
 .PP
 The \fBttk::combobox\fP popdown listbox cannot be configured using

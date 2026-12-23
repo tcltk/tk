@@ -15,6 +15,19 @@
 #include "tkInt.h"
 #include "tkUnixInt.h"
 
+/*
+ * Based extensively on the tktray extension package. Here we are removing
+ * non-essential parts of tktray.
+ */
+
+#include <time.h>
+#include <string.h>
+#include <stdio.h>
+
+#include <X11/X.h>
+#include <X11/Xutil.h>
+#include <X11/Xatom.h>
+
 /* XEmbed definitions
  * See http://www.freedesktop.org/wiki/Standards_2fxembed_2dspec
  * */
@@ -170,13 +183,13 @@ typedef struct {
 
     int flags; /* ICON_FLAG_ - see defines above */
     int msgid; /* Last balloon message ID */
-    bool useShapeExt;
+    int useShapeExt;
 
     int x,y,width,height;
     int imageWidth, imageHeight;
     int requestedWidth, requestedHeight;
-    bool visible; /* whether XEMBED_MAPPED should be set */
-    bool docked;	 /* whether an icon should be docked */
+    int visible; /* whether XEMBED_MAPPED should be set */
+    int docked;	 /* whether an icon should be docked */
     Tcl_Obj *imageObj; /* option: -image */
     Tcl_Obj *classObj; /* option: -class */
 } DockIcon;
@@ -185,8 +198,8 @@ typedef struct {
  * Forward declarations for procedures defined in this file.
  */
 
-static Tcl_ObjCmdProc2 TrayIconCreateCmd;
-static Tcl_ObjCmdProc2 TrayIconObjectCmd;
+static Tcl_ObjCmdProc TrayIconCreateCmd;
+static Tcl_ObjCmdProc TrayIconObjectCmd;
 static int TrayIconConfigureMethod(DockIcon *icon, Tcl_Interp *interp,
 	Tcl_Size objc, Tcl_Obj *const objv[], int addflags);
 static int PostBalloon(DockIcon* icon, const char *utf8msg,
@@ -235,7 +248,7 @@ static int
 TrayIconObjectCmd(
     void *cd,
     Tcl_Interp *interp,
-    Tcl_Size objc,
+    int objc,
     Tcl_Obj *const objv[])
 {
     DockIcon *icon = (DockIcon*)cd;
@@ -663,13 +676,13 @@ Tk_OptionSpec IconOptionSpec[] = {
 	"TrayIcon", offsetof(DockIcon, classObj), TCL_INDEX_NONE,
 	0, NULL, ICON_CONF_CLASS},
     {TK_OPTION_BOOLEAN,"-docked","docked","Docked",
-	"1", TCL_INDEX_NONE, offsetof(DockIcon, docked), TK_OPTION_VAR(bool), NULL,
+	"1", TCL_INDEX_NONE, offsetof(DockIcon, docked), 0, NULL,
 	ICON_CONF_XEMBED | ICON_CONF_REDISPLAY},
     {TK_OPTION_BOOLEAN,"-shape","shape","Shape",
-	"0", TCL_INDEX_NONE, offsetof(DockIcon, useShapeExt), TK_OPTION_VAR(bool), NULL,
+	"0", TCL_INDEX_NONE, offsetof(DockIcon, useShapeExt), 0, NULL,
 	ICON_CONF_IMAGE | ICON_CONF_REDISPLAY},
     {TK_OPTION_BOOLEAN,"-visible","visible","Visible",
-	"1", TCL_INDEX_NONE, offsetof(DockIcon, visible), TK_OPTION_VAR(bool), NULL,
+	"1", TCL_INDEX_NONE, offsetof(DockIcon, visible), 0, NULL,
 	ICON_CONF_XEMBED | ICON_CONF_REDISPLAY},
     {TK_OPTION_END, NULL, NULL, NULL, NULL, 0, 0, 0, 0, 0}
 };
@@ -1584,13 +1597,13 @@ static int
 TrayIconCreateCmd(
     void *cd,
     Tcl_Interp *interp,
-    Tcl_Size objc,
+    int objc,
     Tcl_Obj *const objv[])
 {
     Tk_Window mainWindow = (Tk_Window)cd;
     DockIcon *icon;
 
-    icon = (DockIcon*)Tcl_AttemptAlloc(sizeof(DockIcon));
+    icon = (DockIcon*)attemptckalloc(sizeof(DockIcon));
     if (!icon) {
 	Tcl_SetObjResult(interp, Tcl_NewStringObj("running out of memory", TCL_INDEX_NONE));
 	goto handleErrors;
@@ -1656,7 +1669,7 @@ TrayIconCreateCmd(
 	}
     }
 
-    icon->widgetCmd = Tcl_CreateObjCommand2(interp, Tcl_GetString(objv[1]),
+    icon->widgetCmd = Tcl_CreateObjCommand(interp, Tcl_GetString(objv[1]),
 	    TrayIconObjectCmd, icon, TrayIconDeleteProc);
 
     /* Sometimes a command just can't be created... */
@@ -1678,7 +1691,7 @@ handleErrors:
 	    /* Resources will be freed by DestroyNotify handler */
 	    Tk_DestroyWindow(icon->tkwin);
 	}
-	Tcl_Free(icon);
+	ckfree(icon);
     }
     return TCL_ERROR;
 }
@@ -1703,7 +1716,7 @@ int
 Tktray_Init(
     Tcl_Interp *interp)
 {
-    Tcl_CreateObjCommand2(interp, "::tk::systray::_systray",
+    Tcl_CreateObjCommand(interp, "::tk::systray::_systray",
 	    TrayIconCreateCmd, Tk_MainWindow(interp), NULL);
     return TCL_OK;
 }

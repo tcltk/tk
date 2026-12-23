@@ -80,7 +80,7 @@ static const Tk_ConfigSpec configSpecs[] = {
 	TK_CONFIG_NULL_OK, &dashOption},
     {TK_CONFIG_PIXELS, "-dashoffset", NULL, NULL,
 	"0", offsetof(RectOvalItem, outline.offsetObj),
-	TK_CONFIG_OBJS|TK_OPTION_NEG_OK, NULL},
+	TK_CONFIG_OBJS, NULL},
     {TK_CONFIG_CUSTOM, "-disableddash", NULL, NULL,
 	NULL, offsetof(RectOvalItem, outline.disabledDash),
 	TK_CONFIG_NULL_OK, &dashOption},
@@ -699,24 +699,22 @@ ComputeRectOvalBbox(
      * lower ones.
      */
 
-    dtmp = TkCanvClampCoord(rectOvalPtr->bbox[0]);
-    tmp = (int) ((dtmp >= 0) ? dtmp + .5 : dtmp - .5);
+    tmp = (int) ((rectOvalPtr->bbox[0] >= 0) ? rectOvalPtr->bbox[0] + .5
+	    : rectOvalPtr->bbox[0] - .5);
     rectOvalPtr->header.x1 = tmp - bloat;
-    dtmp = TkCanvClampCoord(rectOvalPtr->bbox[1]);
-    tmp = (int) ((dtmp >= 0) ? dtmp + .5 : dtmp - .5);
+    tmp = (int) ((rectOvalPtr->bbox[1] >= 0) ? rectOvalPtr->bbox[1] + .5
+	    : rectOvalPtr->bbox[1] - .5);
     rectOvalPtr->header.y1 = tmp - bloat;
     dtmp = rectOvalPtr->bbox[2];
     if (dtmp < (rectOvalPtr->bbox[0] + 1)) {
 	dtmp = rectOvalPtr->bbox[0] + 1;
     }
-    dtmp = TkCanvClampCoord(dtmp);
     tmp = (int) ((dtmp >= 0) ? dtmp + .5 : dtmp - .5);
     rectOvalPtr->header.x2 = tmp + bloat;
     dtmp = rectOvalPtr->bbox[3];
     if (dtmp < (rectOvalPtr->bbox[1] + 1)) {
 	dtmp = rectOvalPtr->bbox[1] + 1;
     }
-    dtmp = TkCanvClampCoord(dtmp);
     tmp = (int) ((dtmp >= 0) ? dtmp + .5 : dtmp - .5);
     rectOvalPtr->header.y2 = tmp + bloat;
 }
@@ -1116,7 +1114,7 @@ OvalToPoint(
 {
     RectOvalItem *ovalPtr = (RectOvalItem *) itemPtr;
     double width;
-    bool filled;
+    int filled;
     Tk_State state = itemPtr->state;
 
     if (state == TK_STATE_NULL) {
@@ -1138,7 +1136,7 @@ OvalToPoint(
     filled = ovalPtr->fillGC != NULL;
     if (ovalPtr->outline.gc == NULL) {
 	width = 0.0;
-	filled = true;
+	filled = 1;
     }
     return TkOvalToPoint(ovalPtr->bbox, width, filled, pointPtr);
 }

@@ -172,7 +172,7 @@ int
 Tk_GrabObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     int globalGrab;
@@ -685,8 +685,8 @@ ReleaseButtonGrab(
  *	when there is none.
  *
  * Results:
- *	If the return value is true it means the event should be processed (event
- *	handlers should be invoked). If the return value is false it means the
+ *	If the return value is 1 it means the event should be processed (event
+ *	handlers should be invoked). If the return value is 0 it means the
  *	event should be ignored in order to make grabs work correctly. In some
  *	cases this function modifies the event.
  *
@@ -699,7 +699,7 @@ ReleaseButtonGrab(
  *----------------------------------------------------------------------
  */
 
-bool
+int
 TkPointerEvent(
     XEvent *eventPtr,	/* Pointer to the event. */
     TkWindow *winPtr)		/* Tk's information for window where event was
@@ -708,9 +708,9 @@ TkPointerEvent(
     TkWindow *winPtr2;
     TkDisplay *dispPtr = winPtr->dispPtr;
     unsigned long serial;
-    bool outsideGrabTree = false;
-    bool ancestorOfGrab = false;
-    bool appGrabbed = false;	/* Non-zero means event is being reported to
+    int outsideGrabTree = 0;
+    int ancestorOfGrab = 0;
+    int appGrabbed = 0;		/* Non-zero means event is being reported to
 				 * an application that is affected by the
 				 * grab. */
 
@@ -720,16 +720,16 @@ TkPointerEvent(
 
     switch (TkGrabState(winPtr)) {
     case TK_GRAB_IN_TREE:
-	appGrabbed = true;
+	appGrabbed = 1;
 	break;
     case TK_GRAB_ANCESTOR:
-	appGrabbed = true;
-	outsideGrabTree = true;
-	ancestorOfGrab = true;
+	appGrabbed = 1;
+	outsideGrabTree = 1;
+	ancestorOfGrab = 1;
 	break;
     case TK_GRAB_EXCLUDED:
-	appGrabbed = true;
-	outsideGrabTree = true;
+	appGrabbed = 1;
+	outsideGrabTree = 1;
 	break;
     }
 
@@ -767,11 +767,11 @@ TkPointerEvent(
 		&& (eventPtr->xcrossing.send_event != GENERATED_GRAB_EVENT_MAGIC)) {
 	    if (outsideGrabTree && appGrabbed) {
 		if (!ancestorOfGrab) {
-		    return false;
+		    return 0;
 		}
 		switch (eventPtr->xcrossing.detail) {
 		case NotifyInferior:
-		    return false;
+		    return 0;
 		case NotifyAncestor:
 		    eventPtr->xcrossing.detail = NotifyVirtual;
 		    break;
@@ -789,10 +789,10 @@ TkPointerEvent(
 
 	    if ((dispPtr->buttonWinPtr != NULL)
 		    && (winPtr != dispPtr->buttonWinPtr)) {
-		return false;
+		return 0;
 	    }
 	}
-	return true;
+	return 1;
     }
 
     if ((eventPtr->type == MotionNotify) && !appGrabbed) {
@@ -806,7 +806,7 @@ TkPointerEvent(
     }
 
     if (!appGrabbed) {
-	return true;
+	return 1;
     }
 
     /*
@@ -833,7 +833,7 @@ TkPointerEvent(
 	if (winPtr2 != winPtr) {
 	    TkChangeEventWindow(eventPtr, winPtr2);
 	    Tk_QueueWindowEvent(eventPtr, TCL_QUEUE_HEAD);
-	    return false;
+	    return 0;
 	}
 
 	/*
@@ -842,7 +842,7 @@ TkPointerEvent(
 	 */
 
 	TkDoWarpWrtWin(dispPtr);
-	return true;
+	return 1;
     }
 
     /*
@@ -889,7 +889,7 @@ TkPointerEvent(
 		if (outsideGrabTree) {
 		    TkChangeEventWindow(eventPtr, dispPtr->grabWinPtr);
 		    Tk_QueueWindowEvent(eventPtr, TCL_QUEUE_HEAD);
-		    return false;					/* Note 2. */
+		    return 0;					/* Note 2. */
 		}
 		if (!(dispPtr->grabFlags & GRAB_GLOBAL)) {	/* Note 6. */
 		    serial = NextRequest(dispPtr->display);
@@ -909,7 +909,7 @@ TkPointerEvent(
 		    }
 		}
 		dispPtr->buttonWinPtr = winPtr;
-		return true;
+		return 1;
 	    }
 	} else {
 	    if (eventPtr->xbutton.button != AnyButton &&
@@ -921,11 +921,11 @@ TkPointerEvent(
 	if (winPtr2 != winPtr) {
 	    TkChangeEventWindow(eventPtr, winPtr2);
 	    Tk_QueueWindowEvent(eventPtr, TCL_QUEUE_HEAD);
-	    return false;						/* Note 3. */
+	    return 0;						/* Note 3. */
 	}
     }
 
-    return true;
+    return 1;
 }
 
 /*
@@ -1089,7 +1089,7 @@ TkInOutEvents(
 	 * SourcePtr is an inferior of destPtr.
 	 */
 
-	if (leaveType != 0 && (sourcePtr != NULL)) {
+	if (leaveType != 0) {
 	    QUEUE(sourcePtr, leaveType, NotifyAncestor);
 	    for (winPtr = sourcePtr->parentPtr, i = upLevels-1; i > 0;
 		    winPtr = winPtr->parentPtr, i--) {
@@ -1378,7 +1378,7 @@ QueueGrabWindowChange(
 {
     NewGrabWinEvent *grabEvPtr;
 
-    grabEvPtr = (NewGrabWinEvent *)Tcl_Alloc(sizeof(NewGrabWinEvent));
+    grabEvPtr = (NewGrabWinEvent *)ckalloc(sizeof(NewGrabWinEvent));
     grabEvPtr->header.proc = GrabWinEventProc;
     grabEvPtr->dispPtr = dispPtr;
     if (grabWinPtr == NULL) {

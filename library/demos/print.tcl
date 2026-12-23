@@ -51,9 +51,7 @@ eFy1MFd3bcQHJEQdlddkP5E1Cf9yXfbaV2d9RBAAOw==
 # display's DPI scaling level.  Since the zooom factor must be an integer,
 # the copy will only be effectively magnified if $tk::scalingPct >= 200.
 image create photo logo2
-set zoomFactor [expr {$tk::scalingPct / 100}]
-if {$zoomFactor == 0} { set zoomFactor 1 }
-logo2 copy logo -zoom $zoomFactor
+logo2 copy logo -zoom [expr {$tk::scalingPct / 100}]
 
 set c [canvas $w.m.c -bg white]
 pack $c -fill both -expand yes -fill both -side left
@@ -88,23 +86,6 @@ pack [button $w.f.c -text "Print Canvas" -command [list tk print $w.m.c]] \
 	-side left -anchor w -padx 3p
 pack [button $w.f.t -text "Print Text" -command [list tk print $w.m.t]] \
 	-side right -anchor e -padx 3p
-
-if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
-    set f [frame $w.style]
-    foreach {value text} {
-	1 "Desktop Dialog"
-	0 "Tk Dialog"
-    } {
-	radiobutton $f.r$value -text $text -value $value \
-		-variable tk_useNativeDialogs
-	pack $f.r$value -side left -padx 3p
-    }
-    pack $f -side bottom -anchor c
-
-    # This binding ensures that we don't run the rest of the demos
-    # with Tk dialogs
-    bind $f <Destroy> {set tk_useNativeDialogs 1}
-}
 
 pack $w.f -side bottom -fill x
 pack $w.m -expand yes -fill both -side top

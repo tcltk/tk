@@ -303,12 +303,12 @@ getFileURL(
 		    callbackInfo->cmdObj, &objc, &objv);
 
 	    if (result == TCL_OK && objc) {
-		tmpv = (Tcl_Obj **)Tcl_Alloc(sizeof(Tcl_Obj *) * (objc + 2));
+		tmpv = (Tcl_Obj **)ckalloc(sizeof(Tcl_Obj *) * (objc + 2));
 		memcpy(tmpv, objv, sizeof(Tcl_Obj *) * objc);
 		tmpv[objc] = resultObj;
 		TkBackgroundEvalObjv(callbackInfo->interp, objc + 1, tmpv,
 			TCL_EVAL_GLOBAL);
-		Tcl_Free(tmpv);
+		ckfree(tmpv);
 	    }
 	} else {
 	    Tcl_SetObjResult(callbackInfo->interp, resultObj);
@@ -336,12 +336,12 @@ getFileURL(
 		    callbackInfo->cmdObj, &objc, &objv);
 
 	    if (result == TCL_OK && objc) {
-		tmpv = (Tcl_Obj **)Tcl_Alloc(sizeof(Tcl_Obj *) * (objc + 2));
+		tmpv = (Tcl_Obj **)ckalloc(sizeof(Tcl_Obj *) * (objc + 2));
 		memcpy(tmpv, objv, sizeof(Tcl_Obj *) * objc);
 		tmpv[objc] = resultObj;
 		TkBackgroundEvalObjv(callbackInfo->interp, objc + 1, tmpv,
 			TCL_EVAL_GLOBAL);
-		Tcl_Free(tmpv);
+		ckfree(tmpv);
 	    }
 	} else {
 	    Tcl_SetObjResult(callbackInfo->interp, resultObj);
@@ -467,13 +467,13 @@ int
 Tk_ChooseColorObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     int result = TCL_ERROR;
     Tk_Window parent, tkwin = (Tk_Window)clientData;
     const char *title = NULL;
-    Tcl_Size i;
+    int i;
     NSColor *color = nil, *initialColor = nil;
     NSColorPanel *colorPanel;
     NSInteger returnCode, numberOfComponents = 0;
@@ -502,7 +502,7 @@ Tk_ChooseColorObjCmd(
 	    if (colorPtr == NULL) {
 		goto end;
 	    }
-	    initialColor = TkMacOSXGetNSColor(colorPtr->pixel);
+	    initialColor = TkMacOSXGetNSColor(NULL, colorPtr->pixel);
 	    Tk_FreeColor(colorPtr);
 	    break;
 	}
@@ -518,7 +518,7 @@ Tk_ChooseColorObjCmd(
 	}
     }
     colorPanel = [NSColorPanel sharedColorPanel];
-    [colorPanel orderOut:nil];
+    [colorPanel orderOut:NSApp];
     [colorPanel setContinuous:NO];
     [colorPanel setBecomesKeyOnlyIfNeeded:NO];
     [colorPanel setShowsAlpha: NO];
@@ -591,7 +591,7 @@ parseFileFilters(
     filterInfo.fileTypeAllowsAll = [NSMutableArray array];
 
     filterInfo.allowedExtensions = [NSMutableArray array];
-    filterInfo.allowedExtensionsAllowAll = false;
+    filterInfo.allowedExtensionsAllowAll = NO;
 
     if (filterInfo.doFileTypes) {
 	for (FileFilter *filterPtr = fl.filters; filterPtr;
@@ -602,7 +602,7 @@ parseFileFilters(
 	    [name release];
 	    NSMutableArray *clauseextensions = [NSMutableArray array];
 	    NSMutableArray *displayextensions = [NSMutableArray array];
-	    bool allowsAll = false;
+	    bool allowsAll = NO;
 
 	    for (FileFilterClause *clausePtr = filterPtr->clauses; clausePtr;
 		    clausePtr = clausePtr->next) {
@@ -628,8 +628,8 @@ parseFileFilters(
 			 * It is the all pattern (*, .* or *.*)
 			 */
 
-			allowsAll = true;
-			filterInfo.allowedExtensionsAllowAll = true;
+			allowsAll = YES;
+			filterInfo.allowedExtensionsAllowAll = YES;
 			[displayextensions addObject:@"*"];
 		    }
 		}
@@ -722,14 +722,12 @@ int
 Tk_GetOpenFileObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
     char *str;
-    Tcl_Size i;
-    int result = TCL_ERROR;
-    bool haveParentOption = false;
+    int i, result = TCL_ERROR, haveParentOption = 0;
     int index, multiple = 0;
     Tcl_Size len;
     Tcl_Obj *cmdObj = NULL, *typeVariablePtr = NULL, *fileTypesPtr = NULL;
@@ -738,7 +736,7 @@ Tk_GetOpenFileObjCmd(
     NSWindow *parent;
     openpanel =  [NSOpenPanel openPanel];
     NSInteger modalReturnCode = modalError;
-    bool parentIsKey = false;
+    BOOL parentIsKey = NO;
 
     for (i = 1; i < objc; i += 2) {
 	if (Tcl_GetIndexFromObjStruct(interp, objv[i], openOptionStrings,
@@ -788,7 +786,7 @@ Tk_GetOpenFileObjCmd(
 	    if (!tkwin) {
 		goto end;
 	    }
-	    haveParentOption = true;
+	    haveParentOption = 1;
 	    break;
 	case OPEN_TITLE:
 	    str = Tcl_GetStringFromObj(objv[i + 1], &len);
@@ -1013,14 +1011,12 @@ int
 Tk_GetSaveFileObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
     char *str;
-    Tcl_Size i;
-    int result = TCL_ERROR;
-    bool haveParentOption = false;
+    int i, result = TCL_ERROR, haveParentOption = 0;
     int confirmOverwrite = 1;
     int index;
     Tcl_Size len;
@@ -1030,7 +1026,7 @@ Tk_GetSaveFileObjCmd(
     NSWindow *parent;
     savepanel = [NSSavePanel savePanel];
     NSInteger modalReturnCode = modalError;
-    bool parentIsKey = false;
+    BOOL parentIsKey = NO;
 
     for (i = 1; i < objc; i += 2) {
 	if (Tcl_GetIndexFromObjStruct(interp, objv[i], saveOptionStrings,
@@ -1083,7 +1079,7 @@ Tk_GetSaveFileObjCmd(
 		if (!tkwin) {
 		    goto end;
 		}
-		haveParentOption = true;
+		haveParentOption = 1;
 		break;
 	    case SAVE_TITLE:
 		str = Tcl_GetStringFromObj(objv[i + 1], &len);
@@ -1261,23 +1257,21 @@ int
 Tk_ChooseDirectoryObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
     char *str;
-    int result = TCL_ERROR;
-    bool haveParentOption = false;
+    int i, result = TCL_ERROR, haveParentOption = 0;
     int index, mustexist = 0;
     Tcl_Size len;
-    Tcl_Size i;
     Tcl_Obj *cmdObj = NULL;
     NSString *directory = nil;
     NSString *message, *title;
     NSWindow *parent;
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     NSInteger modalReturnCode = modalError;
-    bool parentIsKey = false;
+    BOOL parentIsKey = NO;
 
     for (i = 1; i < objc; i += 2) {
 	if (Tcl_GetIndexFromObjStruct(interp, objv[i], chooseOptionStrings,
@@ -1317,7 +1311,7 @@ Tk_ChooseDirectoryObjCmd(
 	    if (!tkwin) {
 		goto end;
 	    }
-	    haveParentOption = true;
+	    haveParentOption = 1;
 	    break;
 	case CHOOSE_TITLE:
 	    str = Tcl_GetStringFromObj(objv[i + 1], &len);
@@ -1357,7 +1351,7 @@ Tk_ChooseDirectoryObjCmd(
 	parentIsKey = parent && [parent isKeyWindow];
     } else {
 	parent = nil;
-	parentIsKey = false;
+	parentIsKey = False;
     }
     modalReturnCode = showOpenSavePanel(panel, parent, interp, cmdObj, 0);
     if (cmdObj) {
@@ -1413,7 +1407,7 @@ int
 TkMacOSXStandardAboutPanelObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     if (objc > 1) {
@@ -1444,14 +1438,12 @@ int
 Tk_MessageBoxObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
     char *str;
-    Tcl_Size i;
-    int result = TCL_ERROR;
-    bool haveParentOption = false;
+    int i, result = TCL_ERROR, haveParentOption = 0;
     int index, typeIndex, iconIndex, indexDefaultOption = 0;
     int defaultNativeButtonIndex = 1; /* 1, 2, 3: right to left */
     Tcl_Obj *cmdObj = NULL;
@@ -1461,7 +1453,7 @@ Tk_MessageBoxObjCmd(
     NSArray *buttons;
     NSAlert *alert = [NSAlert new];
     NSInteger modalReturnCode = 1;
-    bool parentIsKey = false;
+    BOOL parentIsKey = NO;
 
     iconIndex = ICON_INFO;
     typeIndex = TYPE_OK;
@@ -1515,7 +1507,7 @@ Tk_MessageBoxObjCmd(
 	    if (!tkwin) {
 		goto end;
 	    }
-	    haveParentOption = true;
+	    haveParentOption = 1;
 	    break;
 
 	case ALERT_TITLE:
@@ -1775,12 +1767,12 @@ FontchooserEvent(
 		result = Tcl_ListObjGetElements(fontchooserInterp,
 			fcdPtr->cmdObj, &objc, &objv);
 		if (result == TCL_OK) {
-		    tmpv = (Tcl_Obj **)Tcl_Alloc(sizeof(Tcl_Obj *) * (objc + 2));
+		    tmpv = (Tcl_Obj **)ckalloc(sizeof(Tcl_Obj *) * (objc + 2));
 		    memcpy(tmpv, objv, sizeof(Tcl_Obj *) * objc);
 		    tmpv[objc] = fontObj;
 		    TkBackgroundEvalObjv(fontchooserInterp, objc + 1, tmpv,
 			    TCL_EVAL_GLOBAL);
-		    Tcl_Free(tmpv);
+		    ckfree(tmpv);
 		}
 	    }
 	    Tk_SendVirtualEvent(fcdPtr->parent, "TkFontchooserFontChanged", NULL);
@@ -2095,7 +2087,7 @@ FontchooserHideCmd(
     NSFontPanel *fp = [[NSFontManager sharedFontManager] fontPanel:NO];
 
     if ([fp isVisible]) {
-	[fp orderOut:nil];
+	[fp orderOut:NSApp];
     }
     return TCL_OK;
 }
@@ -2162,7 +2154,7 @@ DeleteFontchooserData(
     if (fcdPtr->cmdObj) {
 	Tcl_DecrRefCount(fcdPtr->cmdObj);
     }
-    Tcl_Free(fcdPtr);
+    ckfree(fcdPtr);
 
     if (fontchooserInterp == interp) {
 	fontchooserInterp = NULL;
@@ -2191,7 +2183,7 @@ TkInitFontchooser(
     Tcl_Interp *interp,
     TCL_UNUSED(void *))
 {
-    FontchooserData *fcdPtr = (FontchooserData *)Tcl_Alloc(sizeof(FontchooserData));
+    FontchooserData *fcdPtr = (FontchooserData *)ckalloc(sizeof(FontchooserData));
 
     bzero(fcdPtr, sizeof(FontchooserData));
     Tcl_SetAssocData(interp, "::tk::fontchooser", DeleteFontchooserData,

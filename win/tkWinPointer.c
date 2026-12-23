@@ -22,11 +22,12 @@
  * Declarations of static variables used in this file.
  */
 
+static TkWindow *keyboardWinPtr = NULL; /* Current keyboard grab window. */
 static Tcl_TimerToken mouseTimer;	/* Handle to the latest mouse timer. */
 static bool mouseTimerSet = false;	/* true if the mouse timer is active. */
 static int pointerSuspended = 0;	/* Non-zero while a native popup menu is
 					 * tracked; pointer events are ignored. */
-static bool captured = false;		/* 1 if mouse is currently captured. */
+static bool captured = false;		/* true if mouse is currently captured. */
 static unsigned int nonClientButtons = 0;
 					/* Buttons pressed in the non-client area
 					 * of a toplevel and still down. They are
@@ -54,10 +55,10 @@ static void		MouseTimerProc(void *clientData);
  *----------------------------------------------------------------------
  */
 
-unsigned int
+int
 TkWinGetModifierState(void)
 {
-    unsigned int state = 0;
+    int state = 0;
 
     if (GetKeyState(VK_SHIFT) & 0x8000) {
 	state |= ShiftMask;
@@ -245,12 +246,12 @@ XGrabKeyboard(
     Time time)
 {
     (void)display;
-    (void)grab_window;
     (void)owner_events;
     (void)pointer_mode;
     (void)keyboard_mode;
     (void)time;
 
+    keyboardWinPtr = TkWinGetWinPtr(grab_window);
     return GrabSuccess;
 }
 
@@ -278,6 +279,7 @@ XUngrabKeyboard(
     (void)display;
     (void)time;
 
+    keyboardWinPtr = NULL;
     return Success;
 }
 
@@ -616,7 +618,7 @@ XSetInputFocus(
 /*
  *----------------------------------------------------------------------
  *
- * TkpChangeFocus --
+ * TkpChangeFocus_ --
  *
  *	This procedure is invoked to move the system focus from one window to
  *	another.
@@ -634,8 +636,8 @@ XSetInputFocus(
  *----------------------------------------------------------------------
  */
 
-size_t
-TkpChangeFocus(
+unsigned long
+TkpChangeFocus_(
     TkWindow *winPtr,		/* Window that is to receive the X focus. */
     bool force)			/* True means claim the focus even if it
 				 * didn't originally belong to topLevelPtr's
@@ -643,8 +645,8 @@ TkpChangeFocus(
 {
     TkDisplay *dispPtr = winPtr->dispPtr;
     Window focusWindow;
+    unsigned long serial;
     int dummy;
-    size_t serial;
     TkWindow *winPtr2;
 
     if (!force) {

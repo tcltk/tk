@@ -11,9 +11,8 @@
 # this file, and for a DISCLAIMER OF ALL WARRANTIES.
 
 # Verify that we have Tk binary and script components from the same release
-package require -exact tk  9.2a0
+package require -exact tk  9.0.5
 
-
 # Create a ::tk namespace
 namespace eval ::tk {
     # Set up the msgcat commands
@@ -65,10 +64,6 @@ if {[info exists ::auto_path] && ($::tk_library ne "")
 
 set ::tk_strictMotif 0
 
-# Use the dialogs of the platform, where Tk has them, as a default.
-
-set ::tk_useNativeDialogs 1
-
 # Turn on useinputmethods (X Input Methods) by default.
 # We catch this because safe interpreters may not allow the call.
 
@@ -88,35 +83,16 @@ catch {tk useinputmethods 1}
 proc ::tk::PlaceWindow {w {place ""} {anchor ""}} {
     wm withdraw $w
     update idletasks
-
-    set screenWidth [winfo screenwidth $w]
-    set screenHeight [winfo screenheight $w]
-    set width [winfo reqwidth $w]
-    set height [winfo reqheight $w]
-    ## "wm geometry" operates in window manager coordinates and thus includes
-    ## a possible decoration frame and the title bar.
-    set frameWidth [WMFrameWidth]
-    set titleHeight [WMTitleHeight]
-    set constrain 0
-    if {$width + 2*$frameWidth > $screenWidth} {
-	set width [expr {$screenWidth - 2*$frameWidth}]
-	set constrain 1
-    }
-    if {$height + $titleHeight + $frameWidth > $screenHeight} {
-	set height [expr {$screenHeight - $titleHeight - $frameWidth}]
-	set constrain 1
-    }
-
     set checkBounds 1
     if {$place eq ""} {
-	set x [expr {($screenWidth - $width)/2}]
-	set y [expr {($screenHeight - $height)/2}]
+	set x [expr {([winfo screenwidth $w]-[winfo reqwidth $w])/2}]
+	set y [expr {([winfo screenheight $w]-[winfo reqheight $w])/2}]
 	set checkBounds 0
     } elseif {[string equal -length [string length $place] $place "pointer"]} {
 	## place at POINTER (centered if $anchor == center)
 	if {[string equal -length [string length $anchor] $anchor "center"]} {
-	    set x [expr {[winfo pointerx $w] - $width/2}]
-	    set y [expr {[winfo pointery $w] - $height/2}]
+	    set x [expr {[winfo pointerx $w]-[winfo reqwidth $w]/2}]
+	    set y [expr {[winfo pointery $w]-[winfo reqheight $w]/2}]
 	} else {
 	    set x [winfo pointerx $w]
 	    set y [winfo pointery $w]
@@ -124,48 +100,35 @@ proc ::tk::PlaceWindow {w {place ""} {anchor ""}} {
     } elseif {[string equal -length [string length $place] $place "widget"] && \
 	    [winfo exists $anchor] && [winfo ismapped $anchor]} {
 	## center about WIDGET $anchor, widget must be mapped
-	set x [expr {[winfo rootx $anchor] +
-		([winfo width $anchor] - $width)/2}]
-	set y [expr {[winfo rooty $anchor] +
-		([winfo height $anchor] - $height)/2}]
+	set x [expr {[winfo rootx $anchor] + \
+		([winfo width $anchor]-[winfo reqwidth $w])/2}]
+	set y [expr {[winfo rooty $anchor] + \
+		([winfo height $anchor]-[winfo reqheight $w])/2}]
     } else {
-	set x [expr {($screenWidth - $width)/2}]
-	set y [expr {($screenHeight - $height)/2}]
+	set x [expr {([winfo screenwidth $w]-[winfo reqwidth $w])/2}]
+	set y [expr {([winfo screenheight $w]-[winfo reqheight $w])/2}]
 	set checkBounds 0
     }
-
     if {$checkBounds} {
-	set vrootX [winfo vrootx $w]; set vrootWidth [winfo vrootwidth $w]
-	if {$x + $width + $frameWidth > $vrootX + $vrootWidth} {
-	    set x [expr {$vrootX + $vrootWidth - $width - $frameWidth}]
+	if {$x < [winfo vrootx $w]} {
+	    set x [winfo vrootx $w]
+	} elseif {$x > ([winfo vrootx $w]+[winfo vrootwidth $w]-[winfo reqwidth $w])} {
+	    set x [expr {[winfo vrootx $w]+[winfo vrootwidth $w]-[winfo reqwidth $w]}]
 	}
-	if {$x < $vrootX + $frameWidth} {
-	    set x [expr {$vrootX + $frameWidth}]
+	if {$y < [winfo vrooty $w]} {
+	    set y [winfo vrooty $w]
+	} elseif {$y > ([winfo vrooty $w]+[winfo vrootheight $w]-[winfo reqheight $w])} {
+	    set y [expr {[winfo vrooty $w]+[winfo vrootheight $w]-[winfo reqheight $w]}]
 	}
-
-	set vrootY [winfo vrooty $w]; set vrootHeight [winfo vrootheight $w]
-	if {$y + $height + $frameWidth > $vrootY + $vrootHeight} {
-	    set y [expr {$vrootY + $vrootHeight - $height - $frameWidth}]
-	}
-	if {$y < $vrootY + $titleHeight} {
-	    set y [expr {$vrootY + $titleHeight}]
-	}
-
 	if {[tk windowingsystem] eq "aqua"} {
 	    # Avoid the native menu bar which sits on top of everything.
-	    if {$y < 22 + $titleHeight} {
-		set y [expr {22 + $titleHeight}]
+	    if {$y < 22} {
+		set y 22
 	    }
 	}
     }
-
     wm maxsize $w [winfo vrootwidth $w] [winfo vrootheight $w]
-    ## Set geometry and show window
-    set geom [expr {$constrain ? "${width}x${height}" : ""}]
-    incr x -$frameWidth
-    incr y -$titleHeight
-    append geom +$x+$y
-    wm geometry $w $geom
+    wm geometry $w +$x+$y
     wm deiconify $w
 }
 
@@ -375,54 +338,33 @@ if {![llength [info commands tk_chooseColor]]} {
 	return [::tk::dialog::color:: {*}$args]
     }
 }
-# The file dialogs are the same command on every platform: the dialog of
-# the platform where there is one and the application wants it, the Motif
-# one where the application asked for Motif look and feel, and the dialog
-# implemented in Tk otherwise.  The dialog of the platform is a command of
-# its own, ::tk::NativeGetOpenFile and the like on Windows and macOS, and
-# the XDG desktop portal on X11 and Wayland.
-
-proc ::tk_getOpenFile {args} {
-    if {$::tk_useNativeDialogs} {
-	if {[info commands ::tk::NativeGetOpenFile] ne ""} {
-	    return [::tk::NativeGetOpenFile {*}$args]
-	} elseif {[::tk::portal::Available FileChooser]} {
-	    return [::tk::portal::FileDialog open {*}$args]
+if {![llength [info commands tk_getOpenFile]]} {
+    proc ::tk_getOpenFile {args} {
+	if {$::tk_strictMotif} {
+	    return [::tk::MotifFDialog open {*}$args]
+	} else {
+	    return [::tk::dialog::file:: open {*}$args]
 	}
     }
-    if {$::tk_strictMotif} {
-	return [::tk::MotifFDialog open {*}$args]
-    }
-    return [::tk::dialog::file:: open {*}$args]
 }
-proc ::tk_getSaveFile {args} {
-    if {$::tk_useNativeDialogs} {
-	if {[info commands ::tk::NativeGetSaveFile] ne ""} {
-	    return [::tk::NativeGetSaveFile {*}$args]
-	} elseif {[::tk::portal::Available FileChooser]} {
-	    return [::tk::portal::FileDialog save {*}$args]
+if {![llength [info commands tk_getSaveFile]]} {
+    proc ::tk_getSaveFile {args} {
+	if {$::tk_strictMotif} {
+	    return [::tk::MotifFDialog save {*}$args]
+	} else {
+	    return [::tk::dialog::file:: save {*}$args]
 	}
     }
-    if {$::tk_strictMotif} {
-	return [::tk::MotifFDialog save {*}$args]
-    }
-    return [::tk::dialog::file:: save {*}$args]
 }
 if {![llength [info commands tk_messageBox]]} {
     proc ::tk_messageBox {args} {
 	return [::tk::MessageBox {*}$args]
     }
 }
-# There is no Motif directory chooser to ask for.
-proc ::tk_chooseDirectory {args} {
-    if {$::tk_useNativeDialogs} {
-	if {[info commands ::tk::NativeChooseDirectory] ne ""} {
-	    return [::tk::NativeChooseDirectory {*}$args]
-	} elseif {[::tk::portal::Available FileChooser 3]} {
-	    return [::tk::portal::ChooseDirectory {*}$args]
-	}
+if {![llength [info command tk_chooseDirectory]]} {
+    proc ::tk_chooseDirectory {args} {
+	return [::tk::dialog::file::chooseDir:: {*}$args]
     }
-    return [::tk::dialog::file::chooseDir:: {*}$args]
 }
 
 #----------------------------------------------------------------------
@@ -482,43 +424,6 @@ switch -exact -- [tk windowingsystem] {
 	set ::tk_strictMotif $::tk_strictMotif
 	# On unix, we want to always display entry/text selection,
 	# regardless of which window has focus
-	set ::tk::AlwaysShowSelection 1
-    }
-
-    "wayland" {
-	event add <<Cut>>		<Control-x> <Shift-Delete> <F20> <Control-Lock-X>
-	event add <<Copy>>		<Control-c> <Control-Insert> <F16> <Control-Lock-C>
-	event add <<Paste>>		<Control-v> <Shift-Insert> <F18> <Control-Lock-V>
-	event add <<Undo>>		<Control-z> <Control-Lock-Z> <Undo>
-	event add <<Redo>>		<Control-Z> <Control-Lock-z> <Redo>
-	catch {
-	    event add <<Cut>> <XF86Cut>
-	    event add <<Copy>> <XF86Copy>
-	    event add <<Paste>> <XF86Paste>
-	}
-	event add <<SelectAll>>		<Control-a>
-	event add <<NextChar>>		<Right>
-	event add <<SelectNextChar>>	<Shift-Right>
-	event add <<PrevChar>>		<Left>
-	event add <<SelectPrevChar>>	<Shift-Left>
-	event add <<NextWord>>		<Control-Right>
-	event add <<SelectNextWord>>	<Control-Shift-Right>
-	event add <<PrevWord>>		<Control-Left>
-	event add <<SelectPrevWord>>	<Control-Shift-Left>
-	event add <<LineStart>>		<Home>
-	event add <<SelectLineStart>>	<Shift-Home>
-	event add <<LineEnd>>		<End>
-	event add <<SelectLineEnd>>	<Shift-End>
-	event add <<PrevLine>>		<Up>
-	event add <<NextLine>>		<Down>
-	event add <<SelectPrevLine>>	<Shift-Up>
-	event add <<SelectNextLine>>	<Shift-Down>
-	event add <<PrevPara>>		<Control-Up>
-	event add <<NextPara>>		<Control-Down>
-	event add <<SelectPrevPara>>	<Control-Shift-Up>
-	event add <<SelectNextPara>>	<Control-Shift-Down>
-	event add <<ToggleSelection>>	<Control-Button-1>
-
 	set ::tk::AlwaysShowSelection 1
     }
     "win32" {
@@ -598,23 +503,10 @@ if {$::tk_library ne ""} {
 	namespace eval :: [list source [file join $::tk_library $file.tcl]]
     }
     namespace eval ::tk {
-
-	# Do not load accessibility.tcl if running in a safe interpreter,
-	# under XQuartz on macOS, or if Tk on X11 or Wayland was compiled without
-	# accessibility support. These cause interpreter failures or Tk to
-	# crash.
-	if {![interp issafe] &&
-		!($::tcl_platform(os) eq "Darwin" && ([tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland")) &&
-		![catch {tk::accessible::check_screenreader} r] &&
-		![string match -nocase "*warning*" $r]} {
-	    SourceLibFile accessibility
-	}
-	SourceLibFile fileicon
 	SourceLibFile icons
 	SourceLibFile iconbadges
 	SourceLibFile button
 	SourceLibFile entry
-	SourceLibFile emoji
 	SourceLibFile listbox
 	SourceLibFile menu
 	SourceLibFile panedwindow
@@ -802,61 +694,10 @@ proc ::tk::AltKeyInDialog {path key} {
     }
 }
 
-# ::tk::WMFrameWidth --
-#	Return window manager frame width if known, else 0.
-#
-proc ::tk::WMFrameWidth {} {
-    set frameWidth 0
-    # In SDL2 Tk, the frame width is a number between 6 and 27, depending on
-    # the screen's DPI value.
-    if {[info exists ::tk::sdltk] && $::tk::sdltk} {
-	variable dpi
-	if {$dpi < 140} {
-	    set frameWidth 6
-	} elseif {$dpi < 190} {
-	    set frameWidth 9
-	} elseif {$dpi < 240} {
-	    set frameWidth 12
-	} elseif {$dpi < 320} {
-	    set frameWidth 15
-	} elseif {$dpi < 420} {
-	    set frameWidth 21
-	} else {
-	    set frameWidth 27
-	}
-    }
-    return $frameWidth
-}
-
-# ::tk::WMTitleHeight --
-#	Return window manager height of window title bar if known, else 0.
-#
-proc ::tk::WMTitleHeight {} {
-    set titleHeight 0
-    # In SDL2 Tk, the title height is a number between 20 and 78, depending on
-    # the screen's DPI value.
-    if {[info exists ::tk::sdltk] && $::tk::sdltk} {
-	variable dpi
-	if {$dpi < 140} {
-	    set titleHeight 20
-	} elseif {$dpi < 190} {
-	    set titleHeight 30
-	} elseif {$dpi < 240} {
-	    set titleHeight 38
-	} elseif {$dpi < 320} {
-	    set titleHeight 46
-	} elseif {$dpi < 420} {
-	    set titleHeight 60
-	} else {
-	    set titleHeight 78
-	}
-    }
-    return $titleHeight
-}
-
 # ::tk::mcmaxamp --
 #	Replacement for mcmax, used for texts with "magic ampersand" in it.
 #
+
 proc ::tk::mcmaxamp {args} {
     set maxlen 0
     foreach arg $args {
@@ -873,10 +714,12 @@ proc ::tk::mcmaxamp {args} {
 if {[tk windowingsystem] eq "aqua"} {
     #stub procedures to respond to "do script" Apple Events
     proc ::tk::mac::DoScriptFile {file} {
-	uplevel #0 source $file
+	uplevel #0 $file
+	source $file
     }
     proc ::tk::mac::DoScriptText {script} {
 	uplevel #0 $script
+	eval $script
     }
     #This procedure is required to silence warnings generated
     #by inline AppleScript execution.
@@ -993,39 +836,17 @@ option add *Scale.length		75p widgetDefault
 option add *Scale.sliderLength		22.5p widgetDefault
 option add *Scale.width			11.25p widgetDefault
 
-# Scale the default scrollbar width on X11 and Wayland
-if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
+# Scale the default scrollbar width on X11
+if {[tk windowingsystem] eq "x11"} {
     option add *Scrollbar.width		8.25p widgetDefault
 }
-
-# Add [tk appearance] to the tk command ensemble.
-namespace ensemble configure tk -map \
-    [dict merge [namespace ensemble configure tk -map] \
-	 {appearance ::tk::Appearance}]
 
 # Run the Ttk themed widget set initialization
 if {$::ttk::library ne ""} {
     uplevel \#0 [list source $::ttk::library/ttk.tcl]
 }
 
-# Follow the appearance the desktop asks for, now that both the classic
-# widgets and the themed ones are there to be coloured.  Where the desktop
-# asks for nothing, or cannot be asked, this does nothing at all.
-if {[tk windowingsystem] in {x11 wayland}} {
-    # Not here but once the application is up: applying a palette makes a
-    # window of its own, and making one while Tk is still initialising
-    # disturbs what the application does next.
-    after idle {
-	# Not if "." was destroyed in the meantime: then even [winfo] fails.
-	if {[catch {winfo exists .}]} {
-	    # Nothing to colour.
-	} elseif {![info exists ::tk::appearance]
-		|| $::tk::appearance eq "auto"} {
-	    ::tk::SetAppearance auto
-	}
-    }
-}
-
+
 # Local Variables:
 # mode: tcl
 # fill-column: 78

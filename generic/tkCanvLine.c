@@ -187,7 +187,7 @@ static const Tk_ConfigSpec configSpecs[] = {
 	NULL, offsetof(LineItem, outline.dash),
 	TK_CONFIG_NULL_OK, &dashOption},
     {TK_CONFIG_PIXELS, "-dashoffset", NULL, NULL,
-	"0", offsetof(LineItem, outline.offsetObj), TK_CONFIG_OBJS|TK_OPTION_NEG_OK, NULL},
+	"0", offsetof(LineItem, outline.offsetObj), TK_CONFIG_OBJS, NULL},
     {TK_CONFIG_CUSTOM, "-disableddash", NULL, NULL,
 	NULL, offsetof(LineItem, outline.disabledDash),
 	TK_CONFIG_NULL_OK, &dashOption},
@@ -413,9 +413,9 @@ LineCoords(
 
     numPoints = objc/2;
     if (linePtr->numPoints != numPoints) {
-	coordPtr = (double *)Tcl_Alloc(sizeof(double) * objc);
+	coordPtr = (double *)ckalloc(sizeof(double) * objc);
 	if (linePtr->coordPtr != NULL) {
-	    Tcl_Free(linePtr->coordPtr);
+	    ckfree(linePtr->coordPtr);
 	}
 	linePtr->coordPtr = coordPtr;
 	linePtr->numPoints = numPoints;
@@ -434,11 +434,11 @@ LineCoords(
      */
 
     if (linePtr->firstArrowPtr != NULL) {
-	Tcl_Free(linePtr->firstArrowPtr);
+	ckfree(linePtr->firstArrowPtr);
 	linePtr->firstArrowPtr = NULL;
     }
     if (linePtr->lastArrowPtr != NULL) {
-	Tcl_Free(linePtr->lastArrowPtr);
+	ckfree(linePtr->lastArrowPtr);
 	linePtr->lastArrowPtr = NULL;
     }
     if (linePtr->arrow != ARROWS_NONE) {
@@ -564,17 +564,17 @@ ConfigureLine(
 	    && (linePtr->arrow != ARROWS_BOTH)) {
 	linePtr->coordPtr[0] = linePtr->firstArrowPtr[0];
 	linePtr->coordPtr[1] = linePtr->firstArrowPtr[1];
-	Tcl_Free(linePtr->firstArrowPtr);
+	ckfree(linePtr->firstArrowPtr);
 	linePtr->firstArrowPtr = NULL;
     }
     if ((linePtr->lastArrowPtr != NULL) && (linePtr->arrow != ARROWS_LAST)
 	    && (linePtr->arrow != ARROWS_BOTH)) {
-	Tcl_Size i;
+	int i;
 
 	i = 2*(linePtr->numPoints-1);
 	linePtr->coordPtr[i] = linePtr->lastArrowPtr[0];
 	linePtr->coordPtr[i+1] = linePtr->lastArrowPtr[1];
-	Tcl_Free(linePtr->lastArrowPtr);
+	ckfree(linePtr->lastArrowPtr);
 	linePtr->lastArrowPtr = NULL;
     }
     if (linePtr->arrow != ARROWS_NONE) {
@@ -617,16 +617,16 @@ DeleteLine(
 
     Tk_DeleteOutline(display, &linePtr->outline);
     if (linePtr->coordPtr != NULL) {
-	Tcl_Free(linePtr->coordPtr);
+	ckfree(linePtr->coordPtr);
     }
     if (linePtr->arrowGC != NULL) {
 	Tk_FreeGC(display, linePtr->arrowGC);
     }
     if (linePtr->firstArrowPtr != NULL) {
-	Tcl_Free(linePtr->firstArrowPtr);
+	ckfree(linePtr->firstArrowPtr);
     }
     if (linePtr->lastArrowPtr != NULL) {
-	Tcl_Free(linePtr->lastArrowPtr);
+	ckfree(linePtr->lastArrowPtr);
     }
 }
 
@@ -683,10 +683,8 @@ ComputeLineBbox(
     }
 
     coordPtr = linePtr->coordPtr;
-    linePtr->header.x1 = linePtr->header.x2 =
-	    (int) TkCanvClampCoord(coordPtr[0]);
-    linePtr->header.y1 = linePtr->header.y2 =
-	    (int) TkCanvClampCoord(coordPtr[1]);
+    linePtr->header.x1 = linePtr->header.x2 = (int) coordPtr[0];
+    linePtr->header.y1 = linePtr->header.y2 = (int) coordPtr[1];
 
     /*
      * Compute the bounding box of all the points in the line, then expand in
@@ -726,7 +724,7 @@ ComputeLineBbox(
 		coordPtr = linePtr->firstArrowPtr;
 	    }
 	}
-	if (tsoffset->flags > (int)(linePtr->numPoints * 2)) {
+	if (tsoffset->flags > (linePtr->numPoints * 2)) {
 	    coordPtr = linePtr->coordPtr + (linePtr->numPoints * 2);
 	    if ((linePtr->arrow == ARROWS_LAST)
 		    || (linePtr->arrow == ARROWS_BOTH)) {
@@ -849,7 +847,7 @@ DisplayLine(
     XPoint staticPoints[MAX_STATIC_POINTS*3];
     XPoint *pointPtr;
     double linewidth;
-    Tcl_Size numPoints;
+    int numPoints;
     Tk_State state = itemPtr->state;
 
     if (!linePtr->numPoints || (linePtr->outline.gc == NULL)) {
@@ -878,7 +876,7 @@ DisplayLine(
 
     if ((linePtr->smooth) && (linePtr->numPoints > 2)) {
 	numPoints = linePtr->smooth->coordProc(canvas, NULL,
-		(int)linePtr->numPoints, linePtr->splineSteps, NULL, NULL);
+		linePtr->numPoints, linePtr->splineSteps, NULL, NULL);
     } else {
 	numPoints = linePtr->numPoints;
     }
@@ -886,12 +884,12 @@ DisplayLine(
     if (numPoints <= MAX_STATIC_POINTS) {
 	pointPtr = staticPoints;
     } else {
-	pointPtr = (XPoint *)Tcl_Alloc(numPoints * 3 * sizeof(XPoint));
+	pointPtr = (XPoint *)ckalloc(numPoints * 3 * sizeof(XPoint));
     }
 
     if ((linePtr->smooth) && (linePtr->numPoints > 2)) {
 	numPoints = linePtr->smooth->coordProc(canvas, linePtr->coordPtr,
-		(int)linePtr->numPoints, linePtr->splineSteps, pointPtr, NULL);
+		linePtr->numPoints, linePtr->splineSteps, pointPtr, NULL);
     } else {
 	numPoints = TkCanvTranslatePath((TkCanvas *) canvas, numPoints,
 		linePtr->coordPtr, 0, pointPtr);
@@ -909,7 +907,7 @@ DisplayLine(
 		&linePtr->outline.tsoffset);
     }
     if (numPoints > 1) {
-	XDrawLines(display, drawable, linePtr->outline.gc, pointPtr, (int)numPoints,
+	XDrawLines(display, drawable, linePtr->outline.gc, pointPtr, numPoints,
 		CoordModeOrigin);
     } else {
 	int intwidth = (int) (linewidth + 0.5);
@@ -922,7 +920,7 @@ DisplayLine(
 		(unsigned) intwidth+1, (unsigned) intwidth+1, 0, 64*360);
     }
     if (pointPtr != staticPoints) {
-	Tcl_Free(pointPtr);
+	ckfree(pointPtr);
     }
 
     /*
@@ -1003,7 +1001,7 @@ LineInsert(
 	linePtr->coordPtr[length-2] = linePtr->lastArrowPtr[0];
 	linePtr->coordPtr[length-1] = linePtr->lastArrowPtr[1];
     }
-    newCoordPtr = (double *)Tcl_Alloc(sizeof(double) * (length + objc));
+    newCoordPtr = (double *)ckalloc(sizeof(double) * (length + objc));
     for (i=0; i<beforeThis; i++) {
 	newCoordPtr[i] = linePtr->coordPtr[i];
     }
@@ -1011,16 +1009,16 @@ LineInsert(
 	if (Tcl_GetDoubleFromObj(NULL, objv[i],
 		&newCoordPtr[i + beforeThis]) != TCL_OK) {
 	    Tcl_ResetResult(Canvas(canvas)->interp);
-	    Tcl_Free(newCoordPtr);
+	    ckfree(newCoordPtr);
 	    return;
 	}
     }
 
-    for (i=beforeThis; i<length; i++) {
+    for (i=(int)beforeThis; i<length; i++) {
 	newCoordPtr[i+objc] = linePtr->coordPtr[i];
     }
     if (linePtr->coordPtr) {
-	Tcl_Free(linePtr->coordPtr);
+	ckfree(linePtr->coordPtr);
     }
     linePtr->coordPtr = newCoordPtr;
     length += objc ;
@@ -1063,7 +1061,7 @@ LineInsert(
 		 * of the line, include a third point.
 		 */
 
-		if (beforeThis == -4) {
+		if (beforeThis == (Tcl_Size)-4) {
 		    objc += 2;
 		}
 		if (beforeThis + 4 == length - (objc - 8)) {
@@ -1084,7 +1082,7 @@ LineInsert(
 
 		    itemPtr->redraw_flags &= ~TK_ITEM_DONT_REDRAW;
 		} else {
-		    beforeThis -= beforeThis % 6;
+		    beforeThis -= (int)beforeThis % 6;
 		    objc += 4;
 		}
 
@@ -1098,16 +1096,16 @@ LineInsert(
 	}
 
 	if (itemPtr->redraw_flags & TK_ITEM_DONT_REDRAW) {
-	    if (beforeThis < 0) {
+	    if ((int)beforeThis < 0) {
 		beforeThis = 0;
 	    }
-	    if (beforeThis + objc > length) {
-		objc = length - beforeThis;
+	    if ((int)beforeThis + objc > length) {
+		objc = length - (int)beforeThis;
 	    }
 
 	    itemPtr->x1 = itemPtr->x2 = (int) linePtr->coordPtr[beforeThis];
 	    itemPtr->y1 = itemPtr->y2 = (int) linePtr->coordPtr[beforeThis+1];
-	    if ((linePtr->firstArrowPtr != NULL) && (beforeThis < 2)) {
+	    if ((linePtr->firstArrowPtr != NULL) && ((int)beforeThis < 2)) {
 		/*
 		 * Include old first arrow.
 		 */
@@ -1117,7 +1115,7 @@ LineInsert(
 		    TkIncludePoint(itemPtr, coordPtr);
 		}
 	    }
-	    if ((linePtr->lastArrowPtr != NULL) && (beforeThis+objc >= length)) {
+	    if ((linePtr->lastArrowPtr != NULL) && ((int)beforeThis+objc >= length)) {
 		/*
 		 * Include old last arrow.
 		 */
@@ -1136,11 +1134,11 @@ LineInsert(
     }
 
     if (linePtr->firstArrowPtr != NULL) {
-	Tcl_Free(linePtr->firstArrowPtr);
+	ckfree(linePtr->firstArrowPtr);
 	linePtr->firstArrowPtr = NULL;
     }
     if (linePtr->lastArrowPtr != NULL) {
-	Tcl_Free(linePtr->lastArrowPtr);
+	ckfree(linePtr->lastArrowPtr);
 	linePtr->lastArrowPtr = NULL;
     }
     if (linePtr->arrow != ARROWS_NONE) {
@@ -1151,7 +1149,7 @@ LineInsert(
 	double width;
 	int intWidth;
 
-	if ((linePtr->firstArrowPtr != NULL) && (beforeThis < 2)) {
+	if ((linePtr->firstArrowPtr != NULL) && ((int)beforeThis < 2)) {
 	    /*
 	     * Include new first arrow.
 	     */
@@ -1161,7 +1159,7 @@ LineInsert(
 		TkIncludePoint(itemPtr, coordPtr);
 	    }
 	}
-	if ((linePtr->lastArrowPtr != NULL) && (beforeThis+objc >= length)) {
+	if ((linePtr->lastArrowPtr != NULL) && ((int)beforeThis+objc >= length)) {
 	    /*
 	     * Include new last arrow.
 	     */
@@ -1221,10 +1219,10 @@ LineDeleteCoords(
     Tcl_Size last)			/* Index of last character to delete. */
 {
     LineItem *linePtr = (LineItem *) itemPtr;
-    Tcl_Size count, i, first1, last1, nbDelPoints;
-    Tcl_Size oriNumPoints = linePtr->numPoints;
-    bool canOptimize = true;
-    Tcl_Size length = 2*linePtr->numPoints;
+    int count, i, first1, last1, nbDelPoints;
+    int oriNumPoints = linePtr->numPoints;
+    int canOptimize = 1;
+    int length = 2*linePtr->numPoints;
     double *coordPtr;
     Tk_State state = itemPtr->state;
 
@@ -1235,13 +1233,13 @@ LineDeleteCoords(
     first &= -2;	/* If odd, make it even. */
     last &= -2;
 
-    if (first < 0) {
+    if ((int)first < 0) {
 	first = 0;
     }
-    if (last >= length) {
+    if ((int)last >= length) {
 	last = length - 2;
     }
-    if (first > last) {
+    if ((int)first > (int)last) {
 	return;
     }
 
@@ -1304,7 +1302,7 @@ LineDeleteCoords(
 		 * something else than a multiple of 3 points.
 		 */
 
-		canOptimize = false;
+		canOptimize = 0;
 	    }
 	    else {
 		first1 -= first1 % 6;
@@ -1316,7 +1314,7 @@ LineDeleteCoords(
 	     * Custom smoothing method. No optimization is possible.
 	     */
 
-	    canOptimize = false;
+	    canOptimize = 0;
 	}
     }
 
@@ -1375,11 +1373,11 @@ LineDeleteCoords(
     }
     linePtr->numPoints -= count/2;
     if (linePtr->firstArrowPtr != NULL) {
-	Tcl_Free(linePtr->firstArrowPtr);
+	ckfree(linePtr->firstArrowPtr);
 	linePtr->firstArrowPtr = NULL;
     }
     if (linePtr->lastArrowPtr != NULL) {
-	Tcl_Free(linePtr->lastArrowPtr);
+	ckfree(linePtr->lastArrowPtr);
 	linePtr->lastArrowPtr = NULL;
     }
     if (linePtr->arrow != ARROWS_NONE) {
@@ -1465,8 +1463,8 @@ LineToPoint(
     double staticSpace[2*MAX_STATIC_POINTS];
     double poly[10];
     double bestDist, dist, width;
-    Tcl_Size numPoints, count;
-    bool changedMiterToBevel;	/* true means that a mitered corner had to
+    int numPoints, count;
+    int changedMiterToBevel;	/* Non-zero means that a mitered corner had to
 				 * be treated as beveled after all because the
 				 * angle was < 11 degrees. */
 
@@ -1494,14 +1492,14 @@ LineToPoint(
 
     if ((linePtr->smooth) && (linePtr->numPoints > 2)) {
 	numPoints = linePtr->smooth->coordProc(canvas, NULL,
-		(int)linePtr->numPoints, linePtr->splineSteps, NULL, NULL);
+		linePtr->numPoints, linePtr->splineSteps, NULL, NULL);
 	if (numPoints <= MAX_STATIC_POINTS) {
 	    linePoints = staticSpace;
 	} else {
-	    linePoints = (double *)Tcl_Alloc(2 * numPoints * sizeof(double));
+	    linePoints = (double *)ckalloc(2 * numPoints * sizeof(double));
 	}
 	numPoints = linePtr->smooth->coordProc(canvas, linePtr->coordPtr,
-		(int)linePtr->numPoints, linePtr->splineSteps, NULL, linePoints);
+		linePtr->numPoints, linePtr->splineSteps, NULL, linePoints);
     } else {
 	numPoints = linePtr->numPoints;
 	linePoints = linePtr->coordPtr;
@@ -1529,7 +1527,7 @@ LineToPoint(
      * joints and caps.
      */
 
-    changedMiterToBevel = false;
+    changedMiterToBevel = 0;
     for (count = numPoints, coordPtr = linePoints; count >= 2;
 	    count--, coordPtr += 2) {
 	/*
@@ -1584,16 +1582,16 @@ LineToPoint(
 		} else if (dist < bestDist) {
 		    bestDist = dist;
 		}
-		changedMiterToBevel = false;
+		changedMiterToBevel = 0;
 	    }
 	}
 	if (count == 2) {
 	    TkGetButtPoints(coordPtr, coordPtr+2, width,
 		    linePtr->capStyle == CapProjecting, poly+4, poly+6);
 	} else if (linePtr->joinStyle == JoinMiter) {
-	    if (!TkGetMiterPoints(coordPtr, coordPtr+2, coordPtr+4,
-		    width, poly+4, poly+6)) {
-		changedMiterToBevel = true;
+	    if (TkGetMiterPoints(coordPtr, coordPtr+2, coordPtr+4,
+		    width, poly+4, poly+6) == 0) {
+		changedMiterToBevel = 1;
 		TkGetButtPoints(coordPtr, coordPtr+2, width, 0,
 			poly+4, poly+6);
 	    }
@@ -1657,7 +1655,7 @@ LineToPoint(
 
   done:
     if ((linePoints != staticSpace) && (linePoints != linePtr->coordPtr)) {
-	Tcl_Free(linePoints);
+	ckfree(linePoints);
     }
     return bestDist;
 }
@@ -1689,8 +1687,7 @@ LineToArea(
     LineItem *linePtr = (LineItem *) itemPtr;
     double staticSpace[2*MAX_STATIC_POINTS];
     double *linePoints;
-    Tcl_Size numPoints;
-	int result;
+    int numPoints, result;
     double radius, width;
     Tk_State state = itemPtr->state;
 
@@ -1729,14 +1726,14 @@ LineToArea(
 
     if ((linePtr->smooth) && (linePtr->numPoints > 2)) {
 	numPoints = linePtr->smooth->coordProc(canvas, NULL,
-		(int)linePtr->numPoints, linePtr->splineSteps, NULL, NULL);
+		linePtr->numPoints, linePtr->splineSteps, NULL, NULL);
 	if (numPoints <= MAX_STATIC_POINTS) {
 	    linePoints = staticSpace;
 	} else {
-	    linePoints = (double *)Tcl_Alloc(2 * numPoints * sizeof(double));
+	    linePoints = (double *)ckalloc(2 * numPoints * sizeof(double));
 	}
 	numPoints = linePtr->smooth->coordProc(canvas, linePtr->coordPtr,
-		(int)linePtr->numPoints, linePtr->splineSteps, NULL, linePoints);
+		linePtr->numPoints, linePtr->splineSteps, NULL, linePoints);
     } else {
 	numPoints = linePtr->numPoints;
 	linePoints = linePtr->coordPtr;
@@ -1779,7 +1776,7 @@ LineToArea(
 
   done:
     if ((linePoints != staticSpace) && (linePoints != linePtr->coordPtr)) {
-	Tcl_Free(linePoints);
+	ckfree(linePoints);
     }
     return result;
 }
@@ -1824,14 +1821,14 @@ ScaleLine(
     if (linePtr->firstArrowPtr != NULL) {
 	linePtr->coordPtr[0] = linePtr->firstArrowPtr[0];
 	linePtr->coordPtr[1] = linePtr->firstArrowPtr[1];
-	Tcl_Free(linePtr->firstArrowPtr);
+	ckfree(linePtr->firstArrowPtr);
 	linePtr->firstArrowPtr = NULL;
     }
     if (linePtr->lastArrowPtr != NULL) {
 	i = 2*(linePtr->numPoints-1);
 	linePtr->coordPtr[i] = linePtr->lastArrowPtr[0];
 	linePtr->coordPtr[i+1] = linePtr->lastArrowPtr[1];
-	Tcl_Free(linePtr->lastArrowPtr);
+	ckfree(linePtr->lastArrowPtr);
 	linePtr->lastArrowPtr = NULL;
     }
     for (i = 0, coordPtr = linePtr->coordPtr; i < linePtr->numPoints;
@@ -1881,8 +1878,8 @@ GetLineIndex(
     if (TCL_OK == TkGetIntForIndex(obj, 2*linePtr->numPoints - 1, 1, &idx)) {
 	if (idx < 0) {
 	    idx = 0;
-	} else if (idx > (2 * linePtr->numPoints)) {
-	    idx = 2 * linePtr->numPoints;
+	} else if (idx > (2*(Tcl_Size)linePtr->numPoints)) {
+	    idx = 2*linePtr->numPoints;
 	} else {
 	    idx &= (Tcl_Size)-2;	/* If index is odd, make it even. */
 	}
@@ -2090,7 +2087,7 @@ ParseArrowShape(
     linePtr->arrowShapeA = (float) a;
     linePtr->arrowShapeB = (float) b;
     linePtr->arrowShapeC = (float) c;
-    Tcl_Free(argv);
+    ckfree(argv);
     return TCL_OK;
 
   syntaxError:
@@ -2100,7 +2097,7 @@ ParseArrowShape(
 	    value));
     Tcl_SetErrorCode(interp, "TK", "CANVAS", "ARROW_SHAPE", (char *)NULL);
     if (argv != NULL) {
-	Tcl_Free(argv);
+	ckfree(argv);
     }
     return TCL_ERROR;
 }
@@ -2133,7 +2130,7 @@ PrintArrowShape(
 				 * string here. */
 {
     LineItem *linePtr = (LineItem *) recordPtr;
-    char *buffer = (char *)Tcl_Alloc(120);
+    char *buffer = (char *)ckalloc(120);
     char arrowShapeA[TCL_DOUBLE_SPACE];
     char arrowShapeB[TCL_DOUBLE_SPACE];
     char arrowShapeC[TCL_DOUBLE_SPACE];
@@ -2336,7 +2333,7 @@ ConfigureArrows(
     if (linePtr->arrow != ARROWS_LAST) {
 	poly = linePtr->firstArrowPtr;
 	if (poly == NULL) {
-	    poly = (double *)Tcl_Alloc(2 * PTS_IN_ARROW * sizeof(double));
+	    poly = (double *)ckalloc(2 * PTS_IN_ARROW * sizeof(double));
 	    poly[0] = poly[10] = linePtr->coordPtr[0];
 	    poly[1] = poly[11] = linePtr->coordPtr[1];
 	    linePtr->firstArrowPtr = poly;
@@ -2380,7 +2377,7 @@ ConfigureArrows(
 	coordPtr = linePtr->coordPtr + 2*(linePtr->numPoints-2);
 	poly = linePtr->lastArrowPtr;
 	if (poly == NULL) {
-	    poly = (double *)Tcl_Alloc(2 * PTS_IN_ARROW * sizeof(double));
+	    poly = (double *)ckalloc(2 * PTS_IN_ARROW * sizeof(double));
 	    poly[0] = poly[10] = coordPtr[2];
 	    poly[1] = poly[11] = coordPtr[3];
 	    linePtr->lastArrowPtr = poly;
@@ -2527,7 +2524,7 @@ LineToPostscript(
 	Tk_CanvasPsPath(interp, canvas, linePtr->coordPtr, linePtr->numPoints);
     } else if ((stipple == None) && linePtr->smooth->postscriptProc) {
 	linePtr->smooth->postscriptProc(interp, canvas, linePtr->coordPtr,
-		(int)linePtr->numPoints, linePtr->splineSteps);
+		linePtr->numPoints, linePtr->splineSteps);
     } else {
 	/*
 	 * Special hack: Postscript printers don't appear to be able to turn a
@@ -2542,16 +2539,16 @@ LineToPostscript(
 	int numPoints;
 
 	numPoints = linePtr->smooth->coordProc(canvas, NULL,
-		(int)linePtr->numPoints, linePtr->splineSteps, NULL, NULL);
+		linePtr->numPoints, linePtr->splineSteps, NULL, NULL);
 	pointPtr = staticPoints;
 	if (numPoints > MAX_STATIC_POINTS) {
-	    pointPtr = (double *)Tcl_Alloc(numPoints * 2 * sizeof(double));
+	    pointPtr = (double *)ckalloc(numPoints * 2 * sizeof(double));
 	}
 	numPoints = linePtr->smooth->coordProc(canvas, linePtr->coordPtr,
-		(int)linePtr->numPoints, linePtr->splineSteps, NULL, pointPtr);
+		linePtr->numPoints, linePtr->splineSteps, NULL, pointPtr);
 	Tk_CanvasPsPath(interp, canvas, pointPtr, numPoints);
 	if (pointPtr != staticPoints) {
-	    Tcl_Free(pointPtr);
+	    ckfree(pointPtr);
 	}
     }
     Tcl_AppendObjToObj(psObj, Tcl_GetObjResult(interp));

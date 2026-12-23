@@ -57,7 +57,7 @@ TkAlignImageData(
     dataWidth = (image->width + 8 * alignment - 1) / (8 * alignment)
 	    * alignment;
 
-    data = (char *)Tcl_Alloc(dataWidth * image->height);
+    data = (char *)ckalloc(dataWidth * image->height);
 
     destPtr = data;
     for (i = 0; i < image->height; i++) {

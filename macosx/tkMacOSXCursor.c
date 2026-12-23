@@ -220,8 +220,7 @@ FindCursorByName(
     NSString *path = nil;
     NSImage *image = nil;
     NSPoint hotSpot = NSZeroPoint;
-    bool haveHotSpot = false;
-    int result = TCL_ERROR;
+    int haveHotSpot = 0, result = TCL_ERROR;
     NSCursor *macCursor = nil;
 
     if (name[0] == '@') {
@@ -256,7 +255,7 @@ FindCursorByName(
 	    case IMAGENAMED:
 		image = [[NSImage imageNamed:cursorNames[idx].id1] retain];
 		hotSpot = cursorNames[idx].hotspot;
-		haveHotSpot = true;
+		haveHotSpot = 1;
 		break;
 	    case IMAGEPATH:
 		path = [NSApp tkFrameworkImagePath:cursorNames[idx].id1];
@@ -311,7 +310,7 @@ FindCursorByName(
 		uint16_t *hotSpotData = (uint16_t*)(bitmap + 2*pix*pix/8);
 		hotSpot.y = CFSwapInt16BigToHost(*hotSpotData++);
 		hotSpot.x = CFSwapInt16BigToHost(*hotSpotData);
-		haveHotSpot = true;
+		haveHotSpot = 1;
 		break;
 	    }
 	    }
@@ -324,7 +323,7 @@ FindCursorByName(
 	macCursorPtr->type = IMAGENAMED;
 	image = [[NSImage imageNamed:[NSString stringWithUTF8String:name]]
 		retain];
-	haveHotSpot = false;
+	haveHotSpot = 0;
     }
     if (image) {
 	if (!haveHotSpot && [[path pathExtension] isEqualToString:@"cur"]) {
@@ -333,7 +332,7 @@ FindCursorByName(
 		uint16_t *hotSpotData = (uint16_t*)((char*) [data bytes] + 10);
 		hotSpot.x = CFSwapInt16LittleToHost(*hotSpotData++);
 		hotSpot.y = CFSwapInt16LittleToHost(*hotSpotData);
-		haveHotSpot = true;
+		haveHotSpot = 1;
 	    }
 	}
 	if (!haveHotSpot) {
@@ -382,13 +381,13 @@ TkGetCursorByName(
 
     if (Tcl_SplitList(interp, string, &argc, &argv) == TCL_OK) {
 	if (argc) {
-	    macCursorPtr = (TkMacOSXCursor *)Tcl_Alloc(sizeof(TkMacOSXCursor));
+	    macCursorPtr = (TkMacOSXCursor *)ckalloc(sizeof(TkMacOSXCursor));
 	    macCursorPtr->info.cursor = (Tk_Cursor) macCursorPtr;
 	    macCursorPtr->macCursor = nil;
 	    macCursorPtr->type = 0;
 	    FindCursorByName(macCursorPtr, argv[0]);
 	}
-	Tcl_Free(argv);
+	ckfree(argv);
     }
     if (!macCursorPtr || (!macCursorPtr->macCursor &&
 	    macCursorPtr->type != NONE)) {
@@ -396,7 +395,7 @@ TkGetCursorByName(
 		"bad cursor spec \"%s\"", string));
 	Tcl_SetErrorCode(interp, "TK", "VALUE", "CURSOR", (char *)NULL);
 	if (macCursorPtr) {
-	    Tcl_Free(macCursorPtr);
+	    ckfree(macCursorPtr);
 	    macCursorPtr = NULL;
 	}
     }
@@ -486,8 +485,8 @@ TkMacOSXInstallCursor(
     void)
 {
     TkMacOSXCursor *macCursorPtr = gCurrentCursor;
-    static bool cursorHidden = false;
-    bool cursorNone = false;
+    static int cursorHidden = 0;
+    int cursorNone = 0;
 
     if (!macCursorPtr) {
 	[[NSCursor arrowCursor] set];
@@ -495,10 +494,10 @@ TkMacOSXInstallCursor(
 	switch (macCursorPtr->type) {
 	case NONE:
 	    if (!cursorHidden) {
-		cursorHidden = true;
+		cursorHidden = 1;
 		[NSCursor hide];
 	    }
-	    cursorNone = true;
+	    cursorNone = 1;
 	    break;
 	case SELECTOR:
 	case IMAGENAMED:
@@ -510,7 +509,7 @@ TkMacOSXInstallCursor(
 	}
     }
     if (cursorHidden && !cursorNone) {
-	cursorHidden = false;
+	cursorHidden = 0;
 	[NSCursor unhide];
     }
 }
@@ -533,11 +532,11 @@ TkMacOSXInstallCursor(
 
 void
 TkpSetCursor(
-    Cursor cursor)
+    TkpCursor cursor)
 {
-    bool cursorChanged = true;
+    int cursorChanged = 1;
 
-    if (cursor == None) {
+    if (cursor == NULL) {
 	/*
 	 * This is a little tricky. We can't really tell whether
 	 * gCurrentCursor is NULL because it was NULL last time around or
@@ -549,7 +548,7 @@ TkpSetCursor(
 	gCurrentCursor = NULL;
     } else {
 	if (gCurrentCursor == (TkMacOSXCursor *) cursor) {
-	    cursorChanged = false;
+	    cursorChanged = 0;
 	}
 	gCurrentCursor = (TkMacOSXCursor *) cursor;
     }

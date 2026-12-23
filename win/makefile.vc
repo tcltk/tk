@@ -85,9 +85,6 @@ DEFAULT_BUILD_TARGET = release
 # We have a custom resource file
 RCFILE = tk.rc
 
-# Require C11 so Mojibake's __STDC_VERSION__ check succeeds under MSVC - see TIP 715
-COMPILERFLAGS = /std:c11
-
 # The rules.vc file does much of the hard work in terms of defining
 # the build configuration, macros, output directories etc.
 !include "rules-ext.vc"
@@ -101,17 +98,17 @@ COMPILERFLAGS = /std:c11
 !endif
 
 # Extra makefile options processing for non-standard OPTS values ...
-!if "$(OPTS)" == "" || [$(NMAKEHLP_NATIVE) -f "$(OPTS)" "none"]
+!if "$(OPTS)" == "" || [nmakehlp -f "$(OPTS)" "none"]
 TTK_SQUARE_WIDGET = 0
 TK_EMBED_SCRIPTS  = 1
 !else
-!if [$(NMAKEHLP_NATIVE) -f "$(OPTS)" "square"]
+!if [nmakehlp -f "$(OPTS)" "square"]
 !message *** Include ttk square demo widget
 TTK_SQUARE_WIDGET   = 1
 !else
 TTK_SQUARE_WIDGET   = 0
 !endif
-!if [$(NMAKEHLP_NATIVE) -f $(OPTS) "noembed"]
+!if [nmakehlp -f $(OPTS) "noembed"]
 !message *** Option noembed specified. Tk script library will not be appended to the binary.
 TK_EMBED_SCRIPTS = 0
 !else
@@ -121,8 +118,8 @@ TK_EMBED_SCRIPTS = 1
 !endif
 
 TK_NO_DEPRECATED = 0
-!if "$(CHECKS)" != "" && ![$(NMAKEHLP_NATIVE) -f "$(CHECKS)" "none"]
-!if [$(NMAKEHLP_NATIVE) -f $(CHECKS) "nodep"]
+!if "$(CHECKS)" != "" && ![nmakehlp -f "$(CHECKS)" "none"]
+!if [nmakehlp -f $(CHECKS) "nodep"]
 TK_NO_DEPRECATED = 1
 !endif
 !endif
@@ -161,11 +158,9 @@ TKOBJS = \
 	$(XLIBOBJS) \
 	$(TMP_DIR)\tkWin3d.obj \
 	$(TMP_DIR)\tkWin32Dll.obj \
-	$(TMP_DIR)\tkWinAccessibility.obj \
 	$(TMP_DIR)\tkWinButton.obj \
 	$(TMP_DIR)\tkWinClipboard.obj \
 	$(TMP_DIR)\tkWinColor.obj \
-	$(TMP_DIR)\tkWinColorEmoji.obj \
 	$(TMP_DIR)\tkWinConfig.obj \
 	$(TMP_DIR)\tkWinCursor.obj \
 	$(TMP_DIR)\tkWinDialog.obj \
@@ -189,13 +184,7 @@ TKOBJS = \
 	$(TMP_DIR)\tkWinWm.obj \
 	$(TMP_DIR)\tkWinX.obj \
 	$(TMP_DIR)\stubs.obj \
-	$(TMP_DIR)\mojibake.obj \
-	$(TMP_DIR)\dictionaries.obj \
-	$(TMP_DIR)\thai.obj \
-	$(TMP_DIR)\lao.obj \
-	$(TMP_DIR)\khmer.obj \
 	$(TMP_DIR)\tk3d.obj \
-	$(TMP_DIR)\tkAccessibility.obj \
 	$(TMP_DIR)\tkArgv.obj \
 	$(TMP_DIR)\tkAtom.obj \
 	$(TMP_DIR)\tkBind.obj \
@@ -264,7 +253,6 @@ TKOBJS = \
 	$(TMP_DIR)\tkText.obj \
 	$(TMP_DIR)\tkTextBTree.obj \
 	$(TMP_DIR)\tkTextDisp.obj \
-	$(TMP_DIR)\tkTextGrapheme.obj \
 	$(TMP_DIR)\tkTextImage.obj \
 	$(TMP_DIR)\tkTextIndex.obj \
 	$(TMP_DIR)\tkTextMark.obj \
@@ -284,7 +272,7 @@ TKOBJS = \
 TTK_OBJS = \
 	$(TMP_DIR)\ttkWinMonitor.obj \
 	$(TMP_DIR)\ttkWinTheme.obj \
-	$(TMP_DIR)\ttkWinVistaTheme.obj \
+	$(TMP_DIR)\ttkWinXPTheme.obj \
 	$(TMP_DIR)\ttkBlink.obj \
 	$(TMP_DIR)\ttkButton.obj \
 	$(TMP_DIR)\ttkCache.obj \
@@ -299,7 +287,6 @@ TTK_OBJS = \
 	$(TMP_DIR)\ttkLabel.obj \
 	$(TMP_DIR)\ttkLayout.obj \
 	$(TMP_DIR)\ttkManager.obj \
-	$(TMP_DIR)\ttkNodeCache.obj \
 	$(TMP_DIR)\ttkNotebook.obj \
 	$(TMP_DIR)\ttkPanedwindow.obj \
 	$(TMP_DIR)\ttkProgress.obj \
@@ -311,7 +298,6 @@ TTK_OBJS = \
 	$(TMP_DIR)\ttkState.obj \
 	$(TMP_DIR)\ttkTagSet.obj \
 	$(TMP_DIR)\ttkTheme.obj \
-	$(TMP_DIR)\ttkToggleswitch.obj \
 	$(TMP_DIR)\ttkTrace.obj \
 	$(TMP_DIR)\ttkTrack.obj \
 	$(TMP_DIR)\ttkTreeview.obj \
@@ -351,7 +337,7 @@ CONFIG_DEFS     =/DHAVE_SYS_TYPES_H=1 /DHAVE_SYS_STAT_H=1 \
 PRJ_DEFINES	= /DBUILD_ttk $(CONFIG_DEFS) /Dinline=__inline /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NONSTDC_NO_DEPRECATE
 
 # Additional Link libraries needed beyond those in rules.vc
-PRJ_LIBS   = netapi32.lib gdi32.lib user32.lib userenv.lib winspool.lib shell32.lib ole32.lib uuid.lib oleacc.lib usp10.lib dwmapi.lib msimg32.lib
+PRJ_LIBS   = netapi32.lib gdi32.lib user32.lib userenv.lib winspool.lib shell32.lib ole32.lib uuid.lib oleacc.lib
 
 #---------------------------------------------------------------------
 # TkTest flags
@@ -474,6 +460,7 @@ $(TKLIB): $(TKOBJS)
 	$(DLLCMD) @<<
 $**
 <<
+	$(_VC_MANIFEST_EMBED_DLL)
 	@if exist $*.exp del $*.exp
 
 $(TKIMPLIB): $(TKLIB)
@@ -486,21 +473,24 @@ $(TKSTUBLIB): $(TKSTUBOBJS)
 
 $(WISH): $(WISHOBJS) $(TKSTUBLIB) $(TKIMPLIB)
 	$(GUIEXECMD) -stack:2300000 $**
+	$(_VC_MANIFEST_EMBED_EXE)
 
 
 $(WISHC): $(WISHOBJS) $(TKSTUBLIB) $(TKIMPLIB)
 	$(CONEXECMD) -stack:2300000 $**
+	$(_VC_MANIFEST_EMBED_EXE)
 
 
 $(TKTEST): $(TKTESTOBJS) $(TKSTUBLIB) $(TKIMPLIB)
 	$(GUIEXECMD) -stack:2300000 $**
+	$(_VC_MANIFEST_EMBED_EXE)
 
 $(TKSCRIPTZIP): .PHONY
 	@echo Building Tk library zip file
 	@if not exist "$(LIBTKVFS)" $(MKDIR) "$(LIBTKVFS)"
 	@if exist "$(LIBTKVFS)\tk_library" $(RMDIR) "$(LIBTKVFS)\tk_library"
 	@$(CPYDIR) $(LIBDIR) "$(LIBTKVFS)\tk_library"
-	@$(TCLSH_NATIVE) <<
+	@$(TCLSH) <<
 cd {$(OUT_DIR)}
 file delete -force {libtk.vfs/tk_library/demos}
 file delete -force {$@}
@@ -517,7 +507,7 @@ if {![package vsatisfies [package provide Tcl] 9.0]} return
 package ifneeded tk $(TK_PATCH_LEVEL) [list load {} Tk]
 package ifneeded Tk $(TK_PATCH_LEVEL) [list package require -exact tk $(TK_PATCH_LEVEL)]
 <<
-	@$(TCLSH_NATIVE) <<
+	@$(TCLSH) <<
 cd {$(OUT_DIR)}
 file delete -force {libtk.vfs/tk_library/demos}
 file delete -force {$@}
@@ -531,19 +521,20 @@ zipfs mkzip {$@} {$(LIBTKVFS)} {$(LIBTKVFS)}
 $(CAT32): $(_TCLDIR)\win\cat.c
 	$(cc32) $(cflags) $(crt) /D_CRT_NONSTDC_NO_DEPRECATE /DCONSOLE /DUNICODE /D_UNICODE -Fo$(TMP_DIR)\ $?
 	$(CONEXECMD) -stack:16384 $(TMP_DIR)\cat.obj
+	$(_VC_MANIFEST_EMBED_EXE)
 
 #---------------------------------------------------------------------
 # Regenerate the stubs files.  [Development use only]
 #---------------------------------------------------------------------
 
 genstubs:
-!if !exist($(TCLSH_NATIVE))
+!if !exist($(TCLSH))
 	@echo Build tclsh first!
 !else
 	set TCL_LIBRARY=$(TCL_LIBRARY)
-	$(TCLSH_NATIVE) $(_TCLDIR)\tools\genStubs.tcl $(GENERICDIR) \
+	$(TCLSH) $(_TCLDIR)\tools\genStubs.tcl $(GENERICDIR) \
 		$(GENERICDIR)\$(PROJECT).decls $(GENERICDIR)\$(PROJECT)Int.decls
-	$(TCLSH_NATIVE) $(_TCLDIR)\tools\genStubs.tcl $(GENERICDIR)\ttk $(GENERICDIR)\ttk\ttk.decls
+	$(TCLSH) $(_TCLDIR)\tools\genStubs.tcl $(GENERICDIR)\ttk $(GENERICDIR)\ttk\ttk.decls
 !endif
 
 
@@ -564,7 +555,7 @@ CHMFILE=$(HTMLDIR)\$(HTMLBASE).chm
 htmlhelp: $(CHMFILE)
 
 htmldocs: $(DOCDIR)\*
-	@$(TCLSH_NATIVE) $(TCLTOOLSDIR)\tcltk-man2html.tcl "--htmldir=$(HTMLDIR)"
+	@$(TCLSH) $(TCLTOOLSDIR)\tcltk-man2html.tcl "--htmldir=$(HTMLDIR)"
 
 $(CHMFILE): htmldocs chmsetup
 	@echo Compiling HTML help project
@@ -611,6 +602,7 @@ install-pdbs:
 # Note: Static builds now always mandate statically linking Tcl registry etc.
 $(TMP_DIR)\testMain.obj: $(WIN_DIR)\winMain.c
 	$(cc32) $(appcflags_nostubs) /DTK_TEST /DUNICODE /D_UNICODE \
+	    /DTCL_USE_STATIC_PACKAGES=$(STATIC_BUILD) \
 	    -Fo$@ $?
 
 $(ROOT)\manifest.uuid:
@@ -632,6 +624,7 @@ $(TMP_DIR)\tkSquare.obj: $(GENERICDIR)\tkSquare.c
 # Note: Static builds now always mandate statically linking Tcl registry etc.
 $(TMP_DIR)\winMain.obj: $(WIN_DIR)\winMain.c
 	$(cc32) $(appcflags_nostubs) /DUNICODE /D_UNICODE \
+	    /DTCL_USE_STATIC_PACKAGES=$(STATIC_BUILD) \
 	    -Fo$@ $?
 
 $(TMP_DIR)\tkMain2.obj: $(GENERICDIR)\tkMain.c
@@ -643,7 +636,7 @@ $(TMP_DIR)\tkPkgConfig.obj: $(GENERICDIR)\tkPkgConfig.c
 		-Fo$@ $?
 
 $(TMP_DIR)\tkWindow.obj: $(GENERICDIR)\tkWindow.c $(TMP_DIR)\tkUuid.h
-	$(cc32) $(pkgcflags) -I$(TMP_DIR) -Fo$@ $(GENERICDIR)\tkWindow.c
+	$(cc32) $(pkgcflags) -I$(TMP_DIR) -Fo$@ $?
 
 # The following objects are part of the stub library and should not
 # be built as DLL objects but none of the symbols should be exported
@@ -656,7 +649,7 @@ $(TMP_DIR)\ttkStubLib.obj : $(TTKDIR)\ttkStubLib.c
 	$(cc32) $(stubscflags) -Fo$@ $?
 
 $(TMP_DIR)\wish.exe.manifest: $(WIN_DIR)\wish.exe.manifest.in
-	@$(NMAKEHLP_NATIVE) -s << $** >$@
+	@nmakehlp -s << $** >$@
 @MACHINE@	  $(MACHINE:IX86=X86)
 @TK_WIN_VERSION@  $(DOTVERSION).0.0
 <<
@@ -670,11 +663,11 @@ $(TMP_DIR)\wish.exe.manifest: $(WIN_DIR)\wish.exe.manifest.in
 #---------------------------------------------------------------------
 
 depend:
-!if !exist($(TCLSH_NATIVE))
+!if !exist($(TCLSH))
 	@echo Build tclsh first!
 !else
 	set TCL_LIBRARY=$(TCL_LIBRARY)
-	$(TCLSH_NATIVE) $(TCLTOOLSDIR:\=/)/mkdepend.tcl -vc32 -out:"$(OUT_DIR)\depend.mk" \
+	$(TCLSH) $(TCLTOOLSDIR:\=/)/mkdepend.tcl -vc32 -out:"$(OUT_DIR)\depend.mk" \
 		-passthru:"/DBUILD_tk $(TK_INCLUDES)" $(GENERICDIR),$$(GENERICDIR) \
 		$(WIN_DIR),$$(WIN_DIR) $(TTKDIR),$$(TTKDIR) $(XLIBDIR),$$(XLIBDIR) \
 		$(BITMAPDIR),$$(BITMAPDIR) @<<

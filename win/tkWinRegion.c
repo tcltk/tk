@@ -28,12 +28,12 @@
  *----------------------------------------------------------------------
  */
 
-Region
+TkRegion
 XCreateRegion(void)
 {
     RECT rect;
     memset(&rect, 0, sizeof(RECT));
-    return (Region)CreateRectRgnIndirect(&rect);
+    return (TkRegion)CreateRectRgnIndirect(&rect);
 }
 
 /*
@@ -54,7 +54,7 @@ XCreateRegion(void)
 
 int
 XDestroyRegion(
-    Region r)
+    TkRegion r)
 {
     DeleteObject((HRGN) r);
     return Success;
@@ -78,7 +78,7 @@ XDestroyRegion(
 
 int
 XClipBox(
-    Region r,
+    TkRegion r,
     XRectangle* rect_return)
 {
     RECT rect;
@@ -109,9 +109,9 @@ XClipBox(
 
 int
 XIntersectRegion(
-    Region sra,
-    Region srb,
-    Region dr_return)
+    TkRegion sra,
+    TkRegion srb,
+    TkRegion dr_return)
 {
     CombineRgn((HRGN) dr_return, (HRGN) sra, (HRGN) srb, RGN_AND);
     return Success;
@@ -136,8 +136,8 @@ XIntersectRegion(
 int
 XUnionRectWithRegion(
     XRectangle *rectangle,
-    Region src_region,
-    Region dest_region_return)
+    TkRegion src_region,
+    TkRegion dest_region_return)
 {
     HRGN rectRgn = CreateRectRgn(rectangle->x, rectangle->y,
 	    rectangle->x + rectangle->width, rectangle->y + rectangle->height);
@@ -167,7 +167,7 @@ XUnionRectWithRegion(
 
 void
 TkpBuildRegionFromAlphaData(
-    Region region,
+    TkRegion region,
     unsigned int x, unsigned int y,
 				/* Where in region to update. */
     unsigned int width, unsigned int height,
@@ -238,7 +238,7 @@ TkpBuildRegionFromAlphaData(
 
 int
 XRectInRegion(
-    Region r,			/* Region to inspect */
+    TkRegion r,			/* Region to inspect */
     int x, int y,		/* Top-left of rectangle */
     unsigned int width,		/* Width of rectangle */
     unsigned int height)	/* Height of rectangle */
@@ -269,9 +269,9 @@ XRectInRegion(
 
 int
 XSubtractRegion(
-    Region sra,
-    Region srb,
-    Region dr_return)
+    TkRegion sra,
+    TkRegion srb,
+    TkRegion dr_return)
 {
     CombineRgn((HRGN) dr_return, (HRGN) sra, (HRGN) srb, RGN_DIFF);
     return Success;
@@ -295,57 +295,10 @@ XSubtractRegion(
 
 void
 TkpCopyRegion(
-    Region dst,
-    Region src)
+    TkRegion dst,
+    TkRegion src)
 {
     CombineRgn((HRGN)dst, (HRGN)src, NULL, RGN_COPY);
-}
-
-int
-XUnionRegion(
-    Region srca,
-    Region srcb,
-    Region dr_return)
-{
-    CombineRgn((HRGN)dr_return, (HRGN)srca, (HRGN)srcb, RGN_OR);
-    return 1;
-}
-
-int
-XOffsetRegion(
-    Region r,
-    int dx,
-    int dy)
-{
-    OffsetRgn((HRGN)r, dx, dy);
-    return 1;
-}
-
-Bool
-XPointInRegion(
-    Region r,
-    int x,
-    int y)
-{
-    return PtInRegion((HRGN)r, x, y);
-}
-
-Bool
-XEqualRegion(
-    Region r1,
-    Region r2)
-{
-    return EqualRgn((HRGN)r1, (HRGN)r2);
-}
-
-int
-XXorRegion(
-    Region sra,
-    Region srb,
-    Region dr_return)
-{
-    CombineRgn((HRGN)dr_return, (HRGN)sra, (HRGN)srb, RGN_XOR);
-    return 0;
 }
 
 /*

@@ -269,7 +269,7 @@ typedef struct PatSeq {
     unsigned added:1;		/* Is this pattern sequence already added to lookup table? */
     unsigned modMaskUsed:1;	/* Does at least one pattern contain a non-zero modifier mask? */
     DEBUG(unsigned owned:1;)	/* For debugging purposes. */
-    char *script;		/* Binding script to evaluate when sequence matches (Tcl_Alloc()ed) */
+    char *script;		/* Binding script to evaluate when sequence matches (ckalloc()ed) */
     Tcl_Obj* object;		/* Token for object with which binding is associated. For virtual
 				 * event table this is NULL. */
     struct PatSeq *nextSeqPtr;	/* Next in list of all pattern sequences that have the same initial
@@ -690,7 +690,7 @@ DEBUG(static int countSeqItems = 0;)
  */
 
 static void		ChangeScreen(Tcl_Interp *interp, char *dispName, int screenIndex);
-static bool		CreateVirtualEvent(Tcl_Interp *interp, VirtualEventTable *vetPtr,
+static int		CreateVirtualEvent(Tcl_Interp *interp, VirtualEventTable *vetPtr,
 			    char *virtString, const char *eventString);
 static int		DeleteVirtualEvent(Tcl_Interp *interp, VirtualEventTable *vetPtr,
 			    char *virtString, const char *eventString);
@@ -712,7 +712,7 @@ static void		InitVirtualEventTable(VirtualEventTable *vetPtr);
 static PatSeq *		MatchPatterns(TkDisplay *dispPtr, Tk_BindingTable bindPtr, PSList *psList,
 			    PSList *psSuccList, unsigned patIndex, const Event *eventPtr,
 			    void *object, PatSeq **physPtrPtr);
-static bool		NameToWindow(Tcl_Interp *interp, Tk_Window main,
+static int		NameToWindow(Tcl_Interp *interp, Tk_Window main,
 			    Tcl_Obj *objPtr, Tk_Window *tkwinPtr);
 static unsigned		ParseEventDescription(Tcl_Interp *interp, const char **eventStringPtr,
 			    TkPattern *patPtr, unsigned *eventMaskPtr);
@@ -888,11 +888,11 @@ FreePatSeq(
     assert(psPtr);
     assert(!psPtr->owned);
     DEBUG(MARK_PSENTRY(psPtr);)
-    Tcl_Free(psPtr->script);
+    ckfree(psPtr->script);
     if (!psPtr->object) {
 	VirtOwners_Free(&psPtr->ptr.owners);
     }
-    Tcl_Free(psPtr);
+    ckfree(psPtr);
     DEBUG(countSeqItems -= 1;)
 }
 
@@ -943,7 +943,7 @@ FreePatSeqEntry(
     PSEntry *next = PSList_Next(entry);
 
     PSModMaskArr_Free(&entry->lastModMaskArr);
-    Tcl_Free(entry);
+    ckfree(entry);
     return next;
 }
 
@@ -1043,7 +1043,7 @@ MakeListEntry(
     assert(TEST_PSENTRY(psPtr));
 
     if (PSList_IsEmpty(pool)) {
-	newEntry = (PSEntry *)Tcl_Alloc(sizeof(PSEntry));
+	newEntry = (PSEntry *)ckalloc(sizeof(PSEntry));
 	newEntry->lastModMaskArr = NULL;
 	DEBUG(countEntryItems += 1;)
     } else {
@@ -1166,7 +1166,7 @@ ClearLookupTable(
 
 	psList = (PSList *)Tcl_GetHashValue(hPtr);
 	PSList_Move(pool, psList);
-	Tcl_Free(psList);
+	ckfree(psList);
 	DEBUG(countListItems -= 1;)
 	Tcl_DeleteHashEntry(hPtr);
     }
@@ -1233,7 +1233,7 @@ ClearPromotionLists(
  * otherwise this should belong to function TkBindInit().
  */
 TCL_DECLARE_MUTEX(bindMutex);
-static bool initialized = false;
+static int initialized = 0;
 
 void
 TkBindInit(
@@ -1367,14 +1367,14 @@ TkBindInit(
 		Tcl_SetHashValue(hPtr, eiPtr);
 	    }
 
-	    initialized = true;
+	    initialized = 1;
 	}
 	Tcl_MutexUnlock(&bindMutex);
     }
 
     mainPtr->bindingTable = Tk_CreateBindingTable(mainPtr->interp);
 
-    bindInfoPtr = (BindInfo *)Tcl_Alloc(sizeof(BindInfo));
+    bindInfoPtr = (BindInfo *)ckalloc(sizeof(BindInfo));
     InitVirtualEventTable(&bindInfoPtr->virtualEventTable);
     bindInfoPtr->screenInfo.curDispPtr = NULL;
     bindInfoPtr->screenInfo.curScreenIndex = -1;
@@ -1450,7 +1450,7 @@ Tk_CreateBindingTable(
     Tcl_Interp *interp)		/* Interpreter to associate with the binding table: commands are
 				 * executed in this interpreter. */
 {
-    BindingTable *bindPtr = (BindingTable *)Tcl_Alloc(sizeof(BindingTable));
+    BindingTable *bindPtr = (BindingTable *)ckalloc(sizeof(BindingTable));
     unsigned i;
 
     assert(interp);
@@ -1534,7 +1534,7 @@ Tk_DeleteBindingTable(
     Tcl_DeleteHashTable(&bindPtr->lookupTables.listTable);
     Tcl_DeleteHashTable(&bindPtr->objectTable);
 
-    Tcl_Free(bindPtr);
+    ckfree(bindPtr);
     DEBUG(countTableItems -= 1;)
 }
 
@@ -1576,7 +1576,7 @@ InsertPatSeq(
 	hPtr = Tcl_CreateHashEntry(&lookupTables->listTable, (char *) &key, &isNew);
 
 	if (isNew) {
-	    psList = (PSList *)Tcl_Alloc(sizeof(PSList));
+	    psList = (PSList *)ckalloc(sizeof(PSList));
 	    PSList_Init(psList);
 	    Tcl_SetHashValue(hPtr, psList);
 	    DEBUG(countListItems += 1;)
@@ -1679,17 +1679,17 @@ Tk_CreateBinding(
 	size_t length1 = strlen(oldStr);
 	size_t length2 = strlen(script);
 
-	newStr = (char *)Tcl_Alloc(length1 + length2 + 2);
+	newStr = (char *)ckalloc(length1 + length2 + 2);
 	memcpy(newStr, oldStr, length1);
 	newStr[length1] = '\n';
 	memcpy(newStr + length1 + 1, script, length2 + 1);
     } else {
 	size_t length = strlen(script);
 
-	newStr = (char *)Tcl_Alloc(length + 1);
+	newStr = (char *)ckalloc(length + 1);
 	memcpy(newStr, script, length + 1);
     }
-    Tcl_Free(oldStr);
+    ckfree(oldStr);
     psPtr->script = newStr;
     return eventMask;
 }
@@ -2090,19 +2090,19 @@ ResetCounters(
 }
 
 /* helper function */
-static bool
+static int
 IsBetterMatch(
     const PatSeq *fstMatchPtr,
     const PatSeq *sndMatchPtr)	/* this is a better match? */
 {
     int diff;
 
-    if (!sndMatchPtr) { return false; }
-    if (!fstMatchPtr) { return true; }
+    if (!sndMatchPtr) { return 0; }
+    if (!fstMatchPtr) { return 1; }
 
     diff = CountSpecialized(fstMatchPtr, sndMatchPtr);
-    if (diff > 0) { return true; }
-    if (diff < 0) { return false; }
+    if (diff > 0) { return 1; }
+    if (diff < 0) { return 0; }
 
     {	/* local scope */
 #define M 1000000ULL
@@ -2128,8 +2128,8 @@ IsBetterMatch(
 	    assert(GetCount(sndMatchPtr, i) < SIZE_OF_ARRAY(weight));
 	    sndCount += weight[GetCount(sndMatchPtr, i)];
 	}
-	if (sndCount > fstCount) { return true; }
-	if (sndCount < fstCount) { return false; }
+	if (sndCount > fstCount) { return 1; }
+	if (sndCount < fstCount) { return 0; }
     }
 
     return sndMatchPtr->number > fstMatchPtr->number;
@@ -2344,7 +2344,7 @@ Tk_BindEvent(
 
     if ((size_t) numObjects > SIZE_OF_ARRAY(matchPtrBuf)) {
 	/* It's unrealistic that the buffer size is too small, but who knows? */
-	matchPtrArr = (PatSeq **)Tcl_Alloc(numObjects*sizeof(matchPtrArr[0]));
+	matchPtrArr = (PatSeq **)ckalloc(numObjects*sizeof(matchPtrArr[0]));
     }
     memset(matchPtrArr, 0, numObjects*sizeof(matchPtrArr[0]));
 
@@ -2466,7 +2466,7 @@ Tk_BindEvent(
 	for (psEntry = PSList_First(psList); psEntry; psEntry = psNext) {
 	    const TkPattern *patPtr;
 
-	    assert(i + 1 < psEntry->psPtr->numPats);
+	    assert(i + 1 < (Tcl_Size)psEntry->psPtr->numPats);
 
 	    psNext = PSList_Next(psEntry);
 	    patPtr = &psEntry->psPtr->pats[i + 1];
@@ -2520,7 +2520,7 @@ Tk_BindEvent(
     PromArr_SetSize(bindPtr->promArr, newArraySize);
 
     if (matchPtrArr != matchPtrBuf) {
-	Tcl_Free(matchPtrArr);
+	ckfree(matchPtrArr);
     }
 
     if (Tcl_DStringLength(&scripts) == 0) {
@@ -2632,7 +2632,7 @@ Tk_BindEvent(
  */
 
 /* helper function */
-static bool
+static int
 VirtPatIsBound(
     Tk_BindingTable bindPtr,	/* Table in which to look for bindings. */
     PatSeq *psPtr,		/* Test this pattern. */
@@ -2655,7 +2655,7 @@ VirtPatIsBound(
 
 	if (physPatPtr->info || !virtPatPtr->info) {
 	    if (IsSubsetOf(virtPatPtr->modMask, physPatPtr->modMask)) {
-		return false; /* We cannot surpass this match. */
+		return 0; /* We cannot surpass this match. */
 	    }
 	}
     }
@@ -2675,11 +2675,11 @@ VirtPatIsBound(
 	if ((hPtr = Tcl_FindHashEntry(&bindPtr->lookupTables.patternTable, (char *) &key))) {
 	    /* The physical event matches this virtual event's definition. */
 	    *physPtrPtr = (PatSeq *) Tcl_GetHashValue(hPtr);
-	    return true;
+	    return 1;
 	}
     }
 
-    return false;
+    return 0;
 }
 
 /* helper function */
@@ -2743,7 +2743,7 @@ CompareModMasks(
 }
 
 /* helper function */
-static bool
+static int
 IsPSInPSList(
     const PatSeq *psPtr,   /* Is this pattern sequence... */
     const PSList *psList)  /* ...an element of this list of patterns sequence? */
@@ -2752,10 +2752,10 @@ IsPSInPSList(
 
     TK_DLIST_FOREACH(psEntry, psList) {
 	if (psEntry->psPtr == psPtr) {
-	    return true;
+	    return 1;
 	}
     }
-    return false;
+    return 0;
 }
 
 static PatSeq *
@@ -2986,7 +2986,7 @@ ExpandPercents(
 	string = numStorage;						\
     }
 
-    while (true) {
+    while (1) {
 	char numStorage[TCL_INTEGER_SPACE];
 	const char *string;
 	long long number;     /* signed */
@@ -3328,11 +3328,10 @@ int
 Tk_EventObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
-    int index;
-    Tcl_Size i;
+    int index, i;
     char *name;
     const char *event;
     Tk_Window tkwin;
@@ -3504,7 +3503,7 @@ DeleteVirtualEventTable(
 
     hPtr = Tcl_FirstHashEntry(&vetPtr->nameTable, &search);
     for ( ; hPtr; hPtr = Tcl_NextHashEntry(&search)) {
-	Tcl_Free(Tcl_GetHashValue(hPtr));
+	ckfree(Tcl_GetHashValue(hPtr));
     }
     Tcl_DeleteHashTable(&vetPtr->nameTable);
 
@@ -3535,7 +3534,7 @@ DeleteVirtualEventTable(
  *----------------------------------------------------------------------
  */
 
-static bool
+static int
 CreateVirtualEvent(
     Tcl_Interp *interp,		/* Used for error reporting. */
     VirtualEventTable *vetPtr,	/* Table in which to augment virtual event. */
@@ -3553,7 +3552,7 @@ CreateVirtualEvent(
     assert(eventString);
 
     if (!(virtUid = GetVirtualEventUid(interp, virtString))) {
-	return false;
+	return 0;
     }
 
     /*
@@ -3561,7 +3560,7 @@ CreateVirtualEvent(
      */
 
     if (!(psPtr = FindSequence(interp, &vetPtr->lookupTables, NULL, eventString, 1, 0, NULL))) {
-	return false;
+	return 0;
     }
     assert(TEST_PSENTRY(psPtr));
 
@@ -3586,7 +3585,7 @@ CreateVirtualEvent(
 	VirtOwners_Append(&psPtr->ptr.owners, vhPtr);
     }
 
-    return true;
+    return 1;
 }
 
 /*
@@ -3995,9 +3994,9 @@ HandleEventGenerate(
 	Tcl_Obj *optionPtr, *valuePtr;
 #if defined(_MSC_VER)
 	/* Work around MSVC compiler optimization bug, see [d93c8175fd]. */
-	volatile bool badOpt = false;
+	volatile int badOpt = 0;
 #else
-	bool badOpt = false;
+	int badOpt = 0;
 #endif
 	int index;
 
@@ -4028,7 +4027,7 @@ HandleEventGenerate(
 		return TCL_ERROR;
 	    }
 	    if (!(flags & CAN_WARP)) {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_WHEN:
@@ -4045,7 +4044,7 @@ HandleEventGenerate(
 	    if (flags & CONFIG) {
 		event.general.xconfigure.above = Tk_WindowId(tkwin2);
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_BORDER:
@@ -4055,7 +4054,7 @@ HandleEventGenerate(
 	    if (flags & (CREATE|CONFIG)) {
 		event.general.xcreatewindow.border_width = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_BUTTON:
@@ -4068,7 +4067,7 @@ HandleEventGenerate(
 		}
 		event.general.xbutton.button = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_COUNT:
@@ -4078,7 +4077,7 @@ HandleEventGenerate(
 	    if (flags & EXPOSE) {
 		event.general.xexpose.count = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_DATA:
@@ -4090,7 +4089,7 @@ HandleEventGenerate(
 		 */
 		userDataObj = valuePtr;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_DELTA:
@@ -4100,7 +4099,7 @@ HandleEventGenerate(
 	    if (flags & WHEEL) {
 		event.general.xbutton.button = (unsigned)number; /* mis-use button field for this */
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_DETAIL:
@@ -4113,7 +4112,7 @@ HandleEventGenerate(
 	    } else if (flags & CROSSING) {
 		event.general.xcrossing.detail = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_FOCUS:
@@ -4123,7 +4122,7 @@ HandleEventGenerate(
 	    if (flags & CROSSING) {
 		event.general.xcrossing.focus = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_HEIGHT:
@@ -4135,7 +4134,7 @@ HandleEventGenerate(
 	    } else if (flags & CONFIG) {
 		event.general.xconfigure.height = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_KEYCODE:
@@ -4145,7 +4144,7 @@ HandleEventGenerate(
 	    if (flags & KEY) {
 		event.general.xkey.keycode = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_KEYSYM: {
@@ -4167,7 +4166,7 @@ HandleEventGenerate(
 		return TCL_ERROR;
 	    }
 	    if (!(flags & KEY)) {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	}
@@ -4180,7 +4179,7 @@ HandleEventGenerate(
 	    } else if (flags & FOCUS) {
 		event.general.xfocus.mode = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_OVERRIDE:
@@ -4196,7 +4195,7 @@ HandleEventGenerate(
 	    } else if (flags & CONFIG) {
 		event.general.xconfigure.override_redirect = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_PLACE:
@@ -4206,7 +4205,7 @@ HandleEventGenerate(
 	    if (flags & CIRC) {
 		event.general.xcirculate.place = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_ROOT:
@@ -4216,7 +4215,7 @@ HandleEventGenerate(
 	    if (flags & HAS_XKEY_HEAD) {
 		event.general.xkey.root = Tk_WindowId(tkwin2);
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_ROOTX:
@@ -4226,7 +4225,7 @@ HandleEventGenerate(
 	    if (flags & HAS_XKEY_HEAD) {
 		event.general.xkey.x_root = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_ROOTY:
@@ -4236,7 +4235,7 @@ HandleEventGenerate(
 	    if (flags & HAS_XKEY_HEAD) {
 		event.general.xkey.y_root = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_SEND: {
@@ -4287,7 +4286,7 @@ HandleEventGenerate(
 		}
 		event.general.xvisibility.state = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_SUBWINDOW:
@@ -4297,7 +4296,7 @@ HandleEventGenerate(
 	    if (flags & HAS_XKEY_HEAD) {
 		event.general.xkey.subwindow = Tk_WindowId(tkwin2);
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_TIME: {
@@ -4313,7 +4312,7 @@ HandleEventGenerate(
 	    } else if (flags & PROP) {
 		event.general.xproperty.time = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	}
@@ -4326,7 +4325,7 @@ HandleEventGenerate(
 	    } else if (flags & (CREATE|CONFIG)) {
 		event.general.xcreatewindow.width = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_WINDOW:
@@ -4336,7 +4335,7 @@ HandleEventGenerate(
 	    if (flags & (CREATE|UNMAP|MAP|REPARENT|CONFIG|GRAVITY|CIRC)) {
 		event.general.xcreatewindow.window = Tk_WindowId(tkwin2);
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_X:
@@ -4363,7 +4362,7 @@ HandleEventGenerate(
 	    } else if (flags & REPARENT) {
 		event.general.xreparent.x = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	case EVENT_Y:
@@ -4390,7 +4389,7 @@ HandleEventGenerate(
 	    } else if (flags & REPARENT) {
 		event.general.xreparent.y = number;
 	    } else {
-		badOpt = true;
+		badOpt = 1;
 	    }
 	    break;
 	}
@@ -4489,7 +4488,7 @@ HandleEventGenerate(
  *---------------------------------------------------------------------------
  */
 
-static bool
+static int
 NameToWindow(
     Tcl_Interp *interp,		/* Interp for error return and name lookup. */
     Tk_Window mainWin,		/* Main window of application. */
@@ -4507,7 +4506,7 @@ NameToWindow(
 
     if (name[0] == '.') {
 	if (!(tkwin = Tk_NameToWindow(interp, name, mainWin))) {
-	    return false;
+	    return 0;
 	}
     } else {
 	Window id;
@@ -4526,13 +4525,13 @@ NameToWindow(
 	if (!tkwin) {
 	    Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad window name/identifier \"%s\"", name));
 	    Tcl_SetErrorCode(interp, "TK", "LOOKUP", "WINDOW_ID", name, (char *)NULL);
-	    return false;
+	    return 0;
 	}
     }
 
     assert(tkwin);
     *tkwinPtr = tkwin;
-    return true;
+    return 1;
 }
 
 /*
@@ -4671,7 +4670,7 @@ FindSequence(
     unsigned patsBufSize = 1;
     unsigned numPats;
     unsigned totalCount = 0;
-    bool virtualFound = false;
+    int virtualFound = 0;
     const char *p = eventString;
     TkPattern *patPtr;
     PatSeq *psPtr;
@@ -4686,7 +4685,7 @@ FindSequence(
     assert(lookupTables);
     assert(eventString);
 
-    psPtr = (PatSeq *)Tcl_Alloc(PATSEQ_MEMSIZE(patsBufSize));
+    psPtr = (PatSeq *)ckalloc(PATSEQ_MEMSIZE(patsBufSize));
 
     /*
      *------------------------------------------------------------------
@@ -4698,13 +4697,13 @@ FindSequence(
 	if (numPats >= patsBufSize) {
 	    unsigned pos = patPtr - psPtr->pats;
 	    patsBufSize += patsBufSize;
-	    psPtr = (PatSeq *)Tcl_Realloc(psPtr, PATSEQ_MEMSIZE(patsBufSize));
+	    psPtr = (PatSeq *)ckrealloc(psPtr, PATSEQ_MEMSIZE(patsBufSize));
 	    patPtr = psPtr->pats + pos;
 	}
 
 	if ((count = ParseEventDescription(interp, &p, patPtr, &eventMask)) == 0) {
 	    /* error encountered */
-	    Tcl_Free(psPtr);
+	    ckfree(psPtr);
 	    return NULL;
 	}
 
@@ -4713,10 +4712,10 @@ FindSequence(
 		Tcl_SetObjResult(interp, Tcl_NewStringObj(
 			"virtual event not allowed in definition of another virtual event", TCL_INDEX_NONE));
 		Tcl_SetErrorCode(interp, "TK", "EVENT", "VIRTUAL", "INNER", (char *)NULL);
-		Tcl_Free(psPtr);
+		ckfree(psPtr);
 		return NULL;
 	    }
-	    virtualFound = true;
+	    virtualFound = 1;
 	}
 
 	if (count > 1u) {
@@ -4737,17 +4736,17 @@ FindSequence(
     if (numPats == 0) {
 	Tcl_SetObjResult(interp, Tcl_NewStringObj("no events specified in binding", TCL_INDEX_NONE));
 	Tcl_SetErrorCode(interp, "TK", "EVENT", "NO_EVENTS", (char *)NULL);
-	Tcl_Free(psPtr);
+	ckfree(psPtr);
 	return NULL;
     }
     if (numPats > 1u && virtualFound) {
 	Tcl_SetObjResult(interp, Tcl_NewStringObj("virtual events may not be composed", TCL_INDEX_NONE));
 	Tcl_SetErrorCode(interp, "TK", "EVENT", "VIRTUAL", "COMPOSITION", (char *)NULL);
-	Tcl_Free(psPtr);
+	ckfree(psPtr);
 	return NULL;
     }
     if (patsBufSize > numPats) {
-	psPtr = (PatSeq *)Tcl_Realloc(psPtr, PATSEQ_MEMSIZE(numPats));
+	psPtr = (PatSeq *)ckrealloc(psPtr, PATSEQ_MEMSIZE(numPats));
     }
 
     patPtr = psPtr->pats;
@@ -4761,7 +4760,7 @@ FindSequence(
 	for (psPtr2 = (PatSeq *)Tcl_GetHashValue(hPtr); psPtr2; psPtr2 = psPtr2->nextSeqPtr) {
 	    assert(TEST_PSENTRY(psPtr2));
 	    if (numPats == psPtr2->numPats && memcmp(patPtr, psPtr2->pats, sequenceSize) == 0) {
-		Tcl_Free(psPtr);
+		ckfree(psPtr);
 		if (maskPtr) {
 		    *maskPtr = eventMask;
 		}
@@ -4782,7 +4781,7 @@ FindSequence(
 	 * silently ignore missing bindings.
 	 */
 
-	Tcl_Free(psPtr);
+	ckfree(psPtr);
 	return NULL;
     }
 
@@ -4936,7 +4935,7 @@ ParseEventDescription(
 
 	    size = p - field;
 	    if (size >= sizeof(buf)) {
-		bufPtr = (char *)Tcl_Alloc(size + 1);
+		bufPtr = (char *)ckalloc(size + 1);
 	    }
 	    strncpy(bufPtr, field, size);
 	    bufPtr[size] = '\0';
@@ -4944,7 +4943,7 @@ ParseEventDescription(
 	    patPtr->eventType = VirtualEvent;
 	    patPtr->name = Tk_GetUid(bufPtr);
 	    if (bufPtr != buf) {
-		Tcl_Free(bufPtr);
+		ckfree(bufPtr);
 	    }
 	    p += 2;
 	} else {
@@ -4952,7 +4951,7 @@ ParseEventDescription(
 	    char field[512];
 	    Tcl_HashEntry *hPtr;
 
-	    while (true) {
+	    while (1) {
 		ModInfo *modPtr;
 
 		p = GetField(p, field, sizeof(field));

@@ -230,7 +230,7 @@ Tk_CreateOptionTable(
     for (specPtr = templatePtr; specPtr->type != TK_OPTION_END; specPtr++) {
 	numOptions++;
     }
-    tablePtr = (OptionTable *)Tcl_Alloc(sizeof(OptionTable) + (numOptions * sizeof(Option)));
+    tablePtr = (OptionTable *)ckalloc(sizeof(OptionTable) + (numOptions * sizeof(Option)));
     tablePtr->refCount = 1;
     tablePtr->hashEntryPtr = hashEntryPtr;
     tablePtr->nextPtr = NULL;
@@ -366,7 +366,7 @@ Tk_DeleteOptionTable(
 	}
     }
     Tcl_DeleteHashEntry(tablePtr->hashEntryPtr);
-    Tcl_Free(tablePtr);
+    ckfree(tablePtr);
 }
 
 /*
@@ -759,7 +759,7 @@ DoObjConfig(
 	if (internalPtr != NULL) {
 	    if (valuePtr != NULL) {
 		value = Tcl_GetStringFromObj(valuePtr, &length);
-		newStr = (char *)Tcl_Alloc(length + 1);
+		newStr = (char *)ckalloc(length + 1);
 		strcpy(newStr, value);
 	    } else {
 		newStr = NULL;
@@ -1018,15 +1018,11 @@ DoObjConfig(
 	} else if (Tk_GetPixelsFromObj(nullOK ? NULL : interp, tkwin, valuePtr,
 		&newPixels) != TCL_OK) {
 	    if (nullOK) {
-	    wrongPixel:
-		Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-			"expected screen distance%s but got \"%.50s\"",
-			(nullOK ? " or \"\"": ""), Tcl_GetString(valuePtr)));
+	    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+		    "expected screen distance or \"\" but got \"%.50s\"", Tcl_GetString(valuePtr)));
 		Tcl_SetErrorCode(interp, "TK", "VALUE", "PIXELS", (char *)NULL);
 	    }
 	    return TCL_ERROR;
-	} else if (!(optionPtr->specPtr->flags & TK_OPTION_NEG_OK) && (newPixels < 0)) {
-	    goto wrongPixel;
 	}
 	if (internalPtr != NULL) {
 	    *((int *)oldInternalPtr) = *((int *)internalPtr);
@@ -1076,7 +1072,7 @@ DoObjConfig(
 
     /*
      * Install the new object value into the record, then release resources
-     * associated with the old value, if we're not returning it to the caller.
+	 * associated with the old value, if we're not returning it to the caller.
      */
 
     if (slotPtrPtr != NULL) {
@@ -1475,7 +1471,7 @@ Tk_SetOptions(
 	     * more space.
 	     */
 
-	    newSavePtr = (Tk_SavedOptions *)Tcl_Alloc(sizeof(Tk_SavedOptions));
+	    newSavePtr = (Tk_SavedOptions *)ckalloc(sizeof(Tk_SavedOptions));
 	    newSavePtr->recordPtr = recordPtr;
 	    newSavePtr->tkwin = tkwin;
 	    newSavePtr->numItems = 0;
@@ -1549,7 +1545,7 @@ Tk_RestoreSavedOptions(
 
     if (savePtr->nextPtr != NULL) {
 	Tk_RestoreSavedOptions(savePtr->nextPtr);
-	Tcl_Free(savePtr->nextPtr);
+	ckfree(savePtr->nextPtr);
 	savePtr->nextPtr = NULL;
     }
     for (i = savePtr->numItems - 1; i >= 0; i--) {
@@ -1749,7 +1745,7 @@ Tk_FreeSavedOptions(
 
     if (savePtr->nextPtr != NULL) {
 	Tk_FreeSavedOptions(savePtr->nextPtr);
-	Tcl_Free(savePtr->nextPtr);
+	ckfree(savePtr->nextPtr);
     }
     for (count = savePtr->numItems; count > 0; count--) {
 	savedOptionPtr = &savePtr->items[count-1];
@@ -1867,7 +1863,7 @@ FreeResources(
     case TK_OPTION_STRING:
 	if (internalFormExists) {
 	    if (*((char **)internalPtr) != NULL) {
-		Tcl_Free(*((char **)internalPtr));
+		ckfree(*((char **)internalPtr));
 		*((char **)internalPtr) = NULL;
 	    }
 	}

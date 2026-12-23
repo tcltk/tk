@@ -221,7 +221,7 @@ TkpGetString(
 				 * result. */
 {
     XKeyEvent *keyEv = &eventPtr->xkey;
-    Tcl_Size len;
+    int len;
     char buf[6];
 
     Tcl_DStringInit(dsPtr);
@@ -236,9 +236,7 @@ TkpGetString(
     } else if (keyEv->send_event == -3) {
 
 	/*
-	 * Special case for WM_UNICHAR and win2000 multilingual IME input. The
-	 * keycode holds a whole code point, which can be outside the BMP (for
-	 * example an emoji from the Windows emoji picker).
+	 * Special case for WM_UNICHAR and win2000 multilingual IME input
 	 */
 
 	len = Tcl_UniCharToUtf(keyEv->keycode, buf);
@@ -268,7 +266,7 @@ TkpGetString(
 /*
  *----------------------------------------------------------------------
  *
- * XkbKeycodeToKeysym --
+ * XKeycodeToKeysym --
  *
  *	Translate from a system-dependent keycode to a system-independent
  *	keysym.
@@ -281,6 +279,20 @@ TkpGetString(
  *
  *----------------------------------------------------------------------
  */
+
+KeySym
+XKeycodeToKeysym(
+    TCL_UNUSED(Display *),
+    unsigned int keycode,
+    int index)
+{
+    int state = 0;
+
+    if (index & 0x01) {
+	state |= ShiftMask;
+    }
+    return KeycodeToKeysym(keycode, state, 0);
+}
 
 KeySym
 XkbKeycodeToKeysym(
@@ -330,15 +342,10 @@ KeycodeToKeysym(
      * Do not run keycodes of lock keys through ToUnicode(). One of ToUnicode()'s
      * side effects is to handle the lights on the keyboard, and we don't want
      * to mess that up.
-     *
-     * Virtual key codes fit in a byte. A larger value is not a key at all but
-     * a Unicode character carried in the keycode of an event with send_event
-     * == -3 (IME input, WM_UNICHAR, the emoji picker), which may be above
-     * 0xFFFF. Never pass such a value to ToUnicode() as a virtual key.
      */
 
-    if (noascii || keycode > 0xFF || keycode == VK_CAPITAL
-	    || keycode == VK_SCROLL || keycode == VK_NUMLOCK) {
+    if (noascii || keycode == VK_CAPITAL || keycode == VK_SCROLL ||
+	    keycode == VK_NUMLOCK) {
 	goto skipToUnicode;
     }
 
@@ -663,11 +670,11 @@ TkpInitKeymapInfo(
      */
 
     if (dispPtr->modKeyCodes != NULL) {
-	Tcl_Free(dispPtr->modKeyCodes);
+	ckfree(dispPtr->modKeyCodes);
     }
     dispPtr->numModKeyCodes = 0;
     arraySize = KEYCODE_ARRAY_SIZE;
-    dispPtr->modKeyCodes = (KeyCode *)Tcl_Alloc(KEYCODE_ARRAY_SIZE * sizeof(KeyCode));
+    dispPtr->modKeyCodes = (KeyCode *)ckalloc(KEYCODE_ARRAY_SIZE * sizeof(KeyCode));
     for (i = 0, codePtr = modMapPtr->modifiermap; i < max; i++, codePtr++) {
 	if (*codePtr == 0) {
 	    continue;
@@ -690,10 +697,10 @@ TkpInitKeymapInfo(
 	     */
 
 	    arraySize *= 2;
-	    newKey = (KeyCode *)Tcl_Alloc(arraySize * sizeof(KeyCode));
+	    newKey = (KeyCode *)ckalloc(arraySize * sizeof(KeyCode));
 	    memcpy(newKey, dispPtr->modKeyCodes,
 		    dispPtr->numModKeyCodes * sizeof(KeyCode));
-	    Tcl_Free(dispPtr->modKeyCodes);
+	    ckfree(dispPtr->modKeyCodes);
 	    dispPtr->modKeyCodes = newKey;
 	}
 	dispPtr->modKeyCodes[dispPtr->numModKeyCodes] = *codePtr;
@@ -820,10 +827,10 @@ XModifierKeymap	*
 XGetModifierMapping(
     TCL_UNUSED(Display *))
 {
-    XModifierKeymap *map = (XModifierKeymap *)Tcl_Alloc(sizeof(XModifierKeymap));
+    XModifierKeymap *map = (XModifierKeymap *)ckalloc(sizeof(XModifierKeymap));
 
     map->max_keypermod = 1;
-    map->modifiermap = (KeyCode *)Tcl_Alloc(sizeof(KeyCode) * 8);
+    map->modifiermap = (KeyCode *)ckalloc(sizeof(KeyCode) * 8);
     map->modifiermap[ShiftMapIndex] = VK_SHIFT;
     map->modifiermap[LockMapIndex] = VK_CAPITAL;
     map->modifiermap[ControlMapIndex] = VK_CONTROL;
@@ -855,8 +862,8 @@ int
 XFreeModifiermap(
     XModifierKeymap *modmap)
 {
-    Tcl_Free(modmap->modifiermap);
-    Tcl_Free(modmap);
+    ckfree(modmap->modifiermap);
+    ckfree(modmap);
     return Success;
 }
 

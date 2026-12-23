@@ -185,7 +185,7 @@ TkpGetColor(
 	}
     }
 
-    tkColPtr = (TkColor *)Tcl_Alloc(sizeof(TkColor));
+    tkColPtr = (TkColor *)ckalloc(sizeof(TkColor));
     tkColPtr->color = color;
 
     return tkColPtr;
@@ -220,7 +220,7 @@ TkpGetColorByValue(
 {
     Display *display = Tk_Display(tkwin);
     Colormap colormap = Tk_Colormap(tkwin);
-    TkColor *tkColPtr = (TkColor *)Tcl_Alloc(sizeof(TkColor));
+    TkColor *tkColPtr = (TkColor *)ckalloc(sizeof(TkColor));
 
     tkColPtr->color.red = colorPtr->red;
     tkColPtr->color.green = colorPtr->green;
@@ -278,7 +278,7 @@ FindClosestColor(
 
     for (stressPtr = dispPtr->stressPtr; ; stressPtr = stressPtr->nextPtr) {
 	if (stressPtr == NULL) {
-	    stressPtr = (TkStressedCmap *)Tcl_Alloc(sizeof(TkStressedCmap));
+	    stressPtr = (TkStressedCmap *)ckalloc(sizeof(TkStressedCmap));
 	    stressPtr->colormap = colormap;
 	    templ.visualid = XVisualIDFromVisual(Tk_Visual(tkwin));
 
@@ -291,7 +291,7 @@ FindClosestColor(
 	    stressPtr->numColors = visInfoPtr->colormap_size;
 	    XFree(visInfoPtr);
 	    stressPtr->colorPtr = (XColor *)
-		    Tcl_Alloc((size_t)stressPtr->numColors * sizeof(XColor));
+		    ckalloc((size_t)stressPtr->numColors * sizeof(XColor));
 	    for (i = 0; i < stressPtr->numColors; i++) {
 		stressPtr->colorPtr[i].pixel = (unsigned long) i;
 	    }
@@ -316,7 +316,7 @@ FindClosestColor(
      * something succeeds.
      */
 
-    while (true) {
+    while (1) {
 	if (stressPtr->numColors == 0) {
 	    Tcl_Panic("FindClosestColor ran out of colors");
 	}
@@ -399,8 +399,8 @@ DeleteStressedCmap(
 	    } else {
 		prevPtr->nextPtr = stressPtr->nextPtr;
 	    }
-	    Tcl_Free(stressPtr->colorPtr);
-	    Tcl_Free(stressPtr);
+	    ckfree(stressPtr->colorPtr);
+	    ckfree(stressPtr);
 	    return;
 	}
     }
@@ -424,7 +424,7 @@ DeleteStressedCmap(
  */
 
 #undef TkpCmapStressed
-bool
+int
 TkpCmapStressed(
     Tk_Window tkwin,		/* Window that identifies the display
 				 * containing the colormap. */
@@ -435,10 +435,10 @@ TkpCmapStressed(
     for (stressPtr = ((TkWindow *) tkwin)->dispPtr->stressPtr;
 	    stressPtr != NULL; stressPtr = stressPtr->nextPtr) {
 	if (stressPtr->colormap == colormap) {
-	    return true;
+	    return 1;
 	}
     }
-    return false;
+    return 0;
 }
 
 

@@ -40,9 +40,9 @@ MODULE_SCOPE NSColor *controlAccentColor(void) {
     if (accentPixel == -1) {
 	TkColor *temp = TkpGetColor(NULL, "systemControlAccentColor");
 	accentPixel = temp->color.pixel;
-	Tcl_Free(temp);
+	ckfree(temp);
     }
-    return TkMacOSXGetNSColor(accentPixel);
+    return TkMacOSXGetNSColor(NULL, accentPixel);
 }
 
 /*
@@ -232,19 +232,16 @@ static GrayPalette LookupGrayPalette(
 static CGRect NormalizeButtonBounds(
     ThemeButtonParams *params,
     CGRect bounds,
-    TCL_UNUSED(Tk_Window))
+    bool isDark)
 {
-    /* The following doesn't scale, so skip for now. */
-    /*
+    SInt32 height;
+
     if (params->heightMetric != NoThemeMetric) {
-	double scalingLevel = TkScalingLevel(tkwin);
-	SInt32 height;
 	ChkErr(GetThemeMetric, params->heightMetric, &height);
 	height += 2;
 	bounds.origin.y += round(1 + (bounds.size.height - height) / 2);
-	bounds.size.height = height * scalingLevel;
-    }*/
-
+	bounds.size.height = height;
+    }
     switch (params->kind) {
     case TkRoundedRectButton:
 	bounds.size.height -= 1;
@@ -258,6 +255,13 @@ static CGRect NormalizeButtonBounds(
 	break;
     case TkSidebarButton:
 	bounds.size.height += 8;
+	break;
+    case kThemeRoundButtonHelp:
+	if (isDark) {
+	    bounds.size.height = bounds.size.width = 22;
+	} else {
+	    bounds.size.height = bounds.size.width = 22;
+	}
 	break;
     default:
 	break;
@@ -320,9 +324,8 @@ static void GetBackgroundColorRGBA(
     } else {
 	if ([NSApp macOSVersion] >= 101400) {
 	    NSColorSpace *deviceRGB = [NSColorSpace deviceRGBColorSpace];
-	    bool isDark = TkMacOSXInDarkMode(tkwin);
-	    NSColor *windowColor = TkMacOSXGetNSColorFromNSColorUsingColorSpaceAndAppearance(
-		    [NSColor windowBackgroundColor], deviceRGB, isDark);
+	    NSColor *windowColor = [[NSColor windowBackgroundColor]
+		colorUsingColorSpace: deviceRGB];
 	    [windowColor getComponents: rgba];
 	} else {
 	    for (int i = 0; i < 4; i++) {
@@ -667,21 +670,18 @@ static void DrawDownArrow(
     CGRect bounds,
     CGFloat inset,
     CGFloat size,
-    int state,
-    bool isDark)
+    int state)
 {
     CGColorRef strokeColor;
     CGFloat x, y;
 
 
     if (state & TTK_STATE_DISABLED) {
-	strokeColor = TkMacOSXGetCGColorFromNSColorUsingAppearance(
-		[NSColor disabledControlTextColor], isDark);
+	strokeColor = CGCOLOR([NSColor disabledControlTextColor]);
     } else if (state & TTK_STATE_IS_ACCENTED) {
 	strokeColor = CG_WHITE;
     } else {
-	strokeColor = TkMacOSXGetCGColorFromNSColorUsingAppearance(
-		[NSColor controlTextColor], isDark);
+	strokeColor = CGCOLOR([NSColor controlTextColor]);
     }
     CGContextSetStrokeColorWithColor(context, strokeColor);
     CGContextSetLineWidth(context, 1.5);
@@ -707,8 +707,7 @@ static void DrawUpArrow(
     CGRect bounds,
     CGFloat inset,
     CGFloat size,
-    int state,
-    bool isDark)
+    int state)
 {
     NSColor *strokeColor;
     CGFloat x, y;
@@ -718,7 +717,7 @@ static void DrawUpArrow(
     } else {
 	strokeColor = [NSColor controlTextColor];
     }
-    CGContextSetStrokeColorWithColor(context, TkMacOSXGetCGColorFromNSColorUsingAppearance(strokeColor, isDark));
+    CGContextSetStrokeColorWithColor(context, CGCOLOR(strokeColor));
     CGContextSetLineWidth(context, 1.5);
     x = bounds.origin.x + inset;
     y = bounds.origin.y + trunc(bounds.size.height / 2);
@@ -744,8 +743,7 @@ static void DrawUpDownArrows(
     CGFloat size,
     CGFloat gap,
     int state,
-    ThemeDrawState drawState,
-    bool isDark)
+    ThemeDrawState drawState)
 {
     CGFloat x, y;
     NSColor *topStrokeColor, *bottomStrokeColor;
@@ -762,7 +760,6 @@ static void DrawUpDownArrows(
     } else {
 	topStrokeColor = bottomStrokeColor = [NSColor controlTextColor];
     }
-
     CGContextSetLineWidth(context, 1.5);
     x = bounds.origin.x + inset;
     y = bounds.origin.y + trunc(bounds.size.height / 2);
@@ -770,20 +767,20 @@ static void DrawUpDownArrows(
     CGPoint bottomArrow[3] =
 	{{x, y + gap}, {x + size / 2, y + gap + size / 2}, {x + size, y + gap}};
     CGContextAddLines(context, bottomArrow, 3);
-    CGContextSetStrokeColorWithColor(context, TkMacOSXGetCGColorFromNSColorUsingAppearance(bottomStrokeColor, isDark));
+    CGContextSetStrokeColorWithColor(context, CGCOLOR(bottomStrokeColor));
     CGContextStrokePath(context);
     CGContextBeginPath(context);
     CGPoint topArrow[3] =
 	{{x, y - gap}, {x + size / 2, y - gap - size / 2}, {x + size, y - gap}};
     CGContextAddLines(context, topArrow, 3);
-    CGContextSetStrokeColorWithColor(context, TkMacOSXGetCGColorFromNSColorUsingAppearance(topStrokeColor, isDark));
+    CGContextSetStrokeColorWithColor(context, CGCOLOR(topStrokeColor));
     CGContextStrokePath(context);
 }
 
 /*----------------------------------------------------------------------
  * DrawClosedDisclosure --
  *
- * Draws a closed disclosure chevron or filled triangle for Treeview.
+ * Draws a closed disclosure chevron or filled triangle for Treeviews.
  */
 
 static void DrawClosedDisclosure(
@@ -880,7 +877,7 @@ static CGColorRef IndicatorColor(
 	return CG_WHITE;
     } else {
 	// Q: how to reach this?
-	return TkMacOSXGetCGColorFromNSColorUsingAppearance([NSColor controlTextColor], isDark);
+	return CGCOLOR([NSColor controlTextColor]);
     }
 }
 
@@ -897,22 +894,19 @@ static void DrawCheckIndicator(
     bool isDark)
 {
     CGFloat x = bounds.origin.x, y = bounds.origin.y;
-    CGFloat w = bounds.size.width, h = bounds.size.height;
     CGColorRef strokeColor = IndicatorColor(state, isDark);
 
     CGContextSetStrokeColorWithColor(context, strokeColor);
     if (state & TTK_STATE_SELECTED) {
-	CGContextSetLineWidth(context, h*0.1);
-	CGContextSetLineCap(context, kCGLineCapRound);
+	CGContextSetLineWidth(context, 1.5);
 	CGContextBeginPath(context);
-	CGPoint check[3] = {{x+w*0.25, y+h*0.5}, {x+w*0.45, y+h*0.7}, {x+w*0.75, y+h*0.3}};
+	CGPoint check[3] = {{x + 3, y + 7}, {x + 6, y + 10}, {x + 10, y + 3}};
 	CGContextAddLines(context, check, 3);
 	CGContextStrokePath(context);
     } else if (state & TTK_STATE_ALTERNATE) {
-	CGContextSetLineWidth(context, h*0.1);
-	CGContextSetLineCap(context, kCGLineCapRound);
+	CGContextSetLineWidth(context, 2.0);
 	CGContextBeginPath(context);
-	CGPoint bar[2] = {{x + w*0.25, y + h/2}, {x + w*0.75, y + h/2}};
+	CGPoint bar[2] = {{x + 3, y + 7}, {x + 11, y + 7}};
 	CGContextAddLines(context, bar, 2);
 	CGContextStrokePath(context);
     }
@@ -931,18 +925,16 @@ static void DrawRadioIndicator(
     bool isDark)
 {
     CGFloat x = bounds.origin.x, y = bounds.origin.y;
-    CGFloat w = bounds.size.width, h = bounds.size.height;
     CGColorRef fillColor = IndicatorColor(state, isDark);
-    CGFloat d = (w < h ? w : h)/3;
 
     CGContextSetFillColorWithColor(context, fillColor);
     if (state & TTK_STATE_SELECTED) {
 	CGContextBeginPath(context);
-	CGRect dot = {{x + d, y + d}, {d, d}};
+	CGRect dot = {{x + 5, y + 5}, {6, 6}};
 	CGContextAddEllipseInRect(context, dot);
 	CGContextFillPath(context);
     } else if (state & TTK_STATE_ALTERNATE) {
-	CGRect bar = {{x + w*0.25, y + h*0.4}, {w*0.5, h*0.2}};
+	CGRect bar = {{x + 4, y + 7}, {8, 2}};
 	CGContextFillRect(context, bar);
     }
 }
@@ -951,15 +943,13 @@ static void
 DrawHelpSymbol(
     CGContextRef context,
     CGRect bounds,
-    int state,
-    bool isDark)
+    int state)
 {
-    CGFloat size = bounds.size.height*0.5;
-    NSFont *font = [NSFont controlContentFontOfSize:size];
+    NSFont *font = [NSFont controlContentFontOfSize:15];
     NSColor *foreground = state & TTK_STATE_DISABLED ?
 	[NSColor disabledControlTextColor] : [NSColor controlTextColor];
     NSDictionary *attrs = @{
-	NSForegroundColorAttributeName : TkMacOSXGetNSColorFromNSColorUsingColorSpaceAndAppearance(foreground, [NSColorSpace deviceRGBColorSpace], isDark),
+	NSForegroundColorAttributeName : foreground,
 	NSFontAttributeName : font
     };
     NSAttributedString *attributedString = [[NSAttributedString alloc]
@@ -972,8 +962,9 @@ DrawHelpSymbol(
 			      1.0, 0.0, 0.0, -1.0, 0.0, bounds.size.height);
     CGContextSaveGState(context);
     CGContextSetTextMatrix(context, t);
-    CGContextSetTextPosition(context,bounds.origin.x + bounds.size.width * 0.4,
-	bounds.origin.y + bounds.size.height * 0.65);
+    CGContextSetTextPosition(context,
+			     bounds.origin.x + 6.5,
+			     bounds.origin.y + bounds.size.height - 5);
     CTLineDraw(line, context);
     CGContextRestoreGState(context);
     CFRelease(line);
@@ -1008,7 +999,6 @@ static void DrawProgressBar(
     CGColorRef trackColor, highlightColor, fillColor;
     NSColor *accent;
     CGFloat ratio = (CGFloat) info.value / (CGFloat) (info.max - info.min);
-    double scalingLevel = TkScalingLevel(tkwin);
 
     GetBackgroundColorRGBA(context, tkwin, 0, NO, rgba);
 
@@ -1019,7 +1009,6 @@ static void DrawProgressBar(
 
     if (info.attributes & kThemeTrackHorizontal) {
 	bounds = CGRectInset(bounds, 1, bounds.size.height / 2 - 3);
-	bounds.size.height = bounds.size.height * scalingLevel;
 	colorBounds = bounds;
 	if (info.kind == kThemeIndeterminateBar) {
 	    CGFloat width = 0.25*bounds.size.width;
@@ -1035,7 +1024,6 @@ static void DrawProgressBar(
 	}
     } else {
 	bounds = CGRectInset(bounds, bounds.size.width / 2 - 3, 1);
-	bounds.size.width = bounds.size.width * scalingLevel;
 	colorBounds = bounds;
 	if (info.kind == kThemeIndeterminateBar) {
 	    CGFloat height = 0.25*bounds.size.height;
@@ -1139,7 +1127,6 @@ static void DrawSlider(
     CGColorRef accentColor;
     Bool fromIsSmaller = info.reserved;
     double from = info.min, to = fabs((double) info.max), value = info.value;
-    double scalingLevel = TkScalingLevel(tkwin);
 
     /*
      * info.min, info.max and info.value are integers.  When this is called
@@ -1151,7 +1138,7 @@ static void DrawSlider(
 
     if (info.attributes & kThemeTrackHorizontal) {
 	trackBounds = CGRectInset(bounds, 0, bounds.size.height / 2 - 3);
-	trackBounds.size.height = (int)round(3 * scalingLevel);
+	trackBounds.size.height = 3;
 	position = 8 + fraction * (trackBounds.size.width - 16);
 	clipBounds = trackBounds;
 	if (fromIsSmaller) {
@@ -1164,7 +1151,7 @@ static void DrawSlider(
 				 trackBounds.origin.y + 1);
     } else {
 	trackBounds = CGRectInset(bounds, bounds.size.width / 2 - 3, 0);
-	trackBounds.size.width = (int)round(3 * scalingLevel);
+	trackBounds.size.width = 3;
 	position = 8 + fraction * (trackBounds.size.height - 16);
 	clipBounds = trackBounds;
 	if (fromIsSmaller) {
@@ -1227,7 +1214,6 @@ static void DrawButton(
     ThemeDrawState drawState = info.state;
     CGRect arrowBounds = bounds = CGRectInset(bounds, 1, 1);
     bool hasIndicator, isDark = TkMacOSXInDarkMode(tkwin);
-    CGFloat indSize;
 
     switch (kind) {
     case TkRoundedRectButton:
@@ -1262,14 +1248,13 @@ static void DrawButton(
 	break;
     case kThemeRoundButtonHelp:
 	DrawGrayButton(context, bounds, &helpDesign, state, tkwin);
-	DrawHelpSymbol(context, bounds, state, isDark);
+	DrawHelpSymbol(context, bounds, state);
 	break;
     case kThemePopupButton:
 	drawState = 0;
 	DrawGrayButton(context, bounds, &popupDesign, state, tkwin);
-	indSize = round(bounds.size.height / 3);
-	arrowBounds.size.width = indSize * 2;
-	arrowBounds.origin.x += bounds.size.width - indSize * 2;
+	arrowBounds.size.width = 17;
+	arrowBounds.origin.x += bounds.size.width - 17;
 	if (!(state & TTK_STATE_BACKGROUND) &&
 	    !(state & TTK_STATE_DISABLED)) {
 	    CGRect popupBounds = arrowBounds;
@@ -1278,13 +1263,14 @@ static void DrawButton(
 	     * Allow room for nonexistent focus ring.
 	     */
 
-	    popupBounds.size.width += indSize / 2;
-	    popupBounds.origin.y -=  indSize / 2;
-	    popupBounds.size.height += indSize;
+	    popupBounds.size.width += 4;
+	    popupBounds.origin.y -= 4;
+	    popupBounds.size.height += 8;
 	    DrawAccentedSegment(context, popupBounds, &popupDesign, state, tkwin);
 	    drawState = BOTH_ARROWS;
 	}
-	DrawUpDownArrows(context, arrowBounds, indSize/2, indSize, indSize/2, state, drawState, isDark);
+	arrowBounds.origin.x += 2;
+	DrawUpDownArrows(context, arrowBounds, 3, 7, 2, state, drawState);
 	break;
     case kThemeComboBox:
 	if (state & TTK_STATE_DISABLED) {
@@ -1293,27 +1279,25 @@ static void DrawButton(
 	} else {
 	    DrawEntry(context, bounds, &entryDesign, state, tkwin);
 	}
-	indSize = round(bounds.size.height / 3);
-	arrowBounds.size.width = indSize * 2;
+	arrowBounds.size.width = 17;
 	if (state & TTK_STATE_BACKGROUND) {
-	    arrowBounds.origin.x += bounds.size.width - indSize * 2;
+	    arrowBounds.origin.x += bounds.size.width - 20;
+	    arrowBounds.size.width += 4;
 	    arrowBounds.origin.y -= 1;
-	    arrowBounds.size.width += indSize / 2;
 	} else {
-	    arrowBounds.origin.x += bounds.size.width - indSize * 2;
 	    arrowBounds.origin.y -= 1;
-	    arrowBounds.size.width += indSize / 2;
+	    arrowBounds.origin.x += bounds.size.width - 20;
+	    arrowBounds.size.width += 4;
 	    arrowBounds.size.height += 2;
 	}
 	DrawAccentedSegment(context, arrowBounds, &comboDesign, state, tkwin);
 	if (!(state & TTK_STATE_BACKGROUND)) {
 	    state |= TTK_STATE_IS_ACCENTED;
 	}
-	DrawDownArrow(context, arrowBounds, indSize/2, indSize, state, isDark);
+	DrawDownArrow(context, arrowBounds, 6, 6, state);
 	break;
     case kThemeCheckBox:
-	indSize = round(bounds.size.height / 2);
-	bounds = CGRectOffset(CGRectMake(0, 0, indSize*2-1, indSize*2-1),
+	bounds = CGRectOffset(CGRectMake(0, bounds.size.height / 2 - 8, 16, 16),
 			      bounds.origin.x, bounds.origin.y);
 	bounds = CGRectInset(bounds, 1, 1);
 	hasIndicator = state & TTK_STATE_SELECTED || state & TTK_STATE_ALTERNATE;
@@ -1329,8 +1313,7 @@ static void DrawButton(
 	}
 	break;
     case kThemeRadioButton:
-	indSize = round(bounds.size.height / 2);
-	bounds = CGRectOffset(CGRectMake(0, 0, indSize*2-1, indSize*2-1),
+	bounds = CGRectOffset(CGRectMake(0, bounds.size.height / 2 - 9, 18, 18),
 					 bounds.origin.x, bounds.origin.y);
 	bounds = CGRectInset(bounds, 1, 1);
 	hasIndicator = state & TTK_STATE_SELECTED || state & TTK_STATE_ALTERNATE;
@@ -1347,19 +1330,17 @@ static void DrawButton(
 	break;
     case kThemeArrowButton:
 	DrawGrayButton(context, bounds, &pushbuttonDesign, state, tkwin);
-	indSize = round(bounds.size.height / 4);
-	arrowBounds.origin.x = bounds.origin.x + bounds.size.width - indSize*2;
-	arrowBounds.size.width = indSize*2;
+	arrowBounds.origin.x = bounds.origin.x + bounds.size.width - 17;
+	arrowBounds.size.width = 16;
 	arrowBounds.origin.y -= 1;
 	if (state & TTK_STATE_SELECTED) {
-	    DrawUpArrow(context, arrowBounds, indSize/2, indSize, state, isDark);
+	    DrawUpArrow(context, arrowBounds, 5, 6, state);
 	} else {
-	    DrawDownArrow(context, arrowBounds, indSize/2, indSize, state, isDark);
+	    DrawDownArrow(context, arrowBounds, 5, 6, state);
 	}
 	break;
     case kThemeIncDecButton:
 	DrawGrayButton(context, bounds, &incdecDesign, state, tkwin);
-	indSize = round(bounds.size.height / 4);
 	if (state & TTK_STATE_PRESSED) {
 	    CGRect clip;
 	    if (drawState == kThemeStatePressedDown) {
@@ -1377,8 +1358,10 @@ static void DrawButton(
 	    DrawAccentedButton(context, bounds, &incdecDesign, 0, isDark);
 	    CGContextRestoreGState(context);
 	}
-	DrawUpDownArrows(context, bounds, indSize/2, indSize, indSize/2, state,
-		drawState, isDark);
+	{
+	    CGFloat inset = (bounds.size.width - 5) / 2;
+	    DrawUpDownArrows(context, bounds, inset, 5, 3, state, drawState);
+	}
 	break;
     default:
 	break;
@@ -1430,7 +1413,7 @@ static void DrawGroupBox(
  * DrawListHeader --
  *
  * This is a standalone drawing procedure which draws column headers for a
- * Treeview in the Aqua appearance. (The HIToolbox headers have not matched the
+ * Treeview in the Aqua appearance.  (The HIToolbox headers have not matched the
  * native ones since OSX 10.8)  Note that the header image is ignored, but we
  * draw arrows according to the state.
  */
@@ -1457,8 +1440,8 @@ static void DrawListHeader(
 
     NSWindow *win = TkMacOSXGetNSWindowForDrawable(Tk_WindowId(tkwin));
     if (!isDark) {
-	GrayColor bgGray = ![win isKeyWindow] || (state & TTK_STATE_BACKGROUND)
-	    ? listheaderInactiveBG : listheaderActiveBG;
+	GrayColor bgGray = [win isKeyWindow] ?
+	    listheaderActiveBG : listheaderInactiveBG;
 	backgroundColor = CGColorFromGray(bgGray);
     }
 
@@ -1488,13 +1471,12 @@ static void DrawListHeader(
 
     if (state & TTK_TREEVIEW_STATE_SORTARROW) {
 	CGRect arrowBounds = bounds;
-	CGFloat height = round((bounds.size.height - 4) / 3.0);
-	arrowBounds.origin.x = bounds.origin.x + bounds.size.width - height*2;
-	arrowBounds.size.width = height*2;
+	arrowBounds.origin.x = bounds.origin.x + bounds.size.width - 16;
+	arrowBounds.size.width = 16;
 	if (state & TTK_STATE_ALTERNATE) {
-	    DrawUpArrow(context, arrowBounds, height/2, height, state, isDark);
+	    DrawUpArrow(context, arrowBounds, 3, 8, state);
 	} else if (state & TTK_STATE_SELECTED) {
-	    DrawDownArrow(context, arrowBounds, height/2, height, state, isDark);
+	    DrawDownArrow(context, arrowBounds, 3, 8, state);
 	}
     }
 }
@@ -1552,7 +1534,6 @@ DrawTab(
 	    }
 	}
     }
-
     /*
      * Fill the tab face with the appropriate color or gradient.  Use a solid
      * color if the tab is not selected, otherwise use the accent color with
@@ -1737,16 +1718,13 @@ static void DrawGradientBorder(
 
 static void ButtonElementMinSize(
     void *clientData,
-    Tk_Window tkwin,
     int *minWidth,
     int *minHeight)
 {
     ThemeButtonParams *params = (ThemeButtonParams *)clientData;
-    double scalingLevel = TkScalingLevel(tkwin);
 
     if (params->heightMetric != NoThemeMetric) {
 	ChkErr(GetThemeMetric, params->heightMetric, minHeight);
-	*minHeight = (int)round(*minHeight * scalingLevel);
 
 	/*
 	 * The theme height does not include the 1-pixel border around
@@ -1754,7 +1732,7 @@ static void ButtonElementMinSize(
 	 * the bottom.
 	 */
 
-	*minWidth  += 2;
+	*minHeight += 2;
 
 	/*
 	 * For buttons with labels the minwidth must be 0 to force the
@@ -1765,7 +1743,6 @@ static void ButtonElementMinSize(
 
 	if (params->widthMetric != NoThemeMetric) {
 	    ChkErr(GetThemeMetric, params->widthMetric, minWidth);
-	    *minWidth = (int)round(*minWidth * scalingLevel);
 	    *minWidth += 2;
 	    *minHeight += 2;
 	} else {
@@ -1778,7 +1755,6 @@ static void ButtonElementSize(
     void *clientData,
     TCL_UNUSED(void *), /* elementRecord */
     Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
     int *minWidth,
     int *minHeight,
     Ttk_Padding *paddingPtr)
@@ -1790,14 +1766,14 @@ static void ButtonElementSize(
     CGRect contentBounds, backgroundBounds;
     int verticalPad;
 
-    ButtonElementMinSize(clientData, tkwin, minWidth, minHeight);
+    ButtonElementMinSize(clientData, minWidth, minHeight);
     switch (info.kind) {
     case TkSidebarButton:
 	*paddingPtr = Ttk_MakePadding(30, 10, 30, 10);
 	return;
     case TkGradientButton:
-	*paddingPtr = Ttk_MakePadding(5, 5, 5, 5);
-	return;
+	*paddingPtr = Ttk_MakePadding(1, 1, 1, 1);
+	/* Fall through. */
     case kThemeArrowButton:
     case kThemeRoundButtonHelp:
 	return;
@@ -1854,6 +1830,7 @@ static void ButtonElementDraw(
     ThemeButtonParams *params = (ThemeButtonParams *)clientData;
     CGRect bounds = BoxToRect(d, b);
     HIThemeButtonDrawInfo info = ComputeButtonDrawInfo(params, state, tkwin);
+    bool isDark = TkMacOSXInDarkMode(tkwin);
 
     switch (info.kind) {
 
@@ -1882,7 +1859,7 @@ static void ButtonElementDraw(
      */
 
     default:
-	bounds = NormalizeButtonBounds(params, bounds, tkwin);
+	bounds = NormalizeButtonBounds(params, bounds, isDark);
 	break;
     }
 
@@ -2026,7 +2003,6 @@ static void TabElementSize(
     TCL_UNUSED(void *),    /* clientData */
     TCL_UNUSED(void *),    /* elementRecord */
     TCL_UNUSED(Tk_Window), /* tkwin */
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *),     /* minWidth */
     TCL_UNUSED(int *),     /* minHeight */
     Ttk_Padding *paddingPtr)
@@ -2080,7 +2056,6 @@ static void PaneElementSize(
     TCL_UNUSED(void *),    /* clientData */
     TCL_UNUSED(void *),    /* elementRecord */
     TCL_UNUSED(Tk_Window), /* tkwin */
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *),     /* minWidth */
     TCL_UNUSED(int *),     /* minHeight */
     Ttk_Padding *paddingPtr)
@@ -2140,7 +2115,6 @@ static void GroupElementSize(
     TCL_UNUSED(void *),    /* clientData */
     TCL_UNUSED(void *),    /* elementRecord */
     TCL_UNUSED(Tk_Window), /* tkwin */
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *),     /* minWidth */
     TCL_UNUSED(int *),     /* minHeight */
     Ttk_Padding *paddingPtr)
@@ -2206,7 +2180,6 @@ static void EntryElementSize(
     TCL_UNUSED(void *),    /* clientData */
     TCL_UNUSED(void *),    /* elementRecord */
     TCL_UNUSED(Tk_Window), /* tkwin */
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *),     /* minWidth */
     TCL_UNUSED(int *),     /* minHeight */
     Ttk_Padding *paddingPtr)
@@ -2274,8 +2247,8 @@ static void EntryElementDraw(
 	}
 	BEGIN_DRAWING(d)
 	if (backgroundPtr == NULL) {
-	    if ([NSApp macOSVersion] > 100800) { // unreachable?
-		background = TkMacOSXGetCGColorFromNSColorUsingAppearance([NSColor textBackgroundColor], TkMacOSXInDarkMode(tkwin));
+	    if ([NSApp macOSVersion] > 100800) {
+		background = CGCOLOR([NSColor textBackgroundColor]);
 		CGContextSetFillColorWithColor(dc.context, background);
 	    } else {
 		CGContextSetRGBFillColor(dc.context, 1.0, 1.0, 1.0, 1.0);
@@ -2322,7 +2295,6 @@ static void ComboboxElementSize(
     TCL_UNUSED(void *),    /* clientData */
     TCL_UNUSED(void *),    /* elementRecord */
     TCL_UNUSED(Tk_Window), /* tkwin */
-    TCL_UNUSED(Ttk_State), /* state */
     int *minWidth,
     int *minHeight,
     Ttk_Padding *paddingPtr)
@@ -2410,19 +2382,17 @@ static void SpinButtonReBounds(
 static void SpinButtonElementSize(
     TCL_UNUSED(void *),       /* clientdata */
     TCL_UNUSED(void *),       /* elementRecord */
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State),    /* state */
+    TCL_UNUSED(Tk_Window),    /* tkwin */
     int *minWidth,
     int *minHeight,
     TCL_UNUSED(Ttk_Padding *)) /* PaddingPtr */
 {
-    double scalingLevel = TkScalingLevel(tkwin);
     SInt32 s;
 
     ChkErr(GetThemeMetric, kThemeMetricLittleArrowsWidth, &s);
-    *minWidth = (int)round(s * scalingLevel) + Ttk_PaddingWidth(SpinbuttonMargins);
+    *minWidth = s + Ttk_PaddingWidth(SpinbuttonMargins);
     ChkErr(GetThemeMetric, kThemeMetricLittleArrowsHeight, &s);
-    *minHeight = 2 + (int)round((s * scalingLevel + Ttk_PaddingHeight(SpinbuttonMargins)) / 2);
+    *minHeight = 2 + (s + Ttk_PaddingHeight(SpinbuttonMargins)) / 2;
 }
 
 static void SpinButtonUpElementDraw(
@@ -2557,18 +2527,16 @@ static Ttk_ElementOptionSpec TrackElementOptions[] = {
 static void TrackElementSize(
     void *clientData,
     TCL_UNUSED(void *),       /* elementRecord */
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State),    /* state */
+    TCL_UNUSED(Tk_Window),    /* tkwin */
     int *minWidth,
     int *minHeight,
     TCL_UNUSED(Ttk_Padding *)) /* paddingPtr */
 {
     TrackElementData *data = (TrackElementData *)clientData;
-    double scalingLevel = TkScalingLevel(tkwin);
     SInt32 size = 24;   /* reasonable default ... */
 
     ChkErr(GetThemeMetric, data->thicknessMetric, &size);
-    *minWidth = *minHeight = (int)round(size * scalingLevel);
+    *minWidth = *minHeight = size;
 }
 
 static void TrackElementDraw(
@@ -2652,15 +2620,12 @@ static Ttk_ElementSpec TrackElementSpec = {
 static void SliderElementSize(
     TCL_UNUSED(void *),        /* clientData */
     TCL_UNUSED(void *),        /* elementRecord */
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State),     /* state */
+    TCL_UNUSED(Tk_Window),     /* tkwin */
     int *minWidth,
     int *minHeight,
     TCL_UNUSED(Ttk_Padding *)) /* paddingPtr */
 {
-    double scalingLevel = TkScalingLevel(tkwin);
-
-    *minWidth = *minHeight = (int)round(24.0 * scalingLevel);
+    *minWidth = *minHeight = 24;
 }
 
 static Ttk_ElementSpec SliderElementSpec = {
@@ -2703,17 +2668,15 @@ static Ttk_ElementOptionSpec PbarElementOptions[] = {
 static void PbarElementSize(
     TCL_UNUSED(void *),        /* clientData */
     TCL_UNUSED(void *),        /* elementRecord */
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State),     /* state */
+    TCL_UNUSED(Tk_Window),     /* tkwin */
     int *minWidth,
     int *minHeight,
     TCL_UNUSED(Ttk_Padding *)) /* paddingPtr */
 {
-    double scalingLevel = TkScalingLevel(tkwin);
     SInt32 size = 24;           /* @@@ Check HIG for correct default */
 
     ChkErr(GetThemeMetric, kThemeMetricLargeProgressBarThickness, &size);
-    *minWidth = *minHeight = (int)round(size * scalingLevel);
+    *minWidth = *minHeight = size;
 }
 
 static void PbarElementDraw(
@@ -2798,20 +2761,17 @@ static Ttk_ElementOptionSpec ScrollbarElementOptions[] = {
 static void TroughElementSize(
     TCL_UNUSED(void *),    /* clientData */
     void *elementRecord,
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
+    TCL_UNUSED(Tk_Window), /* tkwin */
     int *minWidth,
     int *minHeight,
     Ttk_Padding *paddingPtr)
 {
     ScrollbarElement *scrollbar = (ScrollbarElement *)elementRecord;
-    double scalingLevel = TkScalingLevel(tkwin);
     Ttk_Orient orientation = TTK_ORIENT_HORIZONTAL;
     SInt32 thickness = 15;
 
     Ttk_GetOrientFromObj(NULL, scrollbar->orientObj, &orientation);
     ChkErr(GetThemeMetric, kThemeMetricScrollBarWidth, &thickness);
-    thickness = (int)round(thickness * scalingLevel);
     if (orientation == TTK_ORIENT_HORIZONTAL) {
 	*minHeight = thickness;
 	if ([NSApp macOSVersion] > 100700) {
@@ -2866,14 +2826,12 @@ static Ttk_ElementSpec TroughElementSpec = {
 static void ThumbElementSize(
     TCL_UNUSED(void *),        /* clientData */
     void *elementRecord,
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State),     /* state */
+    TCL_UNUSED(Tk_Window),     /* tkwin */
     int *minWidth,
     int *minHeight,
     TCL_UNUSED(Ttk_Padding *)) /* paddingPtr */
 {
     ScrollbarElement *scrollbar = (ScrollbarElement *)elementRecord;
-    double scalingLevel = TkScalingLevel(tkwin);
     Ttk_Orient orientation = TTK_ORIENT_HORIZONTAL;
 
     Ttk_GetOrientFromObj(NULL, scrollbar->orientObj, &orientation);
@@ -2884,8 +2842,6 @@ static void ThumbElementSize(
 	*minHeight = 8;
 	*minWidth = 18;
     }
-    *minHeight = (int)round(*minHeight * scalingLevel);
-    *minWidth = (int)round(*minWidth * scalingLevel);
 }
 
 static void ThumbElementDraw(
@@ -3008,16 +2964,13 @@ static Ttk_ElementSpec ThumbElementSpec = {
 static void ArrowElementSize(
     TCL_UNUSED(void *),        /* clientData */
     TCL_UNUSED(void *),        /* elementRecord */
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State),     /* state */
+    TCL_UNUSED(Tk_Window),     /* tkwin */
     int *minWidth,
     int *minHeight,
     TCL_UNUSED(Ttk_Padding *)) /* paddingPtr */
 {
-    double scalingLevel = TkScalingLevel(tkwin);
-
     if ([NSApp macOSVersion] < 100800) {
-	*minHeight = *minWidth = (int)round(14 * scalingLevel);
+	*minHeight = *minWidth = 14;
     } else {
 	*minHeight = *minWidth = -1;
     }
@@ -3042,15 +2995,12 @@ static Ttk_ElementSpec ArrowElementSpec = {
 static void SeparatorElementSize(
     TCL_UNUSED(void *),       /* clientData */
     TCL_UNUSED(void *),       /* elementRecord */
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State),    /* state */
+    TCL_UNUSED(Tk_Window),    /* tkwin */
     int *minWidth,
     int *minHeight,
     TCL_UNUSED(Ttk_Padding *)) /* paddingPtr */
 {
-    double scalingLevel = TkScalingLevel(tkwin);
-
-    *minWidth = *minHeight = (int)round(1 * scalingLevel);
+    *minWidth = *minHeight = 1;
 }
 
 static void SeparatorElementDraw(
@@ -3097,14 +3047,11 @@ static const ThemeGrowDirection sizegripGrowDirection
 static void SizegripElementSize(
     TCL_UNUSED(void *),    /* clientData */
     TCL_UNUSED(void *),    /* elementRecord */
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
+    TCL_UNUSED(Tk_Window), /* tkwin */
     int *minWidth,
     int *minHeight,
     TCL_UNUSED(Ttk_Padding *)) /* paddingPtr */
 {
-    double scalingLevel = TkScalingLevel(tkwin);
-
     HIThemeGrowBoxDrawInfo info = {
 	.version = 0,
 	.state = kThemeStateActive,
@@ -3115,8 +3062,8 @@ static void SizegripElementSize(
     CGRect bounds = CGRectZero;
 
     ChkErr(HIThemeGetGrowBoxBounds, &bounds.origin, &info, &bounds);
-    *minWidth = (int)round(bounds.size.width * scalingLevel);
-    *minHeight = (int)round(bounds.size.height * scalingLevel);
+    *minWidth = bounds.size.width;
+    *minHeight = bounds.size.height;
 }
 
 static void SizegripElementDraw(
@@ -3358,11 +3305,10 @@ static const Ttk_StateTable TreeHeaderAdornmentTable[] = {
     {kThemeAdornmentNone, 0, 0}
 };
 
-static void TreeAreaElementSize(
+static void TreeAreaElementSize (
     TCL_UNUSED(void *),    /* clientData */
     TCL_UNUSED(void *),    /* elementRecord */
     TCL_UNUSED(Tk_Window), /* tkwin */
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *),     /* minWidth */
     TCL_UNUSED(int *),     /* minHeight */
     Ttk_Padding *paddingPtr)
@@ -3385,26 +3331,19 @@ static Ttk_ElementSpec TreeAreaElementSpec = {
     TreeAreaElementSize,
     TtkNullElementDraw
 };
-
 static void TreeHeaderElementSize(
     void *clientData,
     void *elementRecord,
     Tk_Window tkwin,
-    Ttk_State state, /* state */
     int *minWidth,
     int *minHeight,
     Ttk_Padding *paddingPtr)
 {
-    double scalingLevel = TkScalingLevel(tkwin);
-
     if ([NSApp macOSVersion] > 100800) {
-	*minHeight = (int)round(20.0 * scalingLevel) + 4;
-	*minWidth = 0; /* Needed to enable center and right alignment */
+	*minHeight = 24;
     } else {
-	ButtonElementSize(clientData, elementRecord, tkwin, state,
-	    minWidth, minHeight, paddingPtr);
-	*minHeight = (int)round(*minHeight * scalingLevel);
-	*minWidth = (int)round(*minWidth * scalingLevel);
+	ButtonElementSize(clientData, elementRecord, tkwin, minWidth,
+	    minHeight, paddingPtr);
     }
 }
 
@@ -3458,19 +3397,17 @@ static Ttk_ElementSpec TreeHeaderElementSpec = {
 static void DisclosureElementSize(
     TCL_UNUSED(void *),    /* clientData */
     TCL_UNUSED(void *),    /* elementRecord */
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
+    TCL_UNUSED(Tk_Window), /* tkwin */
     int *minWidth,
     int *minHeight,
     TCL_UNUSED(Ttk_Padding *)) /* paddingPtr */
 {
     SInt32 s;
-    double scalingLevel = TkScalingLevel(tkwin);
 
     ChkErr(GetThemeMetric, kThemeMetricDisclosureTriangleWidth, &s);
-    *minWidth = (int)round(s * scalingLevel);
+    *minWidth = s;
     ChkErr(GetThemeMetric, kThemeMetricDisclosureTriangleHeight, &s);
-    *minHeight = (int)round(s * scalingLevel);
+    *minHeight = s;
 }
 
 static void DisclosureElementDraw(
@@ -3493,15 +3430,14 @@ static void DisclosureElementDraw(
 	NSColor *color = isSelected && isActive ?
 	    [NSColor whiteColor] : [NSColor textColor];
 	NSColorSpace *deviceRGB = [NSColorSpace deviceRGBColorSpace];
-	bool isDark = TkMacOSXInDarkMode(tkwin);
-	color = TkMacOSXGetNSColorFromNSColorUsingColorSpaceAndAppearance(
-		color, deviceRGB, isDark);
+	color = [color colorUsingColorSpace: deviceRGB];
 	CGFloat rgba[4];
 
 	[color getComponents: rgba];
 	if (rgba[0] == 0) {
 	    rgba[0] = rgba[1] = rgba[2] = 0.5;
 	} else if (isSelected && isActive) {
+	    bool isDark = TkMacOSXInDarkMode(tkwin);
 	    if (isDark) {
 		rgba[0] = rgba[1] = rgba[2] = 0.9;
 	    }
@@ -3509,33 +3445,13 @@ static void DisclosureElementDraw(
 	    rgba[0] = rgba[1] = rgba[2] = 0.6;
 	}
 
-	if ([NSApp macOSVersion] >= 110000) {
-	    ArrowDirection direction =
-		(state & TTK_STATE_OPEN) ? CHEVRON_DOWN : CHEVRON_RIGHT;
-	    XColor strokeColor;
-	    Tk_Image img;
-	    int imgWidth, imgHeight;
-
-	    strokeColor.red   = (unsigned short)round(rgba[0] * 65535.0);
-	    strokeColor.green = (unsigned short)round(rgba[1] * 65535.0);
-	    strokeColor.blue  = (unsigned short)round(rgba[2] * 65535.0);
-
-	    img = TtkMakeChevronImage(4, direction, &strokeColor, tkwin);
-	    Tk_SizeOfImage(img, &imgWidth, &imgHeight);
-	    Tk_RedrawImage(img, 0, 0, imgWidth, imgHeight, d,
-		 b.x + (b.width - imgWidth)/2, b.y + (b.height - imgHeight)/2);
-	    Tk_FreeImage(img);
+	BEGIN_DRAWING(d)
+	if (state & TTK_STATE_OPEN) {
+	    DrawOpenDisclosure(dc.context, bounds, 2, 8, rgba);
 	} else {
-	    BEGIN_DRAWING(d)
-	    if (state & TTK_STATE_OPEN) {
-		DrawOpenDisclosure(dc.context, bounds, 2,
-		    bounds.size.height*0.5, rgba);
-	    } else {
-		DrawClosedDisclosure(dc.context, bounds, 3,
-		    bounds.size.height*0.75, rgba);
-	    }
-	    END_DRAWING
+	    DrawClosedDisclosure(dc.context, bounds, 3, 12, rgba);
 	}
+	END_DRAWING
     }
 }
 
@@ -3561,15 +3477,15 @@ TTK_LAYOUT("TButton",
     TTK_GROUP("Button.padding", TTK_FILL_BOTH,
     TTK_NODE("Button.label", TTK_FILL_BOTH))))
 
-TTK_LAYOUT("TCheckbutton",
-    TTK_GROUP("Checkbutton.padding", TTK_FILL_BOTH,
-    TTK_NODE("Checkbutton.button", TTK_PACK_LEFT)
-    TTK_NODE("Checkbutton.label", TTK_PACK_LEFT)))
-
 TTK_LAYOUT("TRadiobutton",
+    TTK_GROUP("Radiobutton.button", TTK_FILL_BOTH,
     TTK_GROUP("Radiobutton.padding", TTK_FILL_BOTH,
-    TTK_NODE("Radiobutton.button", TTK_PACK_LEFT)
-    TTK_NODE("Radiobutton.label", TTK_PACK_LEFT)))
+    TTK_NODE("Radiobutton.label", TTK_PACK_LEFT))))
+
+TTK_LAYOUT("TCheckbutton",
+    TTK_GROUP("Checkbutton.button", TTK_FILL_BOTH,
+    TTK_GROUP("Checkbutton.padding", TTK_FILL_BOTH,
+    TTK_NODE("Checkbutton.label", TTK_PACK_LEFT))))
 
 TTK_LAYOUT("TMenubutton",
     TTK_GROUP("Menubutton.button", TTK_FILL_BOTH,
@@ -3651,25 +3567,9 @@ TTK_LAYOUT("Searchbox",
 	TTK_GROUP("Entry.padding", TTK_FILL_BOTH,
 	    TTK_NODE("Entry.textarea", TTK_FILL_BOTH))))
 
-/*
- * Progress bars -- the track element draws both trough and bar, and
- * ctext is overlaid on it (as in the Heading layout above) so that
- * -text is displayed and the -font, whether from the style or the
- * widget, contributes to the requested size.  Without a ctext node
- * the text options have no element to size, and reqheight is just
- * the track thickness regardless of font (progressbar-3.4).
- */
-TTK_LAYOUT("Horizontal.TProgressbar",
-    TTK_NODE("Horizontal.Progressbar.track", TTK_FILL_BOTH)
-    TTK_NODE("Horizontal.Progressbar.ctext", TTK_FILL_BOTH))
-
-TTK_LAYOUT("Vertical.TProgressbar",
-    TTK_NODE("Vertical.Progressbar.track", TTK_FILL_BOTH)
-    TTK_NODE("Vertical.Progressbar.ctext", TTK_FILL_BOTH))
-
+/* Progress bars -- track only */
 TTK_LAYOUT("TProgressbar",
-    TTK_NODE("Progressbar.track", TTK_FILL_BOTH)
-    TTK_NODE("Progressbar.ctext", TTK_FILL_BOTH))
+    TTK_NODE("Progressbar.track", TTK_FILL_BOTH))
 
 /* Treeview -- no border. */
 TTK_LAYOUT("Treeview",
@@ -3680,9 +3580,8 @@ TTK_LAYOUT("Treeview",
 /* Tree heading -- no border, fixed height */
 TTK_LAYOUT("Heading",
     TTK_NODE("Treeheading.cell", TTK_FILL_BOTH)
-    TTK_GROUP("Treeheading.padding", TTK_FILL_BOTH,
     TTK_NODE("Treeheading.image", TTK_PACK_RIGHT)
-    TTK_NODE("Treeheading.text", TTK_FILL_X)))
+    TTK_NODE("Treeheading.text", TTK_PACK_TOP))
 
 /* Tree items -- omit focus ring */
 TTK_LAYOUT("Item",
@@ -3788,14 +3687,13 @@ static int AquaTheme_Init(
 	&SpinButtonDownElementSpec, 0);
     Ttk_RegisterElement(NULL, themePtr, "Combobox.button",
 	&ComboboxElementSpec, 0);
-
     Ttk_RegisterElement(NULL, themePtr, "Treeitem.indicator",
 	&DisclosureElementSpec, &DisclosureParams);
     Ttk_RegisterElement(NULL, themePtr, "Treeheading.cell",
 	&TreeHeaderElementSpec, &ListHeaderParams);
+
     Ttk_RegisterElement(NULL, themePtr, "Treeview.treearea",
 	&TreeAreaElementSpec, 0);
-
     Ttk_RegisterElement(NULL, themePtr, "Notebook.tab", &TabElementSpec, 0);
     Ttk_RegisterElement(NULL, themePtr, "Notebook.client", &PaneElementSpec, 0);
 

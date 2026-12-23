@@ -87,7 +87,7 @@ static const Tk_OptionSpec entryOptSpec[] = {
 	offsetof(Entry, dfgColorPtr), TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_BOOLEAN, "-exportselection", "exportSelection",
 	"ExportSelection", DEF_ENTRY_EXPORT_SELECTION, TCL_INDEX_NONE,
-	offsetof(Entry, exportSelection), TK_OPTION_VAR(bool), NULL, 0},
+	offsetof(Entry, exportSelection), 0, 0, 0},
     {TK_OPTION_SYNONYM, "-fg", "foreground", NULL,
 	NULL, 0, TCL_INDEX_NONE, 0, "-foreground", 0},
     {TK_OPTION_FONT, "-font", "font", "Font",
@@ -122,8 +122,6 @@ static const Tk_OptionSpec entryOptSpec[] = {
 	NULL, 0, TCL_INDEX_NONE, 0, "-invalidcommand", 0},
     {TK_OPTION_JUSTIFY, "-justify", "justify", "Justify",
 	DEF_ENTRY_JUSTIFY, TCL_INDEX_NONE, offsetof(Entry, justify), TK_OPTION_ENUM_VAR, 0, 0},
-    {TK_OPTION_CUSTOM, "-locale", "locale", "Locale",
-	"C", TCL_INDEX_NONE, offsetof(Entry, locale), 0, &TkLocaleOption, 0},
     {TK_OPTION_STRING, "-placeholder", "placeHolder", "PlaceHolder",
 	DEF_ENTRY_PLACEHOLDER, offsetof(Entry, placeholderObj), TCL_INDEX_NONE,
 	TK_OPTION_NULL_OK, 0, 0},
@@ -227,7 +225,7 @@ static const Tk_OptionSpec sbOptSpec[] = {
 	offsetof(Entry, dfgColorPtr), TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_BOOLEAN, "-exportselection", "exportSelection",
 	"ExportSelection", DEF_ENTRY_EXPORT_SELECTION, TCL_INDEX_NONE,
-	offsetof(Entry, exportSelection), TK_OPTION_VAR(bool), NULL, 0},
+	offsetof(Entry, exportSelection), 0, 0, 0},
     {TK_OPTION_SYNONYM, "-fg", "foreground", NULL,
 	NULL, 0, TCL_INDEX_NONE, 0, "-foreground", 0},
     {TK_OPTION_FONT, "-font", "font", "Font",
@@ -268,8 +266,6 @@ static const Tk_OptionSpec sbOptSpec[] = {
 	NULL, 0, TCL_INDEX_NONE, 0, "-invalidcommand", 0},
     {TK_OPTION_JUSTIFY, "-justify", "justify", "Justify",
 	DEF_ENTRY_JUSTIFY, TCL_INDEX_NONE, offsetof(Entry, justify), TK_OPTION_ENUM_VAR, 0, 0},
-    {TK_OPTION_CUSTOM, "-locale", "locale", "Locale",
-	"C", TCL_INDEX_NONE, offsetof(Entry, locale), 0, &TkLocaleOption, 0},
     {TK_OPTION_STRING, "-placeholder", "placeHolder", "PlaceHolder",
 	DEF_ENTRY_PLACEHOLDER, offsetof(Entry, placeholderObj), TCL_INDEX_NONE,
 	TK_OPTION_NULL_OK, 0, 0},
@@ -321,7 +317,7 @@ static const Tk_OptionSpec sbOptSpec[] = {
     {TK_OPTION_INT, "-width", "width", "Width",
 	DEF_ENTRY_WIDTH, TCL_INDEX_NONE, offsetof(Entry, prefWidth), 0, 0, 0},
     {TK_OPTION_BOOLEAN, "-wrap", "wrap", "Wrap",
-	DEF_SPINBOX_WRAP, TCL_INDEX_NONE, offsetof(Spinbox, wrap), TK_OPTION_VAR(bool), 0, 0},
+	DEF_SPINBOX_WRAP, TCL_INDEX_NONE, offsetof(Spinbox, wrap), 0, 0, 0},
     {TK_OPTION_STRING, "-xscrollcommand", "xScrollCommand", "ScrollCommand",
 	DEF_ENTRY_SCROLL_COMMAND, offsetof(Entry, scrollCmdObj), TCL_INDEX_NONE,
 	TK_OPTION_NULL_OK, 0, 0},
@@ -438,7 +434,7 @@ static int		EntryValueChanged(Entry *entryPtr,
 			    const char *newValue);
 static void		EntryVisibleRange(Entry *entryPtr,
 			    double *firstPtr, double *lastPtr);
-static Tcl_ObjCmdProc2 EntryWidgetObjCmd;
+static Tcl_ObjCmdProc EntryWidgetObjCmd;
 static void		EntryWorldChanged(void *instanceData);
 static int		GetEntryIndex(Tcl_Interp *interp, Entry *entryPtr,
 			    Tcl_Obj *indexObj, Tcl_Size *indexPtr);
@@ -448,7 +444,7 @@ static int		InsertChars(Entry *entryPtr, Tcl_Size index, Tcl_Obj *obj);
  * These forward declarations are the spinbox specific ones:
  */
 
-static Tcl_ObjCmdProc2 SpinboxWidgetObjCmd;
+static Tcl_ObjCmdProc SpinboxWidgetObjCmd;
 static int		GetSpinboxElement(Spinbox *sbPtr, int x, int y);
 static int		SpinboxInvoke(Tcl_Interp *interp, Spinbox *sbPtr,
 			    int element);
@@ -487,7 +483,7 @@ int
 Tk_EntryObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,		/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Entry *entryPtr;
@@ -520,25 +516,25 @@ Tk_EntryObjCmd(
      * initialized as memset covers the rest.
      */
 
-    entryPtr = (Entry *)Tcl_Alloc(sizeof(Entry));
+    entryPtr = (Entry *)ckalloc(sizeof(Entry));
     memset(entryPtr, 0, sizeof(Entry));
 
     entryPtr->tkwin		= tkwin;
     entryPtr->display		= Tk_Display(tkwin);
     entryPtr->interp		= interp;
-    entryPtr->widgetCmd		= Tcl_CreateObjCommand2(interp,
+    entryPtr->widgetCmd		= Tcl_CreateObjCommand(interp,
 	    Tk_PathName(entryPtr->tkwin), EntryWidgetObjCmd, entryPtr,
 	    EntryCmdDeletedProc);
     entryPtr->optionTable	= optionTable;
     entryPtr->type		= TK_ENTRY;
-    tmp				= (char *)Tcl_Alloc(1);
+    tmp				= (char *)ckalloc(1);
     tmp[0]			= '\0';
     entryPtr->string		= tmp;
     entryPtr->selectFirst	= TCL_INDEX_NONE;
     entryPtr->selectLast	= TCL_INDEX_NONE;
 
     entryPtr->cursor		= NULL;
-    entryPtr->exportSelection	= true;
+    entryPtr->exportSelection	= 1;
     entryPtr->justify		= TK_JUSTIFY_LEFT;
     entryPtr->relief		= TK_RELIEF_FLAT;
     entryPtr->state		= STATE_NORMAL;
@@ -600,7 +596,7 @@ static int
 EntryWidgetObjCmd(
     void *clientData,	/* Information about entry widget. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Entry *entryPtr = (Entry *)clientData;
@@ -1044,7 +1040,7 @@ DestroyEntry(
      * Tk_FreeOptions handle all the standard option-related stuff.
      */
 
-    Tcl_Free((void *)entryPtr->string);
+    ckfree((void *)entryPtr->string);
     if (entryPtr->textVarNameObj != NULL) {
 	Tcl_UntraceVar2(entryPtr->interp, Tcl_GetString(entryPtr->textVarNameObj),
 		NULL, TCL_GLOBAL_ONLY|TCL_TRACE_WRITES|TCL_TRACE_UNSETS,
@@ -1059,7 +1055,7 @@ DestroyEntry(
     }
     Tcl_DeleteTimerHandler(entryPtr->insertBlinkHandler);
     if (entryPtr->displayString != entryPtr->string) {
-	Tcl_Free((void *)entryPtr->displayString);
+	ckfree((void *)entryPtr->displayString);
     }
     if (entryPtr->type == TK_SPINBOX) {
 	Spinbox *sbPtr = (Spinbox *) entryPtr;
@@ -1069,7 +1065,7 @@ DestroyEntry(
 	    sbPtr->listObj = NULL;
 	}
 	if (sbPtr->formatBuf) {
-	    Tcl_Free(sbPtr->formatBuf);
+	    ckfree(sbPtr->formatBuf);
 	}
     }
     Tk_FreeTextLayout(entryPtr->textLayout);
@@ -1078,7 +1074,7 @@ DestroyEntry(
     Tcl_Release(entryPtr->tkwin);
     entryPtr->tkwin = NULL;
 
-    Tcl_Free(entryPtr);
+    ckfree(entryPtr);
 }
 
 /*
@@ -1118,7 +1114,7 @@ ConfigureEntry(
     Tcl_Obj *oldValues = NULL;
     Tcl_Obj *oldFormat = NULL;
     int error;
-    bool oldExport = false;
+    int oldExport = 0;
     int valuesChanged = 0;
     double oldFrom = 0.0;
     double oldTo = 0.0;
@@ -1144,7 +1140,7 @@ ConfigureEntry(
      * value.
      */
 
-    oldExport = (entryPtr->exportSelection) && !Tcl_IsSafe(entryPtr->interp);
+    oldExport = (entryPtr->exportSelection) && (!Tcl_IsSafe(entryPtr->interp));
     if (entryPtr->type == TK_SPINBOX) {
 	oldValues = sbPtr->valueObj;
 	oldFormat = sbPtr->reqFormatObj;
@@ -1190,10 +1186,40 @@ ConfigureEntry(
 	Tk_SetBackgroundFromBorder(entryPtr->tkwin, border);
 
 	Tk_GetPixelsFromObj(NULL, entryPtr->tkwin, entryPtr->borderWidthObj, &borderWidth);
+	if (borderWidth < 0) {
+	    borderWidth = 0;
+	    Tcl_DecrRefCount(entryPtr->borderWidthObj);
+	    entryPtr->borderWidthObj = Tcl_NewIntObj(0);
+	    Tcl_IncrRefCount(entryPtr->borderWidthObj);
+	}
 	Tk_GetPixelsFromObj(NULL, entryPtr->tkwin, entryPtr->highlightWidthObj, &highlightWidth);
+	if (highlightWidth < 0) {
+	    highlightWidth = 0;
+	    Tcl_DecrRefCount(entryPtr->highlightWidthObj);
+	    entryPtr->highlightWidthObj = Tcl_NewIntObj(0);
+	    Tcl_IncrRefCount(entryPtr->highlightWidthObj);
+	}
 	Tk_GetPixelsFromObj(NULL, entryPtr->tkwin, entryPtr->insertBorderWidthObj, &insertBorderWidth);
+	if (insertBorderWidth < 0) {
+	    insertBorderWidth = 0;
+	    Tcl_DecrRefCount(entryPtr->insertBorderWidthObj);
+	    entryPtr->insertBorderWidthObj = Tcl_NewIntObj(0);
+	    Tcl_IncrRefCount(entryPtr->insertBorderWidthObj);
+	}
 	Tk_GetPixelsFromObj(NULL, entryPtr->tkwin, entryPtr->insertWidthObj, &insertWidth);
+	if (insertWidth < 0) {
+	    insertWidth = 0;
+	    Tcl_DecrRefCount(entryPtr->insertWidthObj);
+	    entryPtr->insertWidthObj = Tcl_NewIntObj(0);
+	    Tcl_IncrRefCount(entryPtr->insertWidthObj);
+	}
 	Tk_GetPixelsFromObj(NULL, entryPtr->tkwin, entryPtr->selBorderWidthObj, &selBorderWidth);
+	if (selBorderWidth < 0) {
+	    selBorderWidth = 0;
+	    Tcl_DecrRefCount(entryPtr->selBorderWidthObj);
+	    entryPtr->selBorderWidthObj = Tcl_NewIntObj(0);
+	    Tcl_IncrRefCount(entryPtr->selBorderWidthObj);
+	}
 
 	if (entryPtr->type == TK_SPINBOX) {
 	    if (sbPtr->fromValue > sbPtr->toValue) {
@@ -1242,7 +1268,7 @@ ConfigureEntry(
 		if (formatSpace < TCL_DOUBLE_SPACE) {
 		    formatSpace = TCL_DOUBLE_SPACE;
 		}
-		sbPtr->formatBuf = (char *)Tcl_Realloc(sbPtr->formatBuf, formatSpace);
+		sbPtr->formatBuf = (char *)ckrealloc(sbPtr->formatBuf, formatSpace);
 
 		/*
 		 * We perturb the value of oldFrom to allow us to go into the
@@ -1872,8 +1898,7 @@ DisplayEntry(
 
 	    if ((xWidth > 1)) {
 		XPoint points[3];
-		int starty, space;
-		bool offset;
+		int starty, space, offset;
 
 		space = height - 2*pad;
 
@@ -1913,7 +1938,7 @@ DisplayEntry(
 		starty = inset + height + pad + space;
 		offset = (sbPtr->selElement == SEL_BUTTONDOWN);
 		points[0].x = (short)(startx + 1 + offset);
-		points[0].y = (short)(starty + offset);
+		points[0].y = (short)(starty + (offset ? 1 : 0));
 		points[1].x = (short)(startx + xWidth/2 + offset);
 		points[1].y = (short)(starty + tHeight + (offset ? 0 : -1));
 		points[2].x = (short)(startx - 1 + xWidth + offset);
@@ -1998,7 +2023,7 @@ EntryComputeGeometry(
     char *p;
 
     if (entryPtr->displayString != entryPtr->string) {
-	Tcl_Free((void *)entryPtr->displayString);
+	ckfree((void *)entryPtr->displayString);
 	entryPtr->displayString = entryPtr->string;
 	entryPtr->numDisplayBytes = entryPtr->numBytes;
     }
@@ -2024,7 +2049,7 @@ EntryComputeGeometry(
 	size = Tcl_UniCharToUtf(ch, buf);
 
 	entryPtr->numDisplayBytes = entryPtr->numChars * size;
-	p = (char *)Tcl_Alloc(entryPtr->numDisplayBytes + 1);
+	p = (char *)ckalloc(entryPtr->numDisplayBytes + 1);
 	entryPtr->displayString = p;
 
 	for (i = entryPtr->numChars; i-- > 0; ) {
@@ -2067,7 +2092,7 @@ EntryComputeGeometry(
 	     * placeholderLeftIndex be any greater than that.
 	     */
 
-	    maxOffScreen = Tk_PointToChar(entryPtr->placeholderLayout, overflow, 0);
+	    maxOffScreen = TkPointToChar(entryPtr->placeholderLayout, overflow, 0);
 	    Tk_CharBbox(entryPtr->placeholderLayout, maxOffScreen,
 		&rightX, NULL, NULL, NULL);
 	    if (rightX < overflow) {
@@ -2122,7 +2147,7 @@ EntryComputeGeometry(
 	 * leftIndex be any greater than that.
 	 */
 
-	maxOffScreen = Tk_PointToChar(entryPtr->textLayout, overflow, 0);
+	maxOffScreen = TkPointToChar(entryPtr->textLayout, overflow, 0);
 	Tk_CharBbox(entryPtr->textLayout, maxOffScreen,
 		&rightX, NULL, NULL, NULL);
 	if (rightX < overflow) {
@@ -2193,7 +2218,7 @@ InsertChars(
     }
 
     newByteCount = entryPtr->numBytes + byteCount + 1;
-    newStr = (char *)Tcl_Alloc(newByteCount);
+    newStr = (char *)ckalloc(newByteCount);
     memcpy(newStr, string, byteIndex);
     strcpy(newStr + byteIndex, value);
     strcpy(newStr + byteIndex + byteCount, string + byteIndex);
@@ -2202,11 +2227,11 @@ InsertChars(
 	    entryPtr->validate == VALIDATE_ALL) &&
 	    EntryValidateChange(entryPtr, value, newStr, index,
 		    VALIDATE_INSERT) != TCL_OK) {
-	Tcl_Free(newStr);
+	ckfree(newStr);
 	return TCL_OK;
     }
 
-    Tcl_Free((void *)string);
+    ckfree((void *)string);
     entryPtr->string = newStr;
 
     /*
@@ -2285,7 +2310,7 @@ DeleteChars(
     if (index + count > entryPtr->numChars) {
 	count = entryPtr->numChars - index;
     }
-    if (count <= 0) {
+    if ((int)count <= 0) {
 	return TCL_OK;
     }
 
@@ -2294,11 +2319,11 @@ DeleteChars(
     byteCount = Tcl_UtfAtIndex(string + byteIndex, count) - (string+byteIndex);
 
     newByteCount = entryPtr->numBytes + 1 - byteCount;
-    newStr = (char *)Tcl_Alloc(newByteCount);
+    newStr = (char *)ckalloc(newByteCount);
     memcpy(newStr, string, (size_t) byteIndex);
     strcpy(newStr + byteIndex, string + byteIndex + byteCount);
 
-    toDelete = (char *)Tcl_Alloc(byteCount + 1);
+    toDelete = (char *)ckalloc(byteCount + 1);
     memcpy(toDelete, string + byteIndex, (size_t) byteCount);
     toDelete[byteCount] = '\0';
 
@@ -2306,13 +2331,13 @@ DeleteChars(
 	    entryPtr->validate == VALIDATE_ALL) &&
 	    EntryValidateChange(entryPtr, toDelete, newStr, index,
 		    VALIDATE_DELETE) != TCL_OK) {
-	Tcl_Free(newStr);
-	Tcl_Free(toDelete);
+	ckfree(newStr);
+	ckfree(toDelete);
 	return TCL_OK;
     }
 
-    Tcl_Free(toDelete);
-    Tcl_Free((void *)entryPtr->string);
+    ckfree(toDelete);
+    ckfree((void *)entryPtr->string);
     entryPtr->string = newStr;
     entryPtr->numChars -= count;
     entryPtr->numBytes -= byteCount;
@@ -2469,7 +2494,7 @@ EntrySetValue(
 {
     const char *oldSource;
     size_t valueLen;
-    bool malloced = false;
+    int malloced = 0;
 
     if (strcmp(value, entryPtr->string) == 0) {
 	return;
@@ -2485,11 +2510,11 @@ EntrySetValue(
 	 * during validation
 	 */
 
-	char *tmp = (char *)Tcl_Alloc(valueLen + 1);
+	char *tmp = (char *)ckalloc(valueLen + 1);
 
 	strcpy(tmp, value);
 	value = tmp;
-	malloced = true;
+	malloced = 1;
 
 	entryPtr->flags |= VALIDATE_VAR;
 	(void) EntryValidateChange(entryPtr, NULL, value, TCL_INDEX_NONE,
@@ -2503,18 +2528,18 @@ EntrySetValue(
 
 	if (entryPtr->flags & VALIDATE_ABORT) {
 	    entryPtr->flags &= ~VALIDATE_ABORT;
-	    Tcl_Free((void *)value);
+	    ckfree((void *)value);
 	    return;
 	}
     }
 
     oldSource = entryPtr->string;
-    Tcl_Free((void *)entryPtr->string);
+    ckfree((void *)entryPtr->string);
 
     if (malloced) {
 	entryPtr->string = value;
     } else {
-	char *tmp = (char *)Tcl_Alloc(valueLen + 1);
+	char *tmp = (char *)ckalloc(valueLen + 1);
 
 	strcpy(tmp, value);
 	entryPtr->string = tmp;
@@ -2763,7 +2788,7 @@ GetEntryIndex(
 	    x = maxWidth;
 	    roundUp = 1;
 	}
-	*indexPtr = Tk_PointToChar(entryPtr->textLayout,
+	*indexPtr = TkPointToChar(entryPtr->textLayout,
 		x - entryPtr->layoutX, 0);
 
 	/*
@@ -3078,7 +3103,7 @@ EntryVisibleRange(
 	*firstPtr = 0.0;
 	*lastPtr = 1.0;
     } else {
-	charsInWindow = Tk_PointToChar(entryPtr->textLayout,
+	charsInWindow = TkPointToChar(entryPtr->textLayout,
 		Tk_Width(entryPtr->tkwin) - entryPtr->inset
 		- entryPtr->xWidth - entryPtr->layoutX - 1, 0);
 	if (charsInWindow < entryPtr->numChars) {
@@ -3573,7 +3598,7 @@ ExpandPercents(
     const char *string;
     char numStorage[2*TCL_INTEGER_SPACE];
 
-    while (true) {
+    while (1) {
 	if (*before == '\0') {
 	    break;
 	}
@@ -3721,7 +3746,7 @@ int
 Tk_SpinboxObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Entry *entryPtr;
@@ -3755,26 +3780,26 @@ Tk_SpinboxObjCmd(
      * initialized as memset covers the rest.
      */
 
-    sbPtr = (Spinbox *)Tcl_Alloc(sizeof(Spinbox));
+    sbPtr = (Spinbox *)ckalloc(sizeof(Spinbox));
     entryPtr			= (Entry *) sbPtr;
     memset(sbPtr, 0, sizeof(Spinbox));
 
     entryPtr->tkwin		= tkwin;
     entryPtr->display		= Tk_Display(tkwin);
     entryPtr->interp		= interp;
-    entryPtr->widgetCmd		= Tcl_CreateObjCommand2(interp,
+    entryPtr->widgetCmd		= Tcl_CreateObjCommand(interp,
 	    Tk_PathName(entryPtr->tkwin), SpinboxWidgetObjCmd, sbPtr,
 	    EntryCmdDeletedProc);
     entryPtr->optionTable	= optionTable;
     entryPtr->type		= TK_SPINBOX;
-    tmp				= (char *)Tcl_Alloc(1);
+    tmp				= (char *)ckalloc(1);
     tmp[0]			= '\0';
     entryPtr->string		= tmp;
     entryPtr->selectFirst	= TCL_INDEX_NONE;
     entryPtr->selectLast	= TCL_INDEX_NONE;
 
     entryPtr->cursor		= NULL;
-    entryPtr->exportSelection	= true;
+    entryPtr->exportSelection	= 1;
     entryPtr->justify		= TK_JUSTIFY_LEFT;
     entryPtr->relief		= TK_RELIEF_FLAT;
     entryPtr->state		= STATE_NORMAL;
@@ -3794,7 +3819,7 @@ Tk_SpinboxObjCmd(
     sbPtr->fromValue		= 0.0;
     sbPtr->toValue		= 100.0;
     sbPtr->increment		= 1.0;
-    sbPtr->formatBuf		= (char *)Tcl_Alloc(TCL_DOUBLE_SPACE);
+    sbPtr->formatBuf		= (char *)ckalloc(TCL_DOUBLE_SPACE);
     sbPtr->bdRelief		= TK_RELIEF_FLAT;
     sbPtr->buRelief		= TK_RELIEF_FLAT;
 
@@ -3854,7 +3879,7 @@ static int
 SpinboxWidgetObjCmd(
     void *clientData,	/* Information about spinbox widget. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Entry *entryPtr = (Entry *)clientData;

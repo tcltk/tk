@@ -20,10 +20,10 @@
  * Forward declarations of procedures defined later in this file:
  */
 
-static Tcl_ObjCmdProc2 TestpressbuttonObjCmd;
-static Tcl_ObjCmdProc2 TestmovemouseObjCmd;
-static Tcl_ObjCmdProc2 TestinjectkeyeventObjCmd;
-static Tcl_ObjCmdProc2 TestmenubarheightObjCmd;
+static Tcl_ObjCmdProc TestpressbuttonObjCmd;
+static Tcl_ObjCmdProc TestmovemouseObjCmd;
+static Tcl_ObjCmdProc TestinjectkeyeventObjCmd;
+static Tcl_ObjCmdProc TestmenubarheightObjCmd;
 static Tcl_ObjCmdProc2 TestmenubaritemsObjCmd;
 
 
@@ -58,10 +58,10 @@ TkplatformtestInit(
      * Add commands for platform specific tests on MacOS here.
      */
 
-    Tcl_CreateObjCommand2(interp, "testpressbutton", TestpressbuttonObjCmd, NULL, NULL);
-    Tcl_CreateObjCommand2(interp, "testmovemouse", TestmovemouseObjCmd, NULL, NULL);
-    Tcl_CreateObjCommand2(interp, "testinjectkeyevent", TestinjectkeyeventObjCmd, NULL, NULL);
-    Tcl_CreateObjCommand2(interp, "testmenubarheight", TestmenubarheightObjCmd, NULL, NULL);
+    Tcl_CreateObjCommand(interp, "testpressbutton", TestpressbuttonObjCmd, NULL, NULL);
+    Tcl_CreateObjCommand(interp, "testmovemouse", TestmovemouseObjCmd, NULL, NULL);
+    Tcl_CreateObjCommand(interp, "testinjectkeyevent", TestinjectkeyeventObjCmd, NULL, NULL);
+    Tcl_CreateObjCommand(interp, "testmenubarheight", TestmenubarheightObjCmd, NULL, NULL);
     Tcl_CreateObjCommand2(interp, "testmenubaritems", TestmenubaritemsObjCmd, NULL, NULL);
     return TCL_OK;
 }
@@ -88,7 +88,7 @@ static int
 TestmenubarheightObjCmd(
     TCL_UNUSED(void *),		/* Not used. */
     Tcl_Interp *interp,			/* Not used. */
-    TCL_UNUSED(Tcl_Size),				/* Not used. */
+    TCL_UNUSED(int),				/* Not used. */
     TCL_UNUSED(Tcl_Obj *const *))		/* Not used. */
 {
     static int height = 0;
@@ -134,6 +134,35 @@ TestmenubaritemsObjCmd(
     }
     Tcl_SetObjResult(interp, result);
     return TCL_OK;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkTestLogDisplay --
+ *
+ *      The test image display procedure calls this to determine whether it
+ *      should write a log message recording that it has being run.
+ *
+ * Results:
+ *      Returns true if and only if the NSView of the drawable is the
+ *      current focusView, which on 10.14 and newer systems can only be the
+ *      case when within [NSView drawRect].
+ *      NOTE: This is no longer needed when we use updateLayer instead
+ *      of drawRect.  Now it always returns True.
+ *
+ * Side effects:
+ *	None
+ *
+ *----------------------------------------------------------------------
+ */
+
+MODULE_SCOPE Bool
+TkTestLogDisplay(
+    Drawable drawable)
+{
+    (void) drawable;
+    return True;
 }
 
 /*
@@ -243,11 +272,10 @@ static int
 TestpressbuttonObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,
-    Tcl_Size objc,
+    int objc,
     Tcl_Obj *const objv[])
 {
-    int x = 0, y = 0, value;
-    Tcl_Size i;
+    int x = 0, y = 0, i, value;
     CGPoint pt;
     NSPoint loc;
     NSEvent *motion, *press, *release;
@@ -343,11 +371,10 @@ static int
 TestmovemouseObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,
-    Tcl_Size objc,
+    int objc,
     Tcl_Obj *const objv[])
 {
-    int x = 0, y = 0, value;
-    Tcl_Size i;
+    int x = 0, y = 0, i, value;
     CGPoint pt;
     NSPoint loc;
     NSEvent *motion;
@@ -404,7 +431,7 @@ static int
 TestinjectkeyeventObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,
-    Tcl_Size objc,
+    int objc,
     Tcl_Obj *const objv[])
 {
     static const char *const optionStrings[] = {
@@ -414,8 +441,7 @@ TestinjectkeyeventObjCmd(
 	"-command", "-control", "-function", "-option", "-shift", "-x", "-y", NULL};
     enum args {KEYEVENT_COMMAND, KEYEVENT_CONTROL, KEYEVENT_FUNCTION, KEYEVENT_OPTION,
 	       KEYEVENT_SHIFT, KEYEVENT_X, KEYEVENT_Y};
-    Tcl_Size i;
-    int index, keysym, mods = 0, x = 0, y = 0;
+    int i, index, keysym, mods = 0, x = 0, y = 0;
     NSString *chars = nil, *unmod = nil, *upper, *lower;
     NSEvent *keyEvent;
     NSUInteger type;

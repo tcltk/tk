@@ -162,18 +162,6 @@ bind TEntry <<TkAccentBackspace>> {
     ttk::entry::Backspace %W
 }
 
-# Copy the mouse wheel event bindings from Entry to TEntry
-#
-bind TEntry <Enter> {+
-    set tk::Priv(xWheelEvents) 0; set tk::Priv(yWheelEvents) 0
-}
-foreach event {<MouseWheel> <Option-MouseWheel>
-	       <Shift-MouseWheel> <Shift-Option-MouseWheel>
-	       <TouchpadScroll>} {
-    bind TEntry $event [bind Entry $event]
-}
-unset event
-
 ## EndIMEMarkedText -- Handle the end of input method selection.
 #
 proc ::ttk::entry::EndIMEMarkedText {w} {
@@ -269,9 +257,9 @@ proc ttk::entry::NextWord {w start} {
     if {[winfo class $w] eq "TEntry" && [$w cget -show] ne ""} {
 	return end
     }
-    set pos [tk::endOfWord [$w get] [$w index $start] [$w cget -locale]]
+    set pos [tk::endOfWord [$w get] [$w index $start]]
     if {$pos >= 0} {
-	set pos [tk::startOfNextWord [$w get] $pos [$w cget -locale]]
+	set pos [tk::startOfNextWord [$w get] $pos]
     }
     if {$pos < 0} {
 	return end
@@ -288,7 +276,7 @@ proc ttk::entry::SelectNextWord {w start} {
     if {[winfo class $w] eq "TEntry" && [$w cget -show] ne ""} {
 	return end
     }
-    set pos [tk::endOfWord [$w get] [$w index $start] [$w cget -locale]]
+    set pos [tk::endOfWord [$w get] [$w index $start]]
     if {$pos < 0} {
 	return end
     }
@@ -302,7 +290,7 @@ proc ttk::entry::PrevWord {w start} {
     if {[winfo class $w] eq "TEntry" && [$w cget -show] ne ""} {
 	return 0
     }
-    set pos [tk::startOfPreviousWord [$w get] [$w index $start] [$w cget -locale]]
+    set pos [tk::startOfPreviousWord [$w get] [$w index $start]]
     if {$pos < 0} {
 	return 0
     }
@@ -313,7 +301,7 @@ proc ttk::entry::PrevWord {w start} {
 #
 proc ttk::entry::NextChar {w start} {
     variable State
-    set pos [tk::endOfCluster [$w get] [$w index $start] [$w cget -locale]]
+    set pos [tk::endOfCluster [$w get] [$w index $start]]
     if {$pos < 0} {
 	return end
     }
@@ -323,7 +311,7 @@ proc ttk::entry::NextChar {w start} {
 ## PrevChar -- Find the previous char position.
 #
 proc ttk::entry::PrevChar {w start} {
-    set pos [tk::startOfCluster [$w get] [expr {[$w index $start]-1}] [$w cget -locale]]
+    set pos [tk::startOfCluster [$w get] [expr {[$w index $start]-1}]]
     if {$pos < 0} {
 	return 0
     }
@@ -548,12 +536,12 @@ proc ttk::entry::CharSelect {w from to} {
 #
 proc ttk::entry::WordSelect {w from to} {
     if {$to < $from} {
-	set first [WordBack [$w get] $to [$w cget -locale]]
-	set last [WordForward [$w get] $from [$w cget -locale]]
+	set first [WordBack [$w get] $to]
+	set last [WordForward [$w get] $from]
 	$w icursor $first
     } else {
-	set first [WordBack [$w get] $from [$w cget -locale]]
-	set last [WordForward [$w get] $to [$w cget -locale]]
+	set first [WordBack [$w get] $from]
+	set last [WordForward [$w get] $to]
 	$w icursor $last
     }
     $w selection range $first $last
@@ -667,7 +655,7 @@ proc ttk::entry::Backspace {w} {
     set x [expr {[$w index insert] - 1}]
     if {$x < 0} { return }
 
-    $w delete [tk::startOfCluster [$w get] $x [$w cget -locale]] [tk::endOfCluster [$w get] $x [$w cget -locale]]
+    $w delete [tk::startOfCluster [$w get] $x] [tk::endOfCluster [$w get] $x]
 
     if {[$w index @0] >= [$w index insert]} {
 	set range [$w xview]
@@ -682,8 +670,8 @@ proc ttk::entry::Backspace {w} {
 #
 proc ttk::entry::Delete {w} {
     if {![PendingDelete $w]} {
-	$w delete [tk::startOfCluster [$w get] [$w index insert] [$w cget -locale]] \
-		[tk::endOfCluster [$w get] [$w index insert] [$w cget -locale]]
+	$w delete [tk::startOfCluster [$w get] [$w index insert]] \
+		[tk::endOfCluster [$w get] [$w index insert]]
     }
 }
 

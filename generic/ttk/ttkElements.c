@@ -9,24 +9,15 @@
 #include "ttkThemeInt.h"
 #include "ttkWidget.h"
 
-#define DEFAULT_BORDERWIDTH 1
-#define MIN_THUMB_SIZE 10
-
-/*
- * Under windows, the Tk-provided XDrawLine and XDrawArc have an off-by-one
- * error in the end point. Defining this macro as true handles this case.
- */
-#if defined(_WIN32) && !defined(WIN32_XDRAWLINE_HACK)
+#if defined(_WIN32)
   #define WIN32_XDRAWLINE_HACK 1
 #else
   #define WIN32_XDRAWLINE_HACK 0
 #endif
 
-#if !defined(_WIN32) && !defined(MAC_OSX_TK)
-  #define X11_XDRAWRECTANGLE_HACK 1
-#else
-  #define X11_XDRAWRECTANGLE_HACK 0
-#endif
+#define DEFAULT_BORDERWIDTH "2"
+#define DEFAULT_ARROW_SIZE "15"
+#define MIN_THUMB_SIZE 10
 
 /*
  *----------------------------------------------------------------------
@@ -65,8 +56,7 @@ static void Fill3DRectangle(
     int relief)			/* Indicates 3D effect: TK_RELIEF_FLAT,
 				 * TK_RELIEF_RAISED, TK_RELIEF_SUNKEN, etc. */
 {
-    if ((borderWidth == 1 || borderWidth == 2) &&
-	    width >= 2*borderWidth && height >= 2*borderWidth &&
+    if (borderWidth == 1 && width >= 2 && height >= 2 &&
 	    (relief == TK_RELIEF_RAISED || relief == TK_RELIEF_SUNKEN)) {
 	GC flatGC  = Tk_3DBorderGC(tkwin, border, TK_3D_FLAT_GC);
 	GC lightGC = Tk_3DBorderGC(tkwin, border, TK_3D_LIGHT_GC);
@@ -80,17 +70,6 @@ static void Fill3DRectangle(
 
 	nGC = wGC = (relief == TK_RELIEF_RAISED ? lightGC : darkGC);
 	sGC = eGC = (relief == TK_RELIEF_RAISED ? darkGC : lightGC);
-
-	XDrawLine(Tk_Display(tkwin), drawable, nGC, x1, y1, x2-1, y1);	/* N */
-	XDrawLine(Tk_Display(tkwin), drawable, wGC, x1, y1, x1, y2-1);	/* W */
-	XDrawLine(Tk_Display(tkwin), drawable, sGC, x1, y2, x2, y2);	/* S */
-	XDrawLine(Tk_Display(tkwin), drawable, eGC, x2, y1, x2, y2);	/* E */
-
-	if (borderWidth == 1) {
-	    return;
-	}
-
-	++x1; ++y1; --x2; --y2;
 
 	XDrawLine(Tk_Display(tkwin), drawable, nGC, x1, y1, x2-1, y1);	/* N */
 	XDrawLine(Tk_Display(tkwin), drawable, wGC, x1, y1, x1, y2-1);	/* W */
@@ -116,7 +95,6 @@ TtkNullElementSize(
     TCL_UNUSED(void *), /* clientData */
     TCL_UNUSED(void *), /* elementRecord */
     TCL_UNUSED(Tk_Window),
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *), /* widthPtr */
     TCL_UNUSED(int *), /* heightPtr */
     TCL_UNUSED(Ttk_Padding *))
@@ -204,29 +182,6 @@ static const Ttk_ElementSpec BackgroundElementSpec = {
     BackgroundElementDraw
 };
 
-#ifndef TK_NO_DOUBLE_BUFFERING
-/* BackgroundElementCacheInfo --
- *	Cache info for the background and fill elements: a flat fill of the
- *	resolved -background color, so fully opaque.  The resolved border is
- *	folded into the content epoch so a changed style background still
- *	invalidates nodes composited over it.
- */
-static void BackgroundElementCacheInfo(
-    TCL_UNUSED(void *),
-    void *elementRecord,
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_Box),
-    TCL_UNUSED(Ttk_State),
-    Ttk_ElementCacheInfo *info)
-{
-    BackgroundElement *bg = (BackgroundElement *)elementRecord;
-    Tk_3DBorder border = Tk_Get3DBorderFromObj(tkwin, bg->backgroundObj);
-
-    info->opaque = 1;
-    info->epoch = (unsigned) ((size_t) border >> 4);
-}
-#endif /* !TK_NO_DOUBLE_BUFFERING */
-
 /*----------------------------------------------------------------------
  * +++ Border element.
  */
@@ -241,7 +196,7 @@ static const Ttk_ElementOptionSpec BorderElementOptions[] = {
     { "-background", TK_OPTION_BORDER,
 	offsetof(BorderElement,borderObj), DEFAULT_BACKGROUND },
     { "-borderwidth", TK_OPTION_PIXELS,
-	offsetof(BorderElement,borderWidthObj), STRINGIFY(DEFAULT_BORDERWIDTH) },
+	offsetof(BorderElement,borderWidthObj), DEFAULT_BORDERWIDTH },
     { "-relief", TK_OPTION_RELIEF,
 	offsetof(BorderElement,reliefObj), "flat" },
     { NULL, TK_OPTION_BOOLEAN, 0, NULL }
@@ -251,15 +206,14 @@ static void BorderElementSize(
     TCL_UNUSED(void *), /* clientData */
     void *elementRecord,
     Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *), /* widthPtr */
     TCL_UNUSED(int *), /* heightPtr */
     Ttk_Padding *paddingPtr)
 {
     BorderElement *bd = (BorderElement *)elementRecord;
-    int borderWidth = DEFAULT_BORDERWIDTH;
+    int borderWidth = 0;
 
-    TkGetScaledPixelValue(NULL, tkwin, bd->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, bd->borderWidthObj, &borderWidth);
     *paddingPtr = Ttk_UniformPadding((short)borderWidth);
 }
 
@@ -273,10 +227,10 @@ static void BorderElementDraw(
 {
     BorderElement *bd = (BorderElement *)elementRecord;
     Tk_3DBorder border = NULL;
-    int borderWidth = DEFAULT_BORDERWIDTH, relief = TK_RELIEF_FLAT;
+    int borderWidth = 1, relief = TK_RELIEF_FLAT;
 
     border = Tk_Get3DBorderFromObj(tkwin, bd->borderObj);
-    TkGetScaledPixelValue(NULL, tkwin, bd->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, bd->borderWidthObj, &borderWidth);
     Tk_GetReliefFromObj(NULL, bd->reliefObj, &relief);
 
     if (border && borderWidth > 0 && relief != TK_RELIEF_FLAT) {
@@ -308,7 +262,7 @@ static const Ttk_ElementOptionSpec FieldElementOptions[] = {
     { "-fieldbackground", TK_OPTION_BORDER,
 	offsetof(FieldElement,borderObj), "white" },
     { "-borderwidth", TK_OPTION_PIXELS,
-	offsetof(FieldElement,borderWidthObj), STRINGIFY(DEFAULT_BORDERWIDTH) },
+	offsetof(FieldElement,borderWidthObj), "2" },
     { "-focuswidth", TK_OPTION_PIXELS,
 	offsetof(FieldElement,focusWidthObj), "2" },
     { "-focuscolor", TK_OPTION_COLOR,
@@ -321,16 +275,15 @@ static void FieldElementSize(
     TCL_UNUSED(void *), /* clientData */
     void *elementRecord,
     Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *), /* widthPtr */
     TCL_UNUSED(int *), /* heightPtr */
     Ttk_Padding *paddingPtr)
 {
     FieldElement *field = (FieldElement *)elementRecord;
-    int borderWidth = DEFAULT_BORDERWIDTH, focusWidth = 2;
+    int borderWidth = 2, focusWidth = 2;
 
-    TkGetScaledPixelValue(NULL, tkwin, field->borderWidthObj, &borderWidth);
-    TkGetScaledPixelValue(NULL, tkwin, field->focusWidthObj, &focusWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, field->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, field->focusWidthObj, &focusWidth);
     if (focusWidth > 0 && borderWidth < 2) {
 	borderWidth += (focusWidth - borderWidth);
     }
@@ -346,7 +299,7 @@ static void FieldElementDraw(
     Tk_3DBorder border = Tk_Get3DBorderFromObj(tkwin, field->borderObj);
     int focusWidth = 2;
 
-    TkGetScaledPixelValue(NULL, tkwin, field->focusWidthObj, &focusWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, field->focusWidthObj, &focusWidth);
 
     if (focusWidth > 0 && (state & TTK_STATE_FOCUS)) {
 	Display *disp = Tk_Display(tkwin);
@@ -372,9 +325,6 @@ static void FieldElementDraw(
 	     */
 	    b.x += 1; b.y += 1; b.width -= 2; b.height -= 2;
 	    XDrawRectangle(disp, d, focusGC, b.x, b.y, b.width-1, b.height-1);
-	    if (X11_XDRAWRECTANGLE_HACK) {
-		XDrawPoint(disp, d, focusGC, b.x+b.width-1, b.y+b.height-1);
-	    }
 
 	    /*
 	     * Fill the inner rectangle
@@ -384,8 +334,9 @@ static void FieldElementDraw(
 	    /*
 	     * Draw the field element as usual
 	     */
-	    int borderWidth = DEFAULT_BORDERWIDTH;
-	    TkGetScaledPixelValue(NULL, tkwin, field->borderWidthObj, &borderWidth);
+	    int borderWidth = 2;
+	    Tk_GetPixelsFromObj(NULL, tkwin, field->borderWidthObj,
+		    &borderWidth);
 	    Tk_Fill3DRectangle(tkwin, d, border, b.x, b.y, b.width, b.height,
 		    borderWidth, TK_RELIEF_SUNKEN);
 
@@ -393,13 +344,10 @@ static void FieldElementDraw(
 	     * Change the color of the border's outermost pixels
 	     */
 	    XDrawRectangle(disp, d, focusGC, b.x, b.y, b.width-1, b.height-1);
-	    if (X11_XDRAWRECTANGLE_HACK) {
-		XDrawPoint(disp, d, focusGC, b.x+b.width-1, b.y+b.height-1);
-	    }
 	}
     } else {
-	int borderWidth = DEFAULT_BORDERWIDTH;
-	TkGetScaledPixelValue(NULL, tkwin, field->borderWidthObj, &borderWidth);
+	int borderWidth = 2;
+	Tk_GetPixelsFromObj(NULL, tkwin, field->borderWidthObj, &borderWidth);
 	Tk_Fill3DRectangle(tkwin, d, border, b.x, b.y, b.width, b.height,
 		borderWidth, TK_RELIEF_SUNKEN);
     }
@@ -444,7 +392,6 @@ static void PaddingElementSize(
     TCL_UNUSED(void *), /* clientData */
     void *elementRecord,
     Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *), /* widthPtr */
     TCL_UNUSED(int *), /* heightPtr */
     Ttk_Padding *paddingPtr)
@@ -455,7 +402,7 @@ static void PaddingElementSize(
     Ttk_Padding pad;
 
     Tk_GetReliefFromObj(NULL, padding->reliefObj, &relief);
-    TkGetScaledPixelValue(NULL, tkwin, padding->shiftreliefObj, &shiftRelief);
+    Tk_GetPixelsFromObj(NULL, tkwin, padding->shiftreliefObj, &shiftRelief);
     Ttk_GetPaddingFromObj(NULL, tkwin, padding->paddingObj, &pad);
     *paddingPtr = Ttk_RelievePadding(pad, relief, shiftRelief);
 }
@@ -539,7 +486,6 @@ static void FocusElementSize(
     TCL_UNUSED(void *), /* clientData */
     void *elementRecord,
     Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *), /* widthPtr */
     TCL_UNUSED(int *), /* heightPtr */
     Ttk_Padding *paddingPtr)
@@ -547,7 +493,7 @@ static void FocusElementSize(
     FocusElement *focus = (FocusElement *)elementRecord;
     int focusThickness = 0;
 
-    TkGetScaledPixelValue(NULL, tkwin, focus->focusThicknessObj, &focusThickness);
+    Tk_GetPixelsFromObj(NULL, tkwin, focus->focusThicknessObj, &focusThickness);
     *paddingPtr = Ttk_UniformPadding((short)focusThickness);
 }
 
@@ -564,7 +510,7 @@ static void FocusElementDraw(
     int focusSolid = 0;
 
     if (state & TTK_STATE_FOCUS) {
-	TkGetScaledPixelValue(NULL, tkwin, focus->focusThicknessObj, &focusThickness);
+	Tk_GetPixelsFromObj(NULL, tkwin, focus->focusThicknessObj, &focusThickness);
 	Tcl_GetBooleanFromObj(NULL, focus->focusSolidObj, &focusSolid);
 	DrawFocusRing(tkwin, d, focus->focusColorObj, focusThickness,
 	    focusSolid, b);
@@ -603,7 +549,6 @@ static void SeparatorElementSize(
     TCL_UNUSED(void *), /* clientData */
     TCL_UNUSED(void *), /* elementRecord */
     TCL_UNUSED(Tk_Window),
-    TCL_UNUSED(Ttk_State), /* state */
     int *widthPtr,
     int *heightPtr,
     TCL_UNUSED(Ttk_Padding *))
@@ -703,14 +648,13 @@ static const Ttk_ElementOptionSpec SizegripOptions[] = {
 	offsetof(SizegripElement,backgroundObj), DEFAULT_BACKGROUND },
     { "-gripsize", TK_OPTION_PIXELS,
 	offsetof(SizegripElement,gripSizeObj), "11.25p" },
-    {NULL, TK_OPTION_BOOLEAN, 0, 0}
+    {0, TK_OPTION_BOOLEAN, 0, 0}
 };
 
 static void SizegripSize(
     TCL_UNUSED(void *), /* clientData */
     void *elementRecord,
     Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
     int *widthPtr,
     int *heightPtr,
     TCL_UNUSED(Ttk_Padding *))
@@ -718,7 +662,7 @@ static void SizegripSize(
     SizegripElement *grip = (SizegripElement *)elementRecord;
     int gripSize = 0;
 
-    TkGetScaledPixelValue(NULL, tkwin, grip->gripSizeObj, &gripSize);
+    Tk_GetPixelsFromObj(NULL, tkwin, grip->gripSizeObj, &gripSize);
     *widthPtr = *heightPtr = gripSize;
 }
 
@@ -739,7 +683,7 @@ static void SizegripDraw(
     int x1 = b.x + b.width-1, y1 = b.y + b.height-1, x2 = x1, y2 = y1;
     int w = WIN32_XDRAWLINE_HACK;
 
-    TkGetScaledPixelValue(NULL, tkwin, grip->gripSizeObj, &gripSize);
+    Tk_GetPixelsFromObj(NULL, tkwin, grip->gripSizeObj, &gripSize);
     gripThickness = gripSize * 3 / (gripCount * 5);
     gripSpace = gripSize / 3 - gripThickness;
     while (gripCount--) {
@@ -762,7 +706,7 @@ static const Ttk_ElementSpec SizegripElementSpec = {
 };
 
 /*----------------------------------------------------------------------
- * +++ Button Indicator element.
+ * +++ Indicator element.
  *
  * Draws the on/off indicator for checkbuttons and radiobuttons.
  */
@@ -847,27 +791,23 @@ static const Ttk_ElementOptionSpec IndicatorElementOptions[] = {
     { "-bordercolor", TK_OPTION_COLOR,
 	offsetof(IndicatorElement,borderColorObj), "#888888" },
     { "-indicatormargin", TK_OPTION_STRING,
-	offsetof(IndicatorElement,marginObj), "0 1.5p 3p 1.5p" },
+	offsetof(IndicatorElement,marginObj), "0 2 4 2" },
     { NULL, TK_OPTION_BOOLEAN, 0, NULL }
 };
 
 static void IndicatorElementSize(
-    void *clientData,
-    void *elementRecord,
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
-    int *widthPtr,
-    int *heightPtr,
+    void *clientData, void *elementRecord, Tk_Window tkwin,
+    int *widthPtr, int *heightPtr,
     TCL_UNUSED(Ttk_Padding *))
 {
     const IndicatorSpec *spec = (const IndicatorSpec *)clientData;
     IndicatorElement *indicator = (IndicatorElement *)elementRecord;
     Ttk_Padding margins;
-    double scalingLevel = TkScalingLevel2(tkwin);
+    double scalingLevel = TkScalingLevel(tkwin);
 
     Ttk_GetPaddingFromObj(NULL, tkwin, indicator->marginObj, &margins);
-    *widthPtr = (int)round(spec->width * scalingLevel) + Ttk_PaddingWidth(margins);
-    *heightPtr = (int)round(spec->height * scalingLevel) + Ttk_PaddingHeight(margins);
+    *widthPtr = spec->width * scalingLevel + Ttk_PaddingWidth(margins);
+    *heightPtr = spec->height * scalingLevel + Ttk_PaddingHeight(margins);
 }
 
 static void ColorToStr(
@@ -895,9 +835,9 @@ static void IndicatorElementDraw(
     IndicatorElement *indicator = (IndicatorElement *)elementRecord;
     Ttk_Padding padding;
     const IndicatorSpec *spec = (const IndicatorSpec *)clientData;
-    double scalingLevel = TkScalingLevel2(tkwin);
-    int width = (int)round(spec->width * scalingLevel);
-    int height = (int)round(spec->height * scalingLevel);
+    double scalingLevel = TkScalingLevel(tkwin);
+    int width = spec->width * scalingLevel;
+    int height = spec->height * scalingLevel;
 
     char bgColorStr[7], borderColorStr[7];
     char fgColorStr[7] = "ffffff";
@@ -973,7 +913,7 @@ static void IndicatorElementDraw(
 	 * a newly allocated memory area svgDataCopy
 	 */
 	svgDataLen = strlen(svgDataPtr);
-	svgDataCopy = (char *)Tcl_AttemptAlloc(svgDataLen + 1);
+	svgDataCopy = (char *)attemptckalloc(svgDataLen + 1);
 	if (svgDataCopy == NULL) {
 	    return;
 	}
@@ -1008,15 +948,15 @@ static void IndicatorElementDraw(
 	 */
 	cmdFmt = "image create photo %s -format $::tk::svgFmt -data {%s}";
 	scriptSize = strlen(cmdFmt) + strlen(imgName) + svgDataLen;
-	script = (char *)Tcl_AttemptAlloc(scriptSize);
+	script = (char *)attemptckalloc(scriptSize);
 	if (script == NULL) {
-	    Tcl_Free(svgDataCopy);
+	    ckfree(svgDataCopy);
 	    return;
 	}
 	snprintf(script, scriptSize, cmdFmt, imgName, svgDataCopy);
-	Tcl_Free(svgDataCopy);
+	ckfree(svgDataCopy);
 	code = Tcl_EvalEx(interp, script, -1, TCL_EVAL_GLOBAL);
-	Tcl_Free(script);
+	ckfree(script);
 	if (code != TCL_OK) {
 	    Tcl_BackgroundException(interp, code);
 	    return;
@@ -1042,7 +982,7 @@ static const Ttk_ElementSpec IndicatorElementSpec = {
 /*----------------------------------------------------------------------
  * +++ Arrow element(s).
  *
- *	Draws a chevron inside a box.
+ *	Draws a solid triangle inside a box.
  *	clientData is an enum ArrowDirection pointer.
  */
 
@@ -1051,48 +991,45 @@ typedef struct {
     Tcl_Obj *colorObj;
     Tcl_Obj *borderObj;
     Tcl_Obj *borderWidthObj;
-    Tcl_Obj *paddingObj;
     Tcl_Obj *reliefObj;
 } ArrowElement;
 
-/* Size does not include padding */
 static const Ttk_ElementOptionSpec ArrowElementOptions[] = {
     { "-arrowsize", TK_OPTION_PIXELS,
-	offsetof(ArrowElement,sizeObj), "4" },
+	offsetof(ArrowElement,sizeObj), "14" },
     { "-arrowcolor", TK_OPTION_COLOR,
 	offsetof(ArrowElement,colorObj), "black"},
-    { "-arrowpadding", TK_OPTION_STRING,
-	offsetof(ArrowElement,paddingObj), "2.25p" },
     { "-background", TK_OPTION_BORDER,
 	offsetof(ArrowElement,borderObj), DEFAULT_BACKGROUND },
     { "-borderwidth", TK_OPTION_PIXELS,
-	offsetof(ArrowElement,borderWidthObj), STRINGIFY(DEFAULT_BORDERWIDTH) },
+	offsetof(ArrowElement,borderWidthObj), "1" },
     { "-relief", TK_OPTION_RELIEF,
 	offsetof(ArrowElement,reliefObj), "raised"},
     { NULL, TK_OPTION_BOOLEAN, 0, NULL }
 };
 
+static const Ttk_Padding ArrowPadding = { 3, 3, 3, 3 };
+
 static void ArrowElementSize(
-    void *clientData,
-    void *elementRecord,
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
-    int *widthPtr,
-    int *heightPtr,
+    void *clientData, void *elementRecord, Tk_Window tkwin,
+    int *widthPtr, int *heightPtr,
     TCL_UNUSED(Ttk_Padding *))
 {
     ArrowElement *arrow = (ArrowElement *)elementRecord;
-    int size = 4;
     ArrowDirection direction = (ArrowDirection)PTR2INT(clientData);
+    double scalingLevel = TkScalingLevel(tkwin);
     Ttk_Padding padding;
+    int size = 14;
 
-    /* Get scaled width and height */
-    Tcl_GetIntFromObj(NULL, arrow->sizeObj, &size);
-    TtkGetScaledArrowSize(size, direction, tkwin, widthPtr, heightPtr);
+    padding.left = round(ArrowPadding.left * scalingLevel);
+    padding.top = round(ArrowPadding.top * scalingLevel);
+    padding.right = round(ArrowPadding.right * scalingLevel);
+    padding.bottom = round(ArrowPadding.bottom * scalingLevel);
 
-    /* Add scaled padding */
-    Ttk_GetPaddingFromObj(NULL, tkwin, arrow->paddingObj, &padding);
-    *widthPtr  += Ttk_PaddingWidth(padding);
+    Tk_GetPixelsFromObj(NULL, tkwin, arrow->sizeObj, &size);
+    size -= Ttk_PaddingWidth(padding);
+    TtkArrowSize(size/2, direction, widthPtr, heightPtr);
+    *widthPtr += Ttk_PaddingWidth(padding);
     *heightPtr += Ttk_PaddingHeight(padding);
     if (*widthPtr < *heightPtr) {
 	*widthPtr = *heightPtr;
@@ -1102,41 +1039,53 @@ static void ArrowElementSize(
 }
 
 static void ArrowElementDraw(
-    void *clientData,
-    void *elementRecord,
-    Tk_Window tkwin,
-    Drawable d,
-    Ttk_Box b,
+    void *clientData, void *elementRecord, Tk_Window tkwin,
+    Drawable d, Ttk_Box b,
     TCL_UNUSED(Ttk_State))
 {
     ArrowElement *arrow = (ArrowElement *)elementRecord;
-    Tk_3DBorder border = Tk_Get3DBorderFromObj(tkwin, arrow->borderObj);
-    int borderWidth = DEFAULT_BORDERWIDTH, relief = TK_RELIEF_RAISED;
-    Ttk_Padding padding;
-    int size = 4;
     ArrowDirection direction = (ArrowDirection)PTR2INT(clientData);
+    Tk_3DBorder border = Tk_Get3DBorderFromObj(tkwin, arrow->borderObj);
+    int borderWidth = 1, relief = TK_RELIEF_RAISED;
+    Ttk_Padding padding;
+    double scalingLevel = TkScalingLevel(tkwin);
+    int cx = 0, cy = 0;
     XColor *arrowColor = Tk_GetColorFromObj(tkwin, arrow->colorObj);
-    Tk_Image img;
-    int imgWidth, imgHeight;
+    GC gc = Tk_GCForColor(arrowColor, d);
 
-    /* Create container box */
-    TkGetScaledPixelValue(NULL, tkwin, arrow->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, arrow->borderWidthObj, &borderWidth);
     Tk_GetReliefFromObj(NULL, arrow->reliefObj, &relief);
+
     Fill3DRectangle(tkwin, d, border, b.x, b.y, b.width, b.height,
 	    borderWidth, relief);
 
-    /* Apply scaled padding */
-    Ttk_GetPaddingFromObj(NULL, tkwin, arrow->paddingObj, &padding);
+    padding.left = round(ArrowPadding.left * scalingLevel);
+    padding.top = round(ArrowPadding.top * scalingLevel);
+    padding.right = round(ArrowPadding.right * scalingLevel);
+    padding.bottom = round(ArrowPadding.bottom * scalingLevel);
+
     b = Ttk_PadBox(b, padding);
 
-    Tcl_GetIntFromObj(NULL, arrow->sizeObj, &size);
+    switch (direction) {
+	case ARROW_UP:
+	case ARROW_DOWN:
+	    TtkArrowSize(b.width/2, direction, &cx, &cy);
+	    if ((b.height - cy) % 2 == 1) {
+		++cy;
+	    }
+	    break;
+	case ARROW_LEFT:
+	case ARROW_RIGHT:
+	    TtkArrowSize(b.height/2, direction, &cx, &cy);
+	    if ((b.width - cx) % 2 == 1) {
+		++cx;
+	    }
+	    break;
+    }
 
-    /* Draw indicator */
-    img = TtkMakeChevronImage(size, direction, arrowColor, tkwin);
-    Tk_SizeOfImage(img, &imgWidth, &imgHeight);
-    Tk_RedrawImage(img, 0, 0, imgWidth, imgHeight, d,
-	b.x + (b.width - imgWidth)/2, b.y + (b.height - imgHeight)/2);
-    Tk_FreeImage(img);
+    b = Ttk_AnchorBox(b, cx, cy, TK_ANCHOR_CENTER);
+
+    TtkFillArrow(Tk_Display(tkwin), d, gc, b, direction);
 }
 
 static const Ttk_ElementSpec ArrowElementSpec = {
@@ -1154,69 +1103,67 @@ static const Ttk_ElementSpec ArrowElementSpec = {
  */
 
 static void BoxArrowElementSize(
-    void *clientData,
-    void *elementRecord,
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
-    int *widthPtr,
-    int *heightPtr,
+    void *clientData, void *elementRecord, Tk_Window tkwin,
+    int *widthPtr, int *heightPtr,
     TCL_UNUSED(Ttk_Padding *))
 {
     ArrowElement *arrow = (ArrowElement *)elementRecord;
-    int size = 4;
     ArrowDirection direction = (ArrowDirection)PTR2INT(clientData);
+    double scalingLevel = TkScalingLevel(tkwin);
     Ttk_Padding padding;
+    int size = 14;
 
-    /* Get scaled width and height */
-    Tcl_GetIntFromObj(NULL, arrow->sizeObj, &size);
-    TtkGetScaledArrowSize(size, direction, tkwin, widthPtr, heightPtr);
+    padding.left = round(ArrowPadding.left * scalingLevel);
+    padding.top = round(ArrowPadding.top * scalingLevel);
+    padding.right = round(ArrowPadding.right * scalingLevel);
+    padding.bottom = round(ArrowPadding.bottom * scalingLevel);
 
-    /* Add scaled padding */
-    Ttk_GetPaddingFromObj(NULL, tkwin, arrow->paddingObj, &padding);
-    *widthPtr  += Ttk_PaddingWidth(padding);
+    Tk_GetPixelsFromObj(NULL, tkwin, arrow->sizeObj, &size);
+    size -= Ttk_PaddingWidth(padding);
+    size += 2 * round(scalingLevel);
+    TtkArrowSize(size/2, direction, widthPtr, heightPtr);
+    *widthPtr += Ttk_PaddingWidth(padding);
     *heightPtr += Ttk_PaddingHeight(padding);
 }
 
 static void BoxArrowElementDraw(
-    void *clientData,
-    void *elementRecord,
-    Tk_Window tkwin,
-    Drawable d,
-    Ttk_Box b,
+    void *clientData, void *elementRecord, Tk_Window tkwin,
+    Drawable d, Ttk_Box b,
     TCL_UNUSED(Ttk_State))
 {
     ArrowElement *arrow = (ArrowElement *)elementRecord;
+    ArrowDirection direction = (ArrowDirection)PTR2INT(clientData);
     Tk_3DBorder border = Tk_Get3DBorderFromObj(tkwin, arrow->borderObj);
-    int borderWidth = DEFAULT_BORDERWIDTH, relief = TK_RELIEF_RAISED;
+    int borderWidth = 1, relief = TK_RELIEF_RAISED;
     Display *disp = Tk_Display(tkwin);
     GC darkGC = Tk_3DBorderGC(tkwin, border, TK_3D_DARK_GC);
     int w = WIN32_XDRAWLINE_HACK;
     Ttk_Padding padding;
-    int size = 4;
-    ArrowDirection direction = (ArrowDirection)PTR2INT(clientData);
+    double scalingLevel = TkScalingLevel(tkwin);
+    int cx = 0, cy = 0;
     XColor *arrowColor = Tk_GetColorFromObj(tkwin, arrow->colorObj);
-    Tk_Image img;
-    int imgWidth, imgHeight;
+    GC arrowGC = Tk_GCForColor(arrowColor, d);
 
-    /* Create container box */
-    TkGetScaledPixelValue(NULL, tkwin, arrow->borderWidthObj, &borderWidth);
-    Tk_GetReliefFromObj(NULL, arrow->reliefObj, &relief);
     Tk_Fill3DRectangle(tkwin, d, border, b.x, b.y, b.width, b.height,
-	borderWidth, relief);
+	    borderWidth, relief);
+
     XDrawLine(disp, d, darkGC, b.x, b.y+1, b.x, b.y+b.height-1+w);
 
-    /* Apply scaled padding */
-    Ttk_GetPaddingFromObj(NULL, tkwin, arrow->paddingObj, &padding);
+    padding.left = round(ArrowPadding.left * scalingLevel);
+    padding.top = round(ArrowPadding.top * scalingLevel);
+    padding.right = round(ArrowPadding.right * scalingLevel);
+    padding.bottom = round(ArrowPadding.bottom * scalingLevel);
+
     b = Ttk_PadBox(b, padding);
 
-    Tcl_GetIntFromObj(NULL, arrow->sizeObj, &size);
+    TtkArrowSize(b.width/2, direction, &cx, &cy);
+    if ((b.height - cy) % 2 == 1) {
+	++cy;
+    }
 
-    /* Draw indicator */
-    img = TtkMakeChevronImage(size, direction, arrowColor, tkwin);
-    Tk_SizeOfImage(img, &imgWidth, &imgHeight);
-    Tk_RedrawImage(img, 0, 0, imgWidth, imgHeight, d,
-	b.x, b.y + (b.height - imgHeight)/2);
-    Tk_FreeImage(img);
+    b = Ttk_AnchorBox(b, cx, cy, TK_ANCHOR_CENTER);
+
+    TtkFillArrow(disp, d, arrowGC, b, direction);
 }
 
 static const Ttk_ElementSpec BoxArrowElementSpec = {
@@ -1235,6 +1182,8 @@ static const Ttk_ElementSpec BoxArrowElementSpec = {
  * they're just affordability indicators.
  */
 
+#define MENUBUTTON_ARROW_SIZE 5
+
 typedef struct {
     Tcl_Obj *sizeObj;
     Tcl_Obj *colorObj;
@@ -1243,40 +1192,35 @@ typedef struct {
 
 static const Ttk_ElementOptionSpec MenuIndicatorElementOptions[] = {
     { "-arrowsize", TK_OPTION_PIXELS,
-	offsetof(MenuIndicatorElement,sizeObj), "5" },
+	offsetof(MenuIndicatorElement,sizeObj), STRINGIFY(MENUBUTTON_ARROW_SIZE)},
     { "-arrowcolor", TK_OPTION_COLOR,
 	offsetof(MenuIndicatorElement,colorObj), "black" },
     { "-arrowpadding", TK_OPTION_STRING,
-	offsetof(MenuIndicatorElement,paddingObj), "2.25p" },
+	offsetof(MenuIndicatorElement,paddingObj), "3" },
     { NULL, TK_OPTION_BOOLEAN, 0, NULL }
 };
 
 static void MenuIndicatorElementSize(
-    void *clientData,
+    TCL_UNUSED(void *), /* clientData */
     void *elementRecord,
     Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
     int *widthPtr,
     int *heightPtr,
     TCL_UNUSED(Ttk_Padding *))
 {
     MenuIndicatorElement *indicator = (MenuIndicatorElement *)elementRecord;
-    int size = 5;
-    ArrowDirection direction = (ArrowDirection)PTR2INT(clientData);
-    Ttk_Padding padding;
+    Ttk_Padding margins;
+    int size = MENUBUTTON_ARROW_SIZE;
 
-    /* Get scaled width and height */
-    Tcl_GetIntFromObj(NULL, indicator->sizeObj, &size);
-    TtkGetScaledArrowSize(size, direction, tkwin, widthPtr, heightPtr);
-
-    /* Add scaled padding */
-    Ttk_GetPaddingFromObj(NULL, tkwin, indicator->paddingObj, &padding);
-    *widthPtr  += Ttk_PaddingWidth(padding);
-    *heightPtr += Ttk_PaddingHeight(padding);
+    Tk_GetPixelsFromObj(NULL, tkwin, indicator->sizeObj, &size);
+    Ttk_GetPaddingFromObj(NULL, tkwin, indicator->paddingObj, &margins);
+    TtkArrowSize(size, ARROW_DOWN, widthPtr, heightPtr);
+    *widthPtr += Ttk_PaddingWidth(margins);
+    *heightPtr += Ttk_PaddingHeight(margins);
 }
 
 static void MenuIndicatorElementDraw(
-    void *clientData,
+    TCL_UNUSED(void *), /* clientData */
     void *elementRecord,
     Tk_Window tkwin,
     Drawable d,
@@ -1284,24 +1228,16 @@ static void MenuIndicatorElementDraw(
     TCL_UNUSED(Ttk_State))
 {
     MenuIndicatorElement *indicator = (MenuIndicatorElement *)elementRecord;
-    Ttk_Padding padding;
-    int size = 5;
-    ArrowDirection direction = (ArrowDirection)PTR2INT(clientData);
     XColor *arrowColor = Tk_GetColorFromObj(tkwin, indicator->colorObj);
-    Tk_Image img;
-    int imgWidth, imgHeight;
+    GC gc = Tk_GCForColor(arrowColor, d);
+    int size = MENUBUTTON_ARROW_SIZE;
+    int width, height;
 
-    /* Apply scaled padding */
-    Ttk_GetPaddingFromObj(NULL, tkwin, indicator->paddingObj, &padding);
-    b = Ttk_PadBox(b, padding);
+    Tk_GetPixelsFromObj(NULL, tkwin, indicator->sizeObj, &size);
 
-    Tcl_GetIntFromObj(NULL, indicator->sizeObj, &size);
-
-    /* Draw indicator */
-    img = TtkMakeChevronImage(size, direction, arrowColor, tkwin);
-    Tk_SizeOfImage(img, &imgWidth, &imgHeight);
-    Tk_RedrawImage(img, 0, 0, imgWidth, imgHeight, d, b.x, b.y);
-    Tk_FreeImage(img);
+    TtkArrowSize(size, ARROW_DOWN, &width, &height);
+    b = Ttk_StickBox(b, width, height, 0);
+    TtkFillArrow(Tk_Display(tkwin), d, gc, b, ARROW_DOWN);
 }
 
 static const Ttk_ElementSpec MenuIndicatorElementSpec = {
@@ -1334,7 +1270,7 @@ typedef struct {
 
 static const Ttk_ElementOptionSpec TroughElementOptions[] = {
     { "-troughborderwidth", TK_OPTION_PIXELS,
-	offsetof(TroughElement,borderWidthObj), STRINGIFY(DEFAULT_BORDERWIDTH) },
+	offsetof(TroughElement,borderWidthObj), "1" },
     { "-troughrelief",TK_OPTION_RELIEF,
 	offsetof(TroughElement,reliefObj), "sunken" },
     { "-troughcolor", TK_OPTION_BORDER,
@@ -1350,16 +1286,15 @@ static void TroughElementSize(
     TCL_UNUSED(void *), /* clientData */
     void *elementRecord,
     Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
     TCL_UNUSED(int *), /* widthPtr */
     TCL_UNUSED(int *), /* heightPtr */
     Ttk_Padding *paddingPtr)
 {
     TroughElement *troughPtr = (TroughElement *)elementRecord;
-    int borderWidth = DEFAULT_BORDERWIDTH, grooveWidth = -1;
+    int borderWidth = 1, grooveWidth = -1;
 
-    TkGetScaledPixelValue(NULL, tkwin, troughPtr->borderWidthObj, &borderWidth);
-    TkGetScaledPixelValue(NULL, tkwin, troughPtr->grooveWidthObj, &grooveWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, troughPtr->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, troughPtr->grooveWidthObj, &grooveWidth);
 
     if (grooveWidth <= 0) {
 	*paddingPtr = Ttk_UniformPadding((short)borderWidth);
@@ -1374,13 +1309,12 @@ static void TroughElementDraw(
 {
     TroughElement *troughPtr = (TroughElement *)elementRecord;
     Tk_3DBorder border = Tk_Get3DBorderFromObj(tkwin, troughPtr->colorObj);
-    int borderWidth = DEFAULT_BORDERWIDTH, grooveWidth = -1;
-    int relief = TK_RELIEF_SUNKEN;
+    int borderWidth = 1, grooveWidth = -1, relief = TK_RELIEF_SUNKEN;
     Ttk_Orient orient;
     TkMainInfo *mainInfoPtr = ((TkWindow *) tkwin)->mainPtr;
 
-    TkGetScaledPixelValue(NULL, tkwin, troughPtr->borderWidthObj, &borderWidth);
-    TkGetScaledPixelValue(NULL, tkwin, troughPtr->grooveWidthObj, &grooveWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, troughPtr->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, troughPtr->grooveWidthObj, &grooveWidth);
     Tk_GetReliefFromObj(NULL, troughPtr->reliefObj, &relief);
     Ttk_GetOrientFromObj(NULL, troughPtr->orientObj, &orient);
 
@@ -1435,30 +1369,27 @@ static const Ttk_ElementOptionSpec ThumbElementOptions[] = {
     { "-orient", TK_OPTION_ANY,
 	offsetof(ThumbElement, orientObj), "horizontal" },
     { "-width", TK_OPTION_PIXELS,
-	offsetof(ThumbElement,thicknessObj), "6.75p" },
+	offsetof(ThumbElement,thicknessObj), DEFAULT_ARROW_SIZE },
     { "-relief", TK_OPTION_RELIEF,
 	offsetof(ThumbElement,reliefObj), "raised" },
     { "-background", TK_OPTION_BORDER,
 	offsetof(ThumbElement,borderObj), DEFAULT_BACKGROUND },
     { "-borderwidth", TK_OPTION_PIXELS,
-	offsetof(ThumbElement,borderWidthObj), STRINGIFY(DEFAULT_BORDERWIDTH) },
+	offsetof(ThumbElement,borderWidthObj), DEFAULT_BORDERWIDTH },
     { NULL, TK_OPTION_BOOLEAN, 0, NULL }
 };
 
 static void ThumbElementSize(
     TCL_UNUSED(void *), /* clientData */
-    void *elementRecord,
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
-    int *widthPtr,
-    int *heightPtr,
+    void *elementRecord, Tk_Window tkwin,
+    int *widthPtr, int *heightPtr,
     TCL_UNUSED(Ttk_Padding *))
 {
     ThumbElement *thumb = (ThumbElement *)elementRecord;
     Ttk_Orient orient;
     int thickness;
 
-    TkGetScaledPixelValue(NULL, tkwin, thumb->thicknessObj, &thickness);
+    Tk_GetPixelsFromObj(NULL, tkwin, thumb->thicknessObj, &thickness);
     Ttk_GetOrientFromObj(NULL, thumb->orientObj, &orient);
 
     if (orient == TTK_ORIENT_VERTICAL) {
@@ -1478,9 +1409,9 @@ static void ThumbElementDraw(
 {
     ThumbElement *thumb = (ThumbElement *)elementRecord;
     Tk_3DBorder  border = Tk_Get3DBorderFromObj(tkwin, thumb->borderObj);
-    int borderWidth = DEFAULT_BORDERWIDTH, relief = TK_RELIEF_RAISED;
+    int borderWidth = 2, relief = TK_RELIEF_RAISED;
 
-    TkGetScaledPixelValue(NULL, tkwin, thumb->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, thumb->borderWidthObj, &borderWidth);
     Tk_GetReliefFromObj(NULL, thumb->reliefObj, &relief);
     Fill3DRectangle(tkwin, d, border, b.x, b.y, b.width, b.height,
 	    borderWidth, relief);
@@ -1532,13 +1463,11 @@ static void SliderElementSize(
     TCL_UNUSED(void *), /* clientData */
     TCL_UNUSED(void *), /* elementRecord */
     Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
-    int *widthPtr,
-    int *heightPtr,
+    int *widthPtr, int *heightPtr,
     TCL_UNUSED(Ttk_Padding *))
 {
-    double scalingLevel = TkScalingLevel2(tkwin);
-    *widthPtr = *heightPtr = (int)round(SLIDER_DIM * scalingLevel);
+    double scalingLevel = TkScalingLevel(tkwin);
+    *widthPtr = *heightPtr = SLIDER_DIM * scalingLevel;
 }
 
 static void SliderElementDraw(
@@ -1547,8 +1476,8 @@ static void SliderElementDraw(
     Drawable d, Ttk_Box b,
     TCL_UNUSED(Ttk_State))
 {
-    double scalingLevel = TkScalingLevel2(tkwin);
-    int dim = (int)round(SLIDER_DIM * scalingLevel);
+    double scalingLevel = TkScalingLevel(tkwin);
+    int dim = SLIDER_DIM * scalingLevel;
     TkMainInfo *mainInfoPtr = ((TkWindow *) tkwin)->mainPtr;
 
     SliderElement *slider = (SliderElement *)elementRecord;
@@ -1632,7 +1561,7 @@ static void SliderElementDraw(
 	 * a newly allocated memory area svgDataCopy
 	 */
 	svgDataLen = strlen(svgDataPtr);
-	svgDataCopy = (char *)Tcl_AttemptAlloc(svgDataLen + 1);
+	svgDataCopy = (char *)attemptckalloc(svgDataLen + 1);
 	if (svgDataCopy == NULL) {
 	    return;
 	}
@@ -1657,15 +1586,15 @@ static void SliderElementDraw(
 	 */
 	cmdFmt = "image create photo %s -format $::tk::svgFmt -data {%s}";
 	scriptSize = strlen(cmdFmt) + strlen(imgName) + svgDataLen;
-	script = (char *)Tcl_AttemptAlloc(scriptSize);
+	script = (char *)attemptckalloc(scriptSize);
 	if (script == NULL) {
-	    Tcl_Free(svgDataCopy);
+	    ckfree(svgDataCopy);
 	    return;
 	}
 	snprintf(script, scriptSize, cmdFmt, imgName, svgDataCopy);
-	Tcl_Free(svgDataCopy);
+	ckfree(svgDataCopy);
 	code = Tcl_EvalEx(interp, script, -1, TCL_EVAL_GLOBAL);
-	Tcl_Free(script);
+	ckfree(script);
 	if (code != TCL_OK) {
 	    Tcl_BackgroundException(interp, code);
 	    return;
@@ -1719,7 +1648,7 @@ static const Ttk_ElementOptionSpec PbarElementOptions[] = {
     { "-pbarrelief", TK_OPTION_RELIEF, offsetof(PbarElement,reliefObj),
 	"raised" },
     { "-borderwidth", TK_OPTION_PIXELS, offsetof(PbarElement,borderWidthObj),
-	STRINGIFY(DEFAULT_BORDERWIDTH) },
+	DEFAULT_BORDERWIDTH },
     { "-background", TK_OPTION_BORDER, offsetof(PbarElement,borderObj),
 	DEFAULT_BACKGROUND },
     { NULL, TK_OPTION_BOOLEAN, 0, NULL }
@@ -1727,21 +1656,18 @@ static const Ttk_ElementOptionSpec PbarElementOptions[] = {
 
 static void PbarElementSize(
     TCL_UNUSED(void *), /* clientData */
-    void *elementRecord,
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
-    int *widthPtr,
-    int *heightPtr,
+    void *elementRecord, Tk_Window tkwin,
+    int *widthPtr, int *heightPtr,
     TCL_UNUSED(Ttk_Padding *))
 {
     PbarElement *pbar = (PbarElement *)elementRecord;
     Ttk_Orient orient;
-    int thickness = 15, length = 30, borderWidth = DEFAULT_BORDERWIDTH;
+    int thickness = 15, length = 30, borderWidth = 2;
 
     Ttk_GetOrientFromObj(NULL, pbar->orientObj, &orient);
-    TkGetScaledPixelValue(NULL, tkwin, pbar->thicknessObj, &thickness);
-    TkGetScaledPixelValue(NULL, tkwin, pbar->lengthObj, &length);
-    TkGetScaledPixelValue(NULL, tkwin, pbar->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, pbar->thicknessObj, &thickness);
+    Tk_GetPixelsFromObj(NULL, tkwin, pbar->lengthObj, &length);
+    Tk_GetPixelsFromObj(NULL, tkwin, pbar->borderWidthObj, &borderWidth);
 
     switch (orient) {
 	case TTK_ORIENT_HORIZONTAL:
@@ -1763,12 +1689,13 @@ static void PbarElementDraw(
 {
     PbarElement *pbar = (PbarElement *)elementRecord;
     Tk_3DBorder border = Tk_Get3DBorderFromObj(tkwin, pbar->borderObj);
-    int relief = TK_RELIEF_RAISED, borderWidth = DEFAULT_BORDERWIDTH;
+    int relief = TK_RELIEF_RAISED, borderWidth = 2;
 
-    TkGetScaledPixelValue(NULL, tkwin, pbar->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, pbar->borderWidthObj, &borderWidth);
     Tk_GetReliefFromObj(NULL, pbar->reliefObj, &relief);
 
-    Tk_Fill3DRectangle(tkwin, d, border, b.x, b.y, b.width, b.height,
+    Tk_Fill3DRectangle(tkwin, d, border,
+	b.x, b.y, b.width, b.height,
 	borderWidth, relief);
 }
 
@@ -1793,31 +1720,29 @@ typedef struct {
 
 static const Ttk_ElementOptionSpec TabElementOptions[] = {
     { "-borderwidth", TK_OPTION_PIXELS,
-	offsetof(TabElement,borderWidthObj), STRINGIFY(DEFAULT_BORDERWIDTH) },
+	offsetof(TabElement,borderWidthObj), "1" },
     { "-background", TK_OPTION_BORDER,
 	offsetof(TabElement,backgroundObj), DEFAULT_BACKGROUND },
     { "-highlight", TK_OPTION_BOOLEAN,
 	offsetof(TabElement,highlightObj), "0" },
     { "-highlightcolor", TK_OPTION_COLOR,
 	offsetof(TabElement,highlightColorObj), "#4a6984" },
-    {NULL, TK_OPTION_BOOLEAN, 0, 0}
+    {0, TK_OPTION_BOOLEAN, 0, 0}
 };
 
 static void TabElementSize(
     TCL_UNUSED(void *), /* clientData */
-    void *elementRecord,
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
+    void *elementRecord, Tk_Window tkwin,
     TCL_UNUSED(int *), /* widthPtr */
     TCL_UNUSED(int *), /* heightPtr */
     Ttk_Padding *paddingPtr)
 {
     TabElement *tab = (TabElement *)elementRecord;
-    int borderWidth = DEFAULT_BORDERWIDTH;
+    int borderWidth = 1;
     Ttk_PositionSpec nbTabPlcStickBit = TTK_STICK_S;
     TkMainInfo *mainInfoPtr = ((TkWindow *) tkwin)->mainPtr;
 
-    TkGetScaledPixelValue(NULL, tkwin, tab->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(0, tkwin, tab->borderWidthObj, &borderWidth);
     *paddingPtr = Ttk_UniformPadding((short)borderWidth);
 
     if (mainInfoPtr != NULL) {
@@ -1855,9 +1780,9 @@ static void TabElementDraw(
     XColor *hlColor = NULL;
     XPoint pts[6];
     double scalingLevel = TkScalingLevel(tkwin);
-    int cut = (int)round(2 * scalingLevel);
+    int cut = round(2 * scalingLevel);
     Display *disp = Tk_Display(tkwin);
-    int borderWidth = DEFAULT_BORDERWIDTH;
+    int borderWidth = 1;
 
     if (mainInfoPtr != NULL) {
 	nbTabPlcStickBit =
@@ -1869,20 +1794,19 @@ static void TabElementDraw(
 	 * Draw slightly outside of the allocated parcel,
 	 * to overwrite the client area border.
 	 */
-	int incr = (int)round(scalingLevel);
 	switch (nbTabPlcStickBit) {
 	    default:
 	    case TTK_STICK_S:
-		b.height += incr;
+		b.height += 1;
 		break;
 	    case TTK_STICK_N:
-		b.height += incr; b.y -= incr;
+		b.height += 1; b.y -= 1;
 		break;
 	    case TTK_STICK_E:
-		b.width += incr;
+		b.width += 1;
 		break;
 	    case TTK_STICK_W:
-		b.width += incr; b.x -= incr;
+		b.width += 1; b.x -= 1;
 		break;
 	}
 
@@ -1947,7 +1871,7 @@ static void TabElementDraw(
 	    break;
     }
 
-    TkGetScaledPixelValue(NULL, tkwin, tab->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, tab->borderWidthObj, &borderWidth);
     while (borderWidth--) {
 	switch (nbTabPlcStickBit) {
 	    default:
@@ -2042,17 +1966,15 @@ typedef TabElement ClientElement;
 
 static void ClientElementSize(
     TCL_UNUSED(void *), /* clientData */
-    void *elementRecord,
-    Tk_Window tkwin,
-    TCL_UNUSED(Ttk_State), /* state */
+    void *elementRecord, Tk_Window tkwin,
     TCL_UNUSED(int *), /* widthPtr */
     TCL_UNUSED(int *), /* heightPtr */
     Ttk_Padding *paddingPtr)
 {
     ClientElement *ce = (ClientElement *)elementRecord;
-    int borderWidth = DEFAULT_BORDERWIDTH;
+    int borderWidth = 1;
 
-    TkGetScaledPixelValue(NULL, tkwin, ce->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(0, tkwin, ce->borderWidthObj, &borderWidth);
     *paddingPtr = Ttk_UniformPadding((short)borderWidth);
 }
 
@@ -2064,9 +1986,9 @@ static void ClientElementDraw(
 {
     ClientElement *ce = (ClientElement *)elementRecord;
     Tk_3DBorder border = Tk_Get3DBorderFromObj(tkwin, ce->backgroundObj);
-    int borderWidth = DEFAULT_BORDERWIDTH;
+    int borderWidth = 1;
 
-    TkGetScaledPixelValue(NULL, tkwin, ce->borderWidthObj, &borderWidth);
+    Tk_GetPixelsFromObj(NULL, tkwin, ce->borderWidthObj, &borderWidth);
 
     Tk_Fill3DRectangle(tkwin, d, border,
 	b.x, b.y, b.width, b.height, borderWidth, TK_RELIEF_RAISED);
@@ -2089,63 +2011,50 @@ MODULE_SCOPE void
 TtkElements_Init(Tcl_Interp *interp)
 {
     Ttk_Theme theme =  Ttk_GetDefaultTheme(interp);
-    Ttk_ElementClass *eclass;
 
     /*
      * Elements:
      */
-    eclass = Ttk_RegisterElement(interp, theme, "background",
+    Ttk_RegisterElement(interp, theme, "background",
 	    &BackgroundElementSpec, NULL);
-#ifndef TK_NO_DOUBLE_BUFFERING
-    if (eclass) {
-	TtkSetElementCachePolicy(eclass, TTK_ELEMENT_STABLE,
-		BackgroundElementCacheInfo);
-    }
-#endif
 
-    eclass = Ttk_RegisterElement(interp, theme, "fill", &FillElementSpec, NULL);
-#ifndef TK_NO_DOUBLE_BUFFERING
-    if (eclass) {
-	TtkSetElementCachePolicy(eclass, TTK_ELEMENT_STABLE,
-		BackgroundElementCacheInfo);
-    }
-#else
-    (void) eclass;
-#endif
+    Ttk_RegisterElement(interp, theme, "fill", &FillElementSpec, NULL);
     Ttk_RegisterElement(interp, theme, "border", &BorderElementSpec, NULL);
     Ttk_RegisterElement(interp, theme, "field", &FieldElementSpec, NULL);
     Ttk_RegisterElement(interp, theme, "focus", &FocusElementSpec, NULL);
-    Ttk_RegisterElement(interp, theme, "padding", &PaddingElementSpec, NULL);
-    Ttk_RegisterElement(interp, theme, "trough", &TroughElementSpec, NULL);
-    Ttk_RegisterElement(interp, theme, "thumb", &ThumbElementSpec, NULL);
-    Ttk_RegisterElement(interp, theme, "slider", &SliderElementSpec, NULL);
-    Ttk_RegisterElement(interp, theme, "pbar", &PbarElementSpec, NULL);
 
-    Ttk_RegisterElement(interp, theme, "indicator", &ttkNullElementSpec, NULL);
+    Ttk_RegisterElement(interp, theme, "padding", &PaddingElementSpec, NULL);
+
     Ttk_RegisterElement(interp, theme, "Checkbutton.indicator",
 	    &IndicatorElementSpec, (void *)&checkbutton_spec);
     Ttk_RegisterElement(interp, theme, "Radiobutton.indicator",
 	    &IndicatorElementSpec, (void *)&radiobutton_spec);
     Ttk_RegisterElement(interp, theme, "Menubutton.indicator",
-	    &MenuIndicatorElementSpec, INT2PTR(CHEVRON_DOWN));
+	    &MenuIndicatorElementSpec, NULL);
+
+    Ttk_RegisterElement(interp, theme, "indicator", &ttkNullElementSpec, NULL);
 
     Ttk_RegisterElement(interp, theme, "uparrow",
-	    &ArrowElementSpec, INT2PTR(CHEVRON_UP));
-    Ttk_RegisterElement(interp, theme, "downarrow",
-	    &ArrowElementSpec, INT2PTR(CHEVRON_DOWN));
-    Ttk_RegisterElement(interp, theme, "leftarrow",
-	    &ArrowElementSpec, INT2PTR(CHEVRON_LEFT));
-    Ttk_RegisterElement(interp, theme, "rightarrow",
-	    &ArrowElementSpec, INT2PTR(CHEVRON_RIGHT));
-    Ttk_RegisterElement(interp, theme, "arrow",
-	    &ArrowElementSpec, INT2PTR(CHEVRON_UP));
-
+	    &ArrowElementSpec, INT2PTR(ARROW_UP));
     Ttk_RegisterElement(interp, theme, "Spinbox.uparrow",
-	    &BoxArrowElementSpec, INT2PTR(CHEVRON_UP));
+	    &BoxArrowElementSpec, INT2PTR(ARROW_UP));
+    Ttk_RegisterElement(interp, theme, "downarrow",
+	    &ArrowElementSpec, INT2PTR(ARROW_DOWN));
     Ttk_RegisterElement(interp, theme, "Spinbox.downarrow",
-	    &BoxArrowElementSpec, INT2PTR(CHEVRON_DOWN));
+	    &BoxArrowElementSpec, INT2PTR(ARROW_DOWN));
     Ttk_RegisterElement(interp, theme, "Combobox.downarrow",
-	    &BoxArrowElementSpec, INT2PTR(CHEVRON_DOWN));
+	    &BoxArrowElementSpec, INT2PTR(ARROW_DOWN));
+    Ttk_RegisterElement(interp, theme, "leftarrow",
+	    &ArrowElementSpec, INT2PTR(ARROW_LEFT));
+    Ttk_RegisterElement(interp, theme, "rightarrow",
+	    &ArrowElementSpec, INT2PTR(ARROW_RIGHT));
+    Ttk_RegisterElement(interp, theme, "arrow",
+	    &ArrowElementSpec, INT2PTR(ARROW_UP));
+
+    Ttk_RegisterElement(interp, theme, "trough", &TroughElementSpec, NULL);
+    Ttk_RegisterElement(interp, theme, "thumb", &ThumbElementSpec, NULL);
+    Ttk_RegisterElement(interp, theme, "slider", &SliderElementSpec, NULL);
+    Ttk_RegisterElement(interp, theme, "pbar", &PbarElementSpec, NULL);
 
     Ttk_RegisterElement(interp, theme, "separator",
 	    &SeparatorElementSpec, NULL);

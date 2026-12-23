@@ -28,13 +28,13 @@
  * MyList listHdr = TK_DLIST_LIST_INITIALIZER; // or MyList_Init(&listHdr)
  * MyListEntry *p;
  * int i = 0;
- * MyList_Append(&listHdr, (MyListEntry *)Tcl_Alloc(sizeof(MyListEntry)));
- * MyList_Append(&listHdr, (MyListEntry *)Tcl_Alloc(sizeof(MyListEntry)));
+ * MyList_Append(&listHdr, (MyListEntry *)ckalloc(sizeof(MyListEntry)));
+ * MyList_Append(&listHdr, (MyListEntry *)ckalloc(sizeof(MyListEntry)));
  * TK_DLIST_FOREACH(p, &listHdr) { p->value = i++; }
  * // ...
  * MyList_RemoveHead(&listHdr);
  * MyList_RemoveHead(&listHdr);
- * MyList_Clear(MyListEntry, &listHdr); // invokes Tcl_Free() for each element
+ * MyList_Clear(MyListEntry, &listHdr); // invokes ckfree() for each element
  * -------------------------------------------------------------------------------
  * IMPORTANT NOTE: TK_DLIST_LINKS must be used at start of struct!
  */
@@ -413,7 +413,7 @@ __TK_DLIST_UNUSED								\
 static void									\
 LT##_Remove(struct ElemType *elem)						\
 {										\
-    bool isFirst, isLast;							\
+    int isFirst, isLast;							\
     assert(LT##_IsLinked(elem));						\
     isFirst = LT##_IsFirst(elem);						\
     isLast = LT##_IsLast(elem);							\
@@ -440,7 +440,7 @@ static void									\
 LT##_Free(struct ElemType *elem)						\
 {										\
     LT##_Remove(elem);								\
-    Tcl_Free(elem);							\
+    ckfree((void *)elem);							\
 }										\
 										\
 __TK_DLIST_UNUSED								\
@@ -508,7 +508,7 @@ LT##_Clear(LT *head)								\
     assert(head);								\
     for (p = head->first; p; p = next) {					\
 	next = LT##_Next(p);							\
-	Tcl_Free(p);							\
+	ckfree((void *)p);							\
     }										\
     LT##_Init(head);								\
 }										\

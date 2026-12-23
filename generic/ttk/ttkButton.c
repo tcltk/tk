@@ -129,7 +129,6 @@ BaseInitialize(
 
     basePtr->base.textVariableTrace = 0;
     basePtr->base.imageSpec = NULL;
-    basePtr->base.justifyObj = NULL;
 }
 
 static void
@@ -166,7 +165,7 @@ static int BaseConfigure(Tcl_Interp *interp, void *recordPtr, int mask)
     Ttk_TraceHandle *vt = 0;
     Ttk_ImageSpec *imageSpec = NULL;
 
-    if (!TkObjIsEmpty(textVarName)) {
+    if (textVarName != NULL && *Tcl_GetString(textVarName) != '\0') {
 	vt = Ttk_TraceVariable(interp,textVarName,TextVariableChanged,basePtr);
 	if (!vt) return TCL_ERROR;
     }
@@ -233,7 +232,6 @@ typedef struct
     Tcl_Obj *reliefObj;
     Tcl_Obj *anchorObj;
     Tcl_Obj *wrapLengthObj;
-    Tcl_Obj *angleObj;
 } LabelPart;
 
 typedef struct
@@ -245,9 +243,6 @@ typedef struct
 
 static const Tk_OptionSpec LabelOptionSpecs[] =
 {
-    {TK_OPTION_DOUBLE, "-textangle", "textAngle", "Angle",
-	NULL, offsetof(Label,label.angleObj), TCL_INDEX_NONE,
-	TK_OPTION_NULL_OK, 0, GEOMETRY_CHANGED },
     {TK_OPTION_BORDER, "-background", "frameColor", "FrameColor",
 	NULL, offsetof(Label,label.backgroundObj), TCL_INDEX_NONE,
 	TK_OPTION_NULL_OK,0,0 },
@@ -511,7 +506,7 @@ CheckbuttonConfigure(Tcl_Interp *interp, void *recordPtr, int mask)
     Tcl_Obj *varName = checkPtr->checkbutton.variableObj;
     Ttk_TraceHandle *vt = NULL;
 
-    if (!TkObjIsEmpty(varName)) {
+    if (varName != NULL && *Tcl_GetString(varName) != '\0') {
 	vt = Ttk_TraceVariable(interp, varName,
 	    CheckbuttonVariableChanged, checkPtr);
 	if (!vt) {
@@ -576,7 +571,7 @@ CheckbuttonInvokeCommand(
     }
 
     if (checkPtr->checkbutton.variableObj == NULL ||
-	TkObjIsEmpty(checkPtr->checkbutton.variableObj))
+	*Tcl_GetString(checkPtr->checkbutton.variableObj) == '\0')
 	CheckbuttonVariableChanged(checkPtr, Tcl_GetString(newValue));
     else if (Tcl_ObjSetVar2(interp,
 		checkPtr->checkbutton.variableObj, NULL, newValue,

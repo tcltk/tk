@@ -116,7 +116,7 @@ UnderlineParseProc(
 
     obj.refCount = 1;
     obj.bytes = (char *)value;
-    obj.length = strlen(value);
+    obj.length = (Tcl_Size)strlen(value);
     obj.typePtr = NULL;
     code = TkGetIntForIndex(&obj, TCL_INDEX_NONE, 0, &underline);
     if (code == TCL_OK) {
@@ -160,7 +160,7 @@ UnderlinePrintProc(
 	*freeProcPtr = TCL_STATIC;
 	return p;
     }
-    p = (char *)Tcl_Alloc(32);
+    p = (char *)ckalloc(32);
     if (underline < 0) {
 	snprintf(p, 32, "end%d", 1 + underline);
     } else {
@@ -797,8 +797,8 @@ ComputeTextBbox(
      */
 
     textInfoPtr = textPtr->textInfoPtr;
-    Tk_GetPixelsFromObj(NULL, Tk_CanvasTkwin(canvas), textInfoPtr->insertWidthObj, &textInfoPtr->insertWidth);
-    Tk_GetPixelsFromObj(NULL, Tk_CanvasTkwin(canvas), textInfoPtr->selBorderWidthObj, &textInfoPtr->selBorderWidth);
+    Tk_GetPixelsFromObj(NULL, Tk_CanvasTkwin(canvas), (Tcl_Obj *)textInfoPtr->reserved2, &textInfoPtr->insertWidth);
+    Tk_GetPixelsFromObj(NULL, Tk_CanvasTkwin(canvas), (Tcl_Obj *)textInfoPtr->reserved3, &textInfoPtr->selBorderWidth);
     fudge = (textInfoPtr->insertWidth + 1) / 2;
     if (textInfoPtr->selBorderWidth > fudge) {
 	fudge = textInfoPtr->selBorderWidth;
@@ -828,25 +828,25 @@ ComputeTextBbox(
 	    tmp = x[i];
 	}
     }
-    textPtr->header.x1 = ROUND(TkCanvClampCoord(tmp));
+    textPtr->header.x1 = ROUND(tmp);
     for (i=1,tmp=y[0] ; i<4 ; i++) {
 	if (y[i] < tmp) {
 	    tmp = y[i];
 	}
     }
-    textPtr->header.y1 = ROUND(TkCanvClampCoord(tmp));
+    textPtr->header.y1 = ROUND(tmp);
     for (i=1,tmp=x[0] ; i<4 ; i++) {
 	if (x[i] > tmp) {
 	    tmp = x[i];
 	}
     }
-    textPtr->header.x2 = ROUND(TkCanvClampCoord(tmp));
+    textPtr->header.x2 = ROUND(tmp);
     for (i=1,tmp=y[0] ; i<4 ; i++) {
 	if (y[i] > tmp) {
 	    tmp = y[i];
 	}
     }
-    textPtr->header.y2 = ROUND(TkCanvClampCoord(tmp));
+    textPtr->header.y2 = ROUND(tmp);
 }
 
 /*
@@ -948,7 +948,7 @@ DisplayCanvText(
 
 	    x = xFirst;
 	    height = hFirst;
-	    Tk_GetPixelsFromObj(NULL, Tk_CanvasTkwin(canvas), textInfoPtr->selBorderWidthObj, &textInfoPtr->selBorderWidth);
+	    Tk_GetPixelsFromObj(NULL, Tk_CanvasTkwin(canvas), (Tcl_Obj *)textInfoPtr->reserved3, &textInfoPtr->selBorderWidth);
 	    for (y = yFirst ; y <= yLast; y += height) {
 		int dx1, dy1, dx2, dy2;
 		double s = textPtr->sine, c = textPtr->cosine;
@@ -995,7 +995,7 @@ DisplayCanvText(
 	    double s = textPtr->sine, c = textPtr->cosine;
 	    XPoint points[4];
 
-	    Tk_GetPixelsFromObj(NULL, Tk_CanvasTkwin(canvas), textInfoPtr->insertWidthObj, &textInfoPtr->insertWidth);
+	    Tk_GetPixelsFromObj(NULL, Tk_CanvasTkwin(canvas), (Tcl_Obj *)textInfoPtr->reserved2, &textInfoPtr->insertWidth);
 	    dx1 = x - (textInfoPtr->insertWidth / 2);
 	    dy1 = y;
 	    dx2 = textInfoPtr->insertWidth;
@@ -1012,7 +1012,7 @@ DisplayCanvText(
 	    Tk_SetCaretPos(Tk_CanvasTkwin(canvas), points[0].x, points[0].y,
 		    height);
 	    if (textInfoPtr->cursorOn) {
-		Tk_GetPixelsFromObj(NULL, Tk_CanvasTkwin(canvas), textInfoPtr->insertBorderWidthObj, &textInfoPtr->insertBorderWidth);
+		Tk_GetPixelsFromObj(NULL, Tk_CanvasTkwin(canvas), (Tcl_Obj *)textInfoPtr->reserved1, &textInfoPtr->insertBorderWidth);
 		Tk_Fill3DPolygon(Tk_CanvasTkwin(canvas), drawable,
 			textInfoPtr->insertBorder, points, 4,
 			textInfoPtr->insertBorderWidth, TK_RELIEF_RAISED);
@@ -1528,7 +1528,7 @@ GetTextIndex(
 	y = (int) ((tmp < 0) ? tmp - 0.5 : tmp + 0.5);
 	x -= (int) textPtr->drawOrigin[0];
 	y -= (int) textPtr->drawOrigin[1];
-	*indexPtr = Tk_PointToChar(textPtr->textLayout,
+	*indexPtr = TkPointToChar(textPtr->textLayout,
 		(int) (x*cs - y*s), (int) (y*cs + x*s));
     } else {
     badIndex:

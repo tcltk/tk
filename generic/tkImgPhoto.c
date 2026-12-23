@@ -185,7 +185,7 @@ static const Tk_ConfigSpec configSpecs[] = {
  */
 
 static void		PhotoFormatThreadExitProc(void *clientData);
-static Tcl_ObjCmdProc2 ImgPhotoCmd;
+static Tcl_ObjCmdProc ImgPhotoCmd;
 static int		ParseSubcommandOptions(
 			    struct SubcommandOptions *optPtr,
 			    Tcl_Interp *interp, int allowedOptions,
@@ -246,14 +246,14 @@ PhotoFormatThreadExitProc(
     while (tsdPtr->formatList != NULL) {
 	freePtr = tsdPtr->formatList;
 	tsdPtr->formatList = tsdPtr->formatList->nextPtr;
-	Tcl_Free((void *)freePtr->name);
-	Tcl_Free(freePtr);
+	ckfree((void *)freePtr->name);
+	ckfree(freePtr);
     }
     while (tsdPtr->formatListVersion3 != NULL) {
 	freePtrVersion3 = tsdPtr->formatListVersion3;
 	tsdPtr->formatListVersion3 = tsdPtr->formatListVersion3->nextPtr;
-	Tcl_Free((void *)freePtrVersion3->name);
-	Tcl_Free(freePtrVersion3);
+	ckfree((void *)freePtrVersion3->name);
+	ckfree(freePtrVersion3);
     }
 }
 
@@ -292,11 +292,11 @@ Tk_CreatePhotoImageFormat(
 	tsdPtr->initialized = true;
 	Tcl_CreateThreadExitHandler(PhotoFormatThreadExitProc, NULL);
     }
-    copyPtr = (Tk_PhotoImageFormat *)Tcl_Alloc(sizeof(Tk_PhotoImageFormat));
+    copyPtr = (Tk_PhotoImageFormat *)ckalloc(sizeof(Tk_PhotoImageFormat));
     *copyPtr = *formatPtr;
     {
 	/* for compatibility with aMSN: make a copy of formatPtr->name */
-	char *name = (char *)Tcl_Alloc(strlen(formatPtr->name) + 1);
+	char *name = (char *)ckalloc(strlen(formatPtr->name) + 1);
 	strcpy(name, formatPtr->name);
 	copyPtr->name = name;
 	copyPtr->nextPtr = tsdPtr->formatList;
@@ -320,10 +320,10 @@ Tk_CreatePhotoImageFormatVersion3(
 	Tcl_CreateThreadExitHandler(PhotoFormatThreadExitProc, NULL);
     }
     copyPtr = (Tk_PhotoImageFormatVersion3 *)
-	    Tcl_Alloc(sizeof(Tk_PhotoImageFormatVersion3));
+	    ckalloc(sizeof(Tk_PhotoImageFormatVersion3));
     *copyPtr = *formatPtr;
     /* for compatibility with aMSN: make a copy of formatPtr->name */
-    name = (char *)Tcl_Alloc(strlen(formatPtr->name) + 1);
+    name = (char *)ckalloc(strlen(formatPtr->name) + 1);
     strcpy(name, formatPtr->name);
     copyPtr->name = name;
     copyPtr->nextPtr = tsdPtr->formatListVersion3;
@@ -367,11 +367,11 @@ ImgPhotoCreate(
      * Allocate and initialize the photo image model record.
      */
 
-    modelPtr = (PhotoModel *)Tcl_Alloc(sizeof(PhotoModel));
+    modelPtr = (PhotoModel *)ckalloc(sizeof(PhotoModel));
     memset(modelPtr, 0, sizeof(PhotoModel));
     modelPtr->tkModel = model;
     modelPtr->interp = interp;
-    modelPtr->imageCmd = Tcl_CreateObjCommand2(interp, name, ImgPhotoCmd,
+    modelPtr->imageCmd = Tcl_CreateObjCommand(interp, name, ImgPhotoCmd,
 	    modelPtr, ImgPhotoCmdDeletedProc);
     modelPtr->palette = NULL;
     modelPtr->pix32 = NULL;
@@ -413,7 +413,7 @@ static int
 ImgPhotoCmd(
     void *clientData,	/* Information about photo model. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    Tcl_Size objc,			/* Number of arguments. */
+    int objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     static const char *const photoOptions[] = {
@@ -843,7 +843,7 @@ ImgPhotoCmd(
 	    Tk_FreeColor(options.background);
 	}
 	if (data) {
-	    Tcl_Free(data);
+	    ckfree(data);
 	}
 	if (freeObj != NULL) {
 	    Tcl_DecrRefCount(freeObj);
@@ -855,7 +855,7 @@ ImgPhotoCmd(
 	    Tk_FreeColor(options.background);
 	}
 	if (data) {
-	    Tcl_Free(data);
+	    ckfree(data);
 	}
 	if (freeObj != NULL) {
 	    Tcl_DecrRefCount(freeObj);
@@ -1220,7 +1220,7 @@ readCleanup:
 	    int newVal;
 	    bool boolMode;
 	    XRectangle setBox;
-	    Region modRegion;
+	    TkRegion modRegion;
 
 	    /*
 	     * Parse args and option, check for valid values
@@ -1495,7 +1495,7 @@ readCleanup:
 	    Tk_FreeColor(options.background);
 	}
 	if (data) {
-	    Tcl_Free(data);
+	    ckfree(data);
 	}
 	return result;
     }
@@ -1512,7 +1512,7 @@ readCleanup:
  *
  *	Return the extension part of a path, or NULL if there is no extension.
  *	The returned string will be a substring of the argument string, so
- *	should not be Tcl_Free()d directly. No side effects.
+ *	should not be ckfree()d directly. No side effects.
  *
  *----------------------------------------------------------------------
  */
@@ -1955,7 +1955,7 @@ ImgPhotoConfigureModel(
      * Regard the empty string for -file, -data, -format or -metadata as the null value.
      */
 
-    if ((modelPtr->fileObj != NULL) && TkObjIsEmpty(modelPtr->fileObj)) {
+    if ((modelPtr->fileObj != NULL) && (Tcl_GetString(modelPtr->fileObj)[0] == 0)) {
 	Tcl_DecrRefCount(modelPtr->fileObj);
 	modelPtr->fileObj = NULL;
     }
@@ -2377,7 +2377,7 @@ ImgPhotoDelete(
 	Tcl_DeleteCommandFromToken(modelPtr->interp, modelPtr->imageCmd);
     }
     if (modelPtr->pix32 != NULL) {
-	Tcl_Free(modelPtr->pix32);
+	ckfree(modelPtr->pix32);
     }
     if (modelPtr->validRegion != NULL) {
 	XDestroyRegion(modelPtr->validRegion);
@@ -2392,7 +2392,7 @@ ImgPhotoDelete(
 	Tcl_DecrRefCount(modelPtr->metadata);
     }
     Tk_FreeOptions(configSpecs, modelPtr, NULL, 0);
-    Tcl_Free(modelPtr);
+    ckfree(modelPtr);
 }
 
 /*
@@ -2450,10 +2450,10 @@ ImgPhotoSetSize(
     int width, int height)
 {
     unsigned char *newPix32 = NULL;
-    int h, pitch;
+    int h, offset, pitch;
     unsigned char *srcPtr, *destPtr;
     XRectangle validBox, clipBox;
-    Region clipRegion;
+    TkRegion clipRegion;
     PhotoInstance *instancePtr;
 
     if (modelPtr->userWidth > 0) {
@@ -2464,9 +2464,15 @@ ImgPhotoSetSize(
     }
 
     if (width > INT_MAX / 4) {
+	/* Pitch overflows int */
 	return TCL_ERROR;
     }
     pitch = width * 4;
+
+    /*
+     * Test if we're going to (re)allocate the main buffer now, so that any
+     * failures will leave the photo unchanged.
+     */
 
     if ((width != modelPtr->width) || (height != modelPtr->height)
 	    || (modelPtr->pix32 == NULL)) {
@@ -2477,15 +2483,24 @@ ImgPhotoSetSize(
 	}
 	newPixSize = height * pitch;
 
+	/*
+	 * Some mallocs() really hate allocating zero bytes. [Bug 619544]
+	 */
+
 	if (newPixSize == 0) {
 	    newPix32 = NULL;
 	} else {
-	    newPix32 = (unsigned char *)Tcl_AttemptAlloc(newPixSize);
+	    newPix32 = (unsigned char *)attemptckalloc(newPixSize);
 	    if (newPix32 == NULL) {
 		return TCL_ERROR;
 	    }
 	}
     }
+
+    /*
+     * We have to trim the valid region if it is currently larger than the new
+     * image size.
+     */
 
     XClipBox(modelPtr->validRegion, &validBox);
     if ((validBox.x + validBox.width > width)
@@ -2502,10 +2517,21 @@ ImgPhotoSetSize(
 	XClipBox(modelPtr->validRegion, &validBox);
     }
 
+    /*
+     * Use the reallocated storage (allocation above) for the 32-bit image and
+     * copy over valid regions. Note that this test is true precisely when the
+     * allocation has already been done.
+     */
+
     if (newPix32 != NULL) {
-	/* Zero new array */
+	/*
+	 * Zero the new array. The dithering code shouldn't read the areas
+	 * outside validBox, but they might be copied to another photo image
+	 * or written to a file.
+	 */
+
 	if ((modelPtr->pix32 != NULL)
-		&& ((width == modelPtr->width) || (width == validBox.width))) {
+	    && ((width == modelPtr->width) || (width == validBox.width))) {
 	    if (validBox.y > 0) {
 		memset(newPix32, 0, ((size_t) validBox.y * pitch));
 	    }
@@ -2518,68 +2544,47 @@ ImgPhotoSetSize(
 	}
 
 	if (modelPtr->pix32 != NULL) {
-	    /* Clip validBox to OLD size as well (defense in depth) */
-	    if (validBox.x < 0) {
-		validBox.width += validBox.x;
-		validBox.x = 0;
-	    }
-	    if (validBox.y < 0) {
-		validBox.height += validBox.y;
-		validBox.y = 0;
-	    }
-	    if (validBox.x + validBox.width > modelPtr->width) {
-		validBox.width = modelPtr->width - validBox.x;
-	    }
-	    if (validBox.y + validBox.height > modelPtr->height) {
-		validBox.height = modelPtr->height - validBox.y;
-	    }
-	    /* Also ensure not past NEW size (paranoid) */
-	    if (validBox.x + validBox.width > width) {
-		validBox.width = width - validBox.x;
-	    }
-	    if (validBox.y + validBox.height > height) {
-		validBox.height = height - validBox.y;
-	    }
+	    /*
+	     * Copy the common area over to the new array array and free the
+	     * old array.
+	     */
 
-	    if (validBox.width > 0 && validBox.height > 0) {
-		if (width == modelPtr->width) {
-		    /* Contiguous - use size_t for offset */
-		    size_t off = (size_t)validBox.y * (size_t)pitch;
-		    size_t sz = (size_t)validBox.height * (size_t)pitch;
-		    /* Final guard: off+sz must fit in both old and new */
-		    size_t newSize = (size_t)height * (size_t)pitch;
-		    size_t oldSize = (size_t)modelPtr->height * (size_t)modelPtr->width * 4;
-		    if (off + sz > newSize) {
-			sz = newSize > off ? newSize - off : 0;
-		    }
-		    if (off + sz > oldSize) {
-			sz = oldSize > off ? oldSize - off : 0;
-		    }
-		    if (sz > 0) {
-			memcpy(newPix32 + off, modelPtr->pix32 + off, sz);
-		    }
-		} else {
-		    /* Non-contiguous line by line - size_t math */
-		    size_t newW = (size_t)width;
-		    size_t oldW = (size_t)modelPtr->width;
-		    size_t vx = (size_t)validBox.x;
-		    size_t vy = (size_t)validBox.y;
-		    size_t vw = (size_t)validBox.width;
-		    destPtr = newPix32 + (vy * newW + vx) * 4;
-		    srcPtr = modelPtr->pix32 + (vy * oldW + vx) * 4;
-		    for (h = validBox.height; h > 0; h--) {
-			memcpy(destPtr, srcPtr, vw * 4);
-			destPtr += newW * 4;
-			srcPtr += oldW * 4;
-		    }
+	    if (width == modelPtr->width) {
+
+		/*
+		 * The region to be copied is contiguous.
+		 */
+
+		offset = validBox.y * pitch;
+		memcpy(newPix32 + offset, modelPtr->pix32 + offset,
+			((size_t)validBox.height * pitch));
+
+	    } else if ((validBox.width > 0) && (validBox.height > 0)) {
+		/*
+		 * Area to be copied is not contiguous - copy line by line.
+		 */
+
+		destPtr = newPix32 + (validBox.y * width + validBox.x) * 4;
+		srcPtr = modelPtr->pix32 + (validBox.y * modelPtr->width
+			+ validBox.x) * 4;
+		for (h = validBox.height; h > 0; h--) {
+		    memcpy(destPtr, srcPtr, ((size_t)validBox.width * 4));
+		    destPtr += width * 4;
+		    srcPtr += modelPtr->width * 4;
 		}
 	    }
-	    Tcl_Free(modelPtr->pix32);
+
+	    ckfree(modelPtr->pix32);
 	}
 
 	modelPtr->pix32 = newPix32;
 	modelPtr->width = width;
 	modelPtr->height = height;
+
+	/*
+	 * Dithering will be correct up to the end of the last pre-existing
+	 * complete scanline.
+	 */
 
 	if ((validBox.x > 0) || (validBox.y > 0)) {
 	    modelPtr->ditherX = 0;
@@ -2597,6 +2602,10 @@ ImgPhotoSetSize(
     }
 
     ToggleComplexAlphaIfNeeded(modelPtr);
+
+    /*
+     * Now adjust the sizes of the pixmaps for all of the instances.
+     */
 
     for (instancePtr = modelPtr->instancePtr; instancePtr != NULL;
 	    instancePtr = instancePtr->nextPtr) {
@@ -3119,7 +3128,7 @@ Tk_PhotoPutBlock(
 	unsigned int cpyLen = (sourceBlock.height - 1) * sourceBlock.pitch +
 		sourceBlock.width * sourceBlock.pixelSize;
 
-	sourceBlock.pixelPtr = (unsigned char *)Tcl_AttemptAlloc(cpyLen);
+	sourceBlock.pixelPtr = (unsigned char *)attemptckalloc(cpyLen);
 	if (sourceBlock.pixelPtr == NULL) {
 	    if (interp != NULL) {
 		Tcl_SetObjResult(interp, Tcl_NewStringObj(
@@ -3360,7 +3369,7 @@ Tk_PhotoPutBlock(
 	 */
 
 	if (compRule != TK_PHOTO_COMPOSITE_OVERLAY) {
-	    Region workRgn;
+	    TkRegion workRgn;
 
 	    /*
 	     * Don't need this when using the OVERLAY compositing rule, which
@@ -3445,12 +3454,12 @@ Tk_PhotoPutBlock(
     Tk_ImageChanged(modelPtr->tkModel, x, y, width, height,
 	    modelPtr->width, modelPtr->height);
 
-    if (memToFree) Tcl_Free(memToFree);
+    if (memToFree) ckfree(memToFree);
 
     return TCL_OK;
 
   errorExit:
-    if (memToFree) Tcl_Free(memToFree);
+    if (memToFree) ckfree(memToFree);
 
     return TCL_ERROR;
 }
@@ -3563,7 +3572,7 @@ Tk_PhotoPutZoomedBlock(
 	unsigned int cpyLen = (sourceBlock.height - 1) * sourceBlock.pitch +
 		sourceBlock.width * sourceBlock.pixelSize;
 
-	sourceBlock.pixelPtr = (unsigned char *)Tcl_AttemptAlloc(cpyLen);
+	sourceBlock.pixelPtr = (unsigned char *)attemptckalloc(cpyLen);
 	if (sourceBlock.pixelPtr == NULL) {
 	    if (interp != NULL) {
 		Tcl_SetObjResult(interp, Tcl_NewStringObj(
@@ -3733,7 +3742,7 @@ Tk_PhotoPutZoomedBlock(
 	     * always strictly increases the valid region.
 	     */
 
-	    Region workRgn = XCreateRegion();
+	    TkRegion workRgn = XCreateRegion();
 
 	    rect.x = x;
 	    rect.y = y;
@@ -3799,12 +3808,12 @@ Tk_PhotoPutZoomedBlock(
     Tk_ImageChanged(modelPtr->tkModel, x, y, width, height, modelPtr->width,
 	    modelPtr->height);
 
-    if (memToFree) Tcl_Free(memToFree);
+    if (memToFree) ckfree(memToFree);
 
     return TCL_OK;
 
   errorExit:
-    if (memToFree) Tcl_Free(memToFree);
+    if (memToFree) ckfree(memToFree);
 
     return TCL_ERROR;
 }
@@ -4081,7 +4090,7 @@ Tk_PhotoSetSize(
  *	transparent.
  *
  * Results:
- *	A Region value that indicates the current area of the photo that is
+ *	A TkRegion value that indicates the current area of the photo that is
  *	valid. This value should not be used after any modification to the
  *	photo image.
  *
@@ -4091,7 +4100,7 @@ Tk_PhotoSetSize(
  *----------------------------------------------------------------------
  */
 
-Region
+TkRegion
 TkPhotoGetValidRegion(
     Tk_PhotoHandle handle)	/* Handle for the image whose valid region is
 				 * to obtained. */
@@ -4184,7 +4193,7 @@ ImgGetPhoto(
 	if (blockPtr->height > (int)((UINT_MAX/newPixelSize)/blockPtr->width)) {
 	    return NULL;
 	}
-	data = (char *)Tcl_AttemptAlloc(newPixelSize*blockPtr->width*blockPtr->height);
+	data = (char *)attemptckalloc(newPixelSize*blockPtr->width*blockPtr->height);
 	if (data == NULL) {
 	    return NULL;
 	}

@@ -23,9 +23,9 @@ typedef struct PolygonItem  {
     Tk_Item header;		/* Generic stuff that's the same for all
 				 * types. MUST BE FIRST IN STRUCTURE. */
     Tk_Outline outline;		/* Outline structure */
-    Tcl_Size numPoints;		/* Number of points in polygon. Polygon is
+    int numPoints;		/* Number of points in polygon. Polygon is
 				 * always closed. */
-    Tcl_Size pointsAllocated;	/* Number of points for which space is
+    int pointsAllocated;	/* Number of points for which space is
 				 * allocated at *coordPtr. */
     double *coordPtr;		/* Pointer to malloc-ed array containing x-
 				 * and y-coords of all points in polygon.
@@ -95,7 +95,7 @@ static const Tk_ConfigSpec configSpecs[] = {
 	NULL, offsetof(PolygonItem, outline.dash),
 	TK_CONFIG_NULL_OK, &dashOption},
     {TK_CONFIG_PIXELS, "-dashoffset", NULL, NULL,
-	"0", offsetof(PolygonItem, outline.offsetObj), TK_CONFIG_OBJS|TK_OPTION_NEG_OK, NULL},
+	"0", offsetof(PolygonItem, outline.offsetObj), TK_CONFIG_OBJS, NULL},
     {TK_CONFIG_CUSTOM, "-disableddash", NULL, NULL,
 	NULL, offsetof(PolygonItem, outline.disabledDash),
 	TK_CONFIG_NULL_OK, &dashOption},
@@ -335,7 +335,8 @@ PolygonCoords(
     Tcl_Obj *const objv[])	/* Array of coordinates: x1, y1, x2, y2, ... */
 {
     PolygonItem *polyPtr = (PolygonItem *) itemPtr;
-    Tcl_Size i, numPoints;
+    int i;
+    int numPoints;
 
     if (objc == 0) {
 	/*
@@ -369,7 +370,7 @@ PolygonCoords(
     numPoints = objc/2;
     if (polyPtr->pointsAllocated <= numPoints) {
 	if (polyPtr->coordPtr != NULL) {
-	    Tcl_Free(polyPtr->coordPtr);
+	    ckfree(polyPtr->coordPtr);
 	}
 
 	/*
@@ -377,7 +378,7 @@ PolygonCoords(
 	 * another point to close the polygon.
 	 */
 
-	polyPtr->coordPtr = (double *)Tcl_Alloc(sizeof(double) * (objc+2));
+	polyPtr->coordPtr = (double *)ckalloc(sizeof(double) * (objc+2));
 	polyPtr->pointsAllocated = numPoints+1;
     }
     for (i = objc-1; i >= 0; i--) {
@@ -573,7 +574,7 @@ DeletePolygon(
 
     Tk_DeleteOutline(display, &polyPtr->outline);
     if (polyPtr->coordPtr != NULL) {
-	Tcl_Free(polyPtr->coordPtr);
+	ckfree(polyPtr->coordPtr);
     }
     if (polyPtr->fillColor != NULL) {
 	Tk_FreeColor(polyPtr->fillColor);
@@ -621,7 +622,7 @@ ComputePolygonBbox(
     PolygonItem *polyPtr)	/* Item whose bbox is to be recomputed. */
 {
     double *coordPtr;
-    Tcl_Size i;
+    int i;
     double width;
     Tk_State state = polyPtr->header.state;
     Tk_TSOffset *tsoffset;
@@ -647,10 +648,8 @@ ComputePolygonBbox(
     }
 
     coordPtr = polyPtr->coordPtr;
-    polyPtr->header.x1 = polyPtr->header.x2 =
-	    (int) TkCanvClampCoord(coordPtr[0]);
-    polyPtr->header.y1 = polyPtr->header.y2 =
-	    (int) TkCanvClampCoord(coordPtr[1]);
+    polyPtr->header.x1 = polyPtr->header.x2 = (int) *coordPtr;
+    polyPtr->header.y1 = polyPtr->header.y2 = (int) coordPtr[1];
 
     /*
      * Compute the bounding box of all the points in the polygon, then expand
@@ -668,7 +667,7 @@ ComputePolygonBbox(
 
     tsoffset = &polyPtr->tsoffset;
     if (tsoffset->flags & TK_OFFSET_INDEX) {
-	Tcl_Size index = tsoffset->flags & ~TK_OFFSET_INDEX;
+	int index = tsoffset->flags & ~TK_OFFSET_INDEX;
 
 	if (tsoffset->flags == INT_MAX) {
 	    index = (polyPtr->numPoints - polyPtr->autoClosed) * 2;
@@ -703,7 +702,7 @@ ComputePolygonBbox(
 	tsoffset = &polyPtr->outline.tsoffset;
 	if (tsoffset) {
 	    if (tsoffset->flags & TK_OFFSET_INDEX) {
-		Tcl_Size index = tsoffset->flags & ~TK_OFFSET_INDEX;
+		int index = tsoffset->flags & ~TK_OFFSET_INDEX;
 
 		if (tsoffset->flags == INT_MAX) {
 		    index = (polyPtr->numPoints - 1) * 2;
@@ -735,10 +734,10 @@ ComputePolygonBbox(
 	}
 
 	i = (int) ((width+1.5) / 2.0);
-	polyPtr->header.x1 -= (int)i;
-	polyPtr->header.x2 += (int)i;
-	polyPtr->header.y1 -= (int)i;
-	polyPtr->header.y2 += (int)i;
+	polyPtr->header.x1 -= i;
+	polyPtr->header.x2 += i;
+	polyPtr->header.y1 -= i;
+	polyPtr->header.y2 += i;
 
 	/*
 	 * For mitered lines, make a second pass through all the points.
@@ -805,7 +804,7 @@ TkFillPolygon(
 				 * used for drawing. */
     double *coordPtr,		/* Array of coordinates for polygon: x1, y1,
 				 * x2, y2, .... */
-    Tcl_Size numPoints,		/* Twice this many coordinates are present at
+    int numPoints,		/* Twice this many coordinates are present at
 				 * *coordPtr. */
     Display *display,		/* Display on which to draw polygon. */
     Drawable drawable,		/* Pixmap or window in which to draw
@@ -817,7 +816,7 @@ TkFillPolygon(
     XPoint staticPoints[MAX_STATIC_POINTS];
     XPoint *pointPtr;
     XPoint *pPtr;
-    Tcl_Size i;
+    int i;
 
     /*
      * Build up an array of points in screen coordinates. Use a static array
@@ -828,7 +827,7 @@ TkFillPolygon(
     if (numPoints <= MAX_STATIC_POINTS) {
 	pointPtr = staticPoints;
     } else {
-	pointPtr = (XPoint *)Tcl_Alloc(numPoints * sizeof(XPoint));
+	pointPtr = (XPoint *)ckalloc(numPoints * sizeof(XPoint));
     }
 
     for (i=0, pPtr=pointPtr ; i<numPoints; i+=1, coordPtr+=2, pPtr++) {
@@ -842,15 +841,15 @@ TkFillPolygon(
      */
 
     if (gc != NULL && numPoints > 3) {
-	XFillPolygon(display, drawable, gc, pointPtr, (int)numPoints, Complex,
+	XFillPolygon(display, drawable, gc, pointPtr, numPoints, Complex,
 		CoordModeOrigin);
     }
     if (outlineGC != NULL) {
-	XDrawLines(display, drawable, outlineGC, pointPtr, (int)numPoints,
+	XDrawLines(display, drawable, outlineGC, pointPtr, numPoints,
 		CoordModeOrigin);
     }
     if (pointPtr != staticPoints) {
-	Tcl_Free(pointPtr);
+	ckfree(pointPtr);
     }
 }
 
@@ -971,14 +970,14 @@ DisplayPolygon(
 	 */
 
 	numPoints = polyPtr->smooth->coordProc(canvas, NULL,
-		(int)polyPtr->numPoints, polyPtr->splineSteps, NULL, NULL);
+		polyPtr->numPoints, polyPtr->splineSteps, NULL, NULL);
 	if (numPoints <= MAX_STATIC_POINTS) {
 	    pointPtr = staticPoints;
 	} else {
-	    pointPtr = (XPoint *)Tcl_Alloc(numPoints * sizeof(XPoint));
+	    pointPtr = (XPoint *)ckalloc(numPoints * sizeof(XPoint));
 	}
 	numPoints = polyPtr->smooth->coordProc(canvas, polyPtr->coordPtr,
-		(int)polyPtr->numPoints, polyPtr->splineSteps, pointPtr, NULL);
+		polyPtr->numPoints, polyPtr->splineSteps, pointPtr, NULL);
 	if (polyPtr->fillGC != NULL) {
 	    XFillPolygon(display, drawable, polyPtr->fillGC, pointPtr,
 		    numPoints, Complex, CoordModeOrigin);
@@ -988,7 +987,7 @@ DisplayPolygon(
 		    numPoints, CoordModeOrigin);
 	}
 	if (pointPtr != staticPoints) {
-	    Tcl_Free(pointPtr);
+	    ckfree(pointPtr);
 	}
     }
     Tk_ResetOutlineGC(canvas, itemPtr, &polyPtr->outline);
@@ -1022,7 +1021,8 @@ PolygonInsert(
     Tcl_Obj *obj)		/* New coordinates to be inserted. */
 {
     PolygonItem *polyPtr = (PolygonItem *) itemPtr;
-    Tcl_Size objc, i, length, oriNumPoints, nbInsPoints;
+    int length, oriNumPoints, nbInsPoints, i;
+    Tcl_Size objc;
     Tcl_Obj **objv;
     double *newCoordPtr;
     Tk_State state = itemPtr->state;
@@ -1038,29 +1038,29 @@ PolygonInsert(
     oriNumPoints = polyPtr->numPoints - polyPtr->autoClosed;
     length = 2*(polyPtr->numPoints - polyPtr->autoClosed);
     nbInsPoints = objc / 2;
-    while (beforeThis > length) {
+    while ((int)beforeThis > length) {
 	beforeThis -= length;
     }
-    while (beforeThis < 0) {
+    while ((int)beforeThis < 0) {
 	beforeThis += length;
     }
-    newCoordPtr = (double *)Tcl_Alloc(sizeof(double) * (length + 2 + objc));
-    for (i=0; i<beforeThis; i++) {
+    newCoordPtr = (double *)ckalloc(sizeof(double) * (length + 2 + objc));
+    for (i=0; i<(int)beforeThis; i++) {
 	newCoordPtr[i] = polyPtr->coordPtr[i];
     }
     for (i=0; i<objc; i++) {
 	if (Tcl_GetDoubleFromObj(NULL, objv[i],
 		&newCoordPtr[i+beforeThis]) != TCL_OK){
-	    Tcl_Free(newCoordPtr);
+	    ckfree(newCoordPtr);
 	    return;
 	}
     }
 
-    for (i=beforeThis; i<length; i++) {
+    for (i=(int)beforeThis; i<length; i++) {
 	newCoordPtr[i+objc] = polyPtr->coordPtr[i];
     }
     if (polyPtr->coordPtr) {
-	Tcl_Free(polyPtr->coordPtr);
+	ckfree(polyPtr->coordPtr);
     }
     length += objc;
     polyPtr->coordPtr = newCoordPtr;
@@ -1100,7 +1100,7 @@ PolygonInsert(
 	 */
 
 	double width;
-	Tcl_Size j;
+	int j;
 
 	itemPtr->redraw_flags |= TK_ITEM_DONT_REDRAW;
 
@@ -1157,7 +1157,7 @@ PolygonInsert(
 	     * Be careful; beforeThis could now be negative
 	     */
 
-	    for (i=beforeThis; i<beforeThis+objc; i+=2) {
+	    for (i=(int)beforeThis; i<(int)beforeThis+objc; i+=2) {
 		j = i;
 		if (j < 0) {
 		    j += length;
@@ -1213,19 +1213,19 @@ PolygonDeleteCoords(
     Tcl_Size last)			/* Index of last character to delete. */
 {
     PolygonItem *polyPtr = (PolygonItem *) itemPtr;
-    Tcl_Size count, i;
-    Tcl_Size length = 2*(polyPtr->numPoints - polyPtr->autoClosed);
+    int count, i;
+    int length = 2*(polyPtr->numPoints - polyPtr->autoClosed);
 
-    while (first >= length) {
+    while ((int)first >= length) {
 	first -= length;
     }
-    while (first < 0) {
+    while ((int)first < 0) {
 	first += length;
     }
-    while (last >= length) {
+    while ((int)last >= length) {
 	last -= length;
     }
-    while (last < 0) {
+    while ((int)last < 0) {
 	last += length;
     }
 
@@ -1240,7 +1240,7 @@ PolygonDeleteCoords(
     if (count >= length) {
 	polyPtr->numPoints = 0;
 	if (polyPtr->coordPtr != NULL) {
-	    Tcl_Free(polyPtr->coordPtr);
+	    ckfree(polyPtr->coordPtr);
 	    polyPtr->coordPtr = NULL;
 	}
 	ComputePolygonBbox(canvas, polyPtr);
@@ -1294,8 +1294,8 @@ PolygonToPoint(
     double poly[10];
     double radius;
     double bestDist, dist;
-    Tcl_Size numPoints, count;
-    bool changedMiterToBevel;	/* True means that a mitered corner had to
+    int numPoints, count;
+    int changedMiterToBevel;	/* Non-zero means that a mitered corner had to
 				 * be treated as beveled after all because the
 				 * angle was < 11 degrees. */
     double width;
@@ -1325,14 +1325,14 @@ PolygonToPoint(
 
     if ((polyPtr->smooth) && (polyPtr->numPoints > 2)) {
 	numPoints = polyPtr->smooth->coordProc(canvas, NULL,
-		(int)polyPtr->numPoints, polyPtr->splineSteps, NULL, NULL);
+		polyPtr->numPoints, polyPtr->splineSteps, NULL, NULL);
 	if (numPoints <= MAX_STATIC_POINTS) {
 	    polyPoints = staticSpace;
 	} else {
-	    polyPoints = (double *)Tcl_Alloc(2 * numPoints * sizeof(double));
+	    polyPoints = (double *)ckalloc(2 * numPoints * sizeof(double));
 	}
 	numPoints = polyPtr->smooth->coordProc(canvas, polyPtr->coordPtr,
-		(int)polyPtr->numPoints, polyPtr->splineSteps, NULL, polyPoints);
+		polyPtr->numPoints, polyPtr->splineSteps, NULL, polyPoints);
     } else {
 	numPoints = polyPtr->numPoints;
 	polyPoints = polyPtr->coordPtr;
@@ -1363,7 +1363,7 @@ PolygonToPoint(
      * joints and caps.
      */
 
-    changedMiterToBevel = false;
+    changedMiterToBevel = 0;
     for (count = numPoints, coordPtr = polyPoints; count >= 2;
 	    count--, coordPtr += 2) {
 	/*
@@ -1417,16 +1417,16 @@ PolygonToPoint(
 		} else if (dist < bestDist) {
 		    bestDist = dist;
 		}
-		changedMiterToBevel = false;
+		changedMiterToBevel = 0;
 	    }
 	}
 	if (count == 2) {
 	    TkGetButtPoints(coordPtr, coordPtr+2, (double) width, 0, poly+4,
 		    poly+6);
 	} else if (polyPtr->joinStyle == JoinMiter) {
-	    if (!TkGetMiterPoints(coordPtr, coordPtr+2, coordPtr+4,
-		    (double) width, poly+4, poly+6)) {
-		changedMiterToBevel = true;
+	    if (TkGetMiterPoints(coordPtr, coordPtr+2, coordPtr+4,
+		    (double) width, poly+4, poly+6) == 0) {
+		changedMiterToBevel = 1;
 		TkGetButtPoints(coordPtr, coordPtr+2, (double) width, 0,
 			poly+4, poly+6);
 	    }
@@ -1447,7 +1447,7 @@ PolygonToPoint(
 
   donepoint:
     if (polyPoints != staticSpace && polyPoints != polyPtr->coordPtr) {
-	Tcl_Free(polyPoints);
+	ckfree(polyPoints);
     }
     return bestDist;
 }
@@ -1484,8 +1484,8 @@ PolygonToArea(
     double staticSpace[2*MAX_STATIC_POINTS];
     double *polyPoints, poly[10];
     double radius;
-    Tcl_Size numPoints, count;
-    bool changedMiterToBevel;	/* True means that a mitered corner had to
+    int numPoints, count;
+    int changedMiterToBevel;	/* Non-zero means that a mitered corner had to
 				 * be treated as beveled after all because the
 				 * angle was < 11 degrees. */
     int inside;			/* Tentative guess about what to return, based
@@ -1533,14 +1533,14 @@ PolygonToArea(
 
     if (polyPtr->smooth) {
 	numPoints = polyPtr->smooth->coordProc(canvas, NULL,
-		(int)polyPtr->numPoints, polyPtr->splineSteps, NULL, NULL);
+		polyPtr->numPoints, polyPtr->splineSteps, NULL, NULL);
 	if (numPoints <= MAX_STATIC_POINTS) {
 	    polyPoints = staticSpace;
 	} else {
-	    polyPoints = (double *)Tcl_Alloc(2 * numPoints * sizeof(double));
+	    polyPoints = (double *)ckalloc(2 * numPoints * sizeof(double));
 	}
 	numPoints = polyPtr->smooth->coordProc(canvas, polyPtr->coordPtr,
-		(int)polyPtr->numPoints, polyPtr->splineSteps, NULL, polyPoints);
+		polyPtr->numPoints, polyPtr->splineSteps, NULL, polyPoints);
     } else {
 	numPoints = polyPtr->numPoints;
 	polyPoints = polyPtr->coordPtr;
@@ -1567,7 +1567,7 @@ PolygonToArea(
      * are additional tests to deal with rounded joints and caps.
      */
 
-    changedMiterToBevel = false;
+    changedMiterToBevel = 0;
     for (count = numPoints, coordPtr = polyPoints; count >= 2;
 	    count--, coordPtr += 2) {
 	/*
@@ -1616,15 +1616,15 @@ PolygonToArea(
 		    inside = 0;
 		    goto donearea;
 		}
-		changedMiterToBevel = false;
+		changedMiterToBevel = 0;
 	    }
 	}
 	if (count == 2) {
 	    TkGetButtPoints(coordPtr, coordPtr+2, width, 0, poly+4, poly+6);
 	} else if (polyPtr->joinStyle == JoinMiter) {
-	    if (!TkGetMiterPoints(coordPtr, coordPtr+2, coordPtr+4, width,
-		    poly+4, poly+6)) {
-		changedMiterToBevel = true;
+	    if (TkGetMiterPoints(coordPtr, coordPtr+2, coordPtr+4, width,
+		    poly+4, poly+6) == 0) {
+		changedMiterToBevel = 1;
 		TkGetButtPoints(coordPtr, coordPtr+2, width,0, poly+4, poly+6);
 	    }
 	} else {
@@ -1640,7 +1640,7 @@ PolygonToArea(
 
   donearea:
     if ((polyPoints != staticSpace) && (polyPoints != polyPtr->coordPtr)) {
-	Tcl_Free(polyPoints);
+	ckfree(polyPoints);
     }
     return inside;
 }
@@ -1989,7 +1989,7 @@ PolygonToPostscript(
 		    polyPtr->numPoints);
 	} else {
 	    polyPtr->smooth->postscriptProc(interp, canvas, polyPtr->coordPtr,
-		    (int)polyPtr->numPoints, polyPtr->splineSteps);
+		    polyPtr->numPoints, polyPtr->splineSteps);
 	}
 	Tk_CanvasPsColor(interp, canvas, fillColor);
 	Tcl_AppendObjToObj(psObj, Tcl_GetObjResult(interp));
@@ -2020,7 +2020,7 @@ PolygonToPostscript(
 		    polyPtr->numPoints);
 	} else {
 	    polyPtr->smooth->postscriptProc(interp, canvas, polyPtr->coordPtr,
-		    (int)polyPtr->numPoints, polyPtr->splineSteps);
+		    polyPtr->numPoints, polyPtr->splineSteps);
 	}
 	Tcl_AppendObjToObj(psObj, Tcl_GetObjResult(interp));
 

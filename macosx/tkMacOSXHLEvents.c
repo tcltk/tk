@@ -64,8 +64,7 @@ static const char getSdefProc[] = "::tk::mac::GetDynamicSdef";
 #pragma mark TKApplication(TKHLEvents)
 
 static void showPreferencesWhenIdle(void *clientData) {
-    (void) clientData;
-    Tcl_Interp *interp = [(TKApplication *)NSApp eventInterp];
+    Tcl_Interp *interp = (Tcl_Interp *) clientData;
     int code = Tcl_EvalEx(interp, "::tk::mac::ShowPreferences",
 			  TCL_INDEX_NONE, TCL_EVAL_GLOBAL);
     if (code != TCL_OK) {
@@ -109,7 +108,7 @@ static void showPreferencesWhenIdle(void *clientData) {
 	 * quickly as possible.
 	 */
 
-	eventPtr = (KillEvent *)Tcl_Alloc(sizeof(KillEvent));
+	eventPtr = (KillEvent *)ckalloc(sizeof(KillEvent));
 	eventPtr->header.proc = ReallyKillMe;
 	eventPtr->interp = _eventInterp;
 
@@ -216,7 +215,7 @@ static void showPreferencesWhenIdle(void *clientData) {
      * procedure, passing the paths contained in the AppleEvent as arguments.
      */
 
-    AppleEventInfo *AEInfo = (AppleEventInfo *)Tcl_Alloc(sizeof(AppleEventInfo));
+    AppleEventInfo *AEInfo = (AppleEventInfo *)ckalloc(sizeof(AppleEventInfo));
     Tcl_DString *openCommand = &AEInfo->command;
     Tcl_DStringInit(openCommand);
     Tcl_DStringAppend(openCommand, openDocumentProc, TCL_INDEX_NONE);
@@ -260,7 +259,7 @@ static void showPreferencesWhenIdle(void *clientData) {
     NSString* file = [[event paramDescriptorForKeyword:keyDirectObject]
 			 stringValue];
     const char *printFile = [file UTF8String];
-    AppleEventInfo *AEInfo = (AppleEventInfo *)Tcl_Alloc(sizeof(AppleEventInfo));
+    AppleEventInfo *AEInfo = (AppleEventInfo *)ckalloc(sizeof(AppleEventInfo));
     Tcl_DString *printCommand = &AEInfo->command;
     (void)replyEvent;
 
@@ -324,7 +323,7 @@ static void showPreferencesWhenIdle(void *clientData) {
 		URLBuffer[actual] = '\0';
 		NSString *urlString = [NSString stringWithUTF8String:(char*)URLBuffer];
 		NSURL *fileURL = [NSURL URLWithString:urlString];
-		AppleEventInfo *AEInfo = (AppleEventInfo *)Tcl_Alloc(sizeof(AppleEventInfo));
+		AppleEventInfo *AEInfo = (AppleEventInfo *)ckalloc(sizeof(AppleEventInfo));
 		Tcl_DString *scriptFileCommand = &AEInfo->command;
 		Tcl_DStringInit(scriptFileCommand);
 		Tcl_DStringAppend(scriptFileCommand, scriptFileProc, TCL_INDEX_NONE);
@@ -345,12 +344,12 @@ static void showPreferencesWhenIdle(void *clientData) {
 	 */
 
 	if (actual > 0) {
-	    char *data = (char *)Tcl_Alloc(actual + 1);
+	    char *data = (char *)ckalloc(actual + 1);
 	    if (noErr == AEGetParamPtr(theDesc, keyDirectObject,
 				       typeUTF8Text, &type,
 				       data, actual, NULL)) {
 		data[actual] = '\0';
-		AppleEventInfo *AEInfo = (AppleEventInfo *)Tcl_Alloc(sizeof(AppleEventInfo));
+		AppleEventInfo *AEInfo = (AppleEventInfo *)ckalloc(sizeof(AppleEventInfo));
 		Tcl_DString *scriptTextCommand = &AEInfo->command;
 		Tcl_DStringInit(scriptTextCommand);
 		Tcl_DStringAppend(scriptTextCommand, scriptTextProc, TCL_INDEX_NONE);
@@ -376,7 +375,7 @@ static void showPreferencesWhenIdle(void *clientData) {
     NSString* url = [[event paramDescriptorForKeyword:keyDirectObject]
 			stringValue];
     const char *cURL=[url UTF8String];
-    AppleEventInfo *AEInfo = (AppleEventInfo *)Tcl_Alloc(sizeof(AppleEventInfo));
+    AppleEventInfo *AEInfo = (AppleEventInfo *)ckalloc(sizeof(AppleEventInfo));
     Tcl_DString *launchCommand = &AEInfo->command;
     (void)replyEvent;
 
@@ -391,7 +390,7 @@ static void showPreferencesWhenIdle(void *clientData) {
 }
 
 - (void)handleGetSDEFEvent:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)replyEvent {
-     AppleEventInfo *AEInfo = (AppleEventInfo *)Tcl_Alloc(sizeof(AppleEventInfo));
+     AppleEventInfo *AEInfo = (AppleEventInfo *)ckalloc(sizeof(AppleEventInfo));
     Tcl_DString *sdefCommand = &AEInfo->command;
     (void)event;
     (void)replyEvent;
@@ -456,7 +455,7 @@ static void ProcessAppleEvent(
 	    AEInfo->retryCount++;
 	    Tcl_CreateTimerHandler(200, ProcessAppleEvent, clientData);
 	} else {
-	    Tcl_Free(clientData);
+	    ckfree(clientData);
 	}
 	return;
     }
@@ -469,21 +468,19 @@ static void ProcessAppleEvent(
 						  &reslen);
 	if (code == TCL_OK) {
 	    AEPutParamPtr((AppleEvent*)[AEInfo->replyEvent aeDesc],
-			  keyErrorNumber, typeSInt32, &code, 4);
-	    AEPutParamPtr((AppleEvent*)[AEInfo->replyEvent aeDesc],
 			  keyDirectObject, typeChar, result, reslen);
 	} else {
 	    AEPutParamPtr((AppleEvent*)[AEInfo->replyEvent aeDesc],
-			  keyErrorNumber, typeSInt32, &code, 4);
+			  keyErrorString, typeChar, result, reslen);
 	    AEPutParamPtr((AppleEvent*)[AEInfo->replyEvent aeDesc],
-			  keyErrorString, typeUTF8Text, result, reslen);
+			  keyErrorNumber, typeSInt32, (Ptr) &code, sizeof(int));
 	}
     } else if (code != TCL_OK) {
 	Tcl_BackgroundException(AEInfo->interp, code);
     }
 
     Tcl_DStringFree(&AEInfo->command);
-    Tcl_Free(clientData);
+    ckfree(clientData);
 }
 
 /*
@@ -555,6 +552,53 @@ TkMacOSXInitAppleEvents(
 	    forEventClass:'ascr' andEventID:'gsdf'];
 
     }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXDoHLEvent --
+ *
+ *	Dispatch an AppleEvent.
+ *
+ * Results:
+ *	None.
+ *
+ * Side effects:
+ *	Depend on the AppleEvent.
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkMacOSXDoHLEvent(
+    void *theEvent)
+{
+    /* According to the NSAppleEventManager reference:
+     *   "The theReply parameter always specifies a reply Apple event, never
+     *   nil.  However, the handler should not fill out the reply if the
+     *   descriptor type for the reply event is typeNull, indicating the sender
+     *   does not want a reply."
+     * The specified way to build such a non-nil descriptor is used here.  But
+     * on OSX 10.11, the compiler nonetheless generates a warning.  I am
+     * supressing the warning here -- maybe the warnings will stop in a future
+     * compiler release.
+     */
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wnonnull"
+#endif
+
+    NSAppleEventDescriptor* theReply = [NSAppleEventDescriptor nullDescriptor];
+    NSAppleEventManager *aeManager = [NSAppleEventManager sharedAppleEventManager];
+
+    return [aeManager dispatchRawAppleEvent:(const AppleEvent*)theEvent
+		      withRawReply: (AppleEvent *)theReply
+		      handlerRefCon: (SRefCon)0];
+
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
 }
 
 /*

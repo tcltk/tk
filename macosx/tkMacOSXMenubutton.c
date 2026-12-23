@@ -135,7 +135,7 @@ TkMenuButton *
 TkpCreateMenuButton(
     Tk_Window tkwin)
 {
-    MacMenuButton *mbPtr = (MacMenuButton *)Tcl_Alloc(sizeof(MacMenuButton));
+    MacMenuButton *mbPtr = (MacMenuButton *)ckalloc(sizeof(MacMenuButton));
 
     Tk_CreateEventHandler(tkwin, ActivateMask, MenuButtonEventProc, mbPtr);
     mbPtr->flags = FIRST_DRAW;
@@ -245,8 +245,7 @@ void
 TkpComputeMenuButtonGeometry(
     TkMenuButton *butPtr)	/* Widget record for menu button. */
 {
-    int width, height, avgWidth;
-    bool haveImage = false, haveText = false;
+    int width, height, avgWidth, haveImage = 0, haveText = 0;
     int txtWidth, txtHeight;
     Tk_FontMetrics fm;
     int borderWidth, highlightWidth;
@@ -264,16 +263,16 @@ TkpComputeMenuButtonGeometry(
 
     if (butPtr->image != NULL) {
 	Tk_SizeOfImage(butPtr->image, &width, &height);
-	haveImage = true;
+	haveImage = 1;
     } else if (butPtr->bitmap != None) {
 	Tk_SizeOfBitmap(butPtr->display, butPtr->bitmap, &width, &height);
-	haveImage = true;
+	haveImage = 1;
     }
 
     if (butPtr->textObj && Tcl_GetString(butPtr->textObj)[0]) {
 	int wrapLength;
 
-	haveText = true;
+	haveText = 1;
 	Tk_FreeTextLayout(butPtr->textLayout);
 	Tk_GetPixelsFromObj(NULL, butPtr->tkwin, butPtr->wrapLengthObj, &wrapLength);
 	butPtr->textLayout = Tk_ComputeTextLayout(butPtr->tkfont,
@@ -387,7 +386,7 @@ DrawMenuButtonImageAndText(
     MacMenuButton *mbPtr = (MacMenuButton *) butPtr;
     Tk_Window tkwin  = butPtr->tkwin;
     Pixmap pixmap;
-    bool haveImage = false;
+    int haveImage = 0, haveText = 0;
     int imageXOffset = 0, imageYOffset = 0;
     int textXOffset = 0, textYOffset = 0;
     int width = 0, height = 0;
@@ -403,13 +402,13 @@ DrawMenuButtonImageAndText(
 
     if (butPtr->image != NULL) {
 	Tk_SizeOfImage(butPtr->image, &width, &height);
-	haveImage = true;
+	haveImage = 1;
     } else if (butPtr->bitmap != None) {
 	Tk_SizeOfBitmap(butPtr->display, butPtr->bitmap, &width, &height);
-	haveImage = true;
+	haveImage = 1;
     }
 
-    bool haveText = (butPtr->textWidth != 0 && butPtr->textHeight != 0);
+    haveText = (butPtr->textWidth != 0 && butPtr->textHeight != 0);
     Tk_GetPixelsFromObj(NULL, butPtr->tkwin, butPtr->padXObj, &padX);
     Tk_GetPixelsFromObj(NULL, butPtr->tkwin, butPtr->padYObj, &padY);
     if (butPtr->compound != COMPOUND_NONE && haveImage && haveText) {

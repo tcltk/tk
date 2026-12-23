@@ -11,29 +11,29 @@
 
 # NOTES
 #
-# This test file is platform-indifferent. Tests regarding the send command
-# that are specific to the windows platform go into the test file winSend.test.
+# * This test file is platform-indifferent. Tests regarding the send command
+#   that are specific to the windows platform go into the test file winSend.test.
+# * Under macOS/aqua, the send command works only with interpreters that exist in
+#   the same process. Tests in this test file that target an interpreter in another
+#   process carry a constraint "notAqua" so that they are skipped under macos/aqua.
 #
 
 #
 # TESTFILE INITIALIZATION
 #
 
-package require tcltest 2.2; # needed for "-singleproc 0"
+package require tcltest 2.2; # needed in mode -singleproc 0
 
-# Load the main script "main.tcl", which takes care of:
+# Load the main script main.tcl, which takes care of:
 # - setup for the application and the root window
-# - loading and configuration of the tcltest test harness
-# - loading of the testutils mechanism together with its utility procs
+# - importing commands from the tcltest namespace
+# - loading of the testutils mechanism along with its utility procs
 # - loading of Tk specific test constraints (additionally to constraints
 #   provided by the package tcltest)
-
 source [file join [tcltest::configure -testdir] main.tcl]
 
 # Ensure a pristine initial window state
 resetWindows
-
-tcltest::loadTestedCommands
 
 # Import utility procs for specific functional areas
 testutils import child
@@ -190,11 +190,6 @@ if {[testConstraint nonPortable] && [testConstraint xhost] && [testConstraint no
     }
 }
 
-# For aqua, just start the child Tk process.
-if {[testConstraint aqua]} {
-    childTkProcess create
-}
-
 test send-6.1 {ServerSecure procedure} {nonPortable secureserver notAqua} {
     set a 44
     list [childTkProcess eval [list send [tk appname] set a 55]] $a
@@ -235,9 +230,8 @@ test send-7.4 {Tk_SetAppName procedure, name in use} {secureserver testsend} {
     list [tk appname foo] [testsend prop root InterpRegistry]
 } "{foo #4} {$commId foo #4\n$id foo\n$id foo #2\n$id foo #3\n}"
 
-# This passes on real macOS systems but fails on macOS CI runners because
-# AppleScript cannot be enabled on the runner.
-test send-8.1 {Tk_SendCmd procedure, options} {secureserver notMacCI} {
+#macOS does not send to other processes
+test send-8.1 {Tk_SendCmd procedure, options} {secureserver notAqua} {
     childTkProcess create
     set app [childTkProcess eval {tk appname}]
     set a 66
@@ -248,7 +242,7 @@ test send-8.1 {Tk_SendCmd procedure, options} {secureserver notMacCI} {
     childTkProcess exit
     lappend result $a
 } {66 77}
-test send-8.2 {Tk_SendCmd procedure, options} {secureserver altDisplay} {
+test send-8.2 {Tk_SendCmd procedure, options} {secureserver altDisplay notAqua} {
     childTkProcess create -display $env(TK_ALT_DISPLAY)
     tk appname xyzgorp
     set a homeDisplay
@@ -263,7 +257,8 @@ test send-8.2 {Tk_SendCmd procedure, options} {secureserver altDisplay} {
     set result
 } {altDisplay homeDisplay}
 
-test send-8.3 {Tk_SendCmd procedure, options} {secureserver} {
+# Since macOS has no registry of interpreters, 8.3 and 8.10 will fail.
+test send-8.3 {Tk_SendCmd procedure, options} {secureserver notAqua} {
     list [catch {send -- -async foo bar baz} msg] $msg
 } {1 {no application named "-async"}}
 test send-8.4 {Tk_SendCmd procedure, options} {secureserver} {
@@ -294,7 +289,7 @@ test send-8.9 {Tk_SendCmd procedure, local execution} {secureserver} {
 "open bad_file"
     invoked from within
 "send [tk appname] open bad_file"} {posix enoent {no such file or directory}}}
-test send-8.10 {Tk_SendCmd procedure, no such interpreter} {secureserver} {
+test send-8.10 {Tk_SendCmd procedure, no such interpreter} {secureserver notAqua} {
     list [catch {send bogus_name bogus_command} msg] $msg
 } {1 {no application named "bogus_name"}}
 
@@ -307,29 +302,28 @@ catch {
     t_s_1 eval wm withdraw .
 }
 
-
-test send-8.11 {Tk_SendCmd procedure, local execution, different interp} {secureserver testsend } {
+test send-8.11 {Tk_SendCmd procedure, local execution, different interp} {secureserver testsend} {
     set a us
     send t_s_1 set a them
     list $a [send t_s_1 set a]
 } {us them}
-test send-8.12 {Tk_SendCmd procedure, local execution, different interp} {secureserver testsend } {
+test send-8.12 {Tk_SendCmd procedure, local execution, different interp} {secureserver testsend} {
     set a us
     send t_s_1 {set a them}
     list $a [send t_s_1 {set a}]
 } {us them}
-test send-8.13 {Tk_SendCmd procedure, local execution, different interp} {secureserver testsend } {
+test send-8.13 {Tk_SendCmd procedure, local execution, different interp} {secureserver testsend} {
     set a us
     send t_s_1 {set a them}
     list $a [send t_s_1 {set a}]
 } {us them}
-test send-8.14 {Tk_SendCmd procedure, local interp killed by send} -constraints {secureserver testsend } -body {
+test send-8.14 {Tk_SendCmd procedure, local interp killed by send} -constraints {secureserver testsend} -body {
     childTkInterp t_s_2 -class Test
     list [catch {send t_s_2 {destroy .; concat result}} msg] $msg
 } -cleanup {
     catch {interp delete t_s_2}
 } -result {0 result}
-test send-8.15 {Tk_SendCmd procedure, local interp, error info} {secureserver testsend } {
+test send-8.15 {Tk_SendCmd procedure, local interp, error info} {secureserver testsend} {
     catch {error foo}
     list [catch {send t_s_1 {if 1 {open bogus_file_name}}} msg] $msg $errorInfo $errorCode
 } {1 {couldn't open "bogus_file_name": no such file or directory} {couldn't open "bogus_file_name": no such file or directory
@@ -339,7 +333,7 @@ test send-8.15 {Tk_SendCmd procedure, local interp, error info} {secureserver te
 "if 1 {open bogus_file_name}"
     invoked from within
 "send t_s_1 {if 1 {open bogus_file_name}}"} {POSIX ENOENT {no such file or directory}}}
-test send-8.16 {Tk_SendCmd procedure, bogusCommWindow} {secureserver testsend } {
+test send-8.16 {Tk_SendCmd procedure, bogusCommWindow} {secureserver testsend} {
     testsend prop root InterpRegistry "10234 bogus\n"
     set result [list [catch {send bogus bogus command} msg] $msg]
     winfo interps
@@ -352,7 +346,7 @@ test send-8.16 {Tk_SendCmd procedure, bogusCommWindow} {secureserver testsend } 
 #
 catch {interp delete t_s_1}
 
-test send-8.17 {Tk_SendCmd procedure, deferring events} {secureserver nonPortable notAqua } {
+test send-8.17 {Tk_SendCmd procedure, deferring events} {secureserver nonPortable notAqua} {
     # Non-portable because some window managers ignore "raise"
     # requests so can't guarantee that new app's window won't
     # obscure .f, thereby masking the Expose event.
@@ -372,55 +366,30 @@ test send-8.17 {Tk_SendCmd procedure, deferring events} {secureserver nonPortabl
     childTkProcess exit
     lappend result $a
 } {{no event yet} {no event yet} exposed}
-
-if {[testConstraint aqua]} {
-    set result_8_18 {1 {couldn't open "bad_name": no such file or directory} {couldn't open "bad_name": no such file or directory
-    invoked from within
-"send $app open bad_name"} {couldn't open "bad_name": no such file or directory}}
-} else {
-    set result_8_18 {1 {couldn't open "bad_name": no such file or directory} {couldn't open "bad_name": no such file or directory
-    while executing
-"open bad_name"
-    invoked from within
-"send $app open bad_name"} {posix enoent {no such file or directory}}}
-}
-
-# This passes on real macOS systems but fails on macOS CI runners because
-# AppleScript cannot be enabled on the runner.
-test send-8.18 {Tk_SendCmd procedure, error in remote app} {secureserver notMacCI} {
+test send-8.18 {Tk_SendCmd procedure, error in remote app} {secureserver notAqua} {
     childTkProcess create
     set app [childTkProcess eval {tk appname}]
     set result [string tolower [list [catch {send $app open bad_name} msg] \
 	    $msg $errorInfo $errorCode]]
     childTkProcess exit
     set result
-} $result_8_18
-
-# This passes on real macOS systems but fails on macOS CI runners
-# because AppleScript cannot be enabled on the runner.  However, on
-# real macOS systems it produces a different result than on X11
-# because the event loop is re-entered when running the send command
-# on macOS.
-
-if {[tk windowingsystem] eq "aqua"} {
-    set result_8_19 {{x y z} yes yes}
-} else {
-    set result_8_19 {{x y z} no yes}
-}
-
-test send-8.19 {Tk_SendCmd, using modal timeouts} {secureserver notMacCI} {
+} {1 {couldn't open "bad_name": no such file or directory} {couldn't open "bad_name": no such file or directory
+    while executing
+"open bad_name"
+    invoked from within
+"send $app open bad_name"} {posix enoent {no such file or directory}}}
+test send-8.19 {Tk_SendCmd, using modal timeouts} {secureserver notAqua} {
     childTkProcess create
     set app [childTkProcess eval {tk appname}]
     set x no
     set result ""
     after 0 {set x yes}
-    # On X11 the after 0 command runs after these calls.
     lappend result [send $app {concat x y z}]
     lappend result $x
     update
     childTkProcess exit
     lappend result $x
-} $result_8_19
+} {{x y z} no yes}
 
 #
 # COMMON TEST SETUP
@@ -576,14 +545,14 @@ test send-10.17 {SendEventProc procedure, errorCode and errorInfo} {secureserver
     set errorInfo oldErrorInfo
     list [catch {send dummy foo} msg] $msg $errorInfo $errorCode
 } {4 {} oldErrorInfo oldErrorCode}
-test send-10.18 {SendEventProc procedure, send kills application} {secureserver testsend} {
+test send-10.18 {SendEventProc procedure, send kills application} {secureserver testsend notAqua} {
     childTkProcess create
     childTkProcess eval {tk appname t_s_3}
     set x [list [catch {send t_s_3 destroy .} msg] $msg]
     childTkProcess exit
     set x
 } {0 {}}
-test send-10.19 {SendEventProc procedure, send exits} {secureserver testsend} {
+test send-10.19 {SendEventProc procedure, send exits} {secureserver testsend notAqua} {
     childTkProcess create
     childTkProcess eval {tk appname t_s_3}
     set x [list [catch {send t_s_3 exit} msg] $msg]
@@ -623,8 +592,9 @@ test send-12.1 {TimeoutProc procedure} -constraints {secureserver testsend} -set
 #
 
 catch {testsend prop root InterpRegistry ""}
-# Child appname registration races "after 200" delay on headless Wayland setup
-test send-12.2 {TimeoutProc procedure} -constraints {secureserver failsOnCIWayland} -body {
+
+#macOS does not send to other processes
+test send-12.2 {TimeoutProc procedure} {secureserver notAqua} {
     winfo interps
     tk appname tktest
     update
@@ -637,7 +607,7 @@ test send-12.2 {TimeoutProc procedure} -constraints {secureserver failsOnCIWayla
     set result [list [catch {send $app foo} msg] $msg]
     childTkProcess exit
     set result
-} -result {1 {target application died}}
+} {1 {target application died}}
 
 #
 # COMMON TEST SETUP
@@ -646,30 +616,25 @@ test send-12.2 {TimeoutProc procedure} -constraints {secureserver failsOnCIWayla
 winfo interps
 tk appname tktest
 
-# Other applications can be registered, e.g. the parent process with
-# -singleproc 0 on Aqua, where the registry is not reset by this file:
-# check only the names of the applications of the test.
-test send-13.1 {DeleteProc procedure} -constraints {secureserver} -body {
+#macOS does not send to other processes
+test send-13.1 {DeleteProc procedure} -constraints {secureserver notAqua} -body {
     childTkProcess create
     set app [childTkProcess eval {rename send {}; tk appname}]
-    set result [list [catch {send $app foo} msg] $msg \
-	    [expr {[tk appname] in [winfo interps]}] \
-	    [expr {$app in [winfo interps]}]]
+    set result [list [catch {send $app foo} msg] $msg [winfo interps]]
     childTkProcess exit
     set result
-}  -match regexp -result {1 {no application named "tktest[0-9]+"} 1 0}
-
-test send-13.2 {DeleteProc procedure} -constraints {secureserver} -body {
+} -result {1 {no application named "tktest[0-9]+"} tktest} -match regexp
+test send-13.2 {DeleteProc procedure} {secureserver notAqua} {
     winfo interps
     tk appname tktest
     rename send {}
     set result {}
-    lappend result [expr {"tktest" in [winfo interps]}] [info commands send]
+    lappend result [winfo interps] [info commands send]
     tk appname foo
-    lappend result [expr {"foo" in [winfo interps]}] [info commands send]
-} -result {0 {} 1 send}
+    lappend result [winfo interps] [info commands send]
+} {{} {} foo send}
 
-test send-14.1 {SendRestrictProc procedure, sends crossing from different displays} {secureserver altDisplay} {
+test send-14.1 {SendRestrictProc procedure, sends crossing from different displays} {secureserver altDisplay notAqua} {
     childTkProcess create -display $env(TK_ALT_DISPLAY)
     set result [childTkProcess eval "
     toplevel .t -screen [winfo screen .]
@@ -709,48 +674,6 @@ test send-15.1 {UpdateCommWindow procedure} {secureserver testsend} {
     interp delete t_s_2
     lappend x [testsend prop comm TK_APPLICATION]
 } {tktest {t_s_2 t_s_1 tktest} {t_s_2 tktest} tktest}
-
-# This passes on real macOS systems but fails on macOS CI runners because
-# AppleScript cannot be enabled on the runner.
-test send-16.1 {set variable - app in child interpreter} {unix notMacCI} {
-    set a "a"
-    childTkInterp t_s_1 -class Test
-    set app [t_s_1 eval {tk appname}]
-    set result {}
-    catch {send $app {set a}} msg
-    lappend result $msg
-    lappend result [send $app {set a 25}]
-    lappend result [set a]
-    interp delete t_s_1
-    set result
-} {{can't read "a": no such variable} 25 a}
-
-# This passes on real macOS systems but fails on macOS CI runners because
-# AppleScript cannot be enabled on the runner.
-test send-16.2 {recursive send - app in child process} {unix notMacCI} {
-    childTkProcess create
-    set a no
-    set this [tk appname]
-    set that [childTkProcess eval {tk appname}]
-    catch {send $that "send {$this} set a yes"} result
-    childTkProcess exit
-    set result
-} {yes}
-
-# This passes on real macOS systems but fails on macOS CI runners because
-# AppleScript cannot be enabled on the runner.
-test send-17.1 {set variable - app in child process} {unix notMacCI} {
-    set a "a"
-    childTkProcess create
-    set app [childTkProcess eval {tk appname}]
-    set result {}
-    catch {send $app {set a}} msg
-    lappend result $msg
-    lappend result [send $app {set a 25}]
-    lappend result [set a]
-    childTkProcess exit
-    set result
-} {{can't read "a": no such variable} 25 a}
 
 #
 # TESTFILE CLEANUP

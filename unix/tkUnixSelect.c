@@ -408,7 +408,7 @@ TkSelPropProc(
 		 * needed.
 		 */
 
-		while (true) {
+		while (1) {
 		    result = Tcl_UtfToExternal(NULL, encoding, src, srcLen,
 			    encodingCvtFlags, &incrPtr->converts[i].state,
 			    dst, dstLen, &srcRead, &dstWrote, NULL);
@@ -468,7 +468,7 @@ TkSelPropProc(
 			formatType, 32, PropModeReplace,
 			(unsigned char *) propPtr, numItems);
 		if (propPtr != NULL) {
-		    Tcl_Free(propPtr);
+		    ckfree(propPtr);
 		}
 	    }
 	    Tk_DeleteErrorHandler(errorHandler);
@@ -649,14 +649,14 @@ TkSelEventProc(
 	    }
 
 	    if (propInfo[numItems] != '\0') {
-		propData = (char *)Tcl_Alloc(numItems + 1);
+		propData = (char *)ckalloc(numItems + 1);
 		strcpy(propData, propInfo);
 		propData[numItems] = '\0';
 	    }
 	    retrPtr->result = retrPtr->proc(retrPtr->clientData,
 		    retrPtr->interp, propData);
 	    if (propData != propInfo) {
-		Tcl_Free(propData);
+		ckfree(propData);
 	    }
 
 	} else if (type == dispPtr->incrAtom) {
@@ -893,7 +893,7 @@ ConvertSelection(
      * below).
      */
 
-    incr.converts = (ConvertInfo *)Tcl_Alloc(incr.numConversions * sizeof(ConvertInfo));
+    incr.converts = (ConvertInfo *)ckalloc(incr.numConversions * sizeof(ConvertInfo));
     incr.numIncrs = 0;
     for (i = 0; i < incr.numConversions; i++) {
 	Atom target, property, type;
@@ -1015,7 +1015,7 @@ ConvertSelection(
 	    XChangeProperty(reply.xsel.display, reply.xsel.requestor,
 		    property, type, format, PropModeReplace,
 		    (unsigned char *) propPtr, numItems);
-	    Tcl_Free(propPtr);
+	    ckfree(propPtr);
 	}
     }
 
@@ -1085,7 +1085,7 @@ ConvertSelection(
      * All done. Cleanup and return.
      */
 
-    Tcl_Free(incr.converts);
+    ckfree(incr.converts);
     if (multiple) {
 	XFree(incr.multAtoms);
     }
@@ -1224,7 +1224,7 @@ SelRcvIncrProc(
 	 * Now convert the data, growing the destination buffer as needed.
 	 */
 
-	while (true) {
+	while (1) {
 	    result = Tcl_ExternalToUtf(NULL, encoding, src, srcLen,
 		    TCL_ENCODING_PROFILE_TCL8|retrPtr->encFlags,
 		    &retrPtr->encState, dst, dstLen, &srcRead, &dstWrote, NULL);
@@ -1436,7 +1436,7 @@ SelCvtToX(
     if (Tcl_SplitList(NULL, string, &numFields, &field) != TCL_OK) {
 	return NULL;
     }
-    propPtr = (long *)Tcl_Alloc(numFields * sizeof(long));
+    propPtr = (long *)ckalloc(numFields * sizeof(long));
 
     /*
      * Convert the fields one-by-one.
@@ -1461,7 +1461,7 @@ SelCvtToX(
      * Release the parsed list.
      */
 
-    Tcl_Free(field);
+    ckfree(field);
     *numLongsPtr = i;
     return propPtr;
 }

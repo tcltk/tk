@@ -16,7 +16,7 @@
 /*
  *----------------------------------------------------------------------
  *
- * TkpChangeFocus --
+ * TkpChangeFocus_ --
  *
  *	This function is invoked to move the official X focus from one window
  *	to another.
@@ -34,8 +34,8 @@
  *----------------------------------------------------------------------
  */
 
-size_t
-TkpChangeFocus(
+unsigned long
+TkpChangeFocus_(
     TkWindow *winPtr,		/* Window that is to receive the X focus. */
     bool force)			/* True means claim the focus even if it
 				 * didn't originally belong to topLevelPtr's
@@ -44,8 +44,8 @@ TkpChangeFocus(
     TkDisplay *dispPtr = winPtr->dispPtr;
     Tk_ErrorHandler errHandler;
     Window window, root, parent, *children;
+    unsigned long serial;
     unsigned int numChildren;
-    size_t serial;
     TkWindow *winPtr2;
     int dummy;
 
@@ -95,7 +95,7 @@ TkpChangeFocus(
 	    XQueryTree(dispPtr->display, window, &root, &parent, &children,
 		    &numChildren);
 	    if (children != NULL) {
-		XFree(children);
+		XFree((void *) children);
 	    }
 	    if (parent == root) {
 		goto done;

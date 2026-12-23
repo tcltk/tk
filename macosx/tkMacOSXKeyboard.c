@@ -250,7 +250,7 @@ InitHashTables(void)
 static void
 UpdateKeymaps()
 {
-    static bool keymapInitialized = false;
+    static Bool keymapInitialized = false;
     Tcl_HashEntry *hPtr;
     int virt, index, dummy;
 
@@ -460,6 +460,15 @@ XkbKeycodeToKeysym(
     }
     return NoSymbol;
 }
+
+KeySym
+XKeycodeToKeysym(
+    TCL_UNUSED(Display *),
+    unsigned int keycode,
+    int index)
+{
+    return XkbKeycodeToKeysym(NULL, keycode, 0, index);
+}
 
 /*
  *----------------------------------------------------------------------
@@ -523,7 +532,7 @@ XGetModifierMapping(
 {
     XModifierKeymap *modmap;
 
-    modmap = (XModifierKeymap *)Tcl_Alloc(sizeof(XModifierKeymap));
+    modmap = (XModifierKeymap *)ckalloc(sizeof(XModifierKeymap));
     modmap->max_keypermod = 0;
     modmap->modifiermap = NULL;
     return modmap;
@@ -551,9 +560,9 @@ XFreeModifiermap(
     XModifierKeymap *modmap)
 {
     if (modmap->modifiermap != NULL) {
-	Tcl_Free(modmap->modifiermap);
+	ckfree(modmap->modifiermap);
     }
-    Tcl_Free(modmap);
+    ckfree(modmap);
     return Success;
 }
 
@@ -894,10 +903,10 @@ TkpInitKeymapInfo(
      */
 
     if (dispPtr->modKeyCodes != NULL) {
-	Tcl_Free(dispPtr->modKeyCodes);
+	ckfree(dispPtr->modKeyCodes);
     }
     dispPtr->numModKeyCodes = NUM_MOD_KEYCODES;
-    dispPtr->modKeyCodes = (KeyCode *)Tcl_Alloc(NUM_MOD_KEYCODES * sizeof(KeyCode));
+    dispPtr->modKeyCodes = (KeyCode *)ckalloc(NUM_MOD_KEYCODES * sizeof(KeyCode));
     for (int i = 0; i < NUM_MOD_KEYCODES; i++) {
 	dispPtr->modKeyCodes[i] = XKeysymToKeycode(NULL, modKeyArray[i]);
     }

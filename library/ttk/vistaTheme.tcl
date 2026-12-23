@@ -2,6 +2,16 @@
 # Settings for Microsoft Windows Vista and Server 2008
 #
 
+# The Vista theme can only be defined on Windows Vista and above. The theme
+# is created in C due to the need to assign a theme-enabled function for
+# detecting when themeing is disabled. On systems that cannot support the
+# Vista theme, there will be no such theme created and we must not
+# evaluate this script.
+
+if {"vista" ni [ttk::style theme names]} {
+    return
+}
+
 namespace eval ttk::theme::vista {
 
     ttk::style theme settings vista {
@@ -62,8 +72,8 @@ namespace eval ttk::theme::vista {
 	    }
 	}
 	ttk::style map TCombobox \
-	    -selectbackground [list !focus {}] \
-	    -selectforeground [list !focus {}] \
+	    -selectbackground [list !focus SystemWindow] \
+	    -selectforeground [list !focus SystemWindowText] \
 	    -foreground	[list \
 		disabled		SystemGrayText \
 		{readonly focus}	SystemHighlightText \
@@ -86,8 +96,8 @@ namespace eval ttk::theme::vista {
 	    }
 	}
 	ttk::style map TEntry \
-	    -selectbackground [list !focus {}] \
-	    -selectforeground [list !focus {}]
+	    -selectbackground [list !focus SystemWindow] \
+	    -selectforeground [list !focus SystemWindowText]
 
 	# Spinbox
 	ttk::style configure TSpinbox -padding 0
@@ -120,8 +130,8 @@ namespace eval ttk::theme::vista {
 	    }
 	}
 	ttk::style map TSpinbox \
-	    -selectbackground [list !focus {}] \
-	    -selectforeground [list !focus {}]
+	    -selectbackground [list !focus SystemWindow] \
+	    -selectforeground [list !focus SystemWindowText]
 
 	# Scrollbar elements (Vista includes a state for 'hover')
 	ttk::style element create Vertical.Scrollbar.uparrow vsapi \
@@ -198,18 +208,24 @@ namespace eval ttk::theme::vista {
 	}
 
 	# Treeview
-	ttk::style configure Heading -font TkHeadingFont \
-	    -padding {0 1.5p 0 1.5p}
+	ttk::style configure Heading -font TkHeadingFont
 	ttk::style configure Item -padding {3p 0 0 0}
-	ttk::style configure CheckTreeview.Item \
-	    -padding {3p 0.75p 0 0.75p}	;# because of Checkbutton.indicator
-	ttk::style configure Row -focuscolor black \
-	    -focussolid 1 -focusthickness 0 -padding 0
-	ttk::style map Row -focusthickness [list focus 1]
 	ttk::style configure Treeview -background SystemWindow \
-	    -stripedbackground SystemInactiveBorder -indent 15p
+	    -stripedbackground System3dLight -indent 15p
+	ttk::setTreeviewRowHeight
 	ttk::style configure Treeview.Separator \
 	    -background System3dLight
+	# The treeview uses the "background" state for
+	# selected items when the widget has lost the focus.
+	ttk::style map Treeview \
+	    -background [list   disabled SystemButtonFace \
+				background #d9d9d9 \
+				selected SystemHighlight] \
+	    -foreground [list   disabled SystemGrayText \
+				background SystemWindowText \
+				selected SystemHighlightText]
+
+	package provide ttk::theme::vista 1.0
     }
 }
 

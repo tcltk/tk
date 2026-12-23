@@ -295,7 +295,7 @@ TkImgPhotoGet(
      * a new instance of the image.
      */
 
-    instancePtr = (PhotoInstance *)Tcl_Alloc(sizeof(PhotoInstance));
+    instancePtr = (PhotoInstance *)ckalloc(sizeof(PhotoInstance));
     instancePtr->modelPtr = modelPtr;
     instancePtr->display = Tk_Display(tkwin);
     instancePtr->colormap = Tk_Colormap(tkwin);
@@ -616,55 +616,6 @@ BlendComplexAlpha(
 /*
  *----------------------------------------------------------------------
  *
- * TkPremultiplyRGBA --
- *
- *	Copy a w x h sub-rect of an RGBA image (4 bytes/pixel, not
- *	premultiplied) into a buffer of the given byte stride, as
- *	premultiplied BGRA: byte order B,G,R,A, with each color channel
- *	multiplied by its alpha.  Used by the platform TkpPutRGBAImage
- *	implementations.
- *
- * Results:
- *	None.
- *
- * Side effects:
- *	Fills in dst.
- *
- *----------------------------------------------------------------------
- */
-
-void
-TkPremultiplyRGBA(
-    XImage *image,		/* Source image; RGBA, not premultiplied. */
-    int src_x, int src_y,	/* Top-left of the sub-rect within image. */
-    int w, int h,		/* Size of the sub-rect. */
-    unsigned char *dst,		/* Destination buffer, premultiplied BGRA. */
-    int dstStride)		/* Bytes per destination row. */
-{
-    int x, y;
-
-    for (y = 0; y < h; y++) {
-	unsigned char *s = (unsigned char *) image->data
-		+ (size_t) (src_y + y) * image->bytes_per_line
-		+ (size_t) src_x * 4;
-	unsigned char *o = dst + (size_t) y * dstStride;
-
-	for (x = 0; x < w; x++) {
-	    unsigned int a = s[3];
-
-	    o[0] = (unsigned char) ((s[2] * a + 127) / 255);	/* B */
-	    o[1] = (unsigned char) ((s[1] * a + 127) / 255);	/* G */
-	    o[2] = (unsigned char) ((s[0] * a + 127) / 255);	/* R */
-	    o[3] = (unsigned char) a;				/* A */
-	    s += 4;
-	    o += 4;
-	}
-    }
-}
-
-/*
- *----------------------------------------------------------------------
- *
  * DisplayInstancePixmap --
  *
  *	Draws a portion of the pixmap of a photo image instance, which has
@@ -794,40 +745,6 @@ TkImgPhotoDisplay(
 	Tk_ErrorHandler handler;
 	XImage *bgImg = NULL;
 
-#ifdef HAVE_XRENDER
-	/*
-	 * Try the server-side XRender composite first (TkpPutRGBAImage); it
-	 * avoids the XGetImage read-back and the per-pixel CPU blend below.
-	 * Fall through to the software blend when the server lacks RENDER or
-	 * the drawable has no usable picture format.
-	 */
-
-	/*
-	 * Note: bitmap_pad must be 8, 16 or 32 -- Xlib's XCreateImage
-	 * returns NULL otherwise (the macOS TK_CAN_RENDER_RGBA branch
-	 * passes 0, but only its Xlib emulation accepts that).
-	 */
-
-	unsigned char *rgbaPixels = instancePtr->modelPtr->pix32;
-	XImage *photo = XCreateImage(display, NULL, 32, ZPixmap, 0,
-		(char *) rgbaPixels, (unsigned int) instancePtr->width,
-		(unsigned int) instancePtr->height, 32,
-		(unsigned int) (4 * instancePtr->width));
-
-	if (photo != NULL) {
-	    int result = TkpPutRGBAImage(display, drawable, instancePtr->gc,
-		    photo, imageX, imageY, drawableX, drawableY,
-		    (unsigned int) width, (unsigned int) height);
-
-	    photo->data = NULL;
-	    XDestroyImage(photo);
-	    if (result == Success) {
-		(void) XFlush(display);
-		return;
-	    }
-	}
-#endif /* HAVE_XRENDER */
-
 	/*
 	 * Create an error handler to suppress the case where the input was
 	 * not properly constrained, which can cause an X error. [Bug 979239]
@@ -941,7 +858,7 @@ TkImgPhotoInstanceSetSize(
 {
     PhotoModel *modelPtr;
     schar *newError, *errSrcPtr, *errDestPtr;
-    int h;
+    int h, offset;
     XRectangle validBox;
     Pixmap newPixmap;
 
@@ -989,68 +906,67 @@ TkImgPhotoInstanceSetSize(
 	    || (instancePtr->height != modelPtr->height)
 	    || (instancePtr->error == NULL)) {
 	if (modelPtr->height > 0 && modelPtr->width > 0) {
-	    size_t newErrSize;
-	    if ((size_t)modelPtr->width > SIZE_MAX / 3 / modelPtr->height) {
-		Tcl_Panic("image too large");
-	    }
-	    newErrSize = (size_t)modelPtr->height * modelPtr->width * 3 * sizeof(schar);
-	    newError = (schar *)Tcl_Alloc(newErrSize);
+	    /*
+	     * TODO: use attemptckalloc() here once there is a strategy that
+	     * will allow us to recover from failure. Right now, there's no
+	     * such possibility.
+	     */
 
-	    /* Hardened: clip validBox to both old and new */
-	    if (validBox.x < 0) { validBox.width += validBox.x; validBox.x = 0; }
-	    if (validBox.y < 0) { validBox.height += validBox.y; validBox.y = 0; }
-	    if (validBox.x + validBox.width > modelPtr->width) {
-		validBox.width = modelPtr->width - validBox.x;
-	    }
-	    if (validBox.y + validBox.height > modelPtr->height) {
-		validBox.height = modelPtr->height - validBox.y;
-	    }
-	    if (validBox.x + validBox.width > instancePtr->width) {
-		validBox.width = instancePtr->width - validBox.x;
-	    }
-	    if (validBox.y + validBox.height > instancePtr->height) {
-		validBox.height = instancePtr->height - validBox.y;
-	    }
+	    newError = (schar *)ckalloc(modelPtr->height * modelPtr->width
+		    * 3 * sizeof(schar));
+
+	    /*
+	     * Zero the new array so that we don't get bogus error values
+	     * propagating into areas we dither later.
+	     */
 
 	    if ((instancePtr->error != NULL)
 		    && ((instancePtr->width == modelPtr->width)
 		    || (validBox.width == modelPtr->width))) {
 		if (validBox.y > 0) {
-		    memset(newError, 0, (size_t)validBox.y * modelPtr->width * 3 * sizeof(schar));
+		    memset(newError, 0, (size_t)
+			    validBox.y * modelPtr->width * 3 * sizeof(schar));
 		}
 		h = validBox.y + validBox.height;
 		if (h < modelPtr->height) {
-		    memset(newError + (size_t)h*modelPtr->width*3, 0,
-			    (size_t)(modelPtr->height - h) * modelPtr->width * 3 * sizeof(schar));
+		    memset(newError + h*modelPtr->width*3, 0,
+			    (size_t) (modelPtr->height - h)
+			    * modelPtr->width * 3 * sizeof(schar));
 		}
 	    } else {
-		memset(newError, 0, newErrSize);
+		memset(newError, 0, (size_t)
+			modelPtr->height * modelPtr->width *3*sizeof(schar));
 	    }
 	} else {
 	    newError = NULL;
 	}
 
 	if (instancePtr->error != NULL) {
-	    if (validBox.width > 0 && validBox.height > 0) {
-		if (modelPtr->width == instancePtr->width) {
-		    size_t off = (size_t)validBox.y * modelPtr->width * 3;
-		    size_t sz = (size_t)validBox.height * modelPtr->width * 3 * sizeof(schar);
-		    size_t newSize = (size_t)modelPtr->height * modelPtr->width * 3 * sizeof(schar);
-		    size_t oldSize = (size_t)instancePtr->height * instancePtr->width * 3 * sizeof(schar);
-		    if (off + sz > newSize) sz = newSize > off ? newSize - off : 0;
-		    if (off + sz > oldSize) sz = oldSize > off ? oldSize - off : 0;
-		    if (sz) memcpy(newError + off, instancePtr->error + off, sz);
-		} else {
-		    errDestPtr = newError + (size_t)(validBox.y * modelPtr->width + validBox.x) * 3;
-		    errSrcPtr = instancePtr->error + (size_t)(validBox.y * instancePtr->width + validBox.x) * 3;
-		    for (h = validBox.height; h > 0; --h) {
-			memcpy(errDestPtr, errSrcPtr, (size_t)validBox.width * 3 * sizeof(schar));
-			errDestPtr += modelPtr->width * 3;
-			errSrcPtr += instancePtr->width * 3;
-		    }
+	    /*
+	     * Copy the common area over to the new array and free the old
+	     * array.
+	     */
+
+	    if (modelPtr->width == instancePtr->width) {
+		offset = validBox.y * modelPtr->width * 3;
+		memcpy(newError + offset, instancePtr->error + offset,
+			(size_t) validBox.height
+			* modelPtr->width * 3 * sizeof(schar));
+
+	    } else if (validBox.width > 0 && validBox.height > 0) {
+		errDestPtr = newError +
+			(validBox.y * modelPtr->width + validBox.x) * 3;
+		errSrcPtr = instancePtr->error +
+			(validBox.y * instancePtr->width + validBox.x) * 3;
+
+		for (h = validBox.height; h > 0; --h) {
+		    memcpy(errDestPtr, errSrcPtr,
+			    validBox.width * 3 * sizeof(schar));
+		    errDestPtr += modelPtr->width * 3;
+		    errSrcPtr += instancePtr->width * 3;
 		}
 	    }
-	    Tcl_Free(instancePtr->error);
+	    ckfree(instancePtr->error);
 	}
 
 	instancePtr->error = newError;
@@ -1232,7 +1148,7 @@ GetColorTable(
 	 * No color table currently available; need to make one.
 	 */
 
-	colorPtr = (ColorTable *)Tcl_Alloc(sizeof(ColorTable));
+	colorPtr = (ColorTable *)ckalloc(sizeof(ColorTable));
 
 	/* Make sure padding bytes are copied as well */
 	memcpy(&colorPtr->id, &id, sizeof(ColorTableId));
@@ -1385,7 +1301,7 @@ AllocateColors(
 	    } else {
 		numColors = MAX(MAX(nRed, nGreen), nBlue);
 	    }
-	    colors = (XColor *)Tcl_Alloc(numColors * sizeof(XColor));
+	    colors = (XColor *)ckalloc(numColors * sizeof(XColor));
 
 	    for (i = 0; i < numColors; ++i) {
 		if (igam == 1.0) {
@@ -1405,7 +1321,7 @@ AllocateColors(
 	     */
 
 	    numColors = (mono) ? nRed: (nRed * nGreen * nBlue);
-	    colors = (XColor *)Tcl_Alloc(numColors * sizeof(XColor));
+	    colors = (XColor *)ckalloc(numColors * sizeof(XColor));
 
 	    if (!mono) {
 		/*
@@ -1449,7 +1365,7 @@ AllocateColors(
 	 * Now try to allocate the colors we've calculated.
 	 */
 
-	pixels = (unsigned long *)Tcl_Alloc(numColors * sizeof(unsigned long));
+	pixels = (unsigned long *)ckalloc(numColors * sizeof(unsigned long));
 	for (i = 0; i < numColors; ++i) {
 	    if (XAllocColor(colorPtr->id.display, colorPtr->id.colormap,
 		    &colors[i]) == 0) {
@@ -1480,8 +1396,8 @@ AllocateColors(
 	    break;
 	}
 	XFreeColors(colorPtr->id.display, colorPtr->id.colormap, pixels, i, 0);
-	Tcl_Free(colors);
-	Tcl_Free(pixels);
+	ckfree(colors);
+	ckfree(pixels);
 
 	if (!mono) {
 	    if ((nRed == 2) && (nGreen == 2) && (nBlue == 2)) {
@@ -1583,7 +1499,7 @@ AllocateColors(
 	}
     }
 
-    Tcl_Free(colors);
+    ckfree(colors);
 }
 
 /*
@@ -1618,7 +1534,7 @@ DisposeColorTable(
 		    colorPtr->pixelMap, colorPtr->numColors, 0);
 	    Tk_FreeColormap(colorPtr->id.display, colorPtr->id.colormap);
 	}
-	Tcl_Free(colorPtr->pixelMap);
+	ckfree(colorPtr->pixelMap);
     }
 
     entry = Tcl_FindHashEntry(&imgPhotoColorHash, &colorPtr->id);
@@ -1627,7 +1543,7 @@ DisposeColorTable(
     }
     Tcl_DeleteHashEntry(entry);
 
-    Tcl_Free(colorPtr);
+    ckfree(colorPtr);
 }
 
 /*
@@ -1712,7 +1628,7 @@ ReclaimColors(
 		    colorPtr->pixelMap, colorPtr->numColors, 0);
 	    numColors -= colorPtr->numColors;
 	    colorPtr->numColors = 0;
-	    Tcl_Free(colorPtr->pixelMap);
+	    ckfree(colorPtr->pixelMap);
 	    colorPtr->pixelMap = NULL;
 	}
 
@@ -1756,7 +1672,7 @@ TkImgDisposeInstance(
 	XDestroyImage(instancePtr->imagePtr);
     }
     if (instancePtr->error != NULL) {
-	Tcl_Free(instancePtr->error);
+	ckfree(instancePtr->error);
     }
     if (instancePtr->colorTablePtr != NULL) {
 	FreeColorTable(instancePtr->colorTablePtr, 1);
@@ -1772,7 +1688,7 @@ TkImgDisposeInstance(
 	prevPtr->nextPtr = instancePtr->nextPtr;
     }
     Tk_FreeColormap(instancePtr->display, instancePtr->colormap);
-    Tcl_Free(instancePtr);
+    ckfree(instancePtr);
 }
 
 /*
@@ -1799,11 +1715,6 @@ TkImgDitherInstance(
 				 * block to be dithered. */
     int width, int height)	/* Dimensions of the block to be dithered. */
 {
-#ifdef TK_USE_WAYLAND
-    /* Images with 8-bit color do not need dithering. */
-    return;
-#else
-
     PhotoModel *modelPtr = instancePtr->modelPtr;
     ColorTable *colorPtr = instancePtr->colorTablePtr;
     XImage *imagePtr;
@@ -1855,11 +1766,11 @@ TkImgDitherInstance(
     imagePtr->bytes_per_line = bytesPerLine;
 
     /*
-     * TODO: use Tcl_AttemptAlloc() here once we have some strategy for
+     * TODO: use attemptckalloc() here once we have some strategy for
      * recovering from the failure.
      */
 
-    imagePtr->data = (char *)Tcl_Alloc(imagePtr->bytes_per_line * nLines);
+    imagePtr->data = (char *)ckalloc(imagePtr->bytes_per_line * nLines);
     bigEndian = imagePtr->bitmap_bit_order == MSBFirst;
     firstBit = bigEndian? (1 << (imagePtr->bitmap_unit - 1)): 1;
 
@@ -2121,9 +2032,8 @@ TkImgDitherInstance(
 	yStart = yEnd;
     }
 
-    Tcl_Free(imagePtr->data);
+    ckfree(imagePtr->data);
     imagePtr->data = NULL;
-#endif  /* TK_USE_WAYLAND */
 }
 
 /*

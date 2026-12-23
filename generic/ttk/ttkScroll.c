@@ -55,7 +55,7 @@ struct ScrollHandleRec
  */
 ScrollHandle TtkCreateScrollHandle(WidgetCore *corePtr, Scrollable *scrollPtr)
 {
-    ScrollHandle h = (ScrollHandle)Tcl_Alloc(sizeof(*h));
+    ScrollHandle h = (ScrollHandle)ckalloc(sizeof(*h));
 
     h->flags = 0;
     h->corePtr = corePtr;
@@ -87,8 +87,8 @@ static int UpdateScrollbar(Tcl_Interp *interp, ScrollHandle h)
     }
 
     arg1[0] = arg2[0] = ' ';
-    Tcl_PrintDouble(interp, (double)s->first / (double)s->total, arg1+1);
-    Tcl_PrintDouble(interp, (double)s->last / (double)s->total, arg2+1);
+    Tcl_PrintDouble(interp, (double)s->first / s->total, arg1+1);
+    Tcl_PrintDouble(interp, (double)s->last / s->total, arg2+1);
     Tcl_DStringInit(&buf);
     Tcl_DStringAppend(&buf, Tcl_GetString(s->scrollCmdObj), TCL_INDEX_NONE);
     Tcl_DStringAppend(&buf, arg1, TCL_INDEX_NONE);
@@ -151,7 +151,7 @@ static void UpdateScrollbarBG(void *clientData)
 /* TtkScrolled --
  *	Update scroll info, schedule scrollbar update.
  */
-void TtkScrolled(ScrollHandle h, Tcl_Size first, Tcl_Size last, Tcl_Size total)
+void TtkScrolled(ScrollHandle h, int first, int last, int total)
 {
     Scrollable *s = h->scrollPtr;
 
@@ -219,19 +219,19 @@ int TtkScrollviewCommand(
     Tcl_Interp *interp, Tcl_Size objc, Tcl_Obj *const objv[], ScrollHandle h)
 {
     Scrollable *s = h->scrollPtr;
-    Tcl_Size newFirst;
+    int newFirst;
 
     TtkUpdateScrollInfo(h);
     newFirst = s->first;
 
     if (objc == 2) {
 	Tcl_Obj *result[2];
-	result[0] = Tcl_NewDoubleObj((double)s->first / (double)s->total);
-	result[1] = Tcl_NewDoubleObj((double)s->last / (double)s->total);
+	result[0] = Tcl_NewDoubleObj((double)s->first / s->total);
+	result[1] = Tcl_NewDoubleObj((double)s->last / s->total);
 	Tcl_SetObjResult(interp, Tcl_NewListObj(2, result));
 	return TCL_OK;
     } else if (objc == 3) {
-	if (Tcl_GetSizeIntFromObj(interp, objv[2], &newFirst) != TCL_OK) {
+	if (Tcl_GetIntFromObj(interp, objv[2], &newFirst) != TCL_OK) {
 	    return TCL_ERROR;
 	}
     } else {
@@ -240,13 +240,13 @@ int TtkScrollviewCommand(
 
 	switch (Tk_GetScrollInfoObj(interp, objc, objv, &fraction, &count)) {
 	    case TK_SCROLL_MOVETO:
-		newFirst = (Tcl_Size) ((fraction * (double)s->total) + 0.5);
+		newFirst = (int) ((fraction * s->total) + 0.5);
 		break;
 	    case TK_SCROLL_UNITS:
 		newFirst = s->first + count;
 		break;
 	    case TK_SCROLL_PAGES: {
-		Tcl_Size perPage = s->last - s->first;	/* @@@ */
+		int perPage = s->last - s->first;	/* @@@ */
 		newFirst = s->first + count * perPage;
 		break;
 	    }
@@ -255,12 +255,12 @@ int TtkScrollviewCommand(
 	}
     }
 
-    TtkScrollTo(h, newFirst, false);
+    TtkScrollTo(h, newFirst, 0);
 
     return TCL_OK;
 }
 
-void TtkScrollTo(ScrollHandle h, Tcl_Size newFirst, bool updateScrollInfo)
+void TtkScrollTo(ScrollHandle h, int newFirst, int updateScrollInfo)
 {
     Scrollable *s = h->scrollPtr;
 
@@ -289,6 +289,6 @@ void TtkFreeScrollHandle(ScrollHandle h)
     if (h->flags & SCROLL_UPDATE_PENDING) {
 	Tcl_CancelIdleCall(UpdateScrollbarBG, h);
     }
-    Tcl_Free(h);
+    ckfree(h);
 }
 

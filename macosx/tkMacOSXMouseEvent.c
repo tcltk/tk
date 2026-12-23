@@ -88,12 +88,12 @@ enum {
     TkWindow *newFocus = NULL;
     int win_x, win_y;
     unsigned int buttonState = 0;
-    bool isTestingEvent = false;
-    bool isMotionEvent = false;
-    bool isOutside = false;
-    bool firstDrag = false;
-    static bool ignoreDrags = false;
-    static bool ignoreUpDown = false;
+    Bool isTestingEvent = NO;
+    Bool isMotionEvent = NO;
+    Bool isOutside = NO;
+    Bool firstDrag = NO;
+    static Bool ignoreDrags = NO;
+    static Bool ignoreUpDown = NO;
     static NSTimeInterval timestamp = 0;
 
 #ifdef TK_MAC_DEBUG_EVENTS
@@ -112,19 +112,19 @@ enum {
     if (![eventWindow isMemberOfClass:[TKWindow class]] &&
 	![eventWindow isMemberOfClass:[TKPanel class]]) {
 	if ([theEvent timestamp] == 0) {
-	    isTestingEvent = true;
+	    isTestingEvent = YES;
 	    eventWindow = [NSApp keyWindow];
 	}
 	if (eventType == NSLeftMouseDragged ||
 	    eventType == NSMouseMoved) {
 	    eventWindow = [NSApp keyWindow];
-	    isMotionEvent = true;
+	    isMotionEvent = YES;
 	}
 	if (!isTestingEvent && !isMotionEvent) {
 	    return theEvent;
 	}
     } else if (!NSPointInRect(location, [contentView bounds])) {
-	isOutside = true;
+	isOutside = YES;
     }
     button = [theEvent buttonNumber] + Button1;
     if ((button & -2) == Button2) {
@@ -139,9 +139,9 @@ enum {
 	buttonState |= Tk_GetButtonMask(button);
 	if (![NSApp tkDragTarget]) {
 	    if (isOutside) {
-		ignoreDrags = true;
+		ignoreDrags = YES;
 	    } else {
-		firstDrag = true;
+		firstDrag = YES;
 	    }
 	}
 	if (ignoreDrags) {
@@ -153,7 +153,7 @@ enum {
 	break;
     case NSRightMouseDragged:
     case NSOtherMouseDragged:
-	isMotionEvent = true;
+	isMotionEvent = YES;
     case NSRightMouseDown:
     case NSOtherMouseDown:
 	buttonState |= Tk_GetButtonMask(button);
@@ -162,6 +162,7 @@ enum {
 	if (![eventWindow isKeyWindow] || isOutside) {
 	    return theEvent;
 	}
+	[NSApp setTkLiveResizeEnded:NO];
 	[NSApp setTkPointerWindow:[NSApp tkEventTarget]];
 	break;
     case NSMouseExited:
@@ -173,13 +174,13 @@ enum {
     case NSLeftMouseUp:
 	[NSApp setTkDragTarget: nil];
 	if ([theEvent clickCount] == 2) {
-	    ignoreUpDown = false;
+	    ignoreUpDown = NO;
 	}
 	if (ignoreUpDown) {
 	    return theEvent;
 	}
 	if (ignoreDrags) {
-	    ignoreDrags = false;
+	    ignoreDrags = NO;
 	    return theEvent;
 	}
 	buttonState &= ~Tk_GetButtonMask(Button1);
@@ -224,14 +225,14 @@ enum {
 	 */
 
 	if ([theEvent timestamp] - timestamp > 1) {
-	    ignoreUpDown = false;
+	    ignoreUpDown = NO;
 	}
 	if ([theEvent clickCount] == 2) {
-	    if (ignoreUpDown == true) {
+	    if (ignoreUpDown == YES) {
 		return theEvent;
 	    } else {
 		timestamp = [theEvent timestamp];
-		ignoreUpDown = true;
+		ignoreUpDown = YES;
 	    }
 	}
 	if (!isTestingEvent) {
@@ -245,7 +246,7 @@ enum {
 		return theEvent;
 	    }
 	    if ([NSApp tkLiveResizeEnded]) {
-		[NSApp setTkLiveResizeEnded:false];
+		[NSApp setTkLiveResizeEnded:NO];
 		return theEvent;
 	    }
 	}
@@ -280,7 +281,7 @@ enum {
 	if (eventWindow && eventWindow != [NSApp keyWindow]) {
 	    return theEvent;
 	}
-	isMotionEvent = true;
+	isMotionEvent = YES;
 	break;
     case NSScrollWheel:
 
@@ -429,6 +430,7 @@ enum {
 	target = Tk_TopCoordsToWindow(tkwin, local.x, local.y, &win_x, &win_y);
     }
 
+
     grabWinPtr = winPtr->dispPtr->grabWinPtr;
 
     /*
@@ -472,7 +474,7 @@ enum {
 	}
 	if (w != (Tk_Window)grabWinPtr) {
 	    /* Force the focus back to the grab window. */
-	    TkpChangeFocus(grabWinPtr, true);
+	    TkpChangeFocus_(grabWinPtr, true);
 	}
     }
 
@@ -567,7 +569,7 @@ enum {
 	static unsigned long scrollCounter = 0;
 	unsigned delta;
 	CGFloat Delta;
-	bool deltaIsPrecise = [theEvent hasPreciseScrollingDeltas];
+	Bool deltaIsPrecise = [theEvent hasPreciseScrollingDeltas];
 	XEvent xEvent = {0};
 	xEvent.xbutton.x = win_x;
 	xEvent.xbutton.y = win_y;

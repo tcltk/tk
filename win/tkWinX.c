@@ -79,23 +79,15 @@ static unsigned long scrollCounter = 0;
 #define UNICODE_NOCHAR 0xFFFF
 #endif
 
-/* Miscellaneous accessibility data and functions. */
-#include <oleacc.h>
-typedef struct TkRootAccessible TkRootAccessible;
-typedef void (*MainThreadFunc)(int num_args, void **args);
-extern TkRootAccessible *GetTkAccessibleForWindow(Tk_Window win);
-extern Tk_Window GetTkWindowForHwnd(HWND hwnd);
-extern void RunOnMainThreadSync(MainThreadFunc func, int num_args, ...);
-extern void HandleWMGetObjectOnMainThread(int num_args, void **args);
-
 /*
  * Declarations of static variables used in this file.
  */
 
 static const char winScreenName[] = ":0"; /* Default name of windows display. */
 static HINSTANCE tkInstance = NULL;	/* Application instance handle. */
-static bool childClassInitialized;	/* Registered child class? */
+static int childClassInitialized;	/* Registered child class? */
 static WNDCLASSW childClass;		/* Window class for child windows. */
+static int tkWinTheme = 0;		/* See TkWinGetPlatformTheme */
 static Tcl_Encoding unicodeEncoding = NULL;
 					/* The UNICODE encoding */
 
@@ -122,7 +114,7 @@ static void		GenerateXEvent(HWND hwnd, UINT message,
 static unsigned int	GetState(UINT message, WPARAM wParam, LPARAM lParam);
 static void		GetTranslatedKey(TkKeyEvent *xkey, UINT type);
 static void		AppendTransChar(TkKeyEvent *xkey, int ch);
-static bool		HandleIMEComposition(HWND hwnd, LPARAM lParam);
+static int		HandleIMEComposition(HWND hwnd, LPARAM lParam);
 
 /*
  *----------------------------------------------------------------------
@@ -259,10 +251,10 @@ TkWinXInit(
 {
     INITCOMMONCONTROLSEX comctl;
 
-    if (childClassInitialized) {
+    if (childClassInitialized != 0) {
 	return;
     }
-    childClassInitialized = true;
+    childClassInitialized = 1;
 
     comctl.dwSize = sizeof(INITCOMMONCONTROLSEX);
     comctl.dwICC = ICC_WIN95_CLASSES;
@@ -324,7 +316,7 @@ TkWinXCleanup(
      */
 
     if (childClassInitialized) {
-	childClassInitialized = false;
+	childClassInitialized = 0;
 	UnregisterClassW(TK_WIN_CHILD_CLASS_NAME, hInstance);
     }
 
@@ -339,6 +331,69 @@ TkWinXCleanup(
 
     TkWinWmCleanup(hInstance);
     TkWinCleanupContainerList();
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkWinGetPlatformTheme --
+ *
+ *	Return the Windows drawing style we should be using.
+ *
+ * Results:
+ *	The return value is one of:
+ *	    TK_THEME_WIN_CLASSIC	95/98/NT or XP in classic mode
+ *	    TK_THEME_WIN_XP		XP not in classic mode
+ *	    TK_THEME_WIN_VISTA	Vista or higher
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkWinGetPlatformTheme(void)
+{
+    if (tkWinTheme == 0) {
+	OSVERSIONINFOW os;
+
+	os.dwOSVersionInfoSize = sizeof(OSVERSIONINFOW);
+	GetVersionExW(&os);
+
+	if (os.dwPlatformId != VER_PLATFORM_WIN32_NT) {
+	    Tcl_Panic("Windows NT is the only supported platform");
+	}
+
+	/*
+	 * Set tkWinTheme to be TK_THEME_WIN_(CLASSIC|XP|VISTA). The
+	 * TK_THEME_WIN_CLASSIC could be set even when running under XP if the
+	 * windows classic theme was selected.
+	 */
+	if (os.dwMajorVersion == 5 && os.dwMinorVersion >= 1) {
+	    HKEY hKey;
+	    LPCWSTR szSubKey = L"Control Panel\\Appearance";
+	    LPCWSTR szCurrent = L"Current";
+	    DWORD dwSize = 200;
+	    WCHAR pBuffer[200];
+
+	    memset(pBuffer, 0, dwSize);
+	    if (RegOpenKeyExW(HKEY_CURRENT_USER, szSubKey, 0L,
+		    KEY_READ, &hKey) != ERROR_SUCCESS) {
+		tkWinTheme = TK_THEME_WIN_XP;
+	    } else {
+		RegQueryValueExW(hKey, szCurrent, NULL, NULL, (LPBYTE) pBuffer, &dwSize);
+		RegCloseKey(hKey);
+		if (wcscmp(pBuffer, L"Windows Standard") == 0) {
+		    tkWinTheme = TK_THEME_WIN_CLASSIC;
+		} else {
+		    tkWinTheme = TK_THEME_WIN_XP;
+		}
+	    }
+	} else if (os.dwMajorVersion > 5) {
+	    tkWinTheme = TK_THEME_WIN_VISTA;
+	} else {
+	    tkWinTheme = TK_THEME_WIN_CLASSIC;
+	}
+    }
+    return tkWinTheme;
 }
 
 /*
@@ -419,9 +474,9 @@ TkWinDisplayChanged(
     screen->root_depth = (int)(GetDeviceCaps(dc, BITSPIXEL) * PTR2INT(screen->ext_data));
 
     if (screen->root_visual != NULL) {
-	Tcl_Free(screen->root_visual);
+	ckfree(screen->root_visual);
     }
-    screen->root_visual = (Visual *)Tcl_Alloc(sizeof(Visual));
+    screen->root_visual = (Visual *)ckalloc(sizeof(Visual));
     screen->root_visual->visualid = 0;
     if (GetDeviceCaps(dc, RASTERCAPS) & RC_PALETTE) {
 	DefaultVisualOfScreen(screen)->map_entries = GetDeviceCaps(dc, SIZEPALETTE);
@@ -500,7 +555,7 @@ TkpOpenDisplay(
     display = XkbOpenDisplay(display_name, NULL, NULL, NULL, NULL, NULL);
     TkWinDisplayChanged(display);
 
-    tsdPtr->winDisplay =(TkDisplay *)Tcl_Alloc(sizeof(TkDisplay));
+    tsdPtr->winDisplay =(TkDisplay *)ckalloc(sizeof(TkDisplay));
     memset(tsdPtr->winDisplay, 0, sizeof(TkDisplay));
     tsdPtr->winDisplay->display = display;
     tsdPtr->updatingClipboard = FALSE;
@@ -522,9 +577,9 @@ XkbOpenDisplay(
 	int *minor_rtrn,
 	int *reason)
 {
-    _XPrivDisplay display = (_XPrivDisplay)Tcl_Alloc(sizeof(Display));
-    Screen *screen = (Screen *)Tcl_Alloc(sizeof(Screen));
-    TkWinDrawable *twdPtr = (TkWinDrawable *)Tcl_Alloc(sizeof(TkWinDrawable));
+    _XPrivDisplay display = (_XPrivDisplay)ckalloc(sizeof(Display));
+    Screen *screen = (Screen *)ckalloc(sizeof(Screen));
+    TkWinDrawable *twdPtr = (TkWinDrawable *)ckalloc(sizeof(TkWinDrawable));
 
     memset(screen, 0, sizeof(Screen));
     memset(display, 0, sizeof(Display));
@@ -547,7 +602,7 @@ XkbOpenDisplay(
     screen->root = (Window)twdPtr;
     screen->display = (Display *)display;
 
-    display->display_name = (char  *)Tcl_Alloc(strlen(name) + 1);
+    display->display_name = (char  *)ckalloc(strlen(name) + 1);
     strcpy(display->display_name, name);
 
     display->nscreens = 1;
@@ -596,21 +651,21 @@ TkpCloseDisplay(
     tsdPtr->winDisplay = NULL;
 
     if (display->display_name != NULL) {
-	Tcl_Free(display->display_name);
+	ckfree(display->display_name);
     }
     if (ScreenOfDisplay(display, 0) != NULL) {
 	if (DefaultVisualOfScreen(ScreenOfDisplay(display, 0)) != NULL) {
-	    Tcl_Free(DefaultVisualOfScreen(ScreenOfDisplay(display, 0)));
+	    ckfree(DefaultVisualOfScreen(ScreenOfDisplay(display, 0)));
 	}
 	if (RootWindowOfScreen(ScreenOfDisplay(display, 0)) != None) {
-	    Tcl_Free((void *)RootWindowOfScreen(ScreenOfDisplay(display, 0)));
+	    ckfree((void *)RootWindowOfScreen(ScreenOfDisplay(display, 0)));
 	}
 	if (DefaultColormapOfScreen(ScreenOfDisplay(display, 0)) != None) {
 	    XFreeColormap(display, DefaultColormapOfScreen(ScreenOfDisplay(display, 0)));
 	}
-	Tcl_Free(ScreenOfDisplay(display, 0));
+	ckfree(ScreenOfDisplay(display, 0));
     }
-    Tcl_Free(display);
+    ckfree(display);
 }
 
 /*
@@ -701,7 +756,7 @@ TkWinChildProc(
     switch (message) {
     case WM_IME_COMPOSITION:
 	result = 0;
-	if (!HandleIMEComposition(hwnd, lParam)) {
+	if (HandleIMEComposition(hwnd, lParam) == 0) {
 	    result = DefWindowProcW(hwnd, message, wParam, lParam);
 	}
 	break;
@@ -754,16 +809,6 @@ TkWinChildProc(
 	    } else {
 		result = 1;
 	    }
-	}
-	break;
-
-     /* Handle MSAA queries. */
-    case WM_GETOBJECT:
-	if ((LONG)lParam == OBJID_CLIENT) {
-	    LRESULT resultOnMainThread = 0;
-	    MainThreadFunc func = (MainThreadFunc)HandleWMGetObjectOnMainThread;
-	    RunOnMainThreadSync(func, 4, hwnd, (void *)wParam, (void *)lParam, &resultOnMainThread);
-	    return resultOnMainThread;
 	}
 	break;
 
@@ -1060,7 +1105,7 @@ GenerateXEvent(
 	event.x.type = SelectionClear;
 	event.x.xselectionclear.selection =
 		Tk_InternAtom((Tk_Window)winPtr, "CLIPBOARD");
-	event.x.xselectionclear.time = TkGetMS();
+	event.x.xselectionclear.time = TkpGetMS();
 	break;
 
     case WM_MOUSEWHEEL:
@@ -1488,13 +1533,11 @@ TkWinGetUnicodeEncoding(void)
  *	"?".
  *
  *	This function correctly processes the composition data and sends the
- *	UNICODE values of the composed characters to TK's event queue. Surrogate
- *	pairs are combined, so characters outside the BMP (such as the emoji
- *	inserted by the Windows emoji picker) are delivered as one character.
+ *	UNICODE values of the composed characters to TK's event queue.
  *
  * Results:
- *	If this function has processed the composition data, returns true.
- *	Otherwise returns false.
+ *	If this function has processed the composition data, returns 1.
+ *	Otherwise returns 0.
  *
  * Side effects:
  *	Key events are put into the TK event queue.
@@ -1502,31 +1545,32 @@ TkWinGetUnicodeEncoding(void)
  *----------------------------------------------------------------------
  */
 
-static bool
+static int
 HandleIMEComposition(
     HWND hwnd,			/* Window receiving the message. */
     LPARAM lParam)		/* Flags for the WM_IME_COMPOSITION message */
 {
     HIMC hIMC;
     int n;
+    int high = 0;
 
     if ((lParam & GCS_RESULTSTR) == 0) {
 	/*
 	 * Composition is not finished yet.
 	 */
 
-	return false;
+	return 0;
     }
 
     hIMC = ImmGetContext(hwnd);
     if (!hIMC) {
-	return false;
+	return 0;
     }
 
     n = ImmGetCompositionStringW(hIMC, GCS_RESULTSTR, NULL, 0);
 
     if (n > 0) {
-	WCHAR *buff = (WCHAR *)Tcl_Alloc(n);
+	WCHAR *buff = (WCHAR *)ckalloc(n);
 	TkWindow *winPtr;
 	XEvent event;
 	int i;
@@ -1557,33 +1601,22 @@ HandleIMEComposition(
 	event.xkey.time = TkpGetEventTime();
 	event.xkey.same_screen = True;
 
-	for (i=0; i<n; i++) {
-	    unsigned int ch = buff[i];
-
-	    /*
-	     * Characters outside the BMP, which includes most emoji (the
-	     * Windows emoji picker delivers its text this way), arrive as a
-	     * UTF-16 surrogate pair. Combine the pair into a single code point.
-	     * A surrogate without its partner is not a character: skip it, but
-	     * keep going so the rest of the string is not lost.
-	     */
-
-	    if ((ch & 0xFC00) == 0xD800) {
-		if ((i + 1 < n) && ((buff[i + 1] & 0xFC00) == 0xDC00)) {
-		    ch = 0x10000 + ((ch & 0x3FF) << 10) + (buff[++i] & 0x3FF);
-		} else {
-		    continue;
-		}
-	    } else if ((ch & 0xFC00) == 0xDC00) {
-		continue;
-	    }
-
+	for (i=0; i<n; ) {
 	    /*
 	     * Simulate a pair of KeyPress and KeyRelease events for each
 	     * UNICODE character in the composition.
 	     */
 
-	    event.xkey.keycode = ch;
+	    event.xkey.keycode = buff[i++];
+
+	    if ((event.xkey.keycode & 0xfc00) == 0xd800) {
+		high = ((event.xkey.keycode & 0x3ff) << 10) + 0x10000;
+		break;
+	    } else if (high && (event.xkey.keycode & 0xfc00) == 0xdc00) {
+		event.xkey.keycode &= 0x3ff;
+		event.xkey.keycode += high;
+		high = 0;
+	    }
 	    event.type = KeyPress;
 	    Tk_QueueWindowEvent(&event, TCL_QUEUE_TAIL);
 
@@ -1591,10 +1624,10 @@ HandleIMEComposition(
 	    Tk_QueueWindowEvent(&event, TCL_QUEUE_TAIL);
 	}
 
-	Tcl_Free(buff);
+	ckfree(buff);
     }
     ImmReleaseContext(hwnd, hIMC);
-    return true;
+    return 1;
 }
 
 /*
@@ -1682,7 +1715,7 @@ TkWinResendEvent(
 /*
  *----------------------------------------------------------------------
  *
- * TkGetMS --
+ * TkpGetMS --
  *
  *	Return a relative time in milliseconds. It doesn't matter when the
  *	epoch was.
@@ -1697,7 +1730,7 @@ TkWinResendEvent(
  */
 
 unsigned long
-TkGetMS(void)
+TkpGetMS(void)
 {
     return GetTickCount();
 }
@@ -1708,7 +1741,7 @@ TkGetMS(void)
  * TkpGetEventTime --
  *
  *	The time of the message which is currently being processed, in the
- *	same units as TkGetMS(). It is earlier than the current time if the
+ *	same units as TkpGetMS(). It is earlier than the current time if the
  *	message waited in the queue while a script was running. [Bug 1954237]
  *
  * Results:
@@ -1871,7 +1904,7 @@ Tk_SetCaretPos(
  */
 
 long long
-Tk_GetUserInactiveTime(
+TkGetUserInactiveTime(
      TCL_UNUSED(Display *))
 {
     LASTINPUTINFO li;
