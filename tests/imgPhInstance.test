@@ -234,8 +234,9 @@ test imgPhInstance-5.1 "scrolled canvas draws the photo from interior offsets" \
 
 # 7.* -- -gamma and -palette options of the photo instance
 
+# XCopyArea not implemented on Wayland
 test imgPhInstance-7.1 "-gamma is applied" \
-	-constraints pixelProbe -setup {
+	-constraints {pixelProbe notWayland} -setup {
     image create photo photo.gamma -width 20 -height 20 -gamma 2
     photo.gamma put #ffa500 -to 0 0 20 20
 } -body {
@@ -248,8 +249,9 @@ test imgPhInstance-7.1 "-gamma is applied" \
     image delete photo.gamma
     update
 } -result 1
+# XCopyArea not implemented on Wayland
 test imgPhInstance-7.2 "-palette is applied" \
-	-constraints pixelProbe -setup {
+	-constraints {pixelProbe notWayland} -setup {
     image create photo photo.palette -width 20 -height 20 -palette 2
     photo.palette put #808080 -to 0 0 20 20
 } -body {
@@ -290,7 +292,7 @@ test imgPhInstance-6.1 "alpha set with transparency set -alpha is blended" \
 } -result 1
 
 test imgPhInstance-7.3 "-palette 2 draws black and white pixels in place, Bug 481255" \
-	-constraints {pixelProbe notAqua} -body {
+	-constraints {pixelProbe notAqua notWayland} -body {
     set result {}
     foreach width {1 10 16 17 33 40} {
 	image create photo photo.palette -width $width -height 3 -palette 2
@@ -320,6 +322,37 @@ test imgPhInstance-7.3 "-palette 2 draws black and white pixels in place, Bug 48
     .c delete all
     catch {image delete photo.palette}
     unset -nocomplain result width x y color
+    update
+} -result {}
+
+# 8.* -- the pixels are drawn as they are
+
+test imgPhInstance-8.1 "pixels are not smoothed on a scaled display" \
+	-constraints pixelProbe -setup {
+    image create photo photo.checker -width 20 -height 20
+    for {set y 0} {$y < 20} {incr y} {
+	for {set x 0} {$x < 20} {incr x} {
+	    photo.checker put [expr {($x + $y) % 2 ? "#ffffff" : "#000000"}] \
+		    -to $x $y
+	}
+    }
+} -body {
+    .c create image 10 10 -anchor nw -image photo.checker
+    update
+    set result {}
+    for {set y 14} {$y < 18} {incr y} {
+	for {set x 14} {$x < 18} {incr x} {
+	    set color [expr {($x + $y) % 2 ? "#ffffff" : "#000000"}]
+	    if {[testpixel .c $x $y] ne $color} {
+		lappend result $x,$y
+	    }
+	}
+    }
+    set result
+} -cleanup {
+    .c delete all
+    image delete photo.checker
+    unset -nocomplain result x y color
     update
 } -result {}
 

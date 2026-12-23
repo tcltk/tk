@@ -294,7 +294,7 @@ proc ::tk::MessageBox {args} {
 	wm transient $w $data(-parent)
     }
 
-    if {$windowingsystem eq "x11"} {
+ 	if {$windowingsystem eq "x11"} {
 	wm attributes $w -type dialog
     }
 
