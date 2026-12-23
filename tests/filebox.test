@@ -23,7 +23,7 @@ source [file join [tcltest::configure -testdir] main.tcl]
 resetWindows
 
 # Import utility procs for specific functional areas
-testutils import dialog
+testutils import child dialog
 
 set tk_strictMotif_old $tk_strictMotif
 
@@ -603,10 +603,92 @@ rename IconListClick {}
 unset clickTime
 
 #
+# tk_useNativeDialogs chooses between the dialogs the desktop provides
+# through the XDG desktop portal and those implemented in Tk.  The portal
+# is faked and the dialogs are stubs in a child interpreter: a test must
+# not open the desktop's dialogs, and most machines running these tests
+# have no portal to open them with.
+#
+
+proc PortalChild {name} {
+    childTkInterp $name
+    $name eval {
+	proc ::tk::portal::Available {interface {minVersion 1}} {return 1}
+	proc ::tk::portal::FileDialog {type args} {return portal}
+	proc ::tk::portal::ChooseDirectory {args} {return portal}
+	namespace eval ::tk::dialog::file {}
+	proc ::tk::dialog::file:: {type args} {return tk}
+	namespace eval ::tk::dialog::file::chooseDir {}
+	proc ::tk::dialog::file::chooseDir:: {args} {return tk}
+	namespace eval ::tk {}
+	proc ::tk::MotifFDialog {type args} {return motif}
+    }
+}
+
+test filebox-9.1 {tk_useNativeDialogs: the desktop's dialogs by default} -constraints {
+	unix notAqua
+} -setup {
+    PortalChild kid
+} -body {
+    kid eval {
+	list [set ::tk_useNativeDialogs] [tk_getOpenFile] [tk_getSaveFile] \
+		[tk_chooseDirectory]
+    }
+} -cleanup {
+    interp delete kid
+} -result {1 portal portal portal}
+
+test filebox-9.2 {tk_useNativeDialogs: zero keeps the dialogs of Tk} -constraints {
+	unix notAqua
+} -setup {
+    PortalChild kid
+} -body {
+    kid eval {
+	set ::tk_useNativeDialogs 0
+	list [tk_getOpenFile] [tk_getSaveFile] [tk_chooseDirectory]
+    }
+} -cleanup {
+    interp delete kid
+} -result {tk tk tk}
+
+test filebox-9.3 {tk_useNativeDialogs: tested before tk_strictMotif} -constraints {
+	unix notAqua
+} -setup {
+    PortalChild kid
+} -body {
+    # The desktop's dialogs are the ones the other platforms show whatever
+    # tk_strictMotif says, where they can be shown at all.
+    kid eval {
+	set ::tk_strictMotif 1
+	list [tk_getOpenFile] [tk_getSaveFile] [tk_chooseDirectory]
+    }
+} -cleanup {
+    interp delete kid
+} -result {portal portal portal}
+
+test filebox-9.4 {tk_useNativeDialogs: zero leaves tk_strictMotif the choice} -constraints {
+	unix notAqua
+} -setup {
+    PortalChild kid
+} -body {
+    # Among the dialogs of Tk itself, and there is no Motif directory
+    # chooser.
+    kid eval {
+	set ::tk_useNativeDialogs 0
+	set ::tk_strictMotif 1
+	list [tk_getOpenFile] [tk_getSaveFile] [tk_chooseDirectory]
+    }
+} -cleanup {
+    interp delete kid
+} -result {motif motif tk}
+
+rename PortalChild {}
+
+#
 # TESTFILE CLEANUP
 #
 
 set tk_strictMotif $tk_strictMotif_old
 removeFile filebox.tmp
-testutils forget dialog
+testutils forget child dialog
 cleanupTests

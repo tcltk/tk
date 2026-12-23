@@ -37,17 +37,6 @@ static char tkLibPath[PATH_MAX + 1] = "";
 static char scriptPath[PATH_MAX + 1] = "";
 
 /*
- * The first Tcl interpreter created when initializing the NSApplication is
- * saved as the attribute _eventInterp and used in a few places by Tk apps.
- * For instance, it is used by the default "File -> Run Widget Demo" menu item
- * to look up the path to the demo script, and to look up the definitions of
- * the "::tk::mac::OnShow" and "::tk::mac::OnHide" procedures.
- */
-
-static NSWindow *firstRootNSWindow = NULL;
-static void showRootWindow(void *clientData);
-
-/*
  * This is the delete proc for the interpreter saved as _eventInterp, which
  * can be deleted by a Tcl script after loading the Tk package.
  */
@@ -59,31 +48,22 @@ static void InterpDeleteProc(
     (void) interp;
 
     /*
-     * It is possible for the interpreter to be deleted before its root window
-     * has been ordered front.  Deleting the interpreter will destroy the
-     * window, and cause the idle task which orders it front to crash.  So we
-     * cancel that idle task, if it has not run yet.
-     */
-
-    Tcl_CancelIdleCall(showRootWindow, firstRootNSWindow);
-    firstRootNSWindow = NULL;
-
-    /*
      * To avoid use-after-free crashes, we set the _eventInterp attribute to
      * NULL when the interpreter it points to is deleted.  This will disable
      * the features which use that interpreter.
      */
 
-     [NSApp _clearEventInterp];
+    [NSApp _clearEventInterp];
 }
 
 /*
  * Forward declarations...
  */
 
-static Tcl_ObjCmdProc TkMacOSXGetAppPathObjCmd;
-static Tcl_ObjCmdProc TkMacOSVersionObjCmd;
-
+static Tcl_ObjCmdProc2 TkMacOSXGetAppPathObjCmd;
+static Tcl_ObjCmdProc2 TkMacOSVersionObjCmd;
+static Tcl_ObjCmdProc2 TkMacOSXGetInfoAsJSONObjCmd;
+
 #pragma mark TKApplication(TKInit)
 
 @implementation TKApplication
@@ -92,6 +72,7 @@ static Tcl_ObjCmdProc TkMacOSVersionObjCmd;
 @synthesize tkLiveResizeEnded = _tkLiveResizeEnded;
 @synthesize tkWillExit = _tkWillExit;
 @synthesize tkPointerWindow = _tkPointerWindow;
+@synthesize eventInterp = _eventInterp;
 
 - (void) setTkPointerWindow: (TkWindow *)winPtr
 {
@@ -483,7 +464,7 @@ TCL_NORETURN void TkpExitProc(
      */
 
     Tcl_Finalize();
-    if (doCleanup == YES) {
+    if (doCleanup) {
 	[(TKApplication *)NSApp superTerminate:nil]; /* Should not return. */
     }
     exit((int)PTR2INT(clientdata)); /* Convince the compiler that we don't return. */
@@ -520,32 +501,6 @@ InstallSignalHandler(
     if (sigaction(sig, NULL, &action) == 0 && action.sa_handler == SIG_DFL) {
 	signal(sig, TkMacOSXSignalHandler);
     }
-}
-
-/*
- * This static function is run as an idle task to order the root window front.
- * This is only done if the window is in the normal state.  This avoids
- * flashing the root window on the screen if it was withdrawn immediately after
- * loading Tk.
- */
-
-static void showRootWindow(void *clientData) {
-    NSWindow *root = (NSWindow *) clientData;
-    TkWindow *winPtr;
-
-    /*
-     * The root window may have been destroyed before this idle handler runs,
-     * e.g. by [after 0 {destroy .}].
-     */
-
-    if (![NSApp tkWillExit] && (winPtr = TkMacOSXGetTkWindow(root))) {
-	WmInfo *wmPtr = winPtr->wmInfoPtr;
-	if (wmPtr->hints.initial_state == NormalState) {
-	    [root makeKeyAndOrderFront:NSApp];
-	}
-	[NSApp activateIgnoringOtherApps: YES];
-    }
-    [root release];
 }
 
 int
@@ -714,32 +669,8 @@ TkpInit(
 
 	TkMacOSXServices_Init(interp);
 	TkMacOSXNSImage_Init(interp);
-
-	/*
-	 * The root window has been created and mapped, but XMapWindow deferred its
-	 * call to makeKeyAndOrderFront because the first call to XMapWindow
-	 * occurs too early in the initialization process for that.  Process idle
-	 * tasks now, so the root window is configured.
-	 */
-
-	while(Tcl_DoOneEvent(TCL_IDLE_EVENTS)) {};
-
-	for (NSWindow *window in [NSApp windows]) {
-	    TkWindow *winPtr = TkMacOSXGetTkWindow(window);
-	    if (winPtr && Tk_IsMapped(winPtr)) {
-
-		/*
-		 * Ordering the root window front in an idle task allows
-		 * checking whether it was immediately withdrawn, and
-		 * therefore does not need to be placed on the screen.
-		 */
-
-		[window retain];
-		Tcl_DoWhenIdle(showRootWindow, window);
-		firstRootNSWindow = window;
-		break;
-	    }
-	}
+	TkMacOSXAccessibility_Init(interp);
+	Icu_Init(interp);
 
 # if defined(USE_CUSTOM_EXIT_PROC)
 
@@ -770,15 +701,17 @@ TkpInit(
 	Tcl_SetVar2(interp, "auto_path", NULL, scriptPath,
 		TCL_GLOBAL_ONLY|TCL_LIST_ELEMENT|TCL_APPEND_VALUE);
     }
-    Tcl_CreateObjCommand(interp, "nsimage",
+    Tcl_CreateObjCommand2(interp, "nsimage",
 	    TkMacOSXNSImageObjCmd, NULL, NULL);
-    Tcl_CreateObjCommand(interp, "::tk::mac::standardAboutPanel",
+    Tcl_CreateObjCommand2(interp, "::tk::mac::standardAboutPanel",
 	    TkMacOSXStandardAboutPanelObjCmd, NULL, NULL);
-    Tcl_CreateObjCommand(interp, "::tk::mac::iconBitmap",
+    Tcl_CreateObjCommand2(interp, "::tk::mac::iconBitmap",
 	    TkMacOSXIconBitmapObjCmd, NULL, NULL);
-    Tcl_CreateObjCommand(interp, "::tk::mac::GetAppPath",
+    Tcl_CreateObjCommand2(interp, "::tk::mac::GetAppPath",
 	    TkMacOSXGetAppPathObjCmd, NULL, NULL);
-    Tcl_CreateObjCommand(interp, "::tk::mac::macOSVersion",
+    Tcl_CreateObjCommand2(interp, "::tk::mac::GetInfoAsJSON",
+	    TkMacOSXGetInfoAsJSONObjCmd, NULL, NULL);
+    Tcl_CreateObjCommand2(interp, "::tk::mac::macOSVersion",
 	    TkMacOSVersionObjCmd, NULL, NULL);
     MacSystrayInit(interp);
     MacPrint_Init(interp);
@@ -806,7 +739,7 @@ static int
 TkMacOSXGetAppPathObjCmd(
     TCL_UNUSED(void *), /* clientData */
     Tcl_Interp *interp,
-    int objc,
+    Tcl_Size objc,
     Tcl_Obj *const objv[])
 {
     if (objc != 1) {
@@ -894,7 +827,7 @@ static int
 TkMacOSVersionObjCmd(
     TCL_UNUSED(void *), /* clientData */
     Tcl_Interp *interp,
-    int objc,
+    Tcl_Size objc,
     Tcl_Obj *const objv[])
 {
     static char version[16] = "";
@@ -907,6 +840,58 @@ TkMacOSVersionObjCmd(
     }
     Tcl_SetResult(interp, version, NULL);
     return TCL_OK;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkMacOSXGetInfoAsJSONObjCmd --
+ *
+ *	Returns the contents of the Info.plist file in the application
+ *      bundle as a JSON-encoded Tcl string.
+ *
+ * Results:
+ *	Returns the JSON encoding of the Info.plist file..
+ *
+ * Side effects:
+ *	None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static int
+TkMacOSXGetInfoAsJSONObjCmd(
+    TCL_UNUSED(void *), /* clientData */
+    Tcl_Interp *interp,
+    Tcl_Size objc,
+    Tcl_Obj *const objv[])
+{
+    static char *bytes = NULL;
+
+    if (objc != 1) {
+	Tcl_WrongNumArgs(interp, 1, objv, NULL);
+	return TCL_ERROR;
+    }
+
+    if (bytes == NULL) {
+	NSJSONWritingOptions opt = NSJSONWritingPrettyPrinted;
+	NSDictionary<NSString *, id> *infoDict = [[NSBundle mainBundle]
+						     infoDictionary];
+	NSData *infoAsJSON = [NSJSONSerialization
+				 dataWithJSONObject: infoDict
+					    options:opt
+					      error:nil];
+	if (infoAsJSON.length) {
+	    int buffer_size = (int) infoAsJSON.length + 1;
+	    bytes = (char *)malloc(buffer_size);
+	    strlcpy(bytes, (char *)infoAsJSON.bytes, buffer_size);
+	}
+    }
+    if (bytes) {
+	Tcl_SetObjResult(interp, Tcl_NewStringObj(bytes, TCL_INDEX_NONE));
+	return TCL_OK;
+    }
+    return TCL_ERROR;
 }
 
 /*

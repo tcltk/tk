@@ -139,8 +139,6 @@ TK_VFS_ROOT		= libtk.vfs
 TK_STUB_LIB_FILE	= @TK_STUB_LIB_FILE@
 TK_LIB_FILE		= @TK_LIB_FILE@
 TK_DLL_FILE		= @TK_DLL_FILE@
-TK_DLL_FILE_TCL8	= @TK_DLL_FILE_TCL8@
-TK_DLL_FILE_TCL9	= @TK_DLL_FILE_TCL9@
 TEST_DLL_FILE		= tktest$(VER)${DLLSUFFIX}
 TEST_LIB_FILE		= @LIBPREFIX@tktest$(VER)${DLLSUFFIX}${LIBSUFFIX}
 
@@ -292,6 +290,7 @@ XLIB_OBJS = \
 	xutil.$(OBJEXT)
 
 TK_OBJS = \
+	tkWinAccessibility.$(OBJEXT) \
 	tkConsole.$(OBJEXT) \
 	tkUnixMenubu.$(OBJEXT) \
 	tkUnixScale.$(OBJEXT) \
@@ -301,6 +300,7 @@ TK_OBJS = \
 	tkWinButton.$(OBJEXT) \
 	tkWinClipboard.$(OBJEXT) \
 	tkWinColor.$(OBJEXT) \
+	tkWinColorEmoji.$(OBJEXT) \
 	tkWinConfig.$(OBJEXT) \
 	tkWinCursor.$(OBJEXT) \
 	tkWinDialog.$(OBJEXT) \
@@ -324,7 +324,13 @@ TK_OBJS = \
 	tkWinWm.$(OBJEXT) \
 	tkWinX.$(OBJEXT) \
 	stubs.$(OBJEXT) \
+	dictionaries.$(OBJEXT) \
+	khmer.$(OBJEXT) \
+	lao.$(OBJEXT) \
+	thai.$(OBJEXT) \
+	mojibake.$(OBJEXT) \
 	tk3d.$(OBJEXT) \
+	tkAccessibility.$(OBJEXT) \
 	tkArgv.$(OBJEXT) \
 	tkAtom.$(OBJEXT) \
 	tkBind.$(OBJEXT) \
@@ -393,6 +399,7 @@ TK_OBJS = \
 	tkText.$(OBJEXT) \
 	tkTextBTree.$(OBJEXT) \
 	tkTextDisp.$(OBJEXT) \
+	tkTextGrapheme.$(OBJEXT) \
 	tkTextImage.$(OBJEXT) \
 	tkTextIndex.$(OBJEXT) \
 	tkTextMark.$(OBJEXT) \
@@ -409,7 +416,7 @@ TK_OBJS = \
 TTK_OBJS = \
 	ttkWinMonitor.$(OBJEXT) \
 	ttkWinTheme.$(OBJEXT) \
-	ttkWinXPTheme.$(OBJEXT) \
+	ttkWinVistaTheme.$(OBJEXT) \
 	ttkBlink.$(OBJEXT) \
 	ttkButton.$(OBJEXT) \
 	ttkCache.$(OBJEXT) \
@@ -424,6 +431,7 @@ TTK_OBJS = \
 	ttkLabel.$(OBJEXT) \
 	ttkLayout.$(OBJEXT) \
 	ttkManager.$(OBJEXT) \
+	ttkNodeCache.$(OBJEXT) \
 	ttkNotebook.$(OBJEXT) \
 	ttkPanedwindow.$(OBJEXT) \
 	ttkProgress.$(OBJEXT) \
@@ -435,6 +443,7 @@ TTK_OBJS = \
 	ttkState.$(OBJEXT) \
 	ttkTagSet.$(OBJEXT) \
 	ttkTheme.$(OBJEXT) \
+	ttkToggleswitch.$(OBJEXT) \
 	ttkTrace.$(OBJEXT) \
 	ttkTrack.$(OBJEXT) \
 	ttkTreeview.$(OBJEXT) \
@@ -548,7 +557,7 @@ install-binaries: binaries
 	    echo "	|| ([info exists ::argv] && (\"-display\" in \$$::argv)))} {";\
 	    echo "    package ifneeded tk $(VERSION)$(PATCH_LEVEL) [list load [file normalize [file join \$$dir .. .. bin cygtcl9tk$(VERSION).dll]]]";\
 	    echo "} else {";\
-	    echo "    package ifneeded tk $(VERSION)$(PATCH_LEVEL) [list load [file normalize [file join \$$dir .. .. bin $(TK_DLL_FILE_TCL9)]]]";\
+	    echo "    package ifneeded tk $(VERSION)$(PATCH_LEVEL) [list load [file normalize [file join \$$dir .. .. bin $(TK_DLL_FILE)]]]";\
 	    echo "}";\
 	    echo "package ifneeded Tk $(VERSION)$(PATCH_LEVEL) [list package require -exact tk $(VERSION)$(PATCH_LEVEL)]";\
 	    ) > $(PKG_INDEX);\
@@ -697,7 +706,6 @@ $(WISH): $(WISH_OBJS) @LIBRARIES@ $(TK_STUB_LIB_FILE) wish.$(RES) ${TK_ZIP_FILE}
 	$(CC) $(CFLAGS) $(WISH_OBJS) $(TK_LIB_FILE) \
 	$(TK_STUB_LIB_FILE) $(TCL_LIB_FILE) $(LIBS) \
 	wish.$(RES) $(CC_EXENAME) $(LDFLAGS_WINDOW)
-	@VC_MANIFEST_EMBED_EXE@
 	@if test "${ZIPFS_BUILD}" = "2" ; then \
 		cat ${TK_ZIP_FILE} >> ${WISH}; \
 	fi
@@ -708,7 +716,6 @@ $(TKTEST): testMain.$(OBJEXT) $(TEST_DLL_FILE) @LIBRARIES@ $(TK_STUB_LIB_FILE) w
 	$(CC) $(CFLAGS) testMain.$(OBJEXT) $(TEST_LIB_FILE) $(TK_LIB_FILE) \
 	$(TK_STUB_LIB_FILE) $(TCL_LIB_FILE) $(LIBS) \
 	wish.$(RES) $(CC_EXENAME) $(LDFLAGS_WINDOW)
-	@VC_MANIFEST_EMBED_EXE@
 
 ${TEST_DLL_FILE}: ${TKTEST_OBJS} ${TK_STUB_LIB_FILE}
 	@MAKE_DLL@ ${TKTEST_OBJS} $(TK_STUB_LIB_FILE) $(SHLIB_LD_LIBS)
@@ -731,9 +738,15 @@ cat32.${OBJEXT}: $(TCL_SRC_DIR)/win/cat.c
 $(CAT32): cat32.${OBJEXT}
 	$(CC) $(CFLAGS) cat32.$(OBJEXT) $(CC_EXENAME) $(LIBS) $(LDFLAGS_CONSOLE)
 
+# The files and directories of the library, so that the zip file is rebuilt
+# when any of them changes, or a file is added or removed. ROOT_DIR, not
+# TOP_DIR: the latter can contain a drive letter.
+TK_LIBRARY_FILES = $(wildcard $(ROOT_DIR)/library/* $(ROOT_DIR)/library/*/* \
+	$(ROOT_DIR)/library/*/*/*)
+
 tkzipfile: ${TK_ZIP_FILE}
 
-${TK_ZIP_FILE}:  ${ZIP_INSTALL_OBJS}
+${TK_ZIP_FILE}:  ${ZIP_INSTALL_OBJS} ${TK_LIBRARY_FILES}
 	@$(RMDIR) ${TK_VFS_ROOT}
 	@mkdir -p ${TK_VFS_PATH}
 	@echo "creating ${TK_VFS_PATH} (prepare compression)"
@@ -775,7 +788,6 @@ ${TK_STUB_LIB_FILE}: ${STUB_OBJS}
 ${TK_DLL_FILE}: ${TK_OBJS} $(TK_RES) ${TK_ZIP_FILE}
 	@$(RM) ${TK_DLL_FILE}
 	@MAKE_DLL@ ${TK_OBJS} $(TK_RES) $(SHLIB_LD_LIBS)
-	@VC_MANIFEST_EMBED_DLL@
 	@if test "${ZIPFS_BUILD}" = "1" ; then \
 		cat ${TK_ZIP_FILE} >> ${TK_DLL_FILE}; \
 	fi

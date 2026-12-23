@@ -43,7 +43,7 @@ proc getTroughSize {w} {
 	    return [expr {[winfo width $w] - 2*[testmetrics cxhscroll $w]}]
 	}
     } else {
-	if {[tk windowingsystem] eq "x11"} {
+	if {[tk windowingsystem] in {x11 wayland}} {
 	    # Calculations here assume that the arrow area is a square.
 	    if [string match v* [$w cget -orient]] {
 		return [expr {[winfo height $w] \
@@ -125,8 +125,7 @@ foreach test {
     {-cursor arrow arrow badValue {bad cursor spec "badValue"}}
     {-highlightbackground #112233 #112233 ugly {unknown color name "ugly"}}
     {-highlightcolor #123456 #123456 bogus {unknown color name "bogus"}}
-    {-highlightthickness 6 6 bogus {expected screen distance but got "bogus"}}
-    {-highlightthickness -2 0 {} {}}
+    {-highlightthickness 6 6 -2 {expected screen distance but got "-2"}}
     {-jump true 1 silly {expected boolean value but got "silly"}}
     {-orient horizontal horizontal badValue
 	    {bad orientation "badValue": must be vertical or horizontal}}
@@ -367,7 +366,7 @@ test scrollbar-3.42 {ScrollbarWidgetCmd procedure, "fraction" option} -setup {
 	# Only Windows has [testmetrics]
 	place configure .t.s -width [expr {2*[testmetrics cxhscroll .t.s]+1}]
     } else {
-	if {[tk windowingsystem] eq "x11"} {
+	if {[tk windowingsystem] in {x11 wayland}} {
 	    place configure .t.s -width [expr {[winfo height .t.s] - 2*([.t.s cget -highlightthickness] + [.t.s cget -bd] + 1)}]
 	} else {
 	    # macOS aqua

@@ -34,21 +34,22 @@ resetWindows
 #
 # LOCAL UTILITY PROCS
 #
+
 # [raise] and [lower] may return before the window manager has completed the
 # operation. The raiseDelay procedure idles for a while to give the operation
 # a chance to complete.
 #
-
-if {[tk windowingsystem] eq "x11"} {
+if {[tk windowingsystem] eq "aqua"} {
+    proc raiseDelay {} {
+	after 100
+    }
+} else {
     proc raiseDelay {} {
 	after 300
 	update idletasks
 	update
     }
-} else {
-    proc raiseDelay {} {
-    }
-}
+ }
 
 # Zooming, iconifying and deiconifying a window are done by the window manager
 # asynchronously, sometimes in several steps.  waitForWm processes events until
@@ -196,7 +197,6 @@ test wm-1.5 {Tk_WmObjCmd procedure, miscellaneous errors} -body {
     destroy .b
 } -result {window ".b" isn't a top-level window}
 
-
 ### wm aspect ###
 test wm-aspect-1.1 {usage} -returnCodes error -body {
     wm aspect
@@ -250,25 +250,78 @@ test wm-aspect-2.1 {setting and reading values} -setup {
 test wm-attributes-1.1 {usage} -returnCodes error -body {
     wm attributes
 } -result {wrong # args: should be "wm option window ?arg ...?"}
-test wm-attributes-1.2.1 {usage} -constraints win -returnCodes error -body {
-    wm attributes . _
-} -result {bad attribute "_": must be -alpha, -disabled, -fullscreen, -toolwindow, -topmost, or -transparentcolor}
 test wm-attributes-1.2.2 {usage} -constraints win -returnCodes error -body {
     wm attributes . -alpha 1.0 -disabled
-} -result {wrong # args: should be "wm attributes window ?-alpha ?double?? ?-transparentcolor ?color?? ?-disabled ?bool?? ?-fullscreen ?bool?? ?-toolwindow ?bool?? ?-topmost ?bool??"}
+} -result {wrong # args: should be "wm attributes window ?-alpha ?double?? ?-appearance ?light|dark?? ?-transparentcolor ?color?? ?-disabled ?bool?? ?-fullscreen ?bool?? ?-toolwindow ?bool?? ?-topmost ?bool??"}
 test wm-attributes-1.2.3 {usage} -constraints win -returnCodes error -body {
     wm attributes . -to
-} -result {bad attribute "-to": must be -alpha, -disabled, -fullscreen, -toolwindow, -topmost, or -transparentcolor}
+} -result {bad attribute "-to": must be -alpha, -appearance, -disabled, -fullscreen, -toolwindow, -topmost, or -transparentcolor}
+# The attributes differ from platform to platform, and so does the order the
+# message names them in: on Windows it is not the order [wm attributes]
+# returns them in, so each platform spells its own out.
 test wm-attributes-1.2.5.1 {usage} -constraints x11 -returnCodes error -body {
     wm attributes . _
-} -result {bad attribute "_": must be -alpha, -fullscreen, -topmost, -type, or -zoomed}
+} -result {bad attribute "_": must be -alpha, -appearance, -fullscreen, -topmost, -type, or -zoomed}
 test wm-attributes-1.2.5.2 {usage} -constraints win32 -returnCodes error -body {
     wm attributes . _
-} -result {bad attribute "_": must be -alpha, -disabled, -fullscreen, -toolwindow, -topmost, or -transparentcolor}
+} -result {bad attribute "_": must be -alpha, -appearance, -disabled, -fullscreen, -toolwindow, -topmost, or -transparentcolor}
 test wm-attributes-1.2.5.3 {usage} -constraints aqua -returnCodes error -body {
     wm attributes . _
-} -result {bad attribute "_": must be -alpha, -appearance, -buttons, -fullscreen, -isdark, -modified, -notify, -titlepath, -topmost, -transparent, -stylemask, -class, -tabbingid, -tabbingmode, or -type}
+} -result {bad attribute "_": must be -alpha, -appearance, -buttons, -fullscreen, -hidden, -modified, -notify, -titlepath, -topmost, -transparent, -stylemask, -class, -tabbingid, -tabbingmode, or -type}
 
+test wm-attributes-1.2.6 {-appearance, the default value} -body {
+    wm attributes . -appearance
+} -result auto
+test wm-attributes-1.2.7 {-appearance, a value which is not one} \
+	-returnCodes error -body {
+    wm attributes . -appearance mauve
+} -result {bad appearancename "mauve": must be light, dark, or auto}
+test wm-attributes-1.2.8 {-appearance, setting and querying} -setup {
+    catch {destroy .t}
+} -body {
+    toplevel .t
+    # Without the following update, the command fails on Windows.
+    update idletasks
+    lmap value {d l a} {
+	wm attributes .t -appearance $value
+	wm attributes .t -appearance
+    }
+} -cleanup {
+    destroy .t
+    # On X11 the appearance is the application's rather than the window's,
+    # so put the palette back for the tests which follow.
+    wm attributes . -appearance auto
+    option clear
+} -result {dark light auto}
+test wm-attributes-1.2.9.1 {-appearance, the application's on X11 and Wayland} \
+	-constraints {notAqua notWin32} -setup {
+    catch {destroy .t}
+} -body {
+    # On X11 and Wayland a palette is written to the option database, which has no
+    # per-window scope, so there is one appearance for the application.
+    toplevel .t
+    wm attributes .t -appearance dark
+    list [wm attributes . -appearance] [winfo isdark .]
+} -cleanup {
+    destroy .t
+    wm attributes . -appearance auto
+    option clear
+} -result {dark 1}
+test wm-attributes-1.2.9.2 {-appearance, the window's elsewhere} \
+	-constraints aquaOrWin32 -setup {
+    catch {destroy .t}
+} -body {
+    # Where the system gives each window an appearance of its own, setting
+    # one window's leaves the others alone.
+    toplevel .t
+    # Without the following update, the command fails on Windows.
+    update idletasks
+    wm attributes .t -appearance dark
+    list [wm attributes .t -appearance] [wm attributes . -appearance]
+} -cleanup {
+    destroy .t
+    wm attributes . -appearance auto
+} -result {dark auto}
 #
 # COMMON TEST CLEANUP
 #
@@ -394,6 +447,22 @@ test wm-attributes-1.3.12 {another attribute, then -fullscreen, then another} -c
     wm attributes .t -fullscreen
 } -cleanup {
     deleteWindows
+} -result 1
+test wm-attributes-1.3.13 "Check winfo isdark" -setup {
+    catch {destroy .t}
+    update
+} -body {
+    toplevel .t
+    # Without the following update, the command fails.
+    update idletasks
+    wm attributes .t -appearance d
+    winfo isdark .t
+} -cleanup {
+    destroy .t
+    # On X11 the appearance is the application's rather than the window's,
+    # so put the palette back for the tests which follow.
+    wm attributes . -appearance auto
+    option clear
 } -result 1
 
 test wm-attributes-1.4.0 {setting/unsetting fullscreen does not change the focus} -setup {
@@ -553,6 +622,70 @@ test wm-attributes-1.5.5 {fullscreen stackorder} -setup {
     deleteWindows
 } -result {{. .a .b .c} {. .a .b .c} {. .a .b .c}}
 
+# Test that a window is hidden and revealed by the -hidden attribute
+# and that a window can be reconfigured and drawn while hidden.
+test wm-attributes-1.6.1 {-hidden} \
+    -constraints {aqua testpixel} \
+    -setup {set result [list]} \
+-body {
+    toplevel .a -bg red
+    wm geometry .a 200x200
+    update idletasks
+    after 300;# Allow humans to see the window.
+    # Check that the window is red.
+    lappend result [testpixel .a 100 100]
+    # Hide the red window.
+    wm attributes .a -hidden 1
+    update idletasks
+    # Turn it blue.
+    .a configure -bg blue
+    # Resize it
+    wm geometry .a 250x300
+    # Reveal it.
+    wm attributes .a -hidden 0
+    update idletasks
+    after 300; # Allow humans to see the window.
+    # Check that it is now blue.
+    lappend result [testpixel .a 100 100]
+    # Check that it got resized.
+    lappend result [winfo width .a]
+    lappend result [winfo height .a]
+} \
+-cleanup {
+    deleteWindows
+} \
+-result [list "#ff0000" "#0000ff" 250 300]
+
+# Test that <Enter> and <Leave> are generated when a window
+# is hidden or revealed.
+test wm-attributes-1.6.2 {-hidden} \
+-constraints {aqua testpixel} \
+-setup {set result [list]} \
+-body {
+    toplevel .a
+    wm geometry .a 200x200+100+100
+    #tkwait visibility .a
+    update idletasks
+    after 300; #Allow humans to see the window.
+    # Move the mouse pointer into the window.
+    event generate {} <Motion> -warp 1 -x 200 -y 200
+    update; # Process any <Leave> or <Enter caused by the warp.
+    bind .a <Leave> {lappend result "<Leave> %d %W"}
+    bind .a <Enter> {lappend result "<Enter> %d %W"}
+    # Hide the window - should generate a <Leave> event.
+    wm attributes .a -hidden 1
+    after 500; # Allow humans to see that the window is gone.
+    # Show the window - should generate an <Enter> event.
+    wm attributes .a -hidden 0
+    update; # Process the events.
+    after 300; # Allow humans to see that the window is back.
+    set result
+} \
+-cleanup {
+    deleteWindows
+} \
+-result {{<Leave> NotifyNonlinear .a} {<Enter> NotifyNonlinear .a}}
+
 ### wm client ###
 test wm-client-1.1 {usage} -returnCodes error -body {
     wm client
@@ -593,7 +726,8 @@ test wm-colormapwindows-1.4 {usage} -returnCodes error -body {
     wm colormapwindows . foo
 } -result {bad window path name "foo"}
 
-test wm-colormapwindows-2.1 {reading values} -body {
+# Colormap is unsupported on Wayland.
+test wm-colormapwindows-2.1 {reading values} -constraints notWayland -body {
     toplevel .t2 -width 200 -height 200 -colormap new
     wm geom .t2 +0+0
     frame .t2.a -width 100 -height 30
@@ -674,7 +808,7 @@ test wm-deiconify-1.5 {usage} -constraints win -setup {
     destroy .t.f .embed
 } -result {can't deiconify .embed: the container does not support the request}
 # test embedded window for other platforms
-test wm-deiconify-1.6 {usage} -constraints !win -setup {
+test wm-deiconify-1.6 {usage} -constraints {macOrUnix embedding} -setup {
     destroy .embed
 } -body {
     frame .t.f -container 1
@@ -969,7 +1103,7 @@ test wm-group-2.1 {setting and reading values} -setup {
 } -result [list {} . {}]
 
 
-### wm iconbadge ###
+### wm iconbadge - not well supported on Wayland ###
 test wm-iconbadge-1.1 {usage} -body {
     wm iconbadge
 } -returnCodes error -result {wrong # args: should be "wm option window ?arg ...?"}
@@ -996,7 +1130,7 @@ test wm-iconbadge-1.4 {::tk::icons::base_icon($win) must be a Tk photo on X11} -
     set ::tk::icons::base_icon(.) book
     wm iconbadge . 27
 } -returnCodes error -result {can't use "book" as iconphoto: not a photo image}
-test wm-iconbadge-1.5 {illegal badge number} -body {
+test wm-iconbadge-1.5 {illegal badge number} -constraints notWayland -body {
     image create photo book -data {
 	R0lGODlhDwAPAKIAAP//////AP8AAMDAwICAgAAAAAAAAAAAAC
 	wAAAAADwAPAAADSQhA2u5ksPeKABKSCaya29d4WKgERFF0l1IM
@@ -1008,7 +1142,7 @@ test wm-iconbadge-1.5 {illegal badge number} -body {
 } -cleanup {
     image delete book
 } -returnCodes error -result {can't use "illegal" as icon badge}
-test wm-iconbadge-1.6 {non-integer badge number} -body {
+test wm-iconbadge-1.6 {non-integer badge number} -constraints notWayland -body {
     image create photo book -data {
 	R0lGODlhDwAPAKIAAP//////AP8AAMDAwICAgAAAAAAAAAAAAC
 	wAAAAADwAPAAADSQhA2u5ksPeKABKSCaya29d4WKgERFF0l1IM
@@ -1020,7 +1154,7 @@ test wm-iconbadge-1.6 {non-integer badge number} -body {
 } -cleanup {
     image delete book
 } -returnCodes error -result {can't use "3.2" as icon badge}
-test wm-iconbadge-1.7 {negative or zero badge number} -body {
+test wm-iconbadge-1.7 {negative or zero badge number} -constraints notWayland -body {
     image create photo book -data {
 	R0lGODlhDwAPAKIAAP//////AP8AAMDAwICAgAAAAAAAAAAAAC
 	wAAAAADwAPAAADSQhA2u5ksPeKABKSCaya29d4WKgERFF0l1IM
@@ -1117,7 +1251,7 @@ test wm-iconify-2.4.1 {Misc errors} -constraints win -setup {
     destroy .t2 .r.f
 } -result {can't iconify ".t2": the container does not support the request}
 # test embedded window for other platforms
-test wm-iconify-2.4.2 {Misc errors} -constraints !win -setup {
+test wm-iconify-2.4.2 {Misc errors} -constraints {macOrUnix embedding} -setup {
     destroy .t2
 } -body {
     frame .t.f -container 1
@@ -1418,7 +1552,7 @@ test wm-maxsize-2.6 {use the default max size if the window size is not\
     unset -nocomplain maxWidth maxHeight
 } -result {1 1}
 test wm-maxsize-2.7 {the default max size fits in the work area - bug 3598564fff} -constraints {
-    withWindowManager
+    withWindowManager notWayland
 } -body {
     toplevel .t
     update
@@ -1760,7 +1894,6 @@ test wm-stackorder-2.2 {stacking order} -body {
 } -result {.t .}
 test wm-stackorder-2.3 {stacking order} -body {
     set res {}
-    update idletasks
     toplevel .t ; update idletasks
     toplevel .t2 ; update idletasks
     lappend res [wm stackorder .]
@@ -1805,7 +1938,7 @@ test wm-stackorder-2.6 {stacking order: non-toplevel widgets ignored} -body {
     toplevel .t1 ; update idletasks
     button .t1.b
     pack .t1.b
-    update idletasks
+    raiseDelay
     wm stackorder .
 } -cleanup {
     destroy .t1
@@ -1824,8 +1957,9 @@ deleteWindows
 test wm-stackorder-3.1 {unmapped toplevel} -constraints withWindowManager -body {
     toplevel .t1 ; update idletasks
     toplevel .t2 ; update idletasks
-    wm iconify .t1
     raiseDelay
+    wm iconify .t1
+    raiseDelay ;# Windows does not generate a VisibilityNotification for iconify
     wm stackorder .
 } -cleanup {
     destroy .t1 .t2
@@ -1834,7 +1968,7 @@ test wm-stackorder-3.2 {unmapped toplevel} -body {
     toplevel .t1 ; update idletasks
     toplevel .t2 ; update idletasks
     wm withdraw .t2
-    raiseDelay
+    raiseDelay ;# Windows does not generate a VisibilityNotification for withdraw
     wm stackorder .
 } -cleanup {
     destroy .t1 .t2
@@ -1868,6 +2002,7 @@ test wm-stackorder-3.6 {unmapped toplevel} -body {
     toplevel .t1.t2 ; update idletasks
     toplevel .t1.t2.t3 ; update idletasks
     wm withdraw .t1.t2
+    raiseDelay ;# Windows does not generate a VisibilityNotification for withdraw
     wm stackorder .t1
 } -cleanup {
     destroy .t1
@@ -1881,7 +2016,7 @@ test wm-stackorder-3.7 {unmapped toplevel, mapped children returned} -body {
     destroy .t1
 } -result {.t1.t2}
 test wm-stackorder-3.8 {toplevel mapped in idle callback} -body {
-    toplevel .t1 ; # This test checks that the next call does not see the window yet.
+    toplevel .t1
     wm stackorder .
 } -cleanup {
     destroy .t1
@@ -1895,7 +2030,6 @@ deleteWindows
 test wm-stackorder-4.1 {wm stackorder isabove|isbelow} -body {
     toplevel .t ; update idletasks
     raise .t
-    raiseDelay
     wm stackorder . isabove .t
 } -cleanup {
     destroy .t
@@ -1903,7 +2037,6 @@ test wm-stackorder-4.1 {wm stackorder isabove|isbelow} -body {
 test wm-stackorder-4.2 {wm stackorder isabove|isbelow} -body {
     toplevel .t ; update idletasks
     raise .t
-    raiseDelay
     wm stackorder . isbelow .t
 } -cleanup {
     destroy .t
@@ -1936,7 +2069,7 @@ test wm-stackorder-5.1 {a menu is not a toplevel} -body {
     update idletasks; # Fluxbox needs to add the menubar before .t is mapped.
     .t.m add cascade -label "File"
     .t configure -menu .t.m
-    update idletasks
+    update
     raise .
     raiseDelay
     wm stackorder .
@@ -1971,6 +2104,7 @@ test wm-stackorder-5.3 {An overrideredirect window\
     wm overrideredirect .t 1
     update idletasks
     lower .t
+    update
     raiseDelay
     wm stackorder .t isbelow .
 } -cleanup {
@@ -1978,9 +2112,8 @@ test wm-stackorder-5.3 {An overrideredirect window\
 } -result 1
 
 test wm-stackorder-6.1 {An embedded toplevel does not appear in the \
-	 stacking order} -body {
+	 stacking order} -constraints embedding -body {
     toplevel .real -container 1 ; update idletasks
-    raiseDelay
     toplevel .embd -bg blue -use [winfo id .real] ; update idletasks
     wm stackorder .
 } -cleanup {
@@ -2148,7 +2281,7 @@ test wm-transient-3.3 {withdraw/deiconify on the toplevel
 } -result {withdrawn 0 normal 1}
 
 test wm-transient-4.1 {transient toplevel is withdrawn
-	when mapped if toplevel is iconic} -constraints withWindowManager -body {
+	when mapped if toplevel is iconic} -constraints {withWindowManager notWayland} -body {
     toplevel .top
     wm iconify .top
     update
@@ -2450,7 +2583,6 @@ test wm-state-2.8 {state change after map} -constraints withWindowManager -body 
     toplevel .t
     update
     wm state .t iconic
-    raiseDelay
     wm state .t
 } -cleanup {
     deleteWindows
@@ -2459,7 +2591,6 @@ test wm-state-2.9 {state change after map} -constraints withWindowManager -body 
     toplevel .t
     update
     wm iconify .t
-    raiseDelay
     wm state .t
 } -cleanup {
     deleteWindows
@@ -2823,7 +2954,7 @@ test wm-forget-1.5 {check wm forget for unmapped parent (ref. #3205464,#2967911,
     #
     # Moved here from winWm.test, test winWm-9.2 (cf. ticket #83eed90f93).
     #
-} -setup {
+} -constraints screenCoords -setup {
     destroy .t
     toplevel .t
     wm geometry .t +100+100

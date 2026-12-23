@@ -77,8 +77,14 @@ typedef struct {
     GC textGC;			/* For drawing normal text. */
     Tk_3DBorder selBorder;	/* Borders and backgrounds for selected
 				 * elements. */
+    Tk_3DBorder inactiveSelBorder;
+				/* Borders and backgrounds for selected
+				 * elements when they don't have the focus. */
     Tcl_Obj *selBorderWidthObj;	/* Width of border around selection. */
     XColor *selFgColorPtr;	/* Foreground color for selected elements. */
+    XColor *inactiveSelFgColorPtr;
+				/* Foreground color for selected elements when
+				 * they don't have the focus. */
     GC selTextGC;		/* For drawing selected text. */
     int width;			/* Desired width of window, in characters. */
     int height;			/* Desired height of window, in lines. */
@@ -94,7 +100,7 @@ typedef struct {
 				 * fullLines lines. 1 means that there is one
 				 * additional line that is partially
 				 * visible. */
-    int setGrid;		/* Non-zero means pass gridding information to
+    bool setGrid;		/* True means pass gridding information to
 				 * window manager. */
 
     /*
@@ -123,7 +129,7 @@ typedef struct {
     int numSelected;		/* Number of elements currently selected. */
     int selectAnchor;		/* Fixed end of selection (i.e. element at
 				 * which selection was started.) */
-    int exportSelection;	/* Non-zero means tie internal listbox to X
+    bool exportSelection;	/* True means tie internal listbox to X
 				 * selection. */
     int active;			/* Index of "active" element (the one that has
 				 * been selected by keyboard traversal). -1
@@ -251,7 +257,7 @@ static const Tk_OptionSpec optionSpecs[] = {
 	 offsetof(Listbox, dfgColorPtr), TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_BOOLEAN, "-exportselection", "exportSelection",
 	 "ExportSelection", DEF_LISTBOX_EXPORT_SELECTION, TCL_INDEX_NONE,
-	 offsetof(Listbox, exportSelection), 0, 0, 0},
+	 offsetof(Listbox, exportSelection), TK_OPTION_VAR(bool), 0, 0},
     {TK_OPTION_SYNONYM, "-fg", "foreground", NULL,
 	 NULL, 0, TCL_INDEX_NONE, 0, "-foreground", 0},
     {TK_OPTION_FONT, "-font", "font", "Font",
@@ -269,8 +275,17 @@ static const Tk_OptionSpec optionSpecs[] = {
     {TK_OPTION_PIXELS, "-highlightthickness", "highlightThickness",
 	 "HighlightThickness", DEF_LISTBOX_HIGHLIGHT_WIDTH,
 	 offsetof(Listbox, highlightWidthObj), TCL_INDEX_NONE, 0, 0, 0},
+    {TK_OPTION_BORDER, "-inactiveselectbackground", "inactiveSelectBackground",
+	"Foreground", DEF_LISTBOX_INACTIVE_SELECT_COLOR,
+	TCL_INDEX_NONE, offsetof(Listbox, inactiveSelBorder),
+	TK_OPTION_NULL_OK, DEF_LISTBOX_SELECT_MONO, 0},
+    {TK_OPTION_COLOR, "-inactiveselectforeground", "inactiveSelectForeground",
+	"Background", DEF_LISTBOX_INACTIVE_SELECT_FG_COLOR,
+	TCL_INDEX_NONE, offsetof(Listbox, inactiveSelFgColorPtr),
+	TK_OPTION_NULL_OK, DEF_LISTBOX_SELECT_FG_MONO, 0},
     {TK_OPTION_JUSTIFY, "-justify", "justify", "Justify",
-	DEF_LISTBOX_JUSTIFY, TCL_INDEX_NONE, offsetof(Listbox, justify), TK_OPTION_ENUM_VAR, 0, 0},
+	DEF_LISTBOX_JUSTIFY, TCL_INDEX_NONE, offsetof(Listbox, justify),
+	TK_OPTION_ENUM_VAR, 0, 0},
     {TK_OPTION_RELIEF, "-relief", "relief", "Relief",
 	 DEF_LISTBOX_RELIEF, TCL_INDEX_NONE, offsetof(Listbox, relief), 0, 0, 0},
     {TK_OPTION_BORDER, "-selectbackground", "selectBackground", "Foreground",
@@ -286,7 +301,7 @@ static const Tk_OptionSpec optionSpecs[] = {
 	 DEF_LISTBOX_SELECT_MODE, offsetof(Listbox, selectModeObj), TCL_INDEX_NONE,
 	 TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_BOOLEAN, "-setgrid", "setGrid", "SetGrid",
-	 DEF_LISTBOX_SET_GRID, TCL_INDEX_NONE, offsetof(Listbox, setGrid), 0, 0, 0},
+	 DEF_LISTBOX_SET_GRID, TCL_INDEX_NONE, offsetof(Listbox, setGrid), TK_OPTION_VAR(bool), 0, 0},
     {TK_OPTION_STRING_TABLE, "-state", "state", "State",
 	DEF_LISTBOX_STATE, TCL_INDEX_NONE, offsetof(Listbox, state),
 	0, &tkStateStrings[1], 0},
@@ -409,7 +424,7 @@ static int		ListboxSelect(Listbox *listPtr,
 			    int first, int last, int select);
 static void		ListboxUpdateHScrollbar(Listbox *listPtr);
 static void		ListboxUpdateVScrollbar(Listbox *listPtr);
-static Tcl_ObjCmdProc ListboxWidgetObjCmd;
+static Tcl_ObjCmdProc2 ListboxWidgetObjCmd;
 static int		ListboxBboxSubCmd(Tcl_Interp *interp,
 			    Listbox *listPtr, int index);
 static int		ListboxSelectionSubCmd(Tcl_Interp *interp,
@@ -462,7 +477,7 @@ int
 Tk_ListboxObjCmd(
     TCL_UNUSED(void *),
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Listbox *listPtr;
@@ -488,7 +503,7 @@ Tk_ListboxObjCmd(
 	 * command, so future invocations will have access to it.
 	 */
 
-	optionTables = (ListboxOptionTables *)ckalloc(sizeof(ListboxOptionTables));
+	optionTables = (ListboxOptionTables *)Tcl_Alloc(sizeof(ListboxOptionTables));
 
 	/*
 	 * Set up an exit handler to free the optionTables struct.
@@ -513,32 +528,34 @@ Tk_ListboxObjCmd(
      * already (e.g. resource pointers).
      */
 
-    listPtr			 = (Listbox *)ckalloc(sizeof(Listbox));
+    listPtr			 = (Listbox *)Tcl_Alloc(sizeof(Listbox));
     memset(listPtr, 0, sizeof(Listbox));
 
-    listPtr->tkwin		 = tkwin;
-    listPtr->display		 = Tk_Display(tkwin);
-    listPtr->interp		 = interp;
-    listPtr->widgetCmd		 = Tcl_CreateObjCommand(interp,
+    listPtr->tkwin		   = tkwin;
+    listPtr->display		   = Tk_Display(tkwin);
+    listPtr->interp		   = interp;
+    listPtr->widgetCmd		   = Tcl_CreateObjCommand2(interp,
 	    Tk_PathName(listPtr->tkwin), ListboxWidgetObjCmd, listPtr,
 	    ListboxCmdDeletedProc);
-    listPtr->optionTable	 = optionTables->listboxOptionTable;
-    listPtr->itemAttrOptionTable = optionTables->itemAttrOptionTable;
-    listPtr->selection		 = (Tcl_HashTable *)ckalloc(sizeof(Tcl_HashTable));
+    listPtr->optionTable	   = optionTables->listboxOptionTable;
+    listPtr->itemAttrOptionTable   = optionTables->itemAttrOptionTable;
+    listPtr->selection		   = (Tcl_HashTable *)Tcl_Alloc(sizeof(Tcl_HashTable));
     Tcl_InitHashTable(listPtr->selection, TCL_ONE_WORD_KEYS);
-    listPtr->itemAttrTable	 = (Tcl_HashTable *)ckalloc(sizeof(Tcl_HashTable));
+    listPtr->itemAttrTable	   = (Tcl_HashTable *)Tcl_Alloc(sizeof(Tcl_HashTable));
     Tcl_InitHashTable(listPtr->itemAttrTable, TCL_ONE_WORD_KEYS);
-    listPtr->relief		 = TK_RELIEF_RAISED;
-    listPtr->textGC		 = NULL;
-    listPtr->selFgColorPtr	 = NULL;
-    listPtr->selTextGC		 = NULL;
-    listPtr->fullLines		 = 1;
-    listPtr->xScrollUnit	 = 1;
-    listPtr->exportSelection	 = 1;
-    listPtr->cursor		 = NULL;
-    listPtr->state		 = STATE_NORMAL;
-    listPtr->gray		 = None;
-    listPtr->justify             = TK_JUSTIFY_LEFT;
+    listPtr->relief		   = TK_RELIEF_RAISED;
+    listPtr->textGC		   = NULL;
+    listPtr->inactiveSelBorder	   = NULL;
+    listPtr->selFgColorPtr	   = NULL;
+    listPtr->inactiveSelFgColorPtr = NULL;
+    listPtr->selTextGC		   = NULL;
+    listPtr->fullLines		   = 1;
+    listPtr->xScrollUnit	   = 1;
+    listPtr->exportSelection	   = true;
+    listPtr->cursor		   = NULL;
+    listPtr->state		   = STATE_NORMAL;
+    listPtr->gray		   = None;
+    listPtr->justify               = TK_JUSTIFY_LEFT;
 
     /*
      * Keep a hold of the associated tkwin until we destroy the listbox,
@@ -591,7 +608,7 @@ static int
 ListboxWidgetObjCmd(
     void *clientData,	/* Information about listbox widget. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Arguments as Tcl_Obj's. */
 {
     Listbox *listPtr = (Listbox *)clientData;
@@ -1404,7 +1421,7 @@ ListboxGetItemAttributes(
 
     entry = Tcl_CreateHashEntry(listPtr->itemAttrTable, KEY(index), &isNew);
     if (isNew) {
-	attrs = (ItemAttr *)ckalloc(sizeof(ItemAttr));
+	attrs = (ItemAttr *)Tcl_Alloc(sizeof(ItemAttr));
 	attrs->border = NULL;
 	attrs->selBorder = NULL;
 	attrs->fgColor = NULL;
@@ -1464,7 +1481,7 @@ DestroyListbox(
      */
 
     Tcl_DeleteHashTable(listPtr->selection);
-    ckfree(listPtr->selection);
+    Tcl_Free(listPtr->selection);
 
     /*
      * Free the item attribute hash table.
@@ -1472,10 +1489,10 @@ DestroyListbox(
 
     for (entry = Tcl_FirstHashEntry(listPtr->itemAttrTable, &search);
 	    entry != NULL; entry = Tcl_NextHashEntry(&search)) {
-	ckfree(Tcl_GetHashValue(entry));
+	Tcl_Free(Tcl_GetHashValue(entry));
     }
     Tcl_DeleteHashTable(listPtr->itemAttrTable);
-    ckfree(listPtr->itemAttrTable);
+    Tcl_Free(listPtr->itemAttrTable);
 
     /*
      * Free up all the stuff that requires special handling, then let
@@ -1496,7 +1513,7 @@ DestroyListbox(
 	    listPtr->tkwin);
     Tcl_Release(listPtr->tkwin);
     listPtr->tkwin = NULL;
-    ckfree(listPtr);
+    Tcl_Free(listPtr);
 }
 
 /*
@@ -1522,7 +1539,7 @@ DestroyListboxOptionTables(
     void *clientData,	/* Pointer to the OptionTables struct */
     TCL_UNUSED(Tcl_Interp *))		/* Pointer to the calling interp */
 {
-    ckfree(clientData);
+    Tcl_Free(clientData);
     return;
 }
 
@@ -1558,7 +1575,7 @@ ConfigureListbox(
     Tcl_Obj *oldListObj = NULL;
     Tcl_Obj *errorResult = NULL;
     int oldExport, error;
-    int borderWidth, selBorderWidth, highlightWidth;
+    int borderWidth, highlightWidth;
 
     oldExport = (listPtr->exportSelection) && (!Tcl_IsSafe(listPtr->interp));
     if (listPtr->listVarNameObj != NULL) {
@@ -1596,26 +1613,7 @@ ConfigureListbox(
 	Tk_SetBackgroundFromBorder(listPtr->tkwin, listPtr->normalBorder);
 
 	Tk_GetPixelsFromObj(NULL, listPtr->tkwin, listPtr->borderWidthObj, &borderWidth);
-	if (borderWidth < 0) {
-	    borderWidth = 0;
-	    Tcl_DecrRefCount(listPtr->borderWidthObj);
-	    listPtr->borderWidthObj = Tcl_NewIntObj(0);
-	    Tcl_IncrRefCount(listPtr->borderWidthObj);
-	}
 	Tk_GetPixelsFromObj(NULL, listPtr->tkwin, listPtr->highlightWidthObj, &highlightWidth);
-	if (highlightWidth < 0) {
-	    highlightWidth = 0;
-	    Tcl_DecrRefCount(listPtr->highlightWidthObj);
-	    listPtr->highlightWidthObj = Tcl_NewIntObj(0);
-	    Tcl_IncrRefCount(listPtr->highlightWidthObj);
-	}
-	Tk_GetPixelsFromObj(NULL, listPtr->tkwin, listPtr->selBorderWidthObj, &selBorderWidth);
-	if (selBorderWidth < 0) {
-	    selBorderWidth = 0;
-	    Tcl_DecrRefCount(listPtr->selBorderWidthObj);
-	    listPtr->selBorderWidthObj = Tcl_NewIntObj(0);
-	    Tcl_IncrRefCount(listPtr->selBorderWidthObj);
-	}
 	listPtr->inset = highlightWidth + borderWidth;
 
 	/*
@@ -1953,8 +1951,8 @@ DisplayListbox(
 
 	/*
 	 * If the listbox is enabled, items may be drawn differently; they may
-	 * be drawn selected, or they may have special foreground or
-	 * background colors.
+	 * be drawn selected, or they may have special foreground or background
+	 * colors.
 	 */
 
 	if (listPtr->state & STATE_NORMAL) {
@@ -1963,30 +1961,32 @@ DisplayListbox(
 		 * Selected items are drawn differently.
 		 */
 
-		gc = listPtr->selTextGC;
 		width = Tk_Width(tkwin) - 2 * listPtr->inset;
 		selectedBg = listPtr->selBorder;
+		gc = listPtr->selTextGC;
 
 		/*
-		 * If there is attribute information for this item, adjust the
-		 * drawing accordingly.
+		 * If the widget doesn't have the focus and the value of the
+		 * -inactiveselectbackground option is not empty then use this
+		 * value.  Otherwise, if there is attribute information for
+		 * this item, then adjust the drawing accordingly.
 		 */
 
-		if (entry != NULL) {
-		    attrs = (ItemAttr *)Tcl_GetHashValue(entry);
+		if (!(listPtr->flags & GOT_FOCUS) &&
+			listPtr->inactiveSelBorder) {
+		    selectedBg = listPtr->inactiveSelBorder;
 
-		    /*
-		     * Default GC has the values from the widget at large.
-		     */
-
-		    if (listPtr->selFgColorPtr) {
-			gcValues.foreground = listPtr->selFgColorPtr->pixel;
-		    } else {
-			gcValues.foreground = listPtr->fgColorPtr->pixel;
+		    if (listPtr->inactiveSelFgColorPtr) {
+			gcValues.foreground =
+				listPtr->inactiveSelFgColorPtr->pixel;
+			gcValues.font = Tk_FontId(listPtr->tkfont);
+			gcValues.graphics_exposures = False;
+			mask = GCForeground | GCFont | GCGraphicsExposures;
+			gc = Tk_GetGC(listPtr->tkwin, mask, &gcValues);
+			freeGC = 1;
 		    }
-		    gcValues.font = Tk_FontId(listPtr->tkfont);
-		    gcValues.graphics_exposures = False;
-		    mask = GCForeground | GCFont | GCGraphicsExposures;
+		} else if (entry != NULL) {
+		    attrs = (ItemAttr *)Tcl_GetHashValue(entry);
 
 		    if (attrs->selBorder != NULL) {
 			selectedBg = attrs->selBorder;
@@ -1994,6 +1994,9 @@ DisplayListbox(
 
 		    if (attrs->selFgColor != NULL) {
 			gcValues.foreground = attrs->selFgColor->pixel;
+			gcValues.font = Tk_FontId(listPtr->tkfont);
+			gcValues.graphics_exposures = False;
+			mask = GCForeground | GCFont | GCGraphicsExposures;
 			gc = Tk_GetGC(listPtr->tkwin, mask, &gcValues);
 			freeGC = 1;
 		    }
@@ -2055,10 +2058,6 @@ DisplayListbox(
 
 		if (entry != NULL) {
 		    attrs = (ItemAttr *)Tcl_GetHashValue(entry);
-		    gcValues.foreground = listPtr->fgColorPtr->pixel;
-		    gcValues.font = Tk_FontId(listPtr->tkfont);
-		    gcValues.graphics_exposures = False;
-		    mask = GCForeground | GCFont | GCGraphicsExposures;
 
 		    /*
 		     * If the item has its own background color, draw it now.
@@ -2078,6 +2077,9 @@ DisplayListbox(
 		    if ((listPtr->state & STATE_NORMAL)
 			    && attrs->fgColor != NULL) {
 			gcValues.foreground = attrs->fgColor->pixel;
+			gcValues.font = Tk_FontId(listPtr->tkfont);
+			gcValues.graphics_exposures = False;
+			mask = GCForeground | GCFont | GCGraphicsExposures;
 			gc = Tk_GetGC(listPtr->tkwin, mask, &gcValues);
 			freeGC = 1;
 		    }
@@ -2157,7 +2159,7 @@ DisplayListbox(
      */
 
     Tk_GetPixelsFromObj(NULL, listPtr->tkwin, listPtr->borderWidthObj, &borderWidth);
-	Tk_GetPixelsFromObj(NULL, listPtr->tkwin, listPtr->highlightWidthObj, &highlightWidth);
+    Tk_GetPixelsFromObj(NULL, listPtr->tkwin, listPtr->highlightWidthObj, &highlightWidth);
     Tk_Draw3DRectangle(tkwin, pixmap, listPtr->normalBorder,
 	    highlightWidth, highlightWidth,
 	    Tk_Width(tkwin) - 2 * highlightWidth,
@@ -2466,7 +2468,7 @@ ListboxDeleteSubCmd(
 
 	entry = Tcl_FindHashEntry(listPtr->itemAttrTable, KEY(i));
 	if (entry != NULL) {
-	    ckfree(Tcl_GetHashValue(entry));
+	    Tcl_Free(Tcl_GetHashValue(entry));
 	    Tcl_DeleteHashEntry(entry);
 	}
 
@@ -3519,7 +3521,7 @@ ListboxListVarProc(
 
 	    entry = Tcl_FindHashEntry(listPtr->itemAttrTable, KEY(i));
 	    if (entry != NULL) {
-		ckfree(Tcl_GetHashValue(entry));
+		Tcl_Free(Tcl_GetHashValue(entry));
 		Tcl_DeleteHashEntry(entry);
 	    }
 	}

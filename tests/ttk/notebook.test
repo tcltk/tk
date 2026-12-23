@@ -624,6 +624,58 @@ test notebook-9.2 "move first tab to last position by numerical index" -body {
     destroy .n
 } -result {Managed window index "3" out of bounds} -returnCodes error
 
+# Rotated tabs
+
+test notebook-9.1 {rotated labels take more space} -body {
+    destroy .nb
+    ttk::style configure M.TNotebook
+    ttk::notebook .nb -style M.TNotebook
+    ttk::frame .nb.f1
+    .nb add .nb.f1 -text "One"
+    pack .nb
+    update
+    set heightHorizontal [winfo height .nb]
+    ttk::style configure M.TNotebook.Tab -textangle 90
+    update
+    expr {[winfo height .nb] > $heightHorizontal}
+} -cleanup {
+    ttk::style configure M.TNotebook.Tab -textangle ""
+} -result 1
+
+test notebook-9.2 {rotated labels default value is 0} -body {
+    destroy .nb
+    ttk::style configure M.TNotebook
+    ttk::notebook .nb -style M.TNotebook
+    ttk::frame .nb.f1
+    .nb add .nb.f1 -text "One"
+    pack .nb
+    update
+    set heightHorizontal [winfo height .nb]
+    ttk::style configure M.TNotebook.Tab -textangle 90
+    update
+    ttk::style configure M.TNotebook.Tab -textangle ""
+    update
+    expr {[winfo height .nb] == $heightHorizontal}
+} -result 1
+
+test notebook-9.3 {rotated labels invalid value is 0} -body {
+    destroy .nb
+    ttk::style configure M.TNotebook
+    ttk::notebook .nb -style M.TNotebook
+    ttk::frame .nb.f1
+    .nb add .nb.f1 -text "One"
+    pack .nb
+    update
+    set heightHorizontal [winfo height .nb]
+    ttk::style configure M.TNotebook.Tab -textangle 90
+    update
+    ttk::style configure M.TNotebook.Tab -textangle "A"
+    update
+    expr {[winfo height .nb] == $heightHorizontal}
+} -cleanup {
+    ttk::style configure M.TNotebook.Tab -textangle ""
+} -result 1
+
 test notebook-10.1 {clicking a tab does not take the focus with -takefocus 0 [3de1b72157]} -setup {
     destroy .nb .e
     pack [ttk::entry .e]

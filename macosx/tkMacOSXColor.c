@@ -26,8 +26,88 @@ static size_t controlAccentIndex;
 static size_t controlAlternatingRowIndex;
 static size_t selectedTabTextIndex;
 static size_t pressedButtonTextIndex;
-static Bool useFakeAccentColor = NO;
+static bool useFakeAccentColor = false;
 static SystemColorDatum **systemColorIndex;
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
+static NSAppearance *lightAqua = nil;
+static NSAppearance *darkAqua = nil;
+#endif
+
+#pragma mark TKApplication(TKColor)
+
+/*
+ * Method in which to perform any appearance-dependent code.
+ *
+ * On macOS 11 and later, this simply wraps
+ * NSAppearance performAsCurrentDrawingAppearance:.
+ *
+ * On macOS 10.14 and 10.15, this uses the workaround
+ * of saving, temporarily setting, and then restoring
+ * the deprecated NSAppearance.currentAppearance property.
+ *
+ * On earlier macOS versions this simply performs block().
+ */
+@implementation TKApplication(TKColor)
+- (void) performAsCurrentDrawingAppearance:(void (^)(void))block
+		       usingDarkAppearance:(BOOL)useDarkAppearance
+{
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
+    NSAppearance *appearance = useDarkAppearance ? darkAqua : lightAqua;
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= 110000
+    if(@available(macOS 11.0, *)) {
+	[appearance performAsCurrentDrawingAppearance:block];
+	return;
+    }
+#endif
+
+#if MAC_OS_X_VERSION_MIN_REQUIRED < 110000
+    if(@available(macOS 10.14, *)) {
+	NSAppearance *savedAppearance = NSAppearance.currentAppearance;
+	NSAppearance.currentAppearance = appearance;
+	block();
+	NSAppearance.currentAppearance = savedAppearance;
+	return;
+    }
+#endif
+
+#endif
+
+    block();
+}
+@end
+#pragma mark -
+
+MODULE_SCOPE
+CGColorRef
+TkMacOSXGetCGColorFromNSColorUsingAppearance(
+    NSColor *color,
+    bool useDarkAppearance)
+{
+    __block CGColorRef result = NULL;
+    [NSApp performAsCurrentDrawingAppearance:^{
+	    result = color.CGColor;
+	}
+	usingDarkAppearance:useDarkAppearance
+    ];
+    return result;
+}
+
+MODULE_SCOPE
+NSColor *
+TkMacOSXGetNSColorFromNSColorUsingColorSpaceAndAppearance(
+    NSColor *color,
+    NSColorSpace *colorSpace,
+    bool useDarkAppearance)
+{
+    __block NSColor *result = nil;
+    [NSApp performAsCurrentDrawingAppearance:^{
+	    result = [color colorUsingColorSpace:colorSpace];
+	}
+	usingDarkAppearance:useDarkAppearance
+    ];
+    return result;
+}
 
 static NSColorSpace* sRGB = NULL;
 static const CGFloat WINDOWBACKGROUND[4] =
@@ -45,6 +125,20 @@ static void initColorTable()
     NSColorList *systemColorList = [NSColorList colorListNamed:@"System"];
     NSString *key;
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
+    if (@available(macOS 10.14, *)) {
+	darkAqua = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+	lightAqua = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+
+	/*
+	 * Retain these so that they remain valid after the autorelease pool is drained.
+	 * See [43f57e5c].
+	 */
+	[darkAqua retain];
+	[lightAqua retain];
+    }
+#endif
+
     /*
      * Build a hash table for looking up a color by its name.
      * First add all of the static entries from tkMacOSXColor.h
@@ -59,7 +153,7 @@ static void initColorTable()
 	    SEL colorSelector = NSSelectorFromString(colorName);
 	    if (![NSColor respondsToSelector:colorSelector]) {
 		if ([colorName isEqualToString:@"controlAccentColor"]) {
-		    useFakeAccentColor = YES;
+		    useFakeAccentColor = true;
 		} else if (   ![colorName isEqualToString:@"selectedTabTextColor"]
 			   && ![colorName isEqualToString:@"controlAlternatingRowColor"]
 			   && ![colorName isEqualToString:@"pressedButtonTextColor"]) {
@@ -89,7 +183,7 @@ static void initColorTable()
     for (key in [systemColorList allKeys]) {
 	NSUInteger length = [key lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
 	char *name;
-	name = (char *)ckalloc(length + 1);
+	name = (char *)Tcl_Alloc(length + 1);
 	strcpy(name, key.UTF8String);
 	name[0] = (char)toupper(UCHAR(name[0]));
 	if (!strcmp(name, "WindowBackgroundColor")) {
@@ -98,10 +192,10 @@ static void initColorTable()
 	     * Avoid black windows on old systems.
 	     */
 
-	    ckfree(name);
+	    Tcl_Free(name);
 	    continue;
 	}
-	entry = (SystemColorDatum *)ckalloc(sizeof(SystemColorDatum));
+	entry = (SystemColorDatum *)Tcl_Alloc(sizeof(SystemColorDatum));
 	bzero(entry, sizeof(SystemColorDatum));
 	entry->type=semantic;
 	entry->name = name;
@@ -123,7 +217,7 @@ static void initColorTable()
      */
 
     numSystemColors = index;
-    systemColorIndex = (SystemColorDatum **)ckalloc(numSystemColors * sizeof(SystemColorDatum *));
+    systemColorIndex = (SystemColorDatum **)Tcl_Alloc(numSystemColors * sizeof(SystemColorDatum *));
     for (hPtr = Tcl_FirstHashEntry(&systemColors, &search); hPtr != NULL;
 	 hPtr = Tcl_NextHashEntry(&search)) {
 	entry = (SystemColorDatum *) Tcl_GetHashValue(hPtr);
@@ -280,7 +374,8 @@ static void
 GetRGBA(
     SystemColorDatum *entry,
     unsigned long pixel,
-    CGFloat *rgba)
+    CGFloat *rgba,
+    bool useDarkAppearance)
 {
     NSColor *bgColor, *color = nil;
     int OSVersion = [NSApp macOSVersion];
@@ -307,7 +402,8 @@ GetRGBA(
 		rgba[i] = WINDOWBACKGROUND[i];
 	    }
 	} else {
-	    bgColor = [[NSColor windowBackgroundColor] colorUsingColorSpace:sRGB];
+	    bgColor = TkMacOSXGetNSColorFromNSColorUsingColorSpaceAndAppearance(
+		    [NSColor windowBackgroundColor], sRGB, useDarkAppearance);
 	    [bgColor getComponents: rgba];
 	}
 	if (rgba[0] + rgba[1] + rgba[2] < 1.5) {
@@ -336,14 +432,16 @@ GetRGBA(
 	     * Taken from NSColor.controlAlternatingRowBackgroundColors (which was
 	     * replaced by NSColor.alternatingContentBackgroundColors on 10.14).
 	     */
-	    color = [[NSColor colorWithCatalogName:@"System"
-					 colorName:@"controlAlternatingRowColor"]
-			colorUsingColorSpace:sRGB];
+	    color = TkMacOSXGetNSColorFromNSColorUsingColorSpaceAndAppearance(
+		    [NSColor colorWithCatalogName:@"System"
+					colorName:@"controlAlternatingRowColor"],
+		    sRGB, useDarkAppearance);
 	} else if (entry->index == selectedTabTextIndex) {
 	    if (OSVersion > 100600 && OSVersion < 110000) {
 		color = [[NSColor whiteColor] colorUsingColorSpace:sRGB];
 	    } else {
-		color = [[NSColor textColor] colorUsingColorSpace:sRGB];
+		color = TkMacOSXGetNSColorFromNSColorUsingColorSpaceAndAppearance(
+			[NSColor textColor], sRGB, useDarkAppearance);
 	    }
 	} else if (entry->index == pressedButtonTextIndex) {
 	    if (OSVersion < 120000) {
@@ -352,7 +450,8 @@ GetRGBA(
 		color = [[NSColor blackColor] colorUsingColorSpace:sRGB];
 	    }
 	} else {
-	    color = [[NSColor valueForKey:entry->selector] colorUsingColorSpace:sRGB];
+	    color = TkMacOSXGetNSColorFromNSColorUsingColorSpaceAndAppearance(
+		    [NSColor valueForKey:entry->selector], sRGB, useDarkAppearance);
 	}
 	[color getComponents: rgba];
 	break;
@@ -381,11 +480,12 @@ GetRGBA(
  *----------------------------------------------------------------------
  */
 
-static Bool
+static bool
 SetCGColorComponents(
     SystemColorDatum *entry,
     unsigned long pixel,
-    CGColorRef *c)
+    CGColorRef *c,
+    bool useDarkAppearance)
 {
     CGFloat rgba[4] = {0, 0, 0, 1};
 
@@ -401,51 +501,10 @@ SetCGColorComponents(
 
     NSAutoreleasePool *pool = [NSAutoreleasePool new];
 
-    GetRGBA(entry, pixel, rgba);
+    GetRGBA(entry, pixel, rgba, useDarkAppearance);
     *c = CGColorCreate(sRGB.CGColorSpace, rgba);
     [pool drain];
     return true;
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * TkMacOSXInDarkMode --
- *
- *      Tests whether the given window's NSView has a DarkAqua Appearance.
- *
- * Results:
- *      Returns true if the NSView is in DarkMode, false if not.
- *
- * Side effects:
- *      None.
- *
- *----------------------------------------------------------------------
- */
-
-MODULE_SCOPE bool
-TkMacOSXInDarkMode(Tk_Window tkwin)
-{
-
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
-    if (@available(macOS 10.14, *)) {
-	TkWindow *winPtr = (TkWindow*) tkwin;
-	NSAppearanceName name;
-	NSView *view = nil;
-	if (winPtr && winPtr->privatePtr) {
-	    view = TkMacOSXGetNSViewForDrawable((Drawable)winPtr->privatePtr);
-	}
-	if (view) {
-	    name = [[view effectiveAppearance] name];
-	} else {
-	    name = [[NSApp effectiveAppearance] name];
-	}
-	return (name == NSAppearanceNameDarkAqua);
-    }
-#else
-    (void) tkwin;
-#endif
-    return false;
 }
 
 /*
@@ -467,16 +526,27 @@ TkMacOSXInDarkMode(Tk_Window tkwin)
  *----------------------------------------------------------------------
  */
 
-int
+bool
 TkSetMacColor(
     unsigned long pixel,	/* Pixel value to convert. */
     void *macColor)		/* CGColorRef to modify. */
 {
-    CGColorRef *color = (CGColorRef*)macColor;
+    // Arbitrary; existing usage of TkSetMacColor() does not
+    // seem to depend on appearance
+    bool useDarkAppearance = false;
+
+    return TkSetMacColor2(pixel, (CGColorRef *)macColor, useDarkAppearance);
+}
+bool
+TkSetMacColor2(
+    unsigned long pixel,	/* Pixel value to convert. */
+    CGColorRef *color,		/* CGColorRef to modify. */
+    bool useDarkAppearance)
+{
     SystemColorDatum *entry = GetEntryFromPixel(pixel);
 
     if (entry) {
-	return SetCGColorComponents(entry, pixel, color);
+	return SetCGColorComponents(entry, pixel, color, useDarkAppearance);
     } else {
 	return false;
     }
@@ -501,7 +571,6 @@ TkSetMacColor(
 
 NSColor*
 TkMacOSXGetNSColor(
-    TCL_UNUSED(GC),
     unsigned long pixel)		/* Pixel value to convert. */
 {
     CGColorRef cgColor = NULL;
@@ -537,9 +606,9 @@ TkMacOSXGetNSColor(
 
 void
 TkMacOSXSetColorInContext(
-    TCL_UNUSED(GC),
     unsigned long pixel,
-    CGContextRef context)
+    CGContextRef context,
+    bool useDarkAppearance)
 {
     OSStatus err = noErr;
     CGColorRef cgColor = NULL;
@@ -556,7 +625,7 @@ TkMacOSXSetColorInContext(
 	    }
 	    break;
 	default:
-	    SetCGColorComponents(entry, pixel, &cgColor);
+	    SetCGColorComponents(entry, pixel, &cgColor, useDarkAppearance);
 	    break;
 	}
     }
@@ -600,9 +669,6 @@ TkpGetColor(
     TkColor *tkColPtr;
     XColor color;
     Colormap colormap = TK_DYNAMIC_COLORMAP;
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
-    NSView *view = nil;
-#endif
     bool haveValidXColor = false;
     static bool initialized = false;
 
@@ -612,10 +678,6 @@ TkpGetColor(
     }
     if (tkwin) {
 	display = Tk_Display(tkwin);
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
-	Drawable d = Tk_WindowId(tkwin);
-	view = TkMacOSXGetNSViewForDrawable(d);
-#endif
     }
 
     /*
@@ -629,64 +691,19 @@ TkpGetColor(
 	if (hPtr != NULL) {
 	    SystemColorDatum *entry = (SystemColorDatum *)Tcl_GetHashValue(hPtr);
 	    CGColorRef c = NULL;
+	    bool windowAppearanceIsDark = TkMacOSXInDarkMode(tkwin);
 
 	    p.pixel.colortype = entry->type;
 	    p.pixel.value = (unsigned int)entry->index;
 	    color.pixel = p.ulong;
-
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
-	    NSAppearance *windowAppearance;
-	    /* See comments in tkMacOSXDraw.c */
-	    if (@available(macOS 12.0, *)) {
-#if MAC_OS_X_VERSION_MAX_ALLOWED > 120000
-		NSAppearance *current = NSAppearance.currentDrawingAppearance;
-		NSAppearance *effective = view.effectiveAppearance;
-		if( current != effective) {
-		    // printf("Appearances are out of sync!\n");
-		    // Deprecations be damned!
-		    NSAppearance.currentAppearance = effective;
-		}
-#endif
-	    }
-	    if (@available(macOS 10.14, *)) {
-		if (view) {
-		    windowAppearance = [view effectiveAppearance];
-		} else {
-		    windowAppearance = [NSApp effectiveAppearance];
-		}
-	    }
-#endif
-
 	    if (entry->type == semantic) {
 		CGFloat rgba[4];
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
-		if (@available(macOS 10.14, *)) {
-		    if (@available(macOS 11.0, *)) {
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 110000
-			CGFloat *rgbaPtr = rgba;
-			[windowAppearance performAsCurrentDrawingAppearance:^{
-				GetRGBA(entry, p.ulong, rgbaPtr);
-			    }];
-#endif
-		    } else {
-#if MAC_OS_X_VERSION_MIN_REQUIRED < 110000
-			NSAppearance *savedAppearance = [NSAppearance currentAppearance];
-			[NSAppearance setCurrentAppearance:windowAppearance];
-			GetRGBA(entry, p.ulong, rgba);
-			[NSAppearance setCurrentAppearance:savedAppearance];
-#endif
-		    }
-		} else {
-		    GetRGBA(entry, p.ulong, rgba);
-		}
-#else //MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
-		GetRGBA(entry, p.ulong, rgba);
-#endif //MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
+		GetRGBA(entry, p.ulong, rgba, windowAppearanceIsDark);
 		color.red   = (unsigned short)(rgba[0] * 65535.0);
 		color.green = (unsigned short)(rgba[1] * 65535.0);
 		color.blue  = (unsigned short)(rgba[2] * 65535.0);
 		haveValidXColor = true;
-	    } else if (SetCGColorComponents(entry, 0, &c)) {
+	    } else if (SetCGColorComponents(entry, 0, &c, windowAppearanceIsDark)) {
 		const size_t n = CGColorGetNumberOfComponents(c);
 		const CGFloat *rgba = CGColorGetComponents(c);
 
@@ -711,7 +728,7 @@ TkpGetColor(
 	return NULL;
     }
 
-    tkColPtr = (TkColor *)ckalloc(sizeof(TkColor));
+    tkColPtr = (TkColor *)Tcl_Alloc(sizeof(TkColor));
     tkColPtr->colormap = colormap;
     tkColPtr->color = color;
     return tkColPtr;
@@ -745,7 +762,7 @@ TkpGetColorByValue(
     XColor *colorPtr)		/* Red, green, and blue fields indicate
 				 * desired color. */
 {
-    TkColor *tkColPtr = (TkColor *)ckalloc(sizeof(TkColor));
+    TkColor *tkColPtr = (TkColor *)Tcl_Alloc(sizeof(TkColor));
 
     tkColPtr->color.red = colorPtr->red;
     tkColPtr->color.green = colorPtr->green;

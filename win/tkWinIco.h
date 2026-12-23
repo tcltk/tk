@@ -13,7 +13,10 @@
 
 #include "tkWin.h"
 #include <windows.h>
+#include <shlobj.h>
+#include <initguid.h>
 #include <shellapi.h>
+#include <commoncontrols.h>
 
 /*
  * These structures represent the contents of a icon, in terms of its image
@@ -79,6 +82,7 @@ typedef struct {
 DWORD BytesPerLine(LPBITMAPINFOHEADER lpBMIH);
 LPSTR FindDIBBits(LPSTR lpbi);
 HICON CreateIcoFromPhoto(Tcl_Interp *interp, const char *name, int width, int height, Tk_PhotoImageBlock block);
+Tcl_ObjCmdProc2 GetFileIcon;
 
 /*
  * Local Variables:

@@ -37,12 +37,12 @@ Tk_GetPixmap(
     int depth)
 {
     TkWinDrawable *newTwdPtr, *twdPtr;
-    int planes;
+    DWORD planes;
     Screen *screen;
 
     LastKnownRequestProcessed(display)++;
 
-    newTwdPtr = (TkWinDrawable *)ckalloc(sizeof(TkWinDrawable));
+    newTwdPtr = (TkWinDrawable *)Tcl_Alloc(sizeof(TkWinDrawable));
     newTwdPtr->type = TWD_BITMAP;
     newTwdPtr->bitmap.depth = depth;
     twdPtr = (TkWinDrawable *) d;
@@ -59,11 +59,11 @@ Tk_GetPixmap(
     screen = ScreenOfDisplay(display, 0);
     planes = 1;
     if (depth == DefaultDepthOfScreen(screen)) {
-	planes = PTR2INT(screen->ext_data);
+	planes = (DWORD)PTR2INT(screen->ext_data);
 	depth /= planes;
     }
     newTwdPtr->bitmap.handle =
-	    CreateBitmap(width, height, (DWORD) planes, (DWORD) depth, NULL);
+	    CreateBitmap(width, height, planes, (DWORD) depth, NULL);
 
     /*
      * CreateBitmap tries to use memory on the graphics card. If it fails,
@@ -72,7 +72,7 @@ Tk_GetPixmap(
      */
 
     if (newTwdPtr->bitmap.handle == NULL) {
-	static int repeatError = 0;
+	static bool repeatError = false;
 	void *bits = NULL;
 	BITMAPINFO bitmapInfo;
 	HDC dc;
@@ -81,8 +81,8 @@ Tk_GetPixmap(
 	bitmapInfo.bmiHeader.biSize = sizeof(bitmapInfo.bmiHeader);
 	bitmapInfo.bmiHeader.biWidth = width;
 	bitmapInfo.bmiHeader.biHeight = height;
-	bitmapInfo.bmiHeader.biPlanes = planes;
-	bitmapInfo.bmiHeader.biBitCount = depth;
+	bitmapInfo.bmiHeader.biPlanes = (WORD)planes;
+	bitmapInfo.bmiHeader.biBitCount = (WORD)depth;
 	bitmapInfo.bmiHeader.biCompression = BI_RGB;
 	bitmapInfo.bmiHeader.biSizeImage = 0;
 	dc = GetDC(NULL);
@@ -99,7 +99,7 @@ Tk_GetPixmap(
 	if (newTwdPtr->bitmap.handle == NULL && !repeatError) {
 	    LPVOID lpMsgBuf;
 
-	    repeatError = 1;
+	    repeatError = true;
 	    if (FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER |
 		    FORMAT_MESSAGE_FROM_SYSTEM|FORMAT_MESSAGE_IGNORE_INSERTS,
 		    NULL, GetLastError(),
@@ -114,11 +114,11 @@ Tk_GetPixmap(
     }
 
     if (newTwdPtr->bitmap.handle == NULL) {
-	ckfree(newTwdPtr);
+	Tcl_Free(newTwdPtr);
 	return None;
     }
 
-    return (Pixmap) newTwdPtr;
+    return (Pixmap)newTwdPtr;
 }
 
 /*
@@ -147,7 +147,7 @@ Tk_FreePixmap(
     LastKnownRequestProcessed(display)++;
     if (twdPtr != NULL) {
 	DeleteObject(twdPtr->bitmap.handle);
-	ckfree(twdPtr);
+	Tcl_Free(twdPtr);
     }
 }
 

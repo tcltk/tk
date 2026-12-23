@@ -347,6 +347,7 @@ InitFont(
     FcPattern *pattern,
     UnixFtFont *fontPtr)
 {
+    double dpi = round(TkScalingLevel(tkwin) * 96);
     FcFontSet *set;
     FcCharSet *charset;
     FcResult result;
@@ -357,10 +358,23 @@ InitFont(
 	    Tcl_GetThreadData(&dataKey, sizeof(ThreadSpecificData));
 
     if (!fontPtr) {
-	fontPtr = (UnixFtFont *)ckalloc(sizeof(UnixFtFont));
+	fontPtr = (UnixFtFont *)Tcl_Alloc(sizeof(UnixFtFont));
     }
 
-    FcConfigSubstitute(0, pattern, FcMatchPattern);
+    /*
+     * Remove any pre-existing pixel size; Xft will recompute it.
+     */
+
+    XftPatternDel(pattern, XFT_PIXEL_SIZE);
+
+    /*
+     * Force DPI to match Tk's scaling.
+     */
+
+    XftPatternDel(pattern, XFT_DPI);
+    XftPatternAddDouble(pattern, XFT_DPI, dpi);
+
+    FcConfigSubstitute(NULL, pattern, FcMatchPattern);
     XftDefaultSubstitute(Tk_Display(tkwin), Tk_ScreenNumber(tkwin), pattern);
 
     /*
@@ -369,13 +383,13 @@ InitFont(
 
     set = FcFontSort(0, pattern, FcTrue, NULL, &result);
     if (!set || set->nfont == 0) {
-	ckfree(fontPtr);
+	Tcl_Free(fontPtr);
 	return NULL;
     }
 
     fontPtr->fontset = set;
     fontPtr->pattern = pattern;
-    fontPtr->faces = (UnixFtFace *)ckalloc(set->nfont * sizeof(UnixFtFace));
+    fontPtr->faces = (UnixFtFace *)Tcl_Alloc(set->nfont * sizeof(UnixFtFace));
     fontPtr->nfaces = set->nfont;
 
     /*
@@ -478,7 +492,7 @@ InitFont(
 
   error:
     FinishedWithFont(fontPtr);
-    ckfree(fontPtr);
+    Tcl_Free(fontPtr);
     return NULL;
 }
 
@@ -507,7 +521,7 @@ FinishedWithFont(
 	}
     }
     if (fontPtr->faces) {
-	ckfree(fontPtr->faces);
+	Tcl_Free(fontPtr->faces);
     }
     if (fontPtr->pattern) {
 	FcPatternDestroy(fontPtr->pattern);

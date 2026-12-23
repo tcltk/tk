@@ -139,11 +139,11 @@ extern int XUnionRegion(Region srca, Region srcb, Region dr_return);
 
 void
 TkpCopyRegion(
-    TkRegion dst,
-    TkRegion src)
+    Region dst,
+    Region src)
 {
     /* XUnionRegion() in Xlib is optimized to detect copying */
-    XUnionRegion((Region)src, (Region)src, (Region)dst);
+    XUnionRegion(src, src, dst);
 }
 
 /*
@@ -165,7 +165,7 @@ TkpCopyRegion(
 
 void
 TkpBuildRegionFromAlphaData(
-    TkRegion region,		/* Region to be updated. */
+    Region region,		/* Region to be updated. */
     unsigned x, unsigned y,	/* Where in region to update. */
     unsigned width, unsigned height,
 				/* Size of rectangle to update. */
@@ -231,7 +231,7 @@ TkpBuildRegionFromAlphaData(
  */
 
 long long
-TkGetUserInactiveTime(
+Tk_GetUserInactiveTime(
  #ifdef HAVE_XSS
    Display *dpy)		/* The display for which to query the inactive
 				 * time. */

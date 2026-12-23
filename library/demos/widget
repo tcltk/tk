@@ -17,8 +17,29 @@ destroy {*}[winfo children .]
 set tk_demoDirectory [file join [pwd] [file dirname [info script]]]
 ::msgcat::mcload $tk_demoDirectory
 namespace import ::msgcat::mc
+
+# Divert to the accessible widget demo if screen reader is on.
+#
+# Only the construction of THIS file's own browser window (menu bar,
+# status bar, and the hyperlinked text widget below) is skipped when
+# diverting. Everything else in this file -- font setup, the
+# view/refresh/print/delete icons, and the utility procs defined near
+# the bottom (positionWindow, addSeeDismiss, showVars, showCode,
+# printCode, etc.) -- still runs unconditionally, because the
+# individual demo scripts that accessiblewidget's buttons source
+# directly (button.tcl, check.tcl, ...) depend on those same shared
+# resources. An unconditional `return` here previously skipped all of
+# that too, breaking every demo launched from the accessible front end.
+set widgetDemoAccessible 0
+if {[info commands ::tk::accessible::check_screenreader] ne ""}  {
+    if {[::tk::accessible::check_screenreader] eq "1"} {
+	source [file join $tk_demoDirectory accessiblewidget]
+    }
+}
+
+
 wm title . [mc "Widget Demonstration"]
-if {[tk windowingsystem] eq "x11"} {
+if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
     # This won't work everywhere, but there's no other way in core Tk at the
     # moment to display a coloured icon.
     image create photo TclPowered \
@@ -112,7 +133,7 @@ proc images {arg} {
 
 images create
 set mainClass [winfo class .]
-foreach event {<<ThemeChanged>> <<LightAqua>> <<DarkAqua>>} {
+foreach event {<<ThemeChanged>> <<LightAppearance>> <<DarkAppearance>>} {
     bind $mainClass $event { images configure }
 }
 unset mainClass event
@@ -127,8 +148,11 @@ image create photo ::img::delete -format $::tk::svgFmt -data {
 #----------------------------------------------------------------
 # The code below creates the main window, consisting of a menu bar and a text
 # widget that explains how to use the program, plus lists all of the demos as
-# hypertext items.
+# hypertext items. Skipped entirely when diverting to the accessible demo --
+# see the widgetDemoAccessible check above.
 #----------------------------------------------------------------
+
+if {!$widgetDemoAccessible} {
 
 menu .menuBar -tearoff 0
 
@@ -208,48 +232,56 @@ if {[tk windowingsystem] eq "aqua"} {
 #
 .t tag configure demospace -lmargin1 1c -lmargin2 1c
 
-if {[winfo depth .] == 1} {
-    .t tag configure demo -lmargin1 1c -lmargin2 1c \
-	-underline 1
-    .t tag configure visited -lmargin1 1c -lmargin2 1c \
-	-underline 1
-    .t tag configure hot -background black -foreground white
-} else {
-    # A dark blue link on a dark background cannot be read, and the text
-    # widget's background is not always the light one these colours were
-    # chosen for.  So pick the set which goes with the background it has.
-    # The weighting is the one tk_setPalette uses to choose between a black
-    # and a white foreground: the eye is most sensitive to green, then red.
-    lassign [winfo rgb .t [.t cget -background]] red green blue
-    if {$red + 1.5*$green + 0.5*$blue > 100000} {
-	set linkColor		blue
-	set visitedColor	#303080
-	set hotColor		red
-	set newColor		#c00000
-    } else {
-	set linkColor		#5f9fff
-	set visitedColor	#b48ee8
-	set hotColor		#ff6b6b
-	set newColor		#ff7b7b
-    }
-
-    .t tag configure demo -lmargin1 1c -lmargin2 1c \
-	-foreground $linkColor -underline 1
-    .t tag configure visited -lmargin1 1c -lmargin2 1c \
-	-foreground $visitedColor -underline 1
-    if {[tk windowingsystem] eq "aqua"} {
-	.t tag configure demo -foreground systemLinkColor
-	.t tag configure visited -foreground purple
-    }
-    .t tag configure hot -foreground $hotColor -underline 1
-}
-
-# The tag "new" must be the one having the highest priority.
+# The colours of the links.  They are chosen again when the theme changes,
+# which is also what happens when the appearance does, because the
+# background they must be read against may have changed with it.
 #
-if {![info exists newColor]} {
-    set newColor #c00000
+proc setLinkColors {} {
+    if {[winfo depth .] == 1} {
+	.t tag configure demo -lmargin1 1c -lmargin2 1c \
+	    -underline 1
+	.t tag configure visited -lmargin1 1c -lmargin2 1c \
+	    -underline 1
+	.t tag configure hot -background black -foreground white
+	set newColor #c00000
+    } else {
+	# A dark blue link on a dark background cannot be read, and the text
+	# widget's background is not always the light one these colours were
+	# chosen for.  So pick the set which goes with the background it has.
+	# The weighting is the one tk_setPalette uses to choose between a
+	# black and a white foreground: the eye is most sensitive to green,
+	# then red.
+	lassign [winfo rgb .t [.t cget -background]] red green blue
+	if {$red + 1.5*$green + 0.5*$blue > 100000} {
+	    set linkColor	blue
+	    set visitedColor	#303080
+	    set hotColor	red
+	    set newColor	#c00000
+	} else {
+	    set linkColor	#5f9fff
+	    set visitedColor	#b48ee8
+	    set hotColor	#ff6b6b
+	    set newColor	#ff7b7b
+	}
+
+	.t tag configure demo -lmargin1 1c -lmargin2 1c \
+	    -foreground $linkColor -underline 1
+	.t tag configure visited -lmargin1 1c -lmargin2 1c \
+	    -foreground $visitedColor -underline 1
+	if {[tk windowingsystem] eq "aqua"} {
+	    .t tag configure demo -foreground systemLinkColor
+	    .t tag configure visited -foreground purple
+	}
+	.t tag configure hot -foreground $hotColor -underline 1
+    }
+
+    # The tag "new" must be the one having the highest priority, so it is
+    # made last.
+    #
+    .t tag configure new -foreground $newColor -underline 0 -font boldFont
 }
-.t tag configure new -foreground $newColor -underline 0 -font boldFont
+setLinkColors
+bind .t <<ThemeChanged>> setLinkColors
 
 .t tag bind demo <ButtonRelease-1> {
     invoke [.t index {@%x,%y}]
@@ -371,6 +403,7 @@ addFormattedText {
     @@subtitle	Labels, buttons, checkbuttons, and radiobuttons
     @@demo label	Labels (text and bitmaps)
     @@demo unicodeout	Labels and UNICODE text
+    @@demo biditext BiDirectional (RTL) text
     @@demo button	Buttons
     @@demo check	Check-buttons (select any of a group)
     @@demo radio	Radio-buttons (select one of a group)
@@ -385,11 +418,8 @@ addFormattedText {
 if {[tk windowingsystem] eq "aqua"} {
     addFormattedText {
 	@@subtitle Mac-Specific Widgets and Window Styles
-	@@new
 	@@demo mac_styles	Special widgets for macOS
-	@@new
 	@@demo mac_wm	Window styles for macOS
-	@@new
 	@@demo mac_tabs	Tabbed Windows on macOS
     }
 }
@@ -401,6 +431,7 @@ addFormattedText {
     @@demo sayings	A collection of famous and infamous sayings
     @@demo mclist	A multi-column list of countries
     @@demo tree		A directory browser tree
+    @@demo treeview	An enhanced treeview demo
 
     @@subtitle	Entries, Spin-boxes and Combo-boxes
     @@demo entry1	Entries without scrollbars
@@ -445,7 +476,6 @@ addFormattedText {
     @@demo menu		Menus and cascades (sub-menus)
     @@demo menubu	Menu-buttons
     @@demo ttkmenu	Themed menu buttons
-    @@new
     @@demo popup	Popup (context) menus
     @@demo toolbar	Themed toolbar
 
@@ -454,9 +484,8 @@ addFormattedText {
     @@demo filebox	File selection dialog
     @@demo clrpick	Color picker
     @@demo fontchoose	Font selection dialog
-    @@new
+    @@demo emojichoose Emoji picker
     @@demo systray      System tray icon and notification
-    @@new
     @@demo print        Printing from canvas and text widgets
 
     @@subtitle	Animation
@@ -469,7 +498,6 @@ addFormattedText {
     @@demo bitmap	The built-in bitmaps
     @@demo dialog1	A dialog box with a local grab
     @@demo dialog2	A dialog box with a global grab
-    @@new
     @@demo windowicons  Window icons and badges
 }
 
@@ -477,6 +505,9 @@ addFormattedText {
 
 .t configure -state disabled
 focus .s
+
+}
+;# end of "if {!$widgetDemoAccessible}" -- shared procs below always run
 
 # addSeeDismiss --
 # Add "See Code" and "Dismiss" button frame, with optional "See Vars"
@@ -589,7 +620,7 @@ proc invoke index {
     .t configure -cursor [::ttk::cursor busy]
     update
     set demo [string range [lindex $tags $i] 5 end]
-    uplevel 1 [list source -encoding utf-8 [file join $tk_demoDirectory $demo.tcl]]
+    uplevel 1 [list source [file join $tk_demoDirectory $demo.tcl]]
     update
     .t configure -cursor $cursor
 

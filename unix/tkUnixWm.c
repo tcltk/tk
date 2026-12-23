@@ -44,19 +44,23 @@ typedef struct ProtocolHandler {
 
 typedef struct {
     double alpha;		/* Transparency; 0.0=transparent, 1.0=opaque */
-    int topmost;		/* Flag: 1=>stay-on-top */
-    int zoomed;			/* Flag: 1=>maximized */
-    int fullscreen;		/* Flag: 1=>fullscreen */
+    bool topmost;		/* Flag: true=>stay-on-top */
+    bool zoomed;		/* Flag: true=>maximized */
+    bool fullscreen;		/* Flag: true=>fullscreen */
 } WmAttributes;
 
 typedef enum {
-    WMATT_ALPHA, WMATT_FULLSCREEN, WMATT_TOPMOST, WMATT_TYPE,
-    WMATT_ZOOMED, _WMATT_LAST_ATTRIBUTE
+    WMATT_ALPHA, WMATT_APPEARANCE, WMATT_FULLSCREEN, WMATT_TOPMOST,
+    WMATT_TYPE, WMATT_ZOOMED, _WMATT_LAST_ATTRIBUTE
 } WmAttribute;
 
 static const char *const WmAttributeNames[] = {
-    "-alpha", "-fullscreen", "-topmost", "-type",
-    "-zoomed", NULL
+    "-alpha", "-appearance", "-fullscreen", "-topmost",
+    "-type", "-zoomed", NULL
+};
+
+static const char *const WmAppearanceNames[] = {
+    "light", "dark", "auto", NULL
 };
 
 /*
@@ -88,7 +92,7 @@ typedef struct TkWmInfo {
 				 * NULL. */
     Tk_Window iconFor;		/* Window for which this window is icon, or
 				 * NULL if this isn't an icon for anyone. */
-    int withdrawn;		/* True means window has been withdrawn. */
+    bool withdrawn;		/* True means window has been withdrawn. */
 
     /*
      * In order to support menubars transparently under X, each toplevel
@@ -349,18 +353,18 @@ typedef struct WaitRestrictInfo {
  * Forward declarations for functions defined in this file:
  */
 
-static int		ComputeReparentGeometry(WmInfo *wmPtr);
+static bool		ComputeReparentGeometry(WmInfo *wmPtr);
 static void		ComputeUnparentedGeometry(WmInfo *wmPtr);
-static int		GetFrameExtents(WmInfo *wmPtr, int *leftPtr,
+static bool		GetFrameExtents(WmInfo *wmPtr, int *leftPtr,
 			    int *rightPtr, int *topPtr, int *bottomPtr);
-static int		GetWorkArea(WmInfo *wmPtr, int *xPtr, int *yPtr,
+static bool		GetWorkArea(WmInfo *wmPtr, int *xPtr, int *yPtr,
 			    int *widthPtr, int *heightPtr);
 static void		CheckWorkAreaMove(WmInfo *wmPtr, int reqX, int reqY);
 static void		ConfigureEvent(WmInfo *wmPtr,
 			    XConfigureEvent *eventPtr);
 static void		CreateWrapper(WmInfo *wmPtr);
 static void		PlaceInWrapper(WmInfo *wmPtr);
-static int		IsPlacedInWrapper(WmInfo *wmPtr);
+static bool		IsPlacedInWrapper(WmInfo *wmPtr);
 static void		GetMaxSize(WmInfo *wmPtr, int *maxWidthPtr,
 			    int *maxHeightPtr);
 static void		MenubarDestroyProc(void *clientData,
@@ -385,7 +389,7 @@ static void		UpdateWmProtocols(WmInfo *wmPtr);
 static int		SetNetWmType(TkWindow *winPtr, Tcl_Obj *typePtr);
 static Tcl_Obj *	GetNetWmType(TkWindow *winPtr);
 static void		SetNetWmState(TkWindow*, const char *atomName,
-			    const char *atomName2, int on);
+			    const char *atomName2, bool on);
 static void		ActivateWindow(TkWindow *winPtr);
 static void		CheckNetWmState(WmInfo *, Atom *atoms, int numAtoms);
 static void		UpdateNetWmState(WmInfo *);
@@ -530,16 +534,16 @@ void TkWmCleanup(
 
 	nextPtr = wmPtr->nextPtr;
 	if (wmPtr->title != NULL) {
-	    ckfree(wmPtr->title);
+	    Tcl_Free(wmPtr->title);
 	}
 	if (wmPtr->iconName != NULL) {
-	    ckfree(wmPtr->iconName);
+	    Tcl_Free(wmPtr->iconName);
 	}
 	if (wmPtr->iconDataPtr != NULL) {
-	    ckfree(wmPtr->iconDataPtr);
+	    Tcl_Free(wmPtr->iconDataPtr);
 	}
 	if (wmPtr->leaderName != NULL) {
-	    ckfree(wmPtr->leaderName);
+	    Tcl_Free(wmPtr->leaderName);
 	}
 	if (wmPtr->menubar != NULL) {
 	    Tk_DestroyWindow(wmPtr->menubar);
@@ -554,15 +558,15 @@ void TkWmCleanup(
 	    Tcl_EventuallyFree(protPtr, TCL_DYNAMIC);
 	}
 	if (wmPtr->cmdArgv != NULL) {
-	    ckfree(wmPtr->cmdArgv);
+	    Tcl_Free(wmPtr->cmdArgv);
 	}
 	if (wmPtr->clientMachine != NULL) {
-	    ckfree(wmPtr->clientMachine);
+	    Tcl_Free(wmPtr->clientMachine);
 	}
-	ckfree(wmPtr);
+	Tcl_Free(wmPtr);
     }
     if (dispPtr->iconDataPtr != NULL) {
-	ckfree(dispPtr->iconDataPtr);
+	Tcl_Free(dispPtr->iconDataPtr);
 	dispPtr->iconDataPtr = NULL;
     }
 }
@@ -591,7 +595,7 @@ TkWmNewWindow(
     WmInfo *wmPtr;
     TkDisplay *dispPtr = winPtr->dispPtr;
 
-    wmPtr = (WmInfo *)ckalloc(sizeof(WmInfo));
+    wmPtr = (WmInfo *)Tcl_Alloc(sizeof(WmInfo));
     memset(wmPtr, 0, sizeof(WmInfo));
     wmPtr->winPtr = winPtr;
     wmPtr->reparent = None;
@@ -611,9 +615,9 @@ TkWmNewWindow(
      */
 
     wmPtr->attributes.alpha = 1.0;
-    wmPtr->attributes.topmost = 0;
-    wmPtr->attributes.zoomed = 0;
-    wmPtr->attributes.fullscreen = 0;
+    wmPtr->attributes.topmost = false;
+    wmPtr->attributes.zoomed = false;
+    wmPtr->attributes.fullscreen = false;
     wmPtr->reqState = wmPtr->attributes;
 
     /*
@@ -716,7 +720,7 @@ TkWmMapWindow(
 	     */
 
 	    if (!Tk_IsMapped(wmPtr->containerPtr)) {
-		wmPtr->withdrawn = 1;
+		wmPtr->withdrawn = true;
 		wmPtr->hints.initial_state = WithdrawnState;
 	    }
 
@@ -874,13 +878,13 @@ TkWmDeadWindow(
 	}
     }
     if (wmPtr->title != NULL) {
-	ckfree(wmPtr->title);
+	Tcl_Free(wmPtr->title);
     }
     if (wmPtr->iconName != NULL) {
-	ckfree(wmPtr->iconName);
+	Tcl_Free(wmPtr->iconName);
     }
     if (wmPtr->iconDataPtr != NULL) {
-	ckfree(wmPtr->iconDataPtr);
+	Tcl_Free(wmPtr->iconDataPtr);
     }
     if (wmPtr->hints.flags & IconPixmapHint) {
 	Tk_FreeBitmap(winPtr->display, wmPtr->hints.icon_pixmap);
@@ -889,12 +893,12 @@ TkWmDeadWindow(
 	Tk_FreeBitmap(winPtr->display, wmPtr->hints.icon_mask);
     }
     if (wmPtr->leaderName != NULL) {
-	ckfree(wmPtr->leaderName);
+	Tcl_Free(wmPtr->leaderName);
     }
     if (wmPtr->icon != NULL) {
 	wmPtr2 = ((TkWindow *) wmPtr->icon)->wmInfoPtr;
 	wmPtr2->iconFor = NULL;
-	wmPtr2->withdrawn = 1;
+	wmPtr2->withdrawn = true;
     }
     if (wmPtr->iconFor != NULL) {
 	wmPtr2 = ((TkWindow *) wmPtr->iconFor)->wmInfoPtr;
@@ -925,10 +929,10 @@ TkWmDeadWindow(
 	Tcl_EventuallyFree(protPtr, TCL_DYNAMIC);
     }
     if (wmPtr->cmdArgv != NULL) {
-	ckfree(wmPtr->cmdArgv);
+	Tcl_Free(wmPtr->cmdArgv);
     }
     if (wmPtr->clientMachine != NULL) {
-	ckfree(wmPtr->clientMachine);
+	Tcl_Free(wmPtr->clientMachine);
     }
     if (wmPtr->flags & WM_UPDATE_PENDING) {
 	Tcl_CancelIdleCall(UpdateGeometryInfo, winPtr);
@@ -973,10 +977,78 @@ TkWmDeadWindow(
 		StructureNotifyMask, WmWaitMapProc, winPtr);
 	wmPtr->containerPtr = NULL;
     }
-    ckfree(wmPtr);
+    Tcl_Free(wmPtr);
     winPtr->wmInfoPtr = NULL;
 }
 
+/*
+ *--------------------------------------------------------------
+ *
+ * IsWishMainWindow --
+ *
+ *	Tells whether the window is the main window of an application run
+ *	by wish whose name was NOT set with "-name". That is "wish",
+ *	"wish9.2", "wish9.2 foo.tcl" and so on; the application name is then
+ *	just the tail of argv0 (the script, or the executable if there is no
+ *	script), possibly with a suffix such as " #2". The name "tk" is
+ *	accepted too, since that is what tk.desktop passes with "-name tk".
+ *	This identifies the window for desktop identity, not for the
+ *	application name itself: see TkWmSetClass. The application name
+ *	(as returned by [tk appname]) is unchanged.
+ *
+ *	Other toplevels (including ones with an explicit -class), tclsh or
+ *	any other executable that loads Tk, and "wish -name foo" are not
+ *	matched, so they keep their own WM_CLASS.
+ *
+ * Results:
+ *	True or false.
+ *
+ * Side effects:
+ *	None.
+ *
+ *--------------------------------------------------------------
+ */
+
+static bool
+IsWishMainWindow(
+    TkWindow *winPtr)		/* Top-level window. */
+{
+    const char *exe = Tcl_GetNameOfExecutable();
+    const char *name = winPtr->nameUid;
+    const char *argv0, *p;
+    size_t length;
+
+    if (winPtr->mainPtr == NULL || winPtr->mainPtr->winPtr != winPtr
+	    || exe == NULL || name == NULL) {
+	return false;
+    }
+    p = strrchr(exe, '/');
+    exe = p ? p + 1 : exe;
+    if (strncmp(exe, "wish", 4) != 0) {
+	return false;
+    }
+
+    p = strstr(name, " #");
+    length = p ? (size_t)(p - name) : strlen(name);
+    if (length == 2 && strncmp(name, "tk", 2) == 0) {
+	return true;
+    }
+
+    /*
+     * Without -name, the application name is the tail of argv0. This does
+     * not depend on whether the executable was started through a symlink.
+     */
+
+    argv0 = Tcl_GetVar2(winPtr->mainPtr->interp, "argv0", NULL,
+	    TCL_GLOBAL_ONLY);
+    if (argv0 == NULL) {
+	return false;
+    }
+    p = strrchr(argv0, '/');
+    argv0 = p ? p + 1 : argv0;
+    return length == strlen(argv0) && strncmp(name, argv0, length) == 0;
+}
+
 /*
  *--------------------------------------------------------------
  *
@@ -1013,6 +1085,19 @@ TkWmSetClass(
 	classPtr = XAllocClassHint();
 	classPtr->res_name = Tcl_DStringValue(&name);
 	classPtr->res_class = Tcl_DStringValue(&ds);
+	if (IsWishMainWindow(winPtr)) {
+	    /*
+	     * By design, the desktop identity of a wish invocation
+	     * without "-name" is "tk": its taskbar grouping and
+	     * .desktop file matching follow the installed tk.desktop
+	     * (StartupWMClass=tk), and it gets the Tk icon. Only
+	     * res_class is replaced; res_name stays the application
+	     * name. An application that wants its own desktop
+	     * identity must use "-name" or [tk appname] and ship
+	     * its own .desktop file; see wish(1) and tk(n).
+	     */
+	    classPtr->res_class = (char *)"tk";
+	}
 	XSetClassHint(winPtr->display, winPtr->wmInfoPtr->wrapperPtr->window,
 		classPtr);
 	XFree(classPtr);
@@ -1035,7 +1120,7 @@ int
 Tk_WmObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
@@ -1313,6 +1398,33 @@ WmSetAttribute(
 
 	break;
     }
+    case WMATT_APPEARANCE: {
+	int index;
+	Tcl_Obj *cmd;
+	int code;
+
+	if (Tcl_GetIndexFromObjStruct(interp, value, WmAppearanceNames,
+		sizeof(char *), "appearancename", 0, &index) != TCL_OK) {
+	    return TCL_ERROR;
+	}
+
+	/*
+	 * X11 gives a window no appearance of its own, so the appearance of a
+	 * window here is the colour it is painted.  Setting it is a matter of
+	 * palette, which belongs in the script library; and because the
+	 * option database a palette is written to has no per-window scope,
+	 * this sets the appearance of the whole application.
+	 */
+
+	cmd = Tcl_ObjPrintf("::tk::SetAppearance %s", WmAppearanceNames[index]);
+	Tcl_IncrRefCount(cmd);
+	code = Tcl_EvalObjEx(interp, cmd, TCL_EVAL_GLOBAL);
+	Tcl_DecrRefCount(cmd);
+	if (code != TCL_OK) {
+	    return TCL_ERROR;
+	}
+	break;
+    }
     case WMATT_TOPMOST:
 	if (Tcl_GetBooleanFromObj(interp, value,
 		&wmPtr->reqState.topmost) != TCL_OK) {
@@ -1370,6 +1482,20 @@ WmGetAttribute(
     switch (attribute) {
     case WMATT_ALPHA:
 	return Tcl_NewDoubleObj(wmPtr->attributes.alpha);
+    case WMATT_APPEARANCE: {
+	Tcl_Obj *appearance = Tcl_GetVar2Ex(winPtr->mainPtr->interp,
+		"::tk::appearance", NULL, TCL_GLOBAL_ONLY);
+
+	/*
+	 * The value last set, which is the default until one is set.  It is
+	 * the application's, not this window's: see WmSetAttribute.
+	 */
+
+	if (appearance == NULL) {
+	    appearance = Tcl_NewStringObj("auto", TCL_INDEX_NONE);
+	}
+	return appearance;
+    }
     case WMATT_TOPMOST:
 	return Tcl_NewBooleanObj(wmPtr->attributes.topmost);
     case WMATT_ZOOMED:
@@ -1497,7 +1623,7 @@ WmClientCmd(
     argv3 = Tcl_GetString(objv[3]);
     if (argv3[0] == 0) {
 	if (wmPtr->clientMachine != NULL) {
-	    ckfree(wmPtr->clientMachine);
+	    Tcl_Free(wmPtr->clientMachine);
 	    wmPtr->clientMachine = NULL;
 	    if (!(wmPtr->flags & WM_NEVER_MAPPED)) {
 		XDeleteProperty(winPtr->display, wmPtr->wrapperPtr->window,
@@ -1508,9 +1634,9 @@ WmClientCmd(
 	return TCL_OK;
     }
     if (wmPtr->clientMachine != NULL) {
-	ckfree(wmPtr->clientMachine);
+	Tcl_Free(wmPtr->clientMachine);
     }
-    wmPtr->clientMachine = (char *)ckalloc(objv[3]->length + 1);
+    wmPtr->clientMachine = (char *)Tcl_Alloc(objv[3]->length + 1);
     strcpy(wmPtr->clientMachine, argv3);
     if (!(wmPtr->flags & WM_NEVER_MAPPED)) {
 	XTextProperty textProp;
@@ -1609,14 +1735,14 @@ WmColormapwindowsCmd(
 	    != TCL_OK) {
 	return TCL_ERROR;
     }
-    cmapList = (Window *)ckalloc((windowObjc+1) * sizeof(Window));
+    cmapList = (Window *)Tcl_Alloc((windowObjc+1) * sizeof(Window));
     gotToplevel = 0;
     for (i = 0; i < windowObjc; i++) {
 	Tk_Window mapWin;
 
 	if (TkGetWindowFromObj(interp, tkwin, windowObjv[i],
 		&mapWin) != TCL_OK) {
-	    ckfree(cmapList);
+	    Tcl_Free(cmapList);
 	    return TCL_ERROR;
 	}
 	winPtr2 = (TkWindow *) mapWin;
@@ -1638,7 +1764,7 @@ WmColormapwindowsCmd(
     wmPtr->flags |= WM_COLORMAPS_EXPLICIT;
     XSetWMColormapWindows(winPtr->display, wmPtr->wrapperPtr->window,
 	    cmapList, windowObjc);
-    ckfree(cmapList);
+    Tcl_Free(cmapList);
     return TCL_OK;
 }
 
@@ -1681,14 +1807,14 @@ WmCommandCmd(
 	    char *arg = Tcl_Merge(wmPtr->cmdArgc, wmPtr->cmdArgv);
 
 	    Tcl_SetObjResult(interp, Tcl_NewStringObj(arg, TCL_INDEX_NONE));
-	    ckfree(arg);
+	    Tcl_Free(arg);
 	}
 	return TCL_OK;
     }
     argv3 = Tcl_GetString(objv[3]);
     if (argv3[0] == 0) {
 	if (wmPtr->cmdArgv != NULL) {
-	    ckfree(wmPtr->cmdArgv);
+	    Tcl_Free(wmPtr->cmdArgv);
 	    wmPtr->cmdArgv = NULL;
 	    if (!(wmPtr->flags & WM_NEVER_MAPPED)) {
 		XDeleteProperty(winPtr->display, wmPtr->wrapperPtr->window,
@@ -1701,7 +1827,7 @@ WmCommandCmd(
 	return TCL_ERROR;
     }
     if (wmPtr->cmdArgv != NULL) {
-	ckfree(wmPtr->cmdArgv);
+	Tcl_Free(wmPtr->cmdArgv);
     }
     wmPtr->cmdArgc = cmdArgc;
     wmPtr->cmdArgv = cmdArgv;
@@ -2129,7 +2255,7 @@ WmGroupCmd(
     if (*argv3 == '\0') {
 	wmPtr->hints.flags &= ~WindowGroupHint;
 	if (wmPtr->leaderName != NULL) {
-	    ckfree(wmPtr->leaderName);
+	    Tcl_Free(wmPtr->leaderName);
 	}
 	wmPtr->leaderName = NULL;
     } else {
@@ -2149,11 +2275,11 @@ WmGroupCmd(
 	    CreateWrapper(wmPtr2);
 	}
 	if (wmPtr->leaderName != NULL) {
-	    ckfree(wmPtr->leaderName);
+	    Tcl_Free(wmPtr->leaderName);
 	}
 	wmPtr->hints.window_group = Tk_WindowId(wmPtr2->wrapperPtr);
 	wmPtr->hints.flags |= WindowGroupHint;
-	wmPtr->leaderName = (char *)ckalloc(objv[3]->length + 1);
+	wmPtr->leaderName = (char *)Tcl_Alloc(objv[3]->length + 1);
 	strcpy(wmPtr->leaderName, argv3);
     }
     UpdateHints(winPtr);
@@ -2434,10 +2560,10 @@ WmIconnameCmd(
 	return TCL_OK;
     } else {
 	if (wmPtr->iconName != NULL) {
-	    ckfree(wmPtr->iconName);
+	    Tcl_Free(wmPtr->iconName);
 	}
 	argv3 = Tcl_GetString(objv[3]);
-	wmPtr->iconName = (char *)ckalloc(objv[3]->length + 1);
+	wmPtr->iconName = (char *)Tcl_Alloc(objv[3]->length + 1);
 	strcpy(wmPtr->iconName, argv3);
 	if (!(wmPtr->flags & WM_NEVER_MAPPED)) {
 	    UpdateTitle(winPtr);
@@ -2523,7 +2649,7 @@ WmIconphotoCmd(
      * defines CARD32 arrays to use. [Bug 2902814]
      */
 
-    iconPropertyData = (unsigned long *)attemptckalloc(sizeof(unsigned long) * size);
+    iconPropertyData = (unsigned long *)Tcl_AttemptAlloc(sizeof(unsigned long) * size);
     if (iconPropertyData == NULL) {
 	return TCL_ERROR;
     }
@@ -2532,7 +2658,7 @@ WmIconphotoCmd(
     for (i = 3 + isDefault; i < objc; i++) {
 	photo = Tk_FindPhoto(interp, Tcl_GetString(objv[i]));
 	if (photo == NULL) {
-	    ckfree(iconPropertyData);
+	    Tcl_Free(iconPropertyData);
 	    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
 		"failed to create an iconphoto with image \"%s\"",
 		Tcl_GetString(objv[i])));
@@ -2578,12 +2704,12 @@ WmIconphotoCmd(
 	}
     }
     if (wmPtr->iconDataPtr != NULL) {
-	ckfree(wmPtr->iconDataPtr);
+	Tcl_Free(wmPtr->iconDataPtr);
 	wmPtr->iconDataPtr = NULL;
     }
     if (isDefault) {
 	if (winPtr->dispPtr->iconDataPtr != NULL) {
-	    ckfree(winPtr->dispPtr->iconDataPtr);
+	    Tcl_Free(winPtr->dispPtr->iconDataPtr);
 	}
 	winPtr->dispPtr->iconDataPtr = (unsigned char *) iconPropertyData;
 	winPtr->dispPtr->iconDataSize = size;
@@ -2639,7 +2765,7 @@ WmIconpositionCmd(
 	}
 	return TCL_OK;
     }
-    if (Tcl_GetString(objv[3])[0] == '\0') {
+    if (TkObjIsEmpty(objv[3])) {
 	wmPtr->hints.flags &= ~IconPositionHint;
     } else {
 	if ((Tcl_GetIntFromObj(interp, objv[3], &x) != TCL_OK)
@@ -2708,7 +2834,7 @@ WmIconwindowCmd(
 
 	    wmPtr2 = ((TkWindow *) wmPtr->icon)->wmInfoPtr;
 	    wmPtr2->iconFor = NULL;
-	    wmPtr2->withdrawn = 1;
+	    wmPtr2->withdrawn = true;
 	    wmPtr2->hints.initial_state = WithdrawnState;
 	}
 	wmPtr->icon = NULL;
@@ -2735,7 +2861,7 @@ WmIconwindowCmd(
 	    WmInfo *wmPtr3 = ((TkWindow *) wmPtr->icon)->wmInfoPtr;
 
 	    wmPtr3->iconFor = NULL;
-	    wmPtr3->withdrawn = 1;
+	    wmPtr3->withdrawn = true;
 	    wmPtr3->hints.initial_state = WithdrawnState;
 	}
 
@@ -2757,7 +2883,7 @@ WmIconwindowCmd(
 	wmPtr->icon = tkwin2;
 	wmPtr2->iconFor = (Tk_Window) winPtr;
 	if (!wmPtr2->withdrawn && !(wmPtr2->flags & WM_NEVER_MAPPED)) {
-	    wmPtr2->withdrawn = 0;
+	    wmPtr2->withdrawn = false;
 	    if (XWithdrawWindow(Tk_Display(tkwin2),
 		    Tk_WindowId(wmPtr2->wrapperPtr),
 		    Tk_ScreenNumber(tkwin2)) == 0) {
@@ -3175,7 +3301,7 @@ WmProtocolCmd(
     }
     cmd = Tcl_GetStringFromObj(objv[4], &cmdLength);
     if (cmdLength > 0) {
-	protPtr = (ProtocolHandler *)ckalloc(HANDLER_SIZE(cmdLength));
+	protPtr = (ProtocolHandler *)Tcl_Alloc(HANDLER_SIZE(cmdLength));
 	protPtr->protocol = protocol;
 	protPtr->nextPtr = wmPtr->protPtr;
 	wmPtr->protPtr = protPtr;
@@ -3362,7 +3488,7 @@ WmStackorderCmd(
 		Tcl_ListObjAppendElement(NULL, resultObj,
 			Tcl_NewStringObj((*window_ptr)->pathName, TCL_INDEX_NONE));
 	    }
-	    ckfree(windows);
+	    Tcl_Free(windows);
 	    Tcl_SetObjResult(interp, resultObj);
 	    return TCL_OK;
 	} else {
@@ -3422,7 +3548,7 @@ WmStackorderCmd(
 	    }
 	}
 	/* ASSERT: index1 != -1 && index2 != -2 [Bug 1789819] */
-	ckfree(windows);
+	Tcl_Free(windows);
 
 	if (Tcl_GetIndexFromObjStruct(interp, objv[3], optionStrings,
 		sizeof(char *), "argument", 0, &index) != TCL_OK) {
@@ -3587,10 +3713,10 @@ WmTitleCmd(
 	}
     } else {
 	if (wmPtr->title != NULL) {
-	    ckfree(wmPtr->title);
+	    Tcl_Free(wmPtr->title);
 	}
 	argv3 = Tcl_GetString(objv[3]);
-	wmPtr->title = (char *)ckalloc(objv[3]->length + 1);
+	wmPtr->title = (char *)Tcl_Alloc(objv[3]->length + 1);
 	strcpy(wmPtr->title, argv3);
 
 	if (!(wmPtr->flags & WM_NEVER_MAPPED)) {
@@ -3639,7 +3765,7 @@ WmTransientCmd(
 	}
 	return TCL_OK;
     }
-    if (Tcl_GetString(objv[3])[0] == '\0') {
+    if (TkObjIsEmpty(objv[3])) {
 	if (containerPtr != NULL) {
 	    /*
 	     * If we had a container, tell them that we aren't tied to them
@@ -4259,7 +4385,7 @@ PlaceInWrapper(
  *	PlaceInWrapper placed them for its current size and menubar height.
  *
  * Results:
- *	Returns 1 if they do.
+ *	Returns true if they do.
  *
  * Side effects:
  *	None.
@@ -4267,7 +4393,7 @@ PlaceInWrapper(
  *----------------------------------------------------------------------
  */
 
-static int
+static bool
 IsPlacedInWrapper(
     WmInfo *wmPtr)		/* Information about toplevel window. */
 {
@@ -4277,7 +4403,7 @@ IsPlacedInWrapper(
     if ((winPtr->changes.width != wrapperPtr->changes.width)
 	    || (winPtr->changes.height
 		!= wrapperPtr->changes.height - wmPtr->menuHeight)) {
-	return 0;
+	return false;
     }
     return (wmPtr->menubar == NULL)
 	    || ((Tk_Width(wmPtr->menubar) == wrapperPtr->changes.width)
@@ -4447,7 +4573,7 @@ ReparentEvent(
 
     handler = Tk_CreateErrorHandler(wrapperPtr->display, -1,-1,-1, NULL,NULL);
     wmPtr->reparent = reparentEventPtr->parent;
-    while (1) {
+    while (true) {
 	if (XQueryTree(wrapperPtr->display, wmPtr->reparent, &dummy2,
 		&ancestor, &children, &dummy) == 0) {
 	    Tk_DeleteErrorHandler(handler);
@@ -4480,8 +4606,8 @@ ReparentEvent(
  *	from the _NET_FRAME_EXTENTS property of the wrapper.
  *
  * Results:
- *	Returns 1 and stores the widths if the property is set, otherwise
- *	returns 0.
+ *	Returns true and stores the widths if the property is set, otherwise
+ *	returns false.
  *
  * Side effects:
  *	None.
@@ -4489,7 +4615,7 @@ ReparentEvent(
  *----------------------------------------------------------------------
  */
 
-static int
+static bool
 GetExtents(
     TkWindow *wrapperPtr,	/* The wrapper of the toplevel window. */
     Window window,		/* Window which has the property. */
@@ -4501,7 +4627,7 @@ GetExtents(
     int actualFormat;
     unsigned long numItems, bytesAfter;
     long *extents = NULL;
-    int result = 0;
+    bool result = false;
     Tk_ErrorHandler handler;
 
     handler = Tk_CreateErrorHandler(wrapperPtr->display, -1,-1,-1, NULL,NULL);
@@ -4515,7 +4641,7 @@ GetExtents(
 	    *rightPtr = (int) extents[1];
 	    *topPtr = (int) extents[2];
 	    *bottomPtr = (int) extents[3];
-	    result = 1;
+	    result = true;
 	}
 	if (extents != NULL) {
 	    XFree(extents);
@@ -4525,7 +4651,7 @@ GetExtents(
     return result;
 }
 
-static int
+static bool
 GetFrameExtents(
     WmInfo *wmPtr,		/* Information about the toplevel window. */
     int *leftPtr, int *rightPtr,/* Where to store the widths of the left, */
@@ -4534,7 +4660,7 @@ GetFrameExtents(
     TkWindow *wrapperPtr = wmPtr->wrapperPtr;
 
     if (wrapperPtr == NULL) {
-	return 0;
+	return false;
     }
     return GetExtents(wrapperPtr, wrapperPtr->window, "_NET_FRAME_EXTENTS",
 	    leftPtr, rightPtr, topPtr, bottomPtr);
@@ -4550,8 +4676,8 @@ GetFrameExtents(
  *	window.
  *
  * Results:
- *	Returns 1 and stores the area if the window manager set the
- *	property, otherwise returns 0.
+ *	Returns true and stores the area if the window manager set the
+ *	property, otherwise returns false.
  *
  * Side effects:
  *	None.
@@ -4559,7 +4685,7 @@ GetFrameExtents(
  *----------------------------------------------------------------------
  */
 
-static int
+static bool
 GetWorkArea(
     WmInfo *wmPtr,		/* Information about the toplevel window. */
     int *xPtr, int *yPtr,	/* Where to store the work area. */
@@ -4572,7 +4698,7 @@ GetWorkArea(
     int actualFormat;
     unsigned long numItems, bytesAfter, desktop = 0;
     long *data = NULL;
-    int result = 0;
+    bool result = false;
     Tk_ErrorHandler handler;
 
     handler = Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
@@ -4598,7 +4724,7 @@ GetWorkArea(
 	    *yPtr = (int) data[1];
 	    *widthPtr = (int) data[2];
 	    *heightPtr = (int) data[3];
-	    result = 1;
+	    result = true;
 	}
 	if (data != NULL) {
 	    XFree(data);
@@ -4693,7 +4819,7 @@ CheckWorkAreaMove(
  *----------------------------------------------------------------------
  */
 
-static int
+static bool
 ComputeReparentGeometry(
     WmInfo *wmPtr)		/* Information about toplevel window whose
 				 * reparent info is to be recomputed. */
@@ -4722,7 +4848,7 @@ ComputeReparentGeometry(
 
 	wmPtr->reparent = None;
 	wmPtr->xInParent = wmPtr->yInParent = 0;
-	return 0;
+	return false;
     }
     wmPtr->xInParent = xOffset + bd;
     wmPtr->yInParent = yOffset + bd;
@@ -4793,7 +4919,7 @@ ComputeReparentGeometry(
 	printf("     wmPtr %p coords %d,%d, offsets %d %d\n",
 		wmPtr, wmPtr->x, wmPtr->y, wmPtr->xInParent, wmPtr->yInParent);
     }
-    return 1;
+    return true;
 }
 
 /*
@@ -5489,7 +5615,7 @@ SetNetWmState(
     TkWindow *winPtr,
     const char *atomName,
     const char *atomName2,	/* A second property, or NULL. */
-    int on)
+    bool on)
 {
     Tk_Window tkwin = (Tk_Window) winPtr;
     Atom messageType = Tk_InternAtom(tkwin, "_NET_WM_STATE");
@@ -5589,18 +5715,18 @@ CheckNetWmState(
 	_NET_WM_STATE_HIDDEN
 	    = Tk_InternAtom(tkwin, "_NET_WM_STATE_HIDDEN");
 
-    wmPtr->attributes.topmost = 0;
-    wmPtr->attributes.fullscreen = 0;
+    wmPtr->attributes.topmost = false;
+    wmPtr->attributes.fullscreen = false;
     wmPtr->flags &= ~WM_HIDDEN;
     for (i = 0; i < numAtoms; ++i) {
 	if (atoms[i] == _NET_WM_STATE_ABOVE) {
-	    wmPtr->attributes.topmost = 1;
+	    wmPtr->attributes.topmost = true;
 	} else if (atoms[i] == _NET_WM_STATE_MAXIMIZED_VERT) {
 	    zoomed |= 1;
 	} else if (atoms[i] == _NET_WM_STATE_MAXIMIZED_HORZ) {
 	    zoomed |= 2;
 	} else if (atoms[i] == _NET_WM_STATE_FULLSCREEN) {
-	    wmPtr->attributes.fullscreen = 1;
+	    wmPtr->attributes.fullscreen = true;
 	} else if (atoms[i] == _NET_WM_STATE_HIDDEN) {
 	    wmPtr->flags |= WM_HIDDEN;
 	}
@@ -5709,7 +5835,7 @@ WaitForConfigureNotify(
     XEvent event;
     int diff, code;
     int gotConfig = 0;
-    int movePending = (wmPtr->flags & WM_MOVE_PENDING) != 0;
+    bool movePending = (wmPtr->flags & WM_MOVE_PENDING) != 0;
     int reqX = wmPtr->x, reqY = wmPtr->y;
 
     /*
@@ -5895,7 +6021,7 @@ WaitForMapNotify(
     int code;
     int reqX = wmPtr->x, reqY = wmPtr->y;
 
-    while (1) {
+    while (true) {
 	if (mapped) {
 	    if (winPtr->flags & TK_MAPPED) {
 		break;
@@ -5995,7 +6121,7 @@ SetNetWmType(
     }
 
     if (objc > 0) {
-	atoms = (Atom *)ckalloc(sizeof(Atom) * objc);
+	atoms = (Atom *)Tcl_Alloc(sizeof(Atom) * objc);
     }
 
     for (n = 0; n < objc; ++n) {
@@ -6030,7 +6156,7 @@ SetNetWmType(
     SetWindowProperty(wmPtr->wrapperPtr, "_NET_WM_WINDOW_TYPE", XA_ATOM, 32,
 	    atoms, objc);
 
-    ckfree(atoms);
+    Tcl_Free(atoms);
     return TCL_OK;
 }
 
@@ -6118,7 +6244,7 @@ ParseGeometry(
 {
     WmInfo *wmPtr = winPtr->wmInfoPtr;
     int x, y, width, height, flags;
-    Bool hasPosition = False;
+    bool hasPosition = false;
     char *end;
     const char *p = string;
 
@@ -6160,7 +6286,7 @@ ParseGeometry(
      */
 
     if (*p != '\0') {
-	hasPosition = True;
+	hasPosition = true;
 	flags &= ~(WM_NEGATIVE_X | WM_NEGATIVE_Y);
 	if (*p == '-') {
 	    flags |= WM_NEGATIVE_X;
@@ -6270,7 +6396,7 @@ Tk_GetRootCoords(
      */
 
     x = y = 0;
-    while (1) {
+    while (true) {
 	x += winPtr->changes.x + winPtr->changes.border_width;
 	y += winPtr->changes.y + winPtr->changes.border_width;
 	if ((winPtr->wmInfoPtr != NULL)
@@ -6414,7 +6540,7 @@ Tk_CoordsToWindow(
      */
 
     handler = Tk_CreateErrorHandler(Tk_Display(tkwin), -1, -1, -1, NULL, NULL);
-    while (1) {
+    while (true) {
 	if (XTranslateCoordinates(Tk_Display(tkwin), parent, window,
 		x, y, &childX, &childY, &child) == False) {
 	    /*
@@ -6525,7 +6651,7 @@ Tk_CoordsToWindow(
      * process on that child.
      */
 
-    while (1) {
+    while (true) {
 	nextPtr = NULL;
 	for (childPtr = winPtr->childList; childPtr != NULL;
 		childPtr = childPtr->nextPtr) {
@@ -6804,7 +6930,7 @@ UpdateWmProtocols(
 	    protPtr = protPtr->nextPtr, count++) {
 	/* Empty loop body; we're just counting the handlers. */
     }
-    arrayPtr = (Atom *)ckalloc(count * sizeof(Atom));
+    arrayPtr = (Atom *)Tcl_Alloc(count * sizeof(Atom));
     deleteWindowAtom = Tk_InternAtom((Tk_Window) wmPtr->winPtr,
 	    "WM_DELETE_WINDOW");
     pingAtom = Tk_InternAtom((Tk_Window) wmPtr->winPtr, "_NET_WM_PING");
@@ -6819,7 +6945,7 @@ UpdateWmProtocols(
     }
     SetWindowProperty(wmPtr->wrapperPtr, "WM_PROTOCOLS", XA_ATOM, 32,
 	    arrayPtr, atomPtr-arrayPtr);
-    ckfree(arrayPtr);
+    Tcl_Free(arrayPtr);
 }
 
 /*
@@ -6995,7 +7121,7 @@ TkWmStackorderToplevel(
     Tcl_InitHashTable(&table, TCL_ONE_WORD_KEYS);
     TkWmStackorderToplevelWrapperMap(parentPtr, parentPtr->display, &table);
 
-    window_ptr = windows = (TkWindow **)ckalloc((table.numEntries+1) * sizeof(TkWindow *));
+    window_ptr = windows = (TkWindow **)Tcl_Alloc((table.numEntries+1) * sizeof(TkWindow *));
     if (windows == NULL) {
 	return NULL;
     }
@@ -7023,7 +7149,7 @@ TkWmStackorderToplevel(
 
     if (XQueryTree(parentPtr->display, vRoot, &dummy1, &dummy2,
 	    &children, &numChildren) == 0) {
-	ckfree(windows);
+	Tcl_Free(windows);
 	windows = NULL;
     } else {
 	for (i = 0; i < numChildren; i++) {
@@ -7224,7 +7350,7 @@ TkWmAddToColormapWindows(
      * add the toplevel itself as the last element of the list.
      */
 
-    newPtr = (Window *)ckalloc((count+2) * sizeof(Window));
+    newPtr = (Window *)Tcl_Alloc((count+2) * sizeof(Window));
     for (i = 0; i < count; i++) {
 	newPtr[i] = oldPtr[i];
     }
@@ -7235,7 +7361,7 @@ TkWmAddToColormapWindows(
     newPtr[count] = topPtr->window;
     XSetWMColormapWindows(topPtr->display, wrapperPtr->window, newPtr,
 	    count+1);
-    ckfree(newPtr);
+    Tcl_Free(newPtr);
     if (oldPtr != NULL) {
 	XFree(oldPtr);
     }
@@ -7939,8 +8065,8 @@ UpdateCommand(
      * entire DString is done.
      */
 
-    cmdArgv = (char **)ckalloc(sizeof(char *) * wmPtr->cmdArgc);
-    offsets = (int *)ckalloc(sizeof(int) * wmPtr->cmdArgc);
+    cmdArgv = (char **)Tcl_Alloc(sizeof(char *) * wmPtr->cmdArgc);
+    offsets = (int *)Tcl_Alloc(sizeof(int) * wmPtr->cmdArgc);
     Tcl_DStringInit(&cmds);
     for (i = 0; i < wmPtr->cmdArgc; i++) {
 	(void)Tcl_UtfToExternalDString(NULL, wmPtr->cmdArgv[i], TCL_INDEX_NONE, &ds);
@@ -7957,8 +8083,8 @@ UpdateCommand(
     XSetCommand(winPtr->display, wmPtr->wrapperPtr->window,
 	    cmdArgv, wmPtr->cmdArgc);
     Tcl_DStringFree(&cmds);
-    ckfree(cmdArgv);
-    ckfree(offsets);
+    Tcl_Free(cmdArgv);
+    Tcl_Free(offsets);
 }
 
 /*
@@ -7970,7 +8096,7 @@ UpdateCommand(
  *	toplevel window.
  *
  * Results:
- *	0 on error, 1 otherwise
+ *	false on error, true otherwise
  *
  * Side effects:
  *	May minimize, restore, or withdraw a window.
@@ -7978,7 +8104,7 @@ UpdateCommand(
  *----------------------------------------------------------------------
  */
 
-int
+bool
 TkpWmSetState(
      TkWindow *winPtr,		/* Toplevel window to operate on. */
      int state)			/* One of IconicState, NormalState, or
@@ -7988,21 +8114,21 @@ TkpWmSetState(
 
     if (state == WithdrawnState) {
 	wmPtr->hints.initial_state = WithdrawnState;
-	wmPtr->withdrawn = 1;
+	wmPtr->withdrawn = true;
 	if (wmPtr->flags & WM_NEVER_MAPPED) {
-	    return 1;
+	    return true;
 	}
 	if (XWithdrawWindow(winPtr->display, wmPtr->wrapperPtr->window,
 		winPtr->screenNum) == 0) {
-	    return 0;
+	    return false;
 	}
 	WaitForMapNotify(winPtr, 0);
 	wmPtr->flags |= WM_KEEP_POSITION | WM_UPDATE_SIZE_HINTS;
     } else if (state == NormalState) {
 	wmPtr->hints.initial_state = NormalState;
-	wmPtr->withdrawn = 0;
+	wmPtr->withdrawn = false;
 	if (wmPtr->flags & WM_NEVER_MAPPED) {
-	    return 1;
+	    return true;
 	}
 	UpdateHints(winPtr);
 	Tk_MapWindow((Tk_Window) winPtr);
@@ -8017,23 +8143,23 @@ TkpWmSetState(
     } else if (state == IconicState) {
 	wmPtr->hints.initial_state = IconicState;
 	if (wmPtr->flags & WM_NEVER_MAPPED) {
-	    wmPtr->withdrawn = 0;
-	    return 1;
+	    wmPtr->withdrawn = false;
+	    return true;
 	}
 	if (wmPtr->withdrawn) {
 	    UpdateHints(winPtr);
 	    Tk_MapWindow((Tk_Window) winPtr);
-	    wmPtr->withdrawn = 0;
+	    wmPtr->withdrawn = false;
 	} else {
 	    if (XIconifyWindow(winPtr->display, wmPtr->wrapperPtr->window,
 		    winPtr->screenNum) == 0) {
-		return 0;
+		return false;
 	    }
 	    WaitForMapNotify(winPtr, 0);
 	}
     }
 
-    return 1;
+    return true;
 }
 
 /*
@@ -8071,6 +8197,57 @@ RemapWindows(
 		    win_attr.x, win_attr.y);
 	}
     }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkpWindowIsDark --
+ *
+ *      Tests whether the given window is in "dark mode"..
+ *      Assigns true if the window is in dark mode, false if not.
+ *
+ * Results:
+ *      Returns a standard Tcl result code.
+ *
+ * Side effects:
+ *      None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkpWindowIsDark(
+    Tk_Window tkwin,
+    bool *isdark)
+{
+    TkWindow *winPtr = (TkWindow *) tkwin;
+    XColor color;
+
+    *isdark = false;
+
+    /*
+     * X11 has no system setting for a window to follow, as Aqua and Windows
+     * do: the appearance of a window here is the colour it is painted.  So
+     * report whether the background this window has been given is a dark
+     * one.  A window backed by a pixmap has no such colour, and is left as
+     * not dark.
+     */
+
+    if (winPtr->atts.background_pixmap != None) {
+	return TCL_OK;
+    }
+    color.pixel = winPtr->atts.background_pixel;
+    XQueryColor(winPtr->display, Tk_Colormap(tkwin), &color);
+
+    /*
+     * The weighting tk_setPalette uses to choose between a black and a white
+     * foreground: the eye is most sensitive to green, then to red, then to
+     * blue.  A window which wants a white foreground is a dark one.
+     */
+
+    *isdark = (color.red + 1.5*color.green + 0.5*color.blue) <= 100000.0;
+    return TCL_OK;
 }
 
 /*

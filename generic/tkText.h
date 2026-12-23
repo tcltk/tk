@@ -62,8 +62,8 @@ typedef struct TkTextLine {
 
 typedef struct TkTextToggle {
     struct TkTextTag *tagPtr;	/* Tag that starts or ends here. */
-    int inNodeCounts;		/* 1 means this toggle has been accounted for
-				 * in node toggle counts; 0 means it hasn't,
+    bool inNodeCounts;		/* True means this toggle has been accounted for
+				 * in node toggle counts; false means it hasn't,
 				 * yet. */
 } TkTextToggle;
 
@@ -93,7 +93,7 @@ typedef struct TkTextEmbWindowClient {
 				 * the window hasn't been created yet. */
     int chunkCount;		/* Number of display chunks that refer to this
 				 * window. */
-    int displayed;		/* Non-zero means that the window has been
+    bool displayed;		/* True means that the window has been
 				 * displayed on the screen recently. */
     struct TkTextSegment *parent;
     struct TkTextEmbWindowClient *next;
@@ -116,16 +116,11 @@ typedef struct TkTextEmbWindow {
 				 * window. */
     Tcl_Obj *createObj;	/* Script to create window on-demand. NULL
 				 * means no such script. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *padXObj, *padYObj;		/* Padding to leave around each side of window. */
-#endif
     TkAlignMode align;		/* How to align window in vertical space. See
 				 * definitions in tkTextWind.c. */
-#if TK_MAJOR_VERSION < 9
-    int padX, padY;
-#endif
-    int stretch;		/* Should window stretch to fill vertical
-				 * space of line (except for pady)? 0 or 1. */
+    bool stretch;		/* Should window stretch to fill vertical
+				 * space of line (except for pady)? false or true. */
     Tk_OptionTable optionTable;	/* Token representing the configuration
 				 * specifications. */
     TkTextEmbWindowClient *clients;
@@ -152,15 +147,10 @@ typedef struct TkTextEmbImage {
 				 * the image. */
     Tk_Image image;		/* Image for this segment. NULL means that the
 				 * image hasn't been created yet. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *padXObj, *padYObj;	/* Padding to leave around each side of image,
 				 * in pixels. */
-#endif
     TkAlignMode align;		/* How to align image in vertical space. See
 				 * definitions in tkTextImage.c. */
-#if TK_MAJOR_VERSION < 9
-    int padX, padY;
-#endif
     int chunkCount;		/* Number of display chunks that refer to this
 				 * image. */
     Tk_OptionTable optionTable;	/* Token representing the configuration
@@ -378,10 +368,6 @@ typedef struct TkTextTag {
 				 * baseline of line. Used for superscripts and
 				 * subscripts. NULL means option not specified. */
     int offset;			/* No longer used, but kept for binary compatibility. */
-#if TK_MAJOR_VERSION < 9
-    Tcl_Obj *overstrikeObj;	/* -overstrike option. NULL
-				 * means option not specified. */
-#endif
     int overstrike;		/* > 0 means draw horizontal line through
 				 * middle of text. -1 means not specified. */
     XColor *overstrikeColor;    /* Color for the overstrike. NULL means same
@@ -408,10 +394,6 @@ typedef struct TkTextTag {
 				 * NULL. Corresponds to tabStringPtr. */
     TkTextTabStyle tabStyle;	/* One of TK_TEXT_TABSTYLE_TABULAR or TK_TEXT_TABSTYLE_WORDPROCESSOR
 				 * or TK_TEXT_TABSTYLE_NULL (if not specified). */
-#if TK_MAJOR_VERSION < 9
-    Tcl_Obj *underlineObj;	/* -underline option. NULL
-				 * means option not specified. */
-#endif
     int underline;		/* > 0 means draw underline underneath
 				 * text. -1 means not specified. */
     XColor *underlineColor;     /* Color for the underline. NULL means same
@@ -420,21 +402,18 @@ typedef struct TkTextTag {
 				 * Must be TEXT_WRAPMODE_CHAR, TEXT_WRAPMODE_WORD,
 				 * TEXT_WRAPMODE_NONE, or TEXT_WRAPMODE_NULL to
 				 * use wrapmode for whole widget. */
-#if TK_MAJOR_VERSION < 9
-    Tcl_Obj *elideObj;		/* -elide option. NULL
-				 * means option not specified. */
-#endif
     int elide;			/* Non-zero means that data under this tag
 				 * should not be displayed. -1 means not specified. */
-    int affectsDisplay;		/* Non-zero means that this tag affects the
+    bool affectsDisplay;		/* True means that this tag affects the
 				 * way information is displayed on the screen
 				 * (so need to redisplay if tag changes). */
-    Tk_OptionTable optionTable;	/* Token representing the configuration
-				 * specifications. */
-    int affectsDisplayGeometry;	/* Non-zero means that this tag affects the
+    bool affectsDisplayGeometry;	/* True means that this tag affects the
 				 * size with which information is displayed on
 				 * the screen (so need to recalculate line
 				 * dimensions if tag changes). */
+    Tk_OptionTable optionTable;	/* Token representing the configuration
+				 * specifications. */
+    char locale[8];	/* locale */
 } TkTextTag;
 
 #define TK_TAG_AFFECTS_DISPLAY	0x1
@@ -465,10 +444,10 @@ typedef struct TkTextSearch {
 				 * this segment. */
     TkTextTag *tagPtr;		/* Tag to search for (or tag found, if allTags
 				 * is non-zero). */
-    int linesLeft;		/* Lines left to search (including curIndex
+    Tcl_Size linesLeft;		/* Lines left to search (including curIndex
 				 * and stopIndex). When this becomes <= 0 the
 				 * search is over. */
-    int allTags;		/* Non-zero means ignore tag check: search for
+    bool allTags;		/* True means ignore tag check: search for
 				 * transitions on all tags. */
 } TkTextSearch;
 
@@ -537,7 +516,7 @@ typedef enum {
  */
 
 typedef struct TkSharedText {
-    Tcl_Size refCount;		/* Reference count this shared object. */
+    size_t refCount;		/* Reference count this shared object. */
     TkTextBTree tree;		/* B-tree representation of text and tags for
 				 * widget. */
     Tcl_HashTable tagTable;	/* Hash table that maps from tag names to
@@ -578,12 +557,12 @@ typedef struct TkSharedText {
      */
 
     TkUndoRedoStack *undoStack;	/* The undo/redo stack. */
-    int undo;			/* Non-zero means the undo/redo behaviour is
-				 * enabled. */
     int maxUndo;		/* The maximum depth of the undo stack
 				 * expressed as the maximum number of compound
 				 * statements. */
-    int autoSeparators;		/* Non-zero means the separators will be
+    bool undo;			/* True means the undo/redo behaviour is
+				 * enabled. */
+    bool autoSeparators;		/* True means the separators will be
 				 * inserted automatically. */
     int isDirty;		/* Flag indicating the 'dirtyness' of the
 				 * text widget. If the flag is not zero,
@@ -634,7 +613,7 @@ typedef struct TkText {
 				 * the end. */
     int pixelReference;		/* Counter into the current tree reference
 				 * index corresponding to this widget. */
-    int abortSelections;	/* Set to 1 whenever the text is modified in a
+    bool abortSelections;	/* Set to true whenever the text is modified in a
 				 * way that interferes with selection
 				 * retrieval: used to abort incremental
 				 * selection retrievals. */
@@ -663,23 +642,14 @@ typedef struct TkText {
 
     Tk_3DBorder border;		/* Structure used to draw 3-D border and
 				 * default background. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *borderWidthObj;	/* Width of 3-D border to draw around entire
 				 * widget. */
     Tcl_Obj *padXObj, *padYObj;		/* Padding between text and window border. */
-#else
-    int borderWidth;
-    int padX, padY;
-#endif
     int relief;			/* 3-d effect for border around entire widget:
 				 * TK_RELIEF_RAISED etc. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *highlightWidthObj;		/* Width in pixels of highlight to draw around
 				 * widget when it has the focus. <= 0 means
 				 * don't draw a highlight. */
-#else
-    int highlightWidth;
-#endif
     XColor *highlightBgColorPtr;
 				/* Color for drawing traversal highlight area
 				 * when highlight is off. */
@@ -691,16 +661,12 @@ typedef struct TkText {
 				 * font. */
     int charHeight;		/* Height of average character in default
 				 * font, including line spacing. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *spacing1Obj;	/* Default extra spacing above first display
 				 * line for each text line. */
     Tcl_Obj *spacing2Obj;	/* Default extra spacing between display lines
 				 * for the same text line. */
     Tcl_Obj *spacing3Obj;	/* Default extra spacing below last display
 				 * line for each text line. */
-#else
-    int spacing1, spacing2, spacing3;
-#endif
     Tcl_Obj *tabOptionObj;	/* Value of -tabs option string. */
     TkTextTabArray *tabArrayPtr;
 				/* Information about tab stops (malloc'ed).
@@ -717,13 +683,7 @@ typedef struct TkText {
 				 * TEXT_WRAPMODE_WORD, or TEXT_WRAPMODE_NULL to
 				 * use wrapmode for whole widget. */
     int width;		/* Desired dimensions for window, measured in characters */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *heightObj;
-#else
-    int height;
-#endif
-    int setGrid;		/* Non-zero means pass gridding information to
-				 * window manager. */
     int prevWidth, prevHeight;	/* Last known dimensions of window; used to
 				 * detect changes in size. */
     TkTextIndex topIndex;	/* Identifies first character in top display
@@ -744,15 +704,10 @@ typedef struct TkText {
 				/* Border and background for selected
 				 * characters when they don't have the
 				 * focus. */
-#if TK_MAJOR_VERSION < 8
-    int selBorderWidth;
-#endif
     Tcl_Obj *selBorderWidthObj;	/* Width of border around selection. */
     XColor *selFgColorPtr;	/* Foreground color for selected text. This is
 				 * a copy of information in *selTagPtr, so it
 				 * shouldn't be explicitly freed. */
-    int exportSelection;	/* Non-zero means tie "sel" tag to X
-				 * selection. */
     TkTextIndex selIndex;	/* Used during multi-pass selection
 				 * retrievals. This index identifies the next
 				 * character to be returned from the
@@ -766,12 +721,8 @@ typedef struct TkText {
 				/* Points to segment for "insert" mark. */
     Tk_3DBorder insertBorder;	/* Used to draw vertical bar for insertion
 				 * cursor. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *insertWidthObj;		/* Total width of insert cursor. */
     Tcl_Obj *insertBorderWidthObj;	/* Width of 3-D border around insert cursor */
-#else
-    int insertWidth, insertBorderWidth;
-#endif
     TkTextInsertUnfocussed insertUnfocussed;
 				/* How to display the insert cursor when the
 				 * text widget does not have the focus. */
@@ -793,7 +744,7 @@ typedef struct TkText {
     XEvent pickEvent;		/* The event from which the current character
 				 * was chosen. Must be saved so that we can
 				 * repick after modifications to the text. */
-    int numCurTags;		/* Number of tags associated with character at
+    Tcl_Size numCurTags;		/* Number of tags associated with character at
 				 * current mark. */
     TkTextTag **curTagArrayPtr;	/* Pointer to array of tags for current mark,
 				 * or NULL if none. */
@@ -815,24 +766,31 @@ typedef struct TkText {
 				 * specifications. */
     Tcl_Size refCount;		/* Number of cached TkTextIndex objects
 				 * refering to us. */
-    int insertCursorType;	/* 0 = standard insertion cursor, 1 = block
+    bool insertCursorType;	/* false = standard insertion cursor, true = block
 				 * cursor. */
+    bool setGrid;		/* True means pass gridding information to
+				 * window manager. */
+    bool exportSelection;	/* True means tie "sel" tag to X
+				 * selection. */
 
     /*
      * Copies of information from the shared section relating to the undo/redo
      * functonality
      */
 
-    int undo;			/* Non-zero means the undo/redo behaviour is
+    bool undo;			/* True means the undo/redo behaviour is
 				 * enabled. */
+    bool autoSeparators;		/* True means the separators will be
+				 * inserted automatically. */
     int maxUndo;		/* The maximum depth of the undo stack
 				 * expressed as the maximum number of compound
 				 * statements. */
-    int autoSeparators;		/* Non-zero means the separators will be
-				 * inserted automatically. */
     Tcl_Obj *afterSyncCmd;	/* Command to be executed when lines are up to
 				 * date */
+    char locale[8];	/* locale */
 } TkText;
+
+MODULE_SCOPE const Tk_ObjCustomOption TkLocaleOption;
 
 /*
  * Flag values for TkText records:
@@ -938,10 +896,10 @@ typedef int TkTextCountType;
 #define LOTSA_TAGS 1000
 typedef struct TkTextElideInfo {
     Tcl_Size numTags;		/* Total tags in widget. */
-    int elide;			/* Is the state currently elided. */
+    bool elide;			/* Is the state currently elided. */
     Tcl_Size elidePriority;			/* Tag priority controlling elide state. */
     TkTextSegment *segPtr;	/* Segment to look at next. */
-    int segOffset;		/* Offset of segment within line. */
+    Tcl_Size segOffset;		/* Offset of segment within line. */
     int deftagCnts[LOTSA_TAGS];
     TkTextTag *deftagPtrs[LOTSA_TAGS];
     int *tagCnts;		/* 0 or 1 depending if the tag with that
@@ -1000,8 +958,8 @@ typedef enum {
  * Declarations for variables shared among the text-related files:
  */
 
-MODULE_SCOPE int	tkBTreeDebug;
-MODULE_SCOPE int	tkTextDebug;
+MODULE_SCOPE bool	tkBTreeDebug;
+MODULE_SCOPE bool	tkTextDebug;
 MODULE_SCOPE const Tk_SegType tkTextCharType;
 MODULE_SCOPE const Tk_SegType tkTextLeftMarkType;
 MODULE_SCOPE const Tk_SegType tkTextRightMarkType;
@@ -1028,7 +986,7 @@ MODULE_SCOPE const Tk_SegType tkTextEmbImageType;
 MODULE_SCOPE int	TkBTreeAdjustPixelHeight(const TkText *textPtr,
 			    TkTextLine *linePtr, int newPixelHeight,
 			    int mergedLogicalLines);
-MODULE_SCOPE int	TkBTreeCharTagged(const TkTextIndex *indexPtr,
+MODULE_SCOPE bool	TkBTreeCharTagged(const TkTextIndex *indexPtr,
 			    TkTextTag *tagPtr);
 MODULE_SCOPE void	TkBTreeCheck(TkTextBTree tree);
 MODULE_SCOPE TkTextBTree TkBTreeCreate(TkSharedText *sharedTextPtr);
@@ -1043,7 +1001,7 @@ MODULE_SCOPE void	TkBTreeDeleteIndexRange(TkTextBTree tree,
 			    TkTextIndex *index1Ptr, TkTextIndex *index2Ptr);
 MODULE_SCOPE Tcl_Size	TkBTreeEpoch(TkTextBTree tree);
 MODULE_SCOPE TkTextLine *TkBTreeFindLine(TkTextBTree tree,
-			    const TkText *textPtr, int line);
+			    const TkText *textPtr, Tcl_Size line);
 MODULE_SCOPE TkTextLine *TkBTreeFindPixelLine(TkTextBTree tree,
 			    const TkText *textPtr, int pixels,
 			    int *pixelOffset);
@@ -1051,7 +1009,7 @@ MODULE_SCOPE TkTextTag **TkBTreeGetTags(const TkTextIndex *indexPtr,
 			    const TkText *textPtr, Tcl_Size *numTagsPtr);
 MODULE_SCOPE void	TkBTreeInsertChars(TkTextBTree tree,
 			    TkTextIndex *indexPtr, const char *string);
-MODULE_SCOPE int	TkBTreeLinesTo(const TkText *textPtr,
+MODULE_SCOPE Tcl_Size	TkBTreeLinesTo(const TkText *textPtr,
 			    TkTextLine *linePtr);
 MODULE_SCOPE int	TkBTreePixelsTo(const TkText *textPtr,
 			    TkTextLine *linePtr);
@@ -1059,12 +1017,12 @@ MODULE_SCOPE void	TkBTreeLinkSegment(TkTextSegment *segPtr,
 			    TkTextIndex *indexPtr);
 MODULE_SCOPE TkTextLine *TkBTreeNextLine(const TkText *textPtr,
 			    TkTextLine *linePtr);
-MODULE_SCOPE int	TkBTreeNextTag(TkTextSearch *searchPtr);
+MODULE_SCOPE bool	TkBTreeNextTag(TkTextSearch *searchPtr);
 MODULE_SCOPE int	TkBTreeNumPixels(TkTextBTree tree,
 			    const TkText *textPtr);
 MODULE_SCOPE TkTextLine *TkBTreePreviousLine(TkText *textPtr,
 			    TkTextLine *linePtr);
-MODULE_SCOPE int	TkBTreePrevTag(TkTextSearch *searchPtr);
+MODULE_SCOPE bool	TkBTreePrevTag(TkTextSearch *searchPtr);
 MODULE_SCOPE void	TkBTreeStartSearch(TkTextIndex *index1Ptr,
 			    TkTextIndex *index2Ptr, TkTextTag *tagPtr,
 			    TkTextSearch *searchPtr);
@@ -1073,7 +1031,7 @@ MODULE_SCOPE void	TkBTreeStartSearchBack(TkTextIndex *index1Ptr,
 			    TkTextSearch *searchPtr);
 MODULE_SCOPE int	TkBTreeTag(TkTextIndex *index1Ptr,
 			    TkTextIndex *index2Ptr, TkTextTag *tagPtr,
-			    int add);
+			    bool add);
 MODULE_SCOPE void	TkBTreeUnlinkSegment(TkTextSegment *segPtr,
 			    TkTextLine *linePtr);
 MODULE_SCOPE void	TkTextBindProc(void *clientData,
@@ -1083,12 +1041,14 @@ MODULE_SCOPE int	TkTextIndexBbox(TkText *textPtr,
 			    const TkTextIndex *indexPtr, int *xPtr, int *yPtr,
 			    int *widthPtr, int *heightPtr, int *charWidthPtr,
 			    int *cursorWidthPtr);
+MODULE_SCOPE Tcl_Obj *TkTextIndexLocale(TkText *textPtr,
+			    const TkTextIndex *indexPtr);
 MODULE_SCOPE int	TkTextCharLayoutProc(TkText *textPtr,
 			    TkTextIndex *indexPtr, TkTextSegment *segPtr,
-			    Tcl_Size offset, int maxX, Tcl_Size maxChars, int noBreakYet,
+			    Tcl_Size offset, int maxX, Tcl_Size maxChars, int noCharsYet,
 			    TkWrapMode wrapMode, TkTextDispChunk *chunkPtr);
 MODULE_SCOPE void	TkTextCreateDInfo(TkText *textPtr);
-MODULE_SCOPE int	TkTextDLineInfo(TkText *textPtr,
+MODULE_SCOPE bool	TkTextDLineInfo(TkText *textPtr,
 			    const TkTextIndex *indexPtr, int *xPtr, int *yPtr,
 			    int *widthPtr, int *heightPtr, int *basePtr);
 MODULE_SCOPE void	TkTextEmbWinDisplayProc(TkText *textPtr,
@@ -1112,19 +1072,97 @@ MODULE_SCOPE TkTextTabArray *TkTextGetTabs(Tcl_Interp *interp,
 MODULE_SCOPE void	TkTextFindDisplayLineEnd(TkText *textPtr,
 			    TkTextIndex *indexPtr, int end, int *xOffset);
 MODULE_SCOPE void	TkTextIndexBackChars(const TkText *textPtr,
-			    const TkTextIndex *srcPtr, int count,
+			    const TkTextIndex *srcPtr, Tcl_Size count,
 			    TkTextIndex *dstPtr, TkTextCountType type);
+
+/*
+ * Grapheme-cluster (UAX #29) segmentation, delegated in full to mojibake.
+ * See tkTextGrapheme.c: these three entry points are the *only* sanctioned
+ * way for the generic layer to reason about cluster boundaries. Nothing
+ * else in Tk re-implements grapheme-breaking rules.
+ *
+ * These are purely an internal text-shaping/layout detail of tkTextDisp.c
+ * (used to keep chunk/wrap boundaries from falling inside a cluster) --
+ * there is no Tcl-visible index modifier, widget option, or command built
+ * on top of them, and index/cursor/selection semantics (TkTextIndexForwChars,
+ * TkTextIndexBackChars, and everything driven by them) are completely
+ * unaffected and still operate one Tcl_UniChar (codepoint) at a time, same
+ * as before this file existed.
+ */
+MODULE_SCOPE int	mojibake_grapheme_breaks(const char *buf,
+			    size_t byteLen, unsigned char *breaks);
+MODULE_SCOPE int	mojibake_grapheme_next(const char *buf,
+			    size_t byteLen, size_t byteOffset,
+			    size_t *nextOffset);
+MODULE_SCOPE int	mojibake_grapheme_prev(const char *buf,
+			    size_t byteLen, size_t byteOffset,
+			    size_t *prevOffset);
+
+/*
+ * Full UAX #14 / UAX #29 API - implemented in tkTextGrapheme.c
+ * mojibake is single source of truth; no LB/WB/SB rule duplicated here.
+ * All offsets are byte offsets in UTF-8, with lookahead correction
+ * (BoundaryFromState: index - encoded_len(current)).
+ */
+
+/* UAX #14 - Line breaking */
+MODULE_SCOPE int	mojibake_line_breaks(const char *buf,
+			    size_t byteLen, unsigned char *breaks);
+MODULE_SCOPE int	mojibake_line_next(const char *buf,
+			    size_t byteLen, size_t byteOffset,
+			    size_t *nextOffset);
+MODULE_SCOPE int	mojibake_line_prev(const char *buf,
+			    size_t byteLen, size_t byteOffset,
+			    size_t *prevOffset);
+
+/* UAX #29 - Word breaking (base, without dictionary) */
+MODULE_SCOPE int	mojibake_word_breaks(const char *buf,
+			    size_t byteLen, unsigned char *breaks);
+MODULE_SCOPE int	mojibake_word_next(const char *buf,
+			    size_t byteLen, size_t byteOffset,
+			    size_t *nextOffset);
+MODULE_SCOPE int	mojibake_word_prev(const char *buf,
+			    size_t byteLen, size_t byteOffset,
+			    size_t *prevOffset);
+
+/* UAX #29 - Sentence breaking */
+MODULE_SCOPE int	mojibake_sentence_breaks(const char *buf,
+			    size_t byteLen, unsigned char *breaks);
+MODULE_SCOPE int	mojibake_sentence_next(const char *buf,
+			    size_t byteLen, size_t byteOffset,
+			    size_t *nextOffset);
+MODULE_SCOPE int	mojibake_sentence_prev(const char *buf,
+			    size_t byteLen, size_t byteOffset,
+			    size_t *prevOffset);
+
+/*
+ * Dictionary-enhanced breaking for scripts without spaces:
+ * Thai U+0E00-0E7F, Lao U+0E80-0EFF, Khmer U+1780-17FF/19E0-19FF,
+ * Myanmar U+1000-109F/AA60-AA7F/A9E0-A9FF.
+ * Uses dictionaries.h (ICU word lists) with forward maximum-match.
+ * Word boundaries are promoted to line break opportunities.
+ * gBreaks_tmp / wBreaks_tmp may be NULL (malloc internally) or caller
+ * supplied buffers of byteLen+1 to avoid allocs in layout hot path.
+ */
+MODULE_SCOPE int	mojibake_word_breaks_with_dict(const char *buf,
+			    size_t byteLen, unsigned char *wBreaks,
+			    unsigned char *gBreaks_tmp);
+MODULE_SCOPE int	mojibake_line_breaks_with_dict(const char *buf,
+			    size_t byteLen, unsigned char *lBreaks,
+			    unsigned char *gBreaks_tmp,
+			    unsigned char *wBreaks_tmp);
+MODULE_SCOPE void	mojibake_dict_init(void);
 MODULE_SCOPE int	TkTextIndexCmp(const TkTextIndex *index1Ptr,
 			    const TkTextIndex *index2Ptr);
-MODULE_SCOPE int	TkTextIndexCountBytes(const TkText *textPtr,
+MODULE_SCOPE Tcl_Size	TkTextIndexCountBytes(const TkText *textPtr,
 			    const TkTextIndex *index1Ptr,
 			    const TkTextIndex *index2Ptr);
-MODULE_SCOPE int	TkTextIndexCount(const TkText *textPtr,
+MODULE_SCOPE Tcl_Size	TkTextIndexCount(const TkText *textPtr,
 			    const TkTextIndex *index1Ptr,
 			    const TkTextIndex *index2Ptr,
 			    TkTextCountType type);
 MODULE_SCOPE void	TkTextIndexForwChars(const TkText *textPtr,
-			    const TkTextIndex *srcPtr, int count,
+			    const TkTextIndex *srcPtr, Tcl_Size count,
 			    TkTextIndex *dstPtr, TkTextCountType type);
 MODULE_SCOPE void	TkTextIndexOfX(TkText *textPtr, int x,
 			    TkTextIndex *indexPtr);
@@ -1134,7 +1172,7 @@ MODULE_SCOPE TkTextSegment *TkTextIndexToSeg(const TkTextIndex *indexPtr,
 			    Tcl_Size *offsetPtr);
 MODULE_SCOPE void	TkTextLostSelection(void *clientData);
 MODULE_SCOPE TkTextIndex *TkTextMakeCharIndex(TkTextBTree tree, TkText *textPtr,
-			    int lineIndex, int charIndex,
+			    Tcl_Size lineIndex, Tcl_Size charIndex,
 			    TkTextIndex *indexPtr);
 MODULE_SCOPE int	TkTextMeasureDown(TkText *textPtr,
 			    TkTextIndex *srcPtr, int distance);
@@ -1146,9 +1184,9 @@ MODULE_SCOPE int	TkTextMakePixelIndex(TkText *textPtr,
 			    int pixelIndex, TkTextIndex *indexPtr);
 MODULE_SCOPE void	TkTextInvalidateLineMetrics(
 			    TkSharedText *sharedTextPtr, TkText *textPtr,
-			    TkTextLine *linePtr, int lineCount, TkTextInvalidateAction action);
-MODULE_SCOPE int	TkTextUpdateLineMetrics(TkText *textPtr, int lineNum,
-			    int endLine, int doThisMuch);
+			    TkTextLine *linePtr, Tcl_Size lineCount, TkTextInvalidateAction action);
+MODULE_SCOPE Tcl_Size	TkTextUpdateLineMetrics(TkText *textPtr, Tcl_Size lineNum,
+			    Tcl_Size endLine, int doThisMuch);
 MODULE_SCOPE int	TkTextUpdateOneLine(TkText *textPtr,
 			    TkTextLine *linePtr, int pixelHeight,
 			    TkTextIndex *indexPtr, int partialCalc);
@@ -1162,7 +1200,7 @@ MODULE_SCOPE void	TkTextEventuallyRepick(TkText *textPtr);
 MODULE_SCOPE Bool	TkTextPendingsync(TkText *textPtr);
 MODULE_SCOPE void	TkTextPickCurrent(TkText *textPtr, XEvent *eventPtr);
 MODULE_SCOPE void	TkTextPixelIndex(TkText *textPtr, int x, int y,
-			    TkTextIndex *indexPtr, int *nearest);
+			    TkTextIndex *indexPtr, bool *nearest);
 MODULE_SCOPE Tcl_Obj *	TkTextNewIndexObj(TkText *textPtr,
 			    const TkTextIndex *indexPtr);
 MODULE_SCOPE void	TkTextRedrawRegion(TkText *textPtr, int x, int y,
@@ -1170,7 +1208,7 @@ MODULE_SCOPE void	TkTextRedrawRegion(TkText *textPtr, int x, int y,
 MODULE_SCOPE void	TkTextRedrawTag(TkSharedText *sharedTextPtr,
 			    TkText *textPtr, TkTextIndex *index1Ptr,
 			    TkTextIndex *index2Ptr, TkTextTag *tagPtr,
-			    int withTag);
+			    bool withTag);
 MODULE_SCOPE void	TkTextRelayoutWindow(TkText *textPtr, int mask);
 MODULE_SCOPE int	TkTextScanCmd(TkText *textPtr, Tcl_Interp *interp,
 			    Tcl_Size objc, Tcl_Obj *const objv[]);

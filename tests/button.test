@@ -2692,15 +2692,102 @@ test button-1.270 {configuration options} -body {
 } -result {}
 
 test button-1.271 {configuration options: fallback to default} -setup {
-    checkbutton .c -borderwidth -2 -highlightthickness -2 -font {Helvetica -12 bold}
+    checkbutton .c -borderwidth 0 -highlightthickness 0 -font {Helvetica -12 bold}
     pack .c
     update
 } -body {
-    .c configure -padx -2 -pady -2 -wraplength -2
+    .c configure -padx 0 -pady 0 -wraplength 0
     list [.c cget -padx] [.c cget -pady] [.c cget -borderwidth] [.c cget -highlightthickness] [.c cget -wraplength]
 } -cleanup {
     destroy .c
 } -result {0 0 0 0 0}
+
+# test for "-textangle" option for labels
+test button-1.272 {configuration option: "textangle" for label} -setup {
+    label .l -borderwidth 2 -highlightthickness 2 -font {Helvetica -12 bold}
+    pack .l
+    update
+} -body {
+    .l configure -textangle 10.5
+    .l cget -textangle
+} -cleanup {
+    destroy .l
+} -result {10.5}
+test button-1.273 {configuration option: "textangle" for label} -setup {
+    label .l -borderwidth 2 -highlightthickness 2 -font {Helvetica -12 bold}
+    pack .l
+    update
+} -body {
+    .l configure -textangle 0 -text "Hello World"
+    update
+    set w [winfo reqwidth .l]
+    set h [winfo reqheight .l]
+    .l configure -textangle 90
+    update
+    expr {[winfo reqwidth .l] == $h && [winfo reqheight .l] == $w}
+} -cleanup {
+    destroy .l
+    unset w h
+} -result {1}
+test button-1.274 {configuration option: "textangle" for label} -setup {
+    label .l -borderwidth 2 -highlightthickness 2 -font {Helvetica -12 bold}
+    pack .l
+    update
+} -body {
+    .l configure -textangle 45 -text "Hello World"
+    update
+    expr {[winfo reqwidth .l] == [winfo reqheight .l]}
+} -cleanup {
+    destroy .l
+} -result {1}
+test button-1.275 {configuration option: "textangle" for label: no value} -body {
+    label .l -textangle
+}  -returnCodes error -result {value for "-textangle" missing}
+test button-1.276 {configuration option: "textangle" for label: invalid value} -body {
+    label .l -textangle A
+}  -returnCodes error -result {expected floating-point number but got "A"}
+test button-1.277 {configuration option: "textangle" for label: out of range value} -body {
+    label .l -textangle -1
+    .l cget -textangle
+} -cleanup {
+    destroy .l
+} -result {-1.0}
+test button-1.278 {configuration option: "textangle" for label: wrap around} -setup {
+    label .l -borderwidth 2 -highlightthickness 2 -font {Helvetica -12 bold} -text "Hello World"
+    pack .l
+    update
+} -body {
+    set w [winfo reqwidth .l]
+    set h [winfo reqheight .l]
+    .l configure -textangle 360
+    update
+    expr {[winfo reqwidth .l] == $w && [winfo reqheight .l] == $h}
+} -cleanup {
+    destroy .l
+    unset w h
+} -result {1}
+test button-1.279 {configuration option: "textangle" for label: minimum value} -body {
+    label .l -textangle 0
+    .l cget -textangle
+} -cleanup {
+    destroy .l
+} -result {0.0}
+test button-1.280 {configuration option: "textangle" for label: maximum value} -body {
+    label .l -textangle 359.9
+    .l cget -textangle
+} -cleanup {
+    destroy .l
+} -result {359.9}
+test button-1.281 {configuration option: "textangle" for label: default value} -body {
+    label .l
+    .l cget -textangle
+} -cleanup {
+    destroy .l
+} -result {0.0}
+test button-1.282 {configuration option: "textangle" for label: empty string not the default value} -body {
+    label .l -textangle ""
+}  -returnCodes error -result {expected floating-point number but got ""}
+
 
 test button-2.1 {ButtonCreate - not enough arguments} -body {
     button
@@ -4007,7 +4094,7 @@ test button-14.2 {Alt-space does not invoke the button [1692755]} -body {
     unset -nocomplain res
 } -result {c r b}
 
-test button-15.1 {Bug [5d991b822e]} {
+test button-15.1 {Bug [5d991b822e]} -body {
     # Want this not to segfault
     set var INIT
     button .b -textvariable var
@@ -4018,7 +4105,7 @@ test button-15.1 {Bug [5d991b822e]} {
     bind .b <Configure> {unset var}
     update
     destroy .b
-} {}
+} -result {}
 test button-15.2 {Bug [5d991b822e]} {
     # Want this not to leak traces
     set var INIT
@@ -4032,7 +4119,7 @@ test button-15.2 {Bug [5d991b822e]} {
     destroy .b
     unset new
 } {}
-test button-15.3 {Bug [5d991b822e]} {
+test button-15.3 {Bug [5d991b822e]} -body {
     # Want this not to leak traces
     set var INIT
     checkbutton .b -variable var
@@ -4043,7 +4130,7 @@ test button-15.3 {Bug [5d991b822e]} {
     bind .b <Configure> {unset var}
     update
     destroy .b
-} {}
+} -result {}
 
 test button-16.1 {button keeps -overrelief after click, Bug 1100518} -setup {
     set count 0

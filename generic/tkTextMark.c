@@ -241,7 +241,7 @@ TkTextMarkCmd(
 		}
 		TkBTreeUnlinkSegment(markPtr, markPtr->body.mark.linePtr);
 		Tcl_DeleteHashEntry(hPtr);
-		ckfree(markPtr);
+		Tcl_Free(markPtr);
 	    }
 	}
 	break;
@@ -281,11 +281,11 @@ TkTextSetMark(
     if (!strcmp(name, "insert")) {
 	widgetSpecific = 1;
 	markPtr = textPtr->insertMarkPtr;
-	isNew = (markPtr == NULL ? 1 : 0);
+	isNew = (markPtr == NULL);
     } else if (!strcmp(name, "current")) {
 	widgetSpecific = 2;
 	markPtr = textPtr->currentMarkPtr;
-	isNew = (markPtr == NULL ? 1 : 0);
+	isNew = (markPtr == NULL);
     } else {
 	widgetSpecific = 0;
 	hPtr = Tcl_CreateHashEntry(&textPtr->sharedTextPtr->markTable, name,
@@ -301,7 +301,7 @@ TkTextSetMark(
 
 	if (markPtr == textPtr->insertMarkPtr) {
 	    TkTextIndex index, index2;
-	    int nblines;
+	    Tcl_Size nblines;
 
 	    TkTextMarkSegToIndex(textPtr, textPtr->insertMarkPtr, &index);
 	    TkTextIndexForwChars(NULL, &index, 1, &index2, COUNT_INDICES);
@@ -330,7 +330,7 @@ TkTextSetMark(
 	}
 	TkBTreeUnlinkSegment(markPtr, markPtr->body.mark.linePtr);
     } else {
-	markPtr = (TkTextSegment *)ckalloc(MSEG_SIZE);
+	markPtr = (TkTextSegment *)Tcl_Alloc(MSEG_SIZE);
 	markPtr->typePtr = &tkTextRightMarkType;
 	markPtr->size = 0;
 	markPtr->body.mark.textPtr = textPtr;
@@ -799,7 +799,7 @@ MarkFindNext(
     TkTextIndex index;
     Tcl_HashEntry *hPtr;
     TkTextSegment *segPtr;
-    int offset;
+    Tcl_Size offset;
     const char *string = Tcl_GetString(obj);
 
     if (!strcmp(string, "insert")) {
@@ -839,7 +839,7 @@ MarkFindNext(
 	}
     }
 
-    while (1) {
+    while (true) {
 	/*
 	 * segPtr points at the first possible candidate, or NULL if we ran
 	 * off the end of the line.
@@ -890,7 +890,7 @@ MarkFindPrev(
     TkTextIndex index;
     Tcl_HashEntry *hPtr;
     TkTextSegment *segPtr, *seg2Ptr, *prevPtr;
-    int offset;
+    Tcl_Size offset;
     const char *string = Tcl_GetString(obj);
 
     if (!strcmp(string, "insert")) {
@@ -927,7 +927,7 @@ MarkFindPrev(
 	}
     }
 
-    while (1) {
+    while (true) {
 	/*
 	 * segPtr points just past the first possible candidate, or at the
 	 * beginning of the line.

@@ -100,11 +100,11 @@ static const Tk_OptionSpec optionSpecs[] = {
     {TK_OPTION_STRING, "-create", NULL, NULL,
 	NULL, offsetof(TkTextEmbWindow, createObj), TCL_INDEX_NONE, TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_PIXELS, "-padx", NULL, NULL,
-	"0", offsetof(TkTextEmbWindow, padXObj), TCL_INDEX_NONE, 0, 0, 0},
+	"0", offsetof(TkTextEmbWindow, padXObj), TCL_INDEX_NONE, TK_OPTION_NEG_OK, 0, 0},
     {TK_OPTION_PIXELS, "-pady", NULL, NULL,
-	"0", offsetof(TkTextEmbWindow, padYObj), TCL_INDEX_NONE, 0, 0, 0},
+	"0", offsetof(TkTextEmbWindow, padYObj), TCL_INDEX_NONE, TK_OPTION_NEG_OK, 0, 0},
     {TK_OPTION_BOOLEAN, "-stretch", NULL, NULL,
-	"0", TCL_INDEX_NONE, offsetof(TkTextEmbWindow, stretch), 0, 0, 0},
+	"0", TCL_INDEX_NONE, offsetof(TkTextEmbWindow, stretch), TK_OPTION_VAR(bool), 0, 0},
     {TK_OPTION_WINDOW, "-window", NULL, NULL,
 	NULL, TCL_INDEX_NONE, offsetof(TkTextEmbWindow, tkwin), TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_END, NULL, NULL, NULL, NULL, 0, 0, 0, 0, 0}
@@ -251,7 +251,7 @@ TkTextWindowCmd(
     }
     case WIND_CREATE: {
 	TkTextIndex index;
-	int lineIndex;
+	Tcl_Size lineIndex;
 	TkTextEmbWindowClient *client;
 	int res;
 
@@ -284,7 +284,7 @@ TkTextWindowCmd(
 	 * Create the new window segment and initialize it.
 	 */
 
-	ewPtr = (TkTextSegment *)ckalloc(EW_SEG_SIZE);
+	ewPtr = (TkTextSegment *)Tcl_Alloc(EW_SEG_SIZE);
 	ewPtr->typePtr = &tkTextEmbWindowType;
 	ewPtr->size = 1;
 	ewPtr->body.ew.sharedTextPtr = textPtr->sharedTextPtr;
@@ -293,15 +293,15 @@ TkTextWindowCmd(
 	ewPtr->body.ew.createObj = NULL;
 	ewPtr->body.ew.align = TK_ALIGN_CENTER;
 	ewPtr->body.ew.padXObj = ewPtr->body.ew.padYObj = NULL;
-	ewPtr->body.ew.stretch = 0;
+	ewPtr->body.ew.stretch = false;
 	ewPtr->body.ew.optionTable = Tk_CreateOptionTable(interp, optionSpecs);
 
-	client = (TkTextEmbWindowClient *)ckalloc(sizeof(TkTextEmbWindowClient));
+	client = (TkTextEmbWindowClient *)Tcl_Alloc(sizeof(TkTextEmbWindowClient));
 	client->next = NULL;
 	client->textPtr = textPtr;
 	client->tkwin = NULL;
 	client->chunkCount = 0;
-	client->displayed = 0;
+	client->displayed = false;
 	client->parent = ewPtr;
 	ewPtr->body.ew.clients = client;
 
@@ -461,12 +461,12 @@ EmbWinConfigure(
 		 * Have to make the new client.
 		 */
 
-		client = (TkTextEmbWindowClient *)ckalloc(sizeof(TkTextEmbWindowClient));
+		client = (TkTextEmbWindowClient *)Tcl_Alloc(sizeof(TkTextEmbWindowClient));
 		client->next = ewPtr->body.ew.clients;
 		client->textPtr = textPtr;
 		client->tkwin = NULL;
 		client->chunkCount = 0;
-		client->displayed = 0;
+		client->displayed = false;
 		client->parent = ewPtr;
 		ewPtr->body.ew.clients = client;
 	    }
@@ -644,7 +644,7 @@ EmbWinLostContentProc(
 	}
 	loop->next = client->next;
     }
-    ckfree(client);
+    Tcl_Free(client);
 
     index.tree = ewPtr->body.ew.sharedTextPtr->tree;
     index.linePtr = ewPtr->body.ew.linePtr;
@@ -710,7 +710,7 @@ TkTextWinFreeClient(
      * Free up this client.
      */
 
-    ckfree(client);
+    Tcl_Free(client);
 }
 
 /*
@@ -763,7 +763,7 @@ EmbWinDeleteProc(
      * Free up all memory allocated.
      */
 
-    ckfree(ewPtr);
+    Tcl_Free(ewPtr);
     return 0;
 }
 
@@ -879,7 +879,8 @@ EmbWinLayoutProc(
 		     * Substitute string as proper Tcl list element.
 		     */
 
-		    int spaceNeeded, cvtFlags, length;
+		    Tcl_Size spaceNeeded, length;
+		    int cvtFlags;
 		    const char *str = Tk_PathName(textPtr->tkwin);
 
 		    spaceNeeded = Tcl_ScanElement(str, &cvtFlags);
@@ -953,12 +954,12 @@ EmbWinLayoutProc(
 	     * now need to add to our client list.
 	     */
 
-	    client = (TkTextEmbWindowClient *)ckalloc(sizeof(TkTextEmbWindowClient));
+	    client = (TkTextEmbWindowClient *)Tcl_Alloc(sizeof(TkTextEmbWindowClient));
 	    client->next = ewPtr->body.ew.clients;
 	    client->textPtr = textPtr;
 	    client->tkwin = NULL;
 	    client->chunkCount = 0;
-	    client->displayed = 0;
+	    client->displayed = false;
 	    client->parent = ewPtr;
 	    ewPtr->body.ew.clients = client;
 	}
@@ -1060,7 +1061,7 @@ EmbWinCheckProc(
 	Tcl_Panic("EmbWinCheckProc: embedded window is last segment in line");
     }
     if (ewPtr->size != 1) {
-	Tcl_Panic("EmbWinCheckProc: embedded window has size %" TCL_SIZE_MODIFIER "d", ewPtr->size);
+	Tcl_Panic("EmbWinCheckProc: embedded window has size %" TCL_Z_MODIFIER "d", ewPtr->size);
     }
 }
 
@@ -1144,7 +1145,7 @@ TkTextEmbWinDisplayProc(
      * the embedded window its clients will get freed.
      */
 
-    client->displayed = 1;
+    client->displayed = true;
 
     if (textPtr->tkwin == Tk_Parent(tkwin)) {
 	if ((windowX != Tk_X(tkwin)) || (windowY != Tk_Y(tkwin))
@@ -1199,7 +1200,7 @@ EmbWinUndisplayProc(
 	 * the unmap becomes unnecessary.
 	 */
 
-	client->displayed = 0;
+	client->displayed = false;
 	Tcl_DoWhenIdle(EmbWinDelayedUnmap, client);
     }
 }

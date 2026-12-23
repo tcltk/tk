@@ -17,7 +17,7 @@
 #include "default.h"
 
 typedef struct {
-    int defaultsInitialized;
+    bool defaultsInitialized;
 } ThreadSpecificData;
 static Tcl_ThreadDataKey dataKey;
 
@@ -131,6 +131,8 @@ static const Tk_OptionSpec labelOptionSpecs[] = {
 	TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_STRING, "-text", "text", "Text",
 	DEF_BUTTON_TEXT, offsetof(TkButton, textPtr), TCL_INDEX_NONE, 0, 0, 0},
+    {TK_OPTION_DOUBLE, "-textangle", "textAngle", "Angle",
+	"0.0", TCL_INDEX_NONE, offsetof(TkButton, angle), 0, 0, 0},
     {TK_OPTION_STRING, "-textvariable", "textVariable", "Variable",
 	DEF_BUTTON_TEXT_VARIABLE, offsetof(TkButton, textVarNamePtr), TCL_INDEX_NONE,
 	TK_OPTION_NULL_OK, 0, 0},
@@ -303,7 +305,7 @@ static const Tk_OptionSpec checkbuttonOptionSpecs[] = {
 	DEF_BUTTON_IMAGE, offsetof(TkButton, imagePtr), TCL_INDEX_NONE,
 	TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_BOOLEAN, "-indicatoron", "indicatorOn", "IndicatorOn",
-	DEF_BUTTON_INDICATOR, TCL_INDEX_NONE, offsetof(TkButton, indicatorOn), 0, 0, 0},
+	DEF_BUTTON_INDICATOR, TCL_INDEX_NONE, offsetof(TkButton, indicatorOn), TK_OPTION_VAR(bool), 0, 0},
     {TK_OPTION_JUSTIFY, "-justify", "justify", "Justify",
 	DEF_BUTTON_JUSTIFY, TCL_INDEX_NONE, offsetof(TkButton, justify), TK_OPTION_ENUM_VAR, 0, 0},
     {TK_OPTION_RELIEF, "-offrelief", "offRelief", "OffRelief",
@@ -417,7 +419,7 @@ static const Tk_OptionSpec radiobuttonOptionSpecs[] = {
 	TK_OPTION_NULL_OK, 0, 0},
     {TK_OPTION_BOOLEAN, "-indicatoron", "indicatorOn", "IndicatorOn",
 	DEF_BUTTON_INDICATOR, TCL_INDEX_NONE, offsetof(TkButton, indicatorOn),
-	0, 0, 0},
+	TK_OPTION_VAR(bool), 0, 0},
     {TK_OPTION_JUSTIFY, "-justify", "justify", "Justify",
 	DEF_BUTTON_JUSTIFY, TCL_INDEX_NONE, offsetof(TkButton, justify), TK_OPTION_ENUM_VAR, 0, 0},
     {TK_OPTION_RELIEF, "-offrelief", "offRelief", "OffRelief",
@@ -533,7 +535,7 @@ static char *		ButtonTextVarProc(void *clientData,
 static char *		ButtonVarProc(void *clientData,
 			    Tcl_Interp *interp, const char *name1,
 			    const char *name2, int flags);
-static Tcl_ObjCmdProc ButtonWidgetObjCmd;
+static Tcl_ObjCmdProc2 ButtonWidgetObjCmd;
 static int		ConfigureButton(Tcl_Interp *interp, TkButton *butPtr,
 			    Tcl_Size objc, Tcl_Obj *const objv[]);
 static void		DestroyButton(TkButton *butPtr);
@@ -561,7 +563,7 @@ int
 Tk_ButtonObjCmd(
     void *clientData,	/* Either NULL or pointer to option table. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     return ButtonCreate(clientData, interp, objc, objv, TYPE_BUTTON);
@@ -571,7 +573,7 @@ int
 Tk_CheckbuttonObjCmd(
     void *clientData,	/* Either NULL or pointer to option table. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     return ButtonCreate(clientData, interp, objc, objv, TYPE_CHECK_BUTTON);
@@ -581,7 +583,7 @@ int
 Tk_LabelObjCmd(
     void *clientData,	/* Either NULL or pointer to option table. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     return ButtonCreate(clientData, interp, objc, objv, TYPE_LABEL);
@@ -591,7 +593,7 @@ int
 Tk_RadiobuttonObjCmd(
     void *clientData,	/* Either NULL or pointer to option table. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     return ButtonCreate(clientData, interp, objc, objv, TYPE_RADIO_BUTTON);
@@ -633,7 +635,7 @@ ButtonCreate(
 
     if (!tsdPtr->defaultsInitialized) {
 	TkpButtonSetDefaults();
-	tsdPtr->defaultsInitialized = 1;
+	tsdPtr->defaultsInitialized = true;
     }
 
     if (objc < 2) {
@@ -670,7 +672,7 @@ ButtonCreate(
     butPtr->tkwin = tkwin;
     butPtr->display = Tk_Display(tkwin);
     butPtr->interp = interp;
-    butPtr->widgetCmd = Tcl_CreateObjCommand(interp, Tk_PathName(tkwin),
+    butPtr->widgetCmd = Tcl_CreateObjCommand2(interp, Tk_PathName(tkwin),
 	    ButtonWidgetObjCmd, butPtr, ButtonCmdDeletedProc);
     butPtr->type = type;
     butPtr->optionTable = optionTable;
@@ -710,7 +712,7 @@ ButtonCreate(
     butPtr->padYObj = NULL;
     butPtr->anchor = TK_ANCHOR_CENTER;
     butPtr->justify = TK_JUSTIFY_CENTER;
-    butPtr->indicatorOn = 0;
+    butPtr->indicatorOn = false;
     butPtr->selectBorder = NULL;
     butPtr->textWidth = 0;
     butPtr->textHeight = 0;
@@ -726,6 +728,9 @@ ButtonCreate(
     butPtr->takeFocusPtr = NULL;
     butPtr->commandPtr = NULL;
     butPtr->flags = 0;
+    butPtr->angle = 0.0;
+    butPtr->xoffset = 0;
+    butPtr->yoffset = 0;
 
     Tk_CreateEventHandler(butPtr->tkwin,
 	    ExposureMask|StructureNotifyMask|FocusChangeMask,
@@ -767,7 +772,7 @@ static int
 ButtonWidgetObjCmd(
     void *clientData,	/* Information about button widget. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument values. */
 {
     TkButton *butPtr = (TkButton *)clientData;
@@ -1027,7 +1032,6 @@ ConfigureButton(
     Tcl_Obj *errorResult = NULL;
     int error, haveImage;
     Tk_Image image;
-    int wrapLength, borderWidth, highlightWidth, padX, padY;
     int width, height;
 
     /*
@@ -1092,41 +1096,6 @@ ConfigureButton(
 	} else {
 	    Tk_SetBackgroundFromBorder(butPtr->tkwin, butPtr->normalBorder);
 	}
-	Tk_GetPixelsFromObj(NULL, butPtr->tkwin, butPtr->borderWidthObj, &borderWidth);
-	if (borderWidth < 0) {
-	    borderWidth = 0;
-	    Tcl_DecrRefCount(butPtr->borderWidthObj);
-	    butPtr->borderWidthObj = Tcl_NewIntObj(0);
-	    Tcl_IncrRefCount(butPtr->borderWidthObj);
-	}
-	Tk_GetPixelsFromObj(NULL, butPtr->tkwin, butPtr->highlightWidthObj, &highlightWidth);
-	if (highlightWidth < 0) {
-	    highlightWidth = 0;
-	    Tcl_DecrRefCount(butPtr->highlightWidthObj);
-	    butPtr->highlightWidthObj = Tcl_NewIntObj(0);
-	    Tcl_IncrRefCount(butPtr->highlightWidthObj);
-	}
-	Tk_GetPixelsFromObj(NULL, butPtr->tkwin, butPtr->padXObj, &padX);
-	if (padX < 0) {
-	    padX = 0;
-	    Tcl_DecrRefCount(butPtr->padXObj);
-	    butPtr->padXObj = Tcl_NewIntObj(0);
-	    Tcl_IncrRefCount(butPtr->padXObj);
-	}
-	Tk_GetPixelsFromObj(NULL, butPtr->tkwin, butPtr->padYObj, &padY);
-	if (padY < 0) {
-	    padY = 0;
-	    Tcl_DecrRefCount(butPtr->padYObj);
-	    butPtr->padYObj = Tcl_NewIntObj(0);
-	    Tcl_IncrRefCount(butPtr->padYObj);
-	}
-	Tk_GetPixelsFromObj(NULL, butPtr->tkwin, butPtr->wrapLengthObj, &wrapLength);
-	if (wrapLength < 0) {
-	    wrapLength = 0;
-	    Tcl_DecrRefCount(butPtr->wrapLengthObj);
-	    butPtr->wrapLengthObj = Tcl_NewIntObj(0);
-	    Tcl_IncrRefCount(butPtr->wrapLengthObj);
-	}
 
 	if (butPtr->type >= TYPE_CHECK_BUTTON) {
 	    Tcl_Obj *valuePtr, *namePtr;
@@ -1182,7 +1151,7 @@ ConfigureButton(
 		 */
 
 		if ((butPtr->type == TYPE_RADIO_BUTTON) &&
-			(*Tcl_GetString(butPtr->onValuePtr) == '\0')) {
+			(TkObjIsEmpty(butPtr->onValuePtr))) {
 		    butPtr->flags |= SELECTED;
 		}
 	    }
@@ -1330,7 +1299,21 @@ ConfigureButton(
 		ButtonVarProc, butPtr);
     }
 
+#if 0
+    /*
+     * Original code -- replaced because of the Wayland port.
+     */
+
     TkButtonWorldChanged(butPtr);
+#else
+    /*
+     * Call TkpButtonWorldChanged() (see tkWaylandButton.c) on wayland,
+     * and TkButtonWorldChanged() (see below) on x11, win32, and aqua.
+     */
+
+    tkpButtonProcs.worldChangedProc(butPtr);
+#endif
+
     if (error) {
 	Tcl_SetObjResult(interp, errorResult);
 	Tcl_DecrRefCount(errorResult);

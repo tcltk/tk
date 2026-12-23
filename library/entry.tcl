@@ -165,8 +165,8 @@ bind Entry <Delete> {
     if {[%W selection present]} {
 	%W delete sel.first sel.last
     } else {
-	%W delete [tk::startOfCluster [%W get] [%W index insert]] \
-		[tk::endOfCluster [%W get] [%W index insert]]
+	%W delete [tk::startOfCluster [%W get] [%W index insert] [%W cget -locale]] \
+		[tk::endOfCluster [%W get] [%W index insert] [%W cget -locale]]
     }
 }
 bind Entry <BackSpace> {
@@ -316,6 +316,29 @@ bind Entry <B2-Motion> {
 	::tk::EntryScanDrag %W %x
      }
 }
+bind Entry <Enter> {+
+    set tk::Priv(xWheelEvents) 0; set tk::Priv(yWheelEvents) 0
+}
+bind Entry <MouseWheel> {
+    tk::EntryScrollByUnits %W y %D -40.0
+}
+bind Entry <Option-MouseWheel> {
+    tk::EntryScrollByUnits %W y %D -12.0
+}
+bind Entry <Shift-MouseWheel> {
+    tk::EntryScrollByUnits %W x %D -40.0
+}
+bind Entry <Shift-Option-MouseWheel> {
+    tk::EntryScrollByUnits %W x %D -12.0
+}
+bind Entry <TouchpadScroll> {
+    if {%# %% 5 == 0} {
+	lassign [tk::PreciseScrollDeltas %D] tk::Priv(deltaX) tk::Priv(deltaY)
+	if {$tk::Priv(deltaX) != 0} {
+	    %W xview scroll [expr {-$tk::Priv(deltaX)}] units
+	}
+    }
+}
 
 # ::tk::EntryClosestGap --
 # Given x and y coordinates, this procedure finds the closest boundary
@@ -390,17 +413,17 @@ proc ::tk::EntryMouseSelect {w x} {
 	}
 	word {
 	    if {$cur < $anchor} {
-		set before [tk::wordBreakBefore [$w get] $cur]
-		set after [tk::wordBreakAfter [$w get] $anchor-1]
+		set before [tk::wordBreakBefore [$w get] $cur [$w cget -locale]]
+		set after [tk::wordBreakAfter [$w get] $anchor-1 [$w cget -locale]]
 	    } elseif {$cur > $anchor} {
-		set before [tk::wordBreakBefore [$w get] $anchor]
-		set after [tk::wordBreakAfter [$w get] $cur-1]
+		set before [tk::wordBreakBefore [$w get] $anchor [$w cget -locale]]
+		set after [tk::wordBreakAfter [$w get] $cur-1 [$w cget -locale]]
 	    } else {
 		if {[$w index @$Priv(pressX)] < $anchor} {
 		      incr anchor -1
 		}
-		set before [tk::wordBreakBefore [$w get] $anchor]
-		set after [tk::wordBreakAfter [$w get] $anchor]
+		set before [tk::wordBreakBefore [$w get] $anchor [$w cget -locale]]
+		set after [tk::wordBreakAfter [$w get] $anchor [$w cget -locale]]
 	    }
 	    if {$before < 0} {
 		set before 0
@@ -520,8 +543,8 @@ proc ::tk::EntryBackspace w {
     } else {
 	set x [expr {[$w index insert] - 1}]
 	if {$x >= 0} {
-	    $w delete [tk::startOfCluster [$w get] $x] \
-		      [tk::endOfCluster [$w get] $x]
+	    $w delete [tk::startOfCluster [$w get] $x [$w cget -locale]] \
+		      [tk::endOfCluster [$w get] $x [$w cget -locale]]
 	}
 	if {[$w index @0] >= [$w index insert]} {
 	    set range [$w xview]
@@ -600,9 +623,9 @@ proc ::tk::EntryNextWord {w start} {
     if {[winfo class $w] eq "Entry" && [$w cget -show] ne ""} {
 	return end
     }
-    set pos [tk::endOfWord [$w get] [$w index $start]]
+    set pos [tk::endOfWord [$w get] [$w index $start] [$w cget -locale]]
     if {$pos >= 0} {
-	set pos [tk::startOfNextWord [$w get] $pos]
+	set pos [tk::startOfNextWord [$w get] $pos [$w cget -locale]]
     }
     if {$pos < 0} {
 	return end
@@ -623,7 +646,7 @@ proc ::tk::EntrySelectNextWord {w start} {
     if {[winfo class $w] eq "Entry" && [$w cget -show] ne ""} {
 	return end
     }
-    set pos [tk::endOfWord [$w get] [$w index $start]]
+    set pos [tk::endOfWord [$w get] [$w index $start] [$w cget -locale]]
     if {$pos < 0} {
 	return end
     }
@@ -644,7 +667,7 @@ proc ::tk::EntryPreviousWord {w start} {
     if {[winfo class $w] eq "Entry" && [$w cget -show] ne ""} {
 	return 0
     }
-    set pos [tk::startOfPreviousWord [$w get] [$w index $start]]
+    set pos [tk::startOfPreviousWord [$w get] [$w index $start] [$w cget -locale]]
     if {$pos < 0} {
 	return 0
     }
@@ -652,7 +675,7 @@ proc ::tk::EntryPreviousWord {w start} {
 }
 
 proc ::tk::EntryNextChar {w start} {
-    set pos [tk::endOfCluster [$w get] [$w index $start]]
+    set pos [tk::endOfCluster [$w get] [$w index $start] [$w cget -locale]]
     if {$pos < 0} {
 	return end
     }
@@ -660,20 +683,19 @@ proc ::tk::EntryNextChar {w start} {
 }
 
 proc ::tk::EntryPreviousChar {w start} {
-    set pos [tk::startOfCluster [$w get] [expr {[$w index $start]-1}]]
+    set pos [tk::startOfCluster [$w get] [expr {[$w index $start]-1}] [$w cget -locale]]
     if {$pos < 0} {
 	return 0
     }
     return $pos
 }
 
-
 # ::tk::EntryScanMark --
 #
 # Marks the start of a possible scan drag operation
 #
 # Arguments:
-# w -	The entry window from which the text to get
+# w -	The entry window from which to get the text
 # x -	x location on screen
 
 proc ::tk::EntryScanMark {w x} {
@@ -688,7 +710,7 @@ proc ::tk::EntryScanMark {w x} {
 # Marks the start of a possible scan drag operation
 #
 # Arguments:
-# w -	The entry window from which the text to get
+# w -	The entry window from which to get the text
 # x -	x location on screen
 
 proc ::tk::EntryScanDrag {w x} {
@@ -708,7 +730,7 @@ proc ::tk::EntryScanDrag {w x} {
 # Returns the selected text of the entry with respect to the -show option.
 #
 # Arguments:
-# w -         The entry window from which the text to get
+# w -	The entry window from which to get the text
 
 proc ::tk::EntryGetSelection {w} {
     set entryString [string range [$w get] [$w index sel.first] \
@@ -718,4 +740,33 @@ proc ::tk::EntryGetSelection {w} {
 		[string length $entryString]]
     }
     return $entryString
+}
+
+# ::tk::EntryScrollByUnits --
+#
+# Scrolls the entry by units.
+#
+# Arguments:
+# w -		The entry window that received a mouse wheel event.
+# axis -	x if the event contains the Shift modifier and y otherwise.
+# amount -	Delta value from the mouse wheel event.
+# factor -	$amount/$factor = number of scroll units for $w xview scroll.
+
+proc ::tk::EntryScrollByUnits {w axis amount factor} {
+    # Make sure that the array elements ::tk::Priv(xWheelEvents)
+    # and ::tk::Priv(yWheelEvents) exist
+    variable ::tk::Priv
+    if {![info exists Priv(xWheelEvents)]} { set Priv(xWheelEvents) 0 }
+    if {![info exists Priv(yWheelEvents)]} { set Priv(yWheelEvents) 0 }
+
+    # Count both the <MouseWheel> and <Shift-MouseWheel>
+    # events, and ignore the non-dominant ones
+    incr Priv(${axis}WheelEvents)
+    if {($Priv(xWheelEvents) + $Priv(yWheelEvents) > 10) &&
+	    ($axis eq "x" && $Priv(xWheelEvents) < $Priv(yWheelEvents) ||
+	     $axis eq "y" && $Priv(yWheelEvents) < $Priv(xWheelEvents))} {
+	return
+    }
+
+    tk::MouseWheel $w x $amount $factor units
 }

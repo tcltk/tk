@@ -19,6 +19,118 @@
 #include "tkWinInt.h"
 #endif
 
+/* Wrappers from tkTextGrapheme.c. */
+extern int mojibake_word_breaks_with_dict(const char *buf, size_t byteLen,
+	unsigned char *wBreaks, unsigned char *gBreaks_tmp);
+
+/*
+ * ----------------------------------------------------------------------
+ * TextWordBreak --
+ *
+ *	Move a text index to the next or previous word boundary in the
+ *	logical line, using mojibake word breaks (UAX #29 plus
+ *	Thai/Lao/Khmer/Myanmar dictionary support) computed over the
+ *	whole line. Unlike the old character-by-character walk with
+ *	Tcl_UniCharIsWordChar(), this keeps combining marks, ZWJ emoji
+ *	sequences, and dictionary-based scripts (e.g. Thai tone marks)
+ *	together, because those cases are handled as single word
+ *	segments by the word breaker.
+ *
+ *	mojibake_word_breaks_with_dict already guarantees that no word
+ *	break falls inside a grapheme cluster, so no further
+ *	reconciliation with grapheme breaks is done here.
+ *
+ *	The trailing newline of the line is never crossed; the last
+ *	break considered is the one before it.
+ *
+ *	This helper is used only for the plain (non-display) modifier.
+ *	The display modifier retains the old character walk, since
+ *	display indices are not logical-line byte offsets.
+ *
+ * Results:
+ *	Returns 1 if the index was successfully updated to a word
+ *	boundary, or 0 if the line contains no character segments (in
+ *	which case the index is left unchanged).
+ *
+ * Side effects:
+ *	Updates indexPtr->byteIndex to the new word boundary. Allocates
+ *	and frees temporary buffers for the line text and break arrays;
+ *	no lasting state is changed.
+ * ----------------------------------------------------------------------
+ */
+
+static int
+TextWordBreak(
+    TkTextIndex *indexPtr,
+    int forward)
+{
+    TkTextSegment *segPtr;
+    Tcl_DString text;
+    const char *chars;
+    unsigned char *breaks;
+    Tcl_Size n, i, target, lineLen = 0;
+    int byteIndex = indexPtr->byteIndex;
+
+    for (segPtr = indexPtr->linePtr->segPtr; segPtr != NULL;
+	    segPtr = segPtr->nextPtr) {
+	if (segPtr->typePtr == &tkTextCharType) {
+	    lineLen += segPtr->size;
+	}
+    }
+    if (lineLen == 0) {
+	return 0;
+    }
+    Tcl_DStringInit(&text);
+    for (segPtr = indexPtr->linePtr->segPtr; segPtr != NULL;
+	    segPtr = segPtr->nextPtr) {
+	if (segPtr->typePtr == &tkTextCharType) {
+	    Tcl_DStringAppend(&text, segPtr->body.chars, segPtr->size);
+	}
+    }
+    chars = Tcl_DStringValue(&text);
+    n = Tcl_DStringLength(&text);
+    breaks = (unsigned char *) Tcl_Alloc(n + 1);
+    if (!mojibake_word_breaks_with_dict(chars, (size_t) n, breaks, NULL)) {
+	Tcl_Free((char *) breaks);
+	Tcl_DStringFree(&text);
+	return 0;
+    }
+    /*
+     * Word breaks from mojibake_word_breaks_with_dict never split a
+     * grapheme cluster, so no further reconciliation is needed here.
+     */
+    /*
+     * The line's last byte is '\n'. Do not let a break at/past it
+     * pull the index onto the next line; the break before it is
+     * the end of the last word on this line.
+     */
+    if (n > 0 && chars[n - 1] == '\n') {
+	breaks[n] = 0;
+    }
+    if (forward) {
+	/* No break found: stop before the trailing '\n', never at/past it. */
+	target = (n > 0 && chars[n - 1] == '\n') ? n - 1 : n;
+	for (i = byteIndex + 1; i <= n; i++) {
+	    if (breaks[i]) {
+		target = i;
+		break;
+	    }
+	}
+    } else {
+	target = 0;
+	for (i = byteIndex; i >= 0; i--) {
+	    if (breaks[i]) {
+		target = i;
+		break;
+	    }
+	}
+    }
+    Tcl_Free((char *) breaks);
+    Tcl_DStringFree(&text);
+    indexPtr->byteIndex = target;
+    return 1;
+}
+
 /*
  * Index to use to select last character in line (very large integer):
  */
@@ -46,7 +158,7 @@ static const char *	StartEnd(TkText *textPtr, const char *string,
 static int		GetIndex(Tcl_Interp *interp, TkSharedText *sharedPtr,
 			    TkText *textPtr, const char *string,
 			    TkTextIndex *indexPtr, int *canCachePtr);
-static int              IndexCountBytesOrdered(const TkText *textPtr,
+static Tcl_Size		IndexCountBytesOrdered(const TkText *textPtr,
 			    const TkTextIndex *indexPtr1,
 			    const TkTextIndex *indexPtr2);
 
@@ -77,14 +189,13 @@ static void		UpdateStringOfTextIndex(Tcl_Obj *objPtr);
  * text widgets internally.
  */
 
-const TkObjType tkTextIndexType = {
-    {"textindex",		/* name */
+const Tcl_ObjType tkTextIndexType = {
+    "textindex",		/* name */
     FreeTextIndexInternalRep,	/* freeIntRepProc */
     DupTextIndexInternalRep,	/* dupIntRepProc */
     NULL,			/* updateStringProc */
     NULL,			/* setFromAnyProc */
-    TCL_OBJTYPE_V0},
-    0
+    TCL_OBJTYPE_V0
 };
 
 static void
@@ -100,10 +211,10 @@ FreeTextIndexInternalRep(
 	     * The text widget has been deleted and we need to free it now.
 	     */
 
-	    ckfree(indexPtr->textPtr);
+	    Tcl_Free(indexPtr->textPtr);
 	}
     }
-    ckfree(indexPtr);
+    Tcl_Free(indexPtr);
     indexObjPtr->typePtr = NULL;
 }
 
@@ -115,7 +226,7 @@ DupTextIndexInternalRep(
     Tcl_Size epoch;
     TkTextIndex *dupIndexPtr, *indexPtr;
 
-    dupIndexPtr = (TkTextIndex *)ckalloc(sizeof(TkTextIndex));
+    dupIndexPtr = (TkTextIndex *)Tcl_Alloc(sizeof(TkTextIndex));
     indexPtr = GET_TEXTINDEX(srcPtr);
     epoch = GET_INDEXEPOCH(srcPtr);
 
@@ -128,7 +239,7 @@ DupTextIndexInternalRep(
     }
     SET_TEXTINDEX(copyPtr, dupIndexPtr);
     SET_INDEXEPOCH(copyPtr, epoch);
-    copyPtr->typePtr = &tkTextIndexType.objType;
+    copyPtr->typePtr = &tkTextIndexType;
 }
 
 /*
@@ -147,7 +258,7 @@ UpdateStringOfTextIndex(
 
     len = TkTextPrintIndex(indexPtr->textPtr, indexPtr, buffer);
 
-    objPtr->bytes = (char *)ckalloc(len + 1);
+    objPtr->bytes = (char *)Tcl_Alloc(len + 1);
     strcpy(objPtr->bytes, buffer);
     objPtr->length = len;
 }
@@ -184,13 +295,13 @@ MakeObjIndex(
 				 * position. */
     const TkTextIndex *origPtr)	/* Pointer to index. */
 {
-    TkTextIndex *indexPtr = (TkTextIndex *)ckalloc(sizeof(TkTextIndex));
+    TkTextIndex *indexPtr = (TkTextIndex *)Tcl_Alloc(sizeof(TkTextIndex));
 
     indexPtr->tree = origPtr->tree;
     indexPtr->linePtr = origPtr->linePtr;
     indexPtr->byteIndex = origPtr->byteIndex;
     SET_TEXTINDEX(objPtr, indexPtr);
-    objPtr->typePtr = &tkTextIndexType.objType;
+    objPtr->typePtr = &tkTextIndexType;
     indexPtr->textPtr = textPtr;
 
     if (textPtr != NULL) {
@@ -213,7 +324,7 @@ TkTextGetIndexFromObj(
     TkTextIndex *indexPtr = NULL;
     int cache;
 
-    if (objPtr->typePtr == &tkTextIndexType.objType) {
+    if (objPtr->typePtr == &tkTextIndexType) {
 	Tcl_Size epoch;
 
 	indexPtr = GET_TEXTINDEX(objPtr);
@@ -387,13 +498,13 @@ TkTextMakeByteIndex(
     TkTextBTree tree,	/* Tree that lineIndex and byteIndex refer
 				 * to. */
     const TkText *textPtr,
-    int lineIndex,		/* Index of desired line (0 means first line
+    Tcl_Size lineIndex,		/* Index of desired line (0 means first line
 				 * of text). */
     Tcl_Size byteIndex,		/* Byte index of desired character. */
     TkTextIndex *indexPtr)	/* Structure to fill in. */
 {
     TkTextSegment *segPtr;
-    int index;
+    Tcl_Size index;
     const char *p, *start;
     Tcl_UniChar ch;
 
@@ -433,7 +544,7 @@ TkTextMakeByteIndex(
 	    indexPtr->byteIndex = index - sizeof(char);
 	    break;
 	}
-	if (index + (int)segPtr->size > byteIndex) {
+	if (index + segPtr->size > byteIndex) {
 	    indexPtr->byteIndex = byteIndex;
 	    if ((byteIndex > index) && (segPtr->typePtr == &tkTextCharType)) {
 		/*
@@ -480,14 +591,14 @@ TkTextMakeCharIndex(
     TkTextBTree tree,		/* Tree that lineIndex and charIndex refer
 				 * to. */
     TkText *textPtr,
-    int lineIndex,		/* Index of desired line (0 means first line
+    Tcl_Size lineIndex,		/* Index of desired line (0 means first line
 				 * of text). */
-    int charIndex,		/* Index of desired character. */
+    Tcl_Size charIndex,		/* Index of desired character. */
     TkTextIndex *indexPtr)	/* Structure to fill in. */
 {
     TkTextSegment *segPtr;
     char *p, *start, *end;
-    int index, offset;
+    Tcl_Size index, offset;
     Tcl_UniChar ch = 0;
 
     indexPtr->tree = tree;
@@ -539,7 +650,7 @@ TkTextMakeCharIndex(
 		index += offset;
 	    }
 	} else {
-	    if (charIndex < (int)segPtr->size) {
+	    if (charIndex < segPtr->size) {
 		indexPtr->byteIndex = index;
 		break;
 	    }
@@ -884,7 +995,7 @@ GetIndex(
 
     if (isdigit(UCHAR(string[0])) || (string[0] == '-')) {
 	int lineIndex;
-	int charIndex;
+	Tcl_Size charIndex;
 
 	/*
 	 * Base is identified with line and character indices.
@@ -1044,7 +1155,7 @@ TkTextIndexAdjustToStartEnd(
 			     * the -startline/-endline range
 			     * false means adjust to this range */
 {
-    int bound;
+    Tcl_Size bound;
     TkTextIndex indexBound;
 
     if (!textPtr) {
@@ -1137,7 +1248,7 @@ TkTextPrintIndex(
 	charIndex += numBytes;
     }
 
-    return snprintf(string, TK_POS_CHARS, "%d.%" TCL_SIZE_MODIFIER "d",
+    return snprintf(string, TK_POS_CHARS, "%" TCL_Z_MODIFIER "d.%" TCL_Z_MODIFIER "d",
 	    TkBTreeLinesTo(textPtr, indexPtr->linePtr) + 1, charIndex);
 }
 
@@ -1164,7 +1275,7 @@ TkTextIndexCmp(
     const TkTextIndex*index1Ptr,/* First index. */
     const TkTextIndex*index2Ptr)/* Second index. */
 {
-    int line1, line2;
+    Tcl_Size line1, line2;
 
     if (index1Ptr->linePtr == index2Ptr->linePtr) {
 	if (index1Ptr->byteIndex < index2Ptr->byteIndex) {
@@ -1224,8 +1335,8 @@ ForwBack(
 {
     const char *p, *units;
     char *end;
-    int lineIndex;
-    int modifier;
+    Tcl_Size lineIndex;
+    indexModifier modifier;
     size_t length;
     int count;
 
@@ -1468,7 +1579,7 @@ ForwBack(
  *	srcPtr, or to the last character in the TkText if there aren't "count"
  *	bytes left.
  *
- *	In this latter case, the function returns '1' to indicate that not all
+ *	In this latter case, the function returns true to indicate that not all
  *	of 'byteCount' could be used.
  *
  * Side effects:
@@ -1477,7 +1588,7 @@ ForwBack(
  *---------------------------------------------------------------------------
  */
 
-int
+bool
 TkTextIndexForwBytes(
     const TkText *textPtr,
     const TkTextIndex *srcPtr,	/* Source index. */
@@ -1487,16 +1598,16 @@ TkTextIndexForwBytes(
 {
     TkTextLine *linePtr;
     TkTextSegment *segPtr;
-    int lineLength;
+    Tcl_Size lineLength;
 
     if (byteCount < 0) {
 	TkTextIndexBackBytes(textPtr, srcPtr, -byteCount, dstPtr);
-	return 0;
+	return false;
     }
 
     *dstPtr = *srcPtr;
     dstPtr->byteIndex += byteCount;
-    while (1) {
+    while (true) {
 	/*
 	 * Compute the length of the current line.
 	 */
@@ -1513,13 +1624,13 @@ TkTextIndexForwBytes(
 	 */
 
 	if (dstPtr->byteIndex < lineLength) {
-	    return 0;
+	    return false;
 	}
 	dstPtr->byteIndex -= lineLength;
 	linePtr = TkBTreeNextLine(textPtr, dstPtr->linePtr);
 	if (linePtr == NULL) {
 	    dstPtr->byteIndex = lineLength - 1;
-	    return 1;
+	    return true;
 	}
 	dstPtr->linePtr = linePtr;
     }
@@ -1553,7 +1664,7 @@ void
 TkTextIndexForwChars(
     const TkText *textPtr,	/* Overall information about text widget. */
     const TkTextIndex *srcPtr,	/* Source index. */
-    int charCount,		/* How many characters forward to move. May
+    Tcl_Size charCount,		/* How many characters forward to move. May
 				 * be negative. */
     TkTextIndex *dstPtr,	/* Destination index: gets modified. */
     TkTextCountType type)	/* The type of item to count */
@@ -1563,7 +1674,7 @@ TkTextIndexForwChars(
     TkTextElideInfo *infoPtr = NULL;
     Tcl_Size byteOffset;
     char *start, *end, *p;
-    int ch;
+    Tcl_UniChar ch;
     bool elide = false;
     bool checkElided = (type & COUNT_DISPLAY) != 0;
 
@@ -1572,7 +1683,7 @@ TkTextIndexForwChars(
 	return;
     }
     if (checkElided) {
-	infoPtr = (TkTextElideInfo *)ckalloc(sizeof(TkTextElideInfo));
+	infoPtr = (TkTextElideInfo *)Tcl_Alloc(sizeof(TkTextElideInfo));
 	elide = TkTextIsElided(textPtr, srcPtr, infoPtr);
     }
 
@@ -1641,7 +1752,7 @@ TkTextIndexForwChars(
 			     * elide will be zero, of course).
 			     */
 
-			    elide = 0;
+			    elide = false;
 			    while (--infoPtr->elidePriority > 0) {
 				if (infoPtr->tagCnts[infoPtr->elidePriority]
 					& 1) {
@@ -1700,7 +1811,7 @@ TkTextIndexForwChars(
   forwardCharDone:
     if (infoPtr != NULL) {
 	TkTextFreeElideInfo(infoPtr);
-	ckfree(infoPtr);
+	Tcl_Free(infoPtr);
     }
 }
 
@@ -1722,7 +1833,7 @@ TkTextIndexForwChars(
  *---------------------------------------------------------------------------
  */
 
-int
+Tcl_Size
 TkTextIndexCountBytes(
     const TkText *textPtr,
     const TkTextIndex *indexPtr1, /* Index describing one location. */
@@ -1739,7 +1850,7 @@ TkTextIndexCountBytes(
     }
 }
 
-static int
+static Tcl_Size
 IndexCountBytesOrdered(
     const TkText *textPtr,
     const TkTextIndex *indexPtr1,
@@ -1754,7 +1865,7 @@ IndexCountBytesOrdered(
     TkTextLine *linePtr;
 
     if (indexPtr1->linePtr == indexPtr2->linePtr) {
-	return indexPtr2->byteIndex - indexPtr1->byteIndex;
+	return (indexPtr2->byteIndex - indexPtr1->byteIndex);
     }
 
     /*
@@ -1812,7 +1923,7 @@ IndexCountBytesOrdered(
  *---------------------------------------------------------------------------
  */
 
-int
+Tcl_Size
 TkTextIndexCount(
     const TkText *textPtr,	/* Overall information about text widget. */
     const TkTextIndex *indexPtr1,
@@ -1841,7 +1952,7 @@ TkTextIndexCount(
     seg2Ptr = TkTextIndexToSeg(indexPtr2, &maxBytes);
 
     if (checkElided) {
-	infoPtr = (TkTextElideInfo *)ckalloc(sizeof(TkTextElideInfo));
+	infoPtr = (TkTextElideInfo *)Tcl_Alloc(sizeof(TkTextElideInfo));
 	elide = TkTextIsElided(textPtr, indexPtr1, infoPtr);
     }
 
@@ -1981,7 +2092,7 @@ TkTextIndexCount(
   countDone:
     if (infoPtr != NULL) {
 	TkTextFreeElideInfo(infoPtr);
-	ckfree(infoPtr);
+	Tcl_Free(infoPtr);
     }
     return count;
 }
@@ -2008,7 +2119,7 @@ TkTextIndexCount(
  *---------------------------------------------------------------------------
  */
 
-int
+bool
 TkTextIndexBackBytes(
     const TkText *textPtr,
     const TkTextIndex *srcPtr,	/* Source index. */
@@ -2017,7 +2128,7 @@ TkTextIndexBackBytes(
     TkTextIndex *dstPtr)	/* Destination index: gets modified. */
 {
     TkTextSegment *segPtr;
-    int lineIndex;
+    Tcl_Size lineIndex;
 
     if (byteCount < 0) {
 	return TkTextIndexForwBytes(textPtr, srcPtr, -byteCount, dstPtr);
@@ -2037,7 +2148,7 @@ TkTextIndexBackBytes(
 	}
 	if (lineIndex == 0) {
 	    dstPtr->byteIndex = 0;
-	    return 1;
+	    return true;
 	}
 	lineIndex--;
 	dstPtr->linePtr = TkBTreeFindLine(dstPtr->tree, textPtr, lineIndex);
@@ -2051,7 +2162,7 @@ TkTextIndexBackBytes(
 	    dstPtr->byteIndex += segPtr->size;
 	}
     }
-    return 0;
+    return false;
 }
 
 /*
@@ -2082,15 +2193,15 @@ void
 TkTextIndexBackChars(
     const TkText *textPtr,	/* Overall information about text widget. */
     const TkTextIndex *srcPtr,	/* Source index. */
-    int charCount,		/* How many characters backward to move. May
+    Tcl_Size charCount,		/* How many characters backward to move. May
 				 * be negative. */
     TkTextIndex *dstPtr,	/* Destination index: gets modified. */
     TkTextCountType type)	/* The type of item to count */
 {
     TkTextSegment *segPtr, *oldPtr;
     TkTextElideInfo *infoPtr = NULL;
-    int lineIndex;
-    int segSize;
+    Tcl_Size lineIndex;
+    Tcl_Size segSize;
     const char *p, *start, *end;
     bool elide = false;
     bool checkElided = (type & COUNT_DISPLAY) != 0;
@@ -2100,7 +2211,7 @@ TkTextIndexBackChars(
 	return;
     }
     if (checkElided) {
-	infoPtr = (TkTextElideInfo *)ckalloc(sizeof(TkTextElideInfo));
+	infoPtr = (TkTextElideInfo *)Tcl_Alloc(sizeof(TkTextElideInfo));
 	elide = TkTextIsElided(textPtr, srcPtr, infoPtr);
     }
 
@@ -2130,7 +2241,7 @@ TkTextIndexBackChars(
 		linePtr = TkBTreeNextLine(NULL, linePtr);
 		segPtr = linePtr->segPtr;
 	    }
-	    if (segSize <= (int)segPtr->size) {
+	    if (segSize <= segPtr->size) {
 		break;
 	    }
 	    segSize -= segPtr->size;
@@ -2271,7 +2382,7 @@ TkTextIndexBackChars(
   backwardCharDone:
     if (infoPtr != NULL) {
 	TkTextFreeElideInfo(infoPtr);
-	ckfree(infoPtr);
+	Tcl_Free(infoPtr);
     }
 }
 
@@ -2306,7 +2417,7 @@ StartEnd(
     const char *p;
     size_t length;
     TkTextSegment *segPtr;
-    int modifier;
+    indexModifier modifier;
 
     /*
      * Find the end of the modifier word.
@@ -2375,6 +2486,11 @@ StartEnd(
 	}
     } else if ((*string == 'w') && (strncmp(string, "wordend", length) == 0)
 	    && (length >= 5)) {
+	if (modifier != TKINDEX_DISPLAY) {
+	    if (TextWordBreak(indexPtr, 1)) {
+		goto done;
+	    }
+	}
 	int firstChar = 1;
 	Tcl_Size offset;
 
@@ -2390,7 +2506,7 @@ StartEnd(
 	}
 	segPtr = TkTextIndexToSeg(indexPtr, &offset);
 	while (true) {
-	    int chSize = 1;
+	    Tcl_Size chSize = 1;
 
 	    if (segPtr->typePtr == &tkTextCharType) {
 		int ch;
@@ -2418,6 +2534,11 @@ StartEnd(
 	}
     } else if ((*string == 'w') && (strncmp(string, "wordstart", length) == 0)
 	    && (length >= 5)) {
+	if (modifier != TKINDEX_DISPLAY) {
+	    if (TextWordBreak(indexPtr, 0)) {
+		goto done;
+	    }
+	}
 	int firstChar = 1;
 	Tcl_Size offset;
 
@@ -2435,7 +2556,7 @@ StartEnd(
 
 	segPtr = TkTextIndexToSeg(indexPtr, &offset);
 	while (true) {
-	    int chSize = 1;
+	    Tcl_Size chSize = 1;
 
 	    if (segPtr->typePtr == &tkTextCharType) {
 

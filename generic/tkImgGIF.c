@@ -51,7 +51,7 @@
  */
 
 typedef struct {
-    int blockPresent;		/* if 1, the block was read and is in scope */
+    bool blockPresent;		/* if 1, the block was read and is in scope */
     int transparent;		/* Transparency index */
     int delayTime;		/* update delay time in 10ms */
     int disposalMethod;		/* disposal method 0-3 */
@@ -284,7 +284,7 @@ typedef struct {
      * compression rate changes, start over.
      */
 
-    int clearFlag;
+    bool clearFlag;
 
     int offset;
     unsigned int inCount;	/* Length of input */
@@ -437,7 +437,7 @@ FileReadGIF(
     };
     GIFImageConfig gifConf, *gifConfPtr = &gifConf;
 
-    gifGraphicControlExtensionBlock.blockPresent = 0;
+    gifGraphicControlExtensionBlock.blockPresent = false;
     /*
      * Decode the magic used to convey when we're sourcing data from a string
      * source and not a file.
@@ -553,7 +553,7 @@ FileReadGIF(
      * Search for the frame from the GIF to display.
      */
 
-    while (1) {
+    while (true) {
 	if (-1 == (gifLabel = ReadOneByte( interp, gifConfPtr, chan ) ) ) {
 	    goto error;
 	}
@@ -636,7 +636,7 @@ FileReadGIF(
 		    goto error;
 		}
 		nBytes = fileWidth * fileHeight * 3;
-		trashBuffer = (unsigned char *)ckalloc(nBytes);
+		trashBuffer = (unsigned char *)Tcl_Alloc(nBytes);
 		if (trashBuffer) {
 		    memset(trashBuffer, 0, nBytes);
 		}
@@ -668,7 +668,7 @@ FileReadGIF(
 	     * This extension starts a new scope, so Graphic control Extension
 	     * data should be cleared
 	     */
-	    gifGraphicControlExtensionBlock.blockPresent = 0;
+	    gifGraphicControlExtensionBlock.blockPresent = false;
 
 	    continue;
 	}
@@ -743,7 +743,7 @@ FileReadGIF(
 	    goto error;
 	}
 	nBytes = block.pitch * imageHeight;
-	pixelPtr = (unsigned char*)ckalloc(nBytes);
+	pixelPtr = (unsigned char*)Tcl_Alloc(nBytes);
 	if (pixelPtr) {
 	    memset(pixelPtr, 0, nBytes);
 	}
@@ -752,16 +752,16 @@ FileReadGIF(
 	if (ReadImage(gifConfPtr, interp, block.pixelPtr, chan, imageWidth,
 		imageHeight, colorMap, srcX, srcY, BitSet(buf[8], INTERLACE),
 		transparent) != TCL_OK) {
-	    ckfree(pixelPtr);
+	    Tcl_Free(pixelPtr);
 	    goto error;
 	}
 	block.pixelPtr += srcX * block.pixelSize + srcY * block.pitch;
 	if (Tk_PhotoPutBlock(interp, imageHandle, &block, destX, destY,
 		width, height, TK_PHOTO_COMPOSITE_SET) != TCL_OK) {
-	    ckfree(pixelPtr);
+	    Tcl_Free(pixelPtr);
 	    goto error;
 	}
-	ckfree(pixelPtr);
+	Tcl_Free(pixelPtr);
     }
 
     /*
@@ -845,7 +845,7 @@ FileReadGIF(
      * which suits as well). We're done.
      */
 
-    while (1) {
+    while (true) {
 	if (-1 == (gifLabel = ReadOneByte( interp, gifConfPtr, chan ) ) ) {
 	    goto error;
 	}
@@ -897,7 +897,7 @@ error:
      */
 
     if (trashBuffer != NULL) {
-	ckfree(trashBuffer);
+	Tcl_Free(trashBuffer);
     }
     return result;
 }
@@ -1192,7 +1192,7 @@ DoExtension(
 	 * This extension starts a new scope, so Graphic control Extension
 	 * data should be cleared
 	 */
-	gifGraphicControlExtensionBlock->blockPresent = 0;
+	gifGraphicControlExtensionBlock->blockPresent = false;
 	/* this extension is ignored, skip below */
 	break;
     case 0xf9:			/* Graphic Control Extension */
@@ -1200,7 +1200,7 @@ DoExtension(
 	if (count < 0) {
 	    return -1;
 	}
-	gifGraphicControlExtensionBlock->blockPresent=1;
+	gifGraphicControlExtensionBlock->blockPresent = true;
 	/* save disposal method */
 	gifGraphicControlExtensionBlock->disposalMethod
 		= ((buf[0] & 0x1C) >> 2);
@@ -2351,7 +2351,7 @@ Compress(
     state.offset = 0;
     state.hSize = HSIZE;
     state.outCount = 0;
-    state.clearFlag = 0;
+    state.clearFlag = false;
     state.inCount = 1;
     state.maxCode = MAXCODE(state.numBits = state.initialBits);
     state.clearCode = 1 << (initialBits - 1);
@@ -2477,7 +2477,7 @@ Output(
 	if (statePtr->clearFlag) {
 	    statePtr->maxCode = MAXCODE(
 		    statePtr->numBits = statePtr->initialBits);
-	    statePtr->clearFlag = 0;
+	    statePtr->clearFlag = false;
 	} else {
 	    statePtr->numBits++;
 	    if (statePtr->numBits == GIFBITS) {
@@ -2513,7 +2513,7 @@ ClearForBlock(			/* Table clear for block compress. */
 {
     ClearHashTable(statePtr, (int) statePtr->hSize);
     statePtr->freeEntry = statePtr->clearCode + 2;
-    statePtr->clearFlag = 1;
+    statePtr->clearFlag = true;
 
     Output(statePtr, (long) statePtr->clearCode);
 }

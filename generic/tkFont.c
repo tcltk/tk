@@ -20,6 +20,7 @@
 #ifdef _WIN32
 #include "tkWinInt.h"
 #endif
+#include <mojibake.h>	/* UTS #51 emoji properties */
 
 /*
  * The following structure is used to keep track of all the fonts that exist
@@ -36,10 +37,10 @@ typedef struct TkFontInfo {
 				 * a named font description. Keys are strings,
 				 * values are NamedFont pointers. */
     TkMainInfo *mainPtr;	/* Application that owns this structure. */
-    int updatePending;		/* Non-zero when a World Changed event has
+    bool updatePending;		/* True when a World Changed event has
 				 * already been queued to handle a change to a
 				 * named font. */
-    int freePending;		/* Non-zero when FreeUnusedFonts has already
+    bool freePending;		/* True when FreeUnusedFonts has already
 				 * been scheduled. */
 } TkFontInfo;
 
@@ -359,14 +360,13 @@ static void		UpdateDependentFonts(TkFontInfo *fiPtr,
  * font object points to the TkFont structure for the font, or NULL.
  */
 
-const TkObjType tkFontObjType = {
-    {"font",			/* name */
+const Tcl_ObjType tkFontObjType = {
+    "font",			/* name */
     FreeFontObjProc,		/* freeIntRepProc */
     DupFontObjProc,		/* dupIntRepProc */
     NULL,			/* updateStringProc */
     NULL,			/* setFromAnyProc */
-    TCL_OBJTYPE_V0},
-    0
+    TCL_OBJTYPE_V0
 };
 
 /*
@@ -392,13 +392,13 @@ void
 TkFontPkgInit(
     TkMainInfo *mainPtr)	/* The application being created. */
 {
-    TkFontInfo *fiPtr = (TkFontInfo *)ckalloc(sizeof(TkFontInfo));
+    TkFontInfo *fiPtr = (TkFontInfo *)Tcl_Alloc(sizeof(TkFontInfo));
 
     Tcl_InitHashTable(&fiPtr->fontCache, TCL_STRING_KEYS);
     Tcl_InitHashTable(&fiPtr->namedTable, TCL_STRING_KEYS);
     fiPtr->mainPtr = mainPtr;
-    fiPtr->updatePending = 0;
-    fiPtr->freePending = 0;
+    fiPtr->updatePending = false;
+    fiPtr->freePending = false;
     mainPtr->fontInfoPtr = fiPtr;
 
     TkpFontPkgInit(mainPtr);
@@ -460,14 +460,14 @@ TkFontPkgFree(
 
     hPtr = Tcl_FirstHashEntry(&fiPtr->namedTable, &search);
     while (hPtr != NULL) {
-	ckfree(Tcl_GetHashValue(hPtr));
+	Tcl_Free(Tcl_GetHashValue(hPtr));
 	hPtr = Tcl_NextHashEntry(&search);
     }
     Tcl_DeleteHashTable(&fiPtr->namedTable);
     if (fiPtr->updatePending) {
 	Tcl_CancelIdleCall(TheWorldHasChanged, fiPtr);
     }
-    ckfree(fiPtr);
+    Tcl_Free(fiPtr);
 }
 
 /*
@@ -491,7 +491,7 @@ int
 Tk_FontObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     int index;
@@ -533,7 +533,7 @@ Tk_FontObjCmd(
 	 */
 
 	skip = TkGetDisplayOf(interp, objc - 3, objv + 3, &tkwin);
-	if (skip < 0) {
+	if (skip == TCL_INDEX_NONE) {
 	    return TCL_ERROR;
 	}
 
@@ -726,7 +726,7 @@ Tk_FontObjCmd(
     case FONT_FAMILIES: {
 	Tcl_Size skip = TkGetDisplayOf(interp, objc - 2, objv + 2, &tkwin);
 
-	if (skip < 0) {
+	if (skip == TCL_INDEX_NONE) {
 	    return TCL_ERROR;
 	}
 	if (objc != 2 + skip) {
@@ -744,7 +744,7 @@ Tk_FontObjCmd(
 
 	if (objc > 4) {
 	    skip = TkGetDisplayOf(interp, objc - 3, objv + 3, &tkwin);
-	    if (skip < 0) {
+	    if (skip == TCL_INDEX_NONE) {
 		return TCL_ERROR;
 	    }
 	}
@@ -773,7 +773,7 @@ Tk_FontObjCmd(
 	};
 
 	skip = TkGetDisplayOf(interp, objc - 3, objv + 3, &tkwin);
-	if (skip < 0) {
+	if (skip == TCL_INDEX_NONE) {
 	    return TCL_ERROR;
 	}
 	if ((objc < 3) || (objc > 4 + skip)) {
@@ -969,7 +969,7 @@ TheWorldHasChanged(
 {
     TkFontInfo *fiPtr = (TkFontInfo *)clientData;
 
-    fiPtr->updatePending = 0;
+    fiPtr->updatePending = false;
     RecomputeWidgets(fiPtr->mainPtr->winPtr);
 }
 
@@ -1073,7 +1073,7 @@ TkCreateNamedFont(
 	nfPtr->fa = *faPtr;
 	nfPtr->deletePending = 0;
     } else {
-	nfPtr = (NamedFont *)ckalloc(sizeof(NamedFont));
+	nfPtr = (NamedFont *)Tcl_Alloc(sizeof(NamedFont));
 	nfPtr->deletePending = 0;
 	Tcl_SetHashValue(namedHashPtr, nfPtr);
 	nfPtr->fa = *faPtr;
@@ -1120,7 +1120,7 @@ TkDeleteNamedFont(
 	nfPtr->deletePending = 1;
     } else {
 	Tcl_DeleteHashEntry(namedHashPtr);
-	ckfree(nfPtr);
+	Tcl_Free(nfPtr);
     }
     return TCL_OK;
 }
@@ -1199,7 +1199,7 @@ Tk_AllocFontFromObj(
     int isNew, descent;
     NamedFont *nfPtr;
 
-    if (objPtr->typePtr != &tkFontObjType.objType
+    if (objPtr->typePtr != &tkFontObjType
 	    || objPtr->internalRep.twoPtrValue.ptr2 != fiPtr) {
 	SetFontFromAny(interp, objPtr);
     }
@@ -1396,7 +1396,7 @@ Tk_GetFontFromObj(
     TkFont *fontPtr;
     Tcl_HashEntry *hashPtr;
 
-    if (objPtr->typePtr != &tkFontObjType.objType
+    if (objPtr->typePtr != &tkFontObjType
 	    || objPtr->internalRep.twoPtrValue.ptr2 != fiPtr) {
 	SetFontFromAny(NULL, objPtr);
     }
@@ -1487,7 +1487,7 @@ SetFontFromAny(
     if ((typePtr != NULL) && (typePtr->freeIntRepProc != NULL)) {
 	typePtr->freeIntRepProc(objPtr);
     }
-    objPtr->typePtr = &tkFontObjType.objType;
+    objPtr->typePtr = &tkFontObjType;
     objPtr->internalRep.twoPtrValue.ptr1 = NULL;
     objPtr->internalRep.twoPtrValue.ptr2 = NULL;
 
@@ -1561,7 +1561,7 @@ Tk_FreeFont(
 
     fiPtr = (TkFontInfo *) fontPtr->cacheHashPtr->tablePtr;
     if (!fiPtr->freePending) {
-	fiPtr->freePending = 1;
+	fiPtr->freePending = true;
 	Tcl_DoWhenIdle(FreeUnusedFonts, fiPtr);
     }
 }
@@ -1591,7 +1591,7 @@ FreeUnusedFonts(
     Tcl_HashSearch search;
     TkFont *fontPtr, *nextPtr;
 
-    fiPtr->freePending = 0;
+    fiPtr->freePending = false;
     for (hPtr = Tcl_FirstHashEntry(&fiPtr->fontCache, &search);
 	    hPtr != NULL; hPtr = nextHPtr) {
 	nextHPtr = Tcl_NextHashEntry(&search);
@@ -1637,7 +1637,7 @@ DeleteFont(
 	nfPtr = (NamedFont *)Tcl_GetHashValue(fontPtr->namedHashPtr);
 	if ((nfPtr->refCount-- <= 1) && nfPtr->deletePending) {
 	    Tcl_DeleteHashEntry(fontPtr->namedHashPtr);
-	    ckfree(nfPtr);
+	    Tcl_Free(nfPtr);
 	}
     }
 
@@ -1658,7 +1658,7 @@ DeleteFont(
     fontPtr->cacheHashPtr = NULL;
     TkpDeleteFont(fontPtr);
     if (fontPtr->objRefCount == 0) {
-	ckfree(fontPtr);
+	Tcl_Free(fontPtr);
     }
 }
 
@@ -1724,7 +1724,7 @@ FreeFontObj(
 
     if (fontPtr != NULL) {
 	if ((fontPtr->objRefCount-- <= 1) && (fontPtr->cacheHashPtr == NULL)) {
-	    ckfree(fontPtr);
+	    Tcl_Free(fontPtr);
 	}
 	objPtr->internalRep.twoPtrValue.ptr1 = NULL;
 	objPtr->internalRep.twoPtrValue.ptr2 = NULL;
@@ -2191,7 +2191,7 @@ Tk_ComputeTextLayout(
 
     maxChunks = 1;
 
-    layoutPtr = (TextLayout *)ckalloc(offsetof(TextLayout, chunks)
+    layoutPtr = (TextLayout *)Tcl_Alloc(offsetof(TextLayout, chunks)
 	    + (size_t)maxChunks * sizeof(LayoutChunk));
     layoutPtr->tkfont = tkfont;
     layoutPtr->string = string;
@@ -2448,7 +2448,7 @@ Tk_FreeTextLayout(
     TextLayout *layoutPtr = (TextLayout *) textLayout;
 
     if (layoutPtr != NULL) {
-	ckfree(layoutPtr);
+	Tcl_Free(layoutPtr);
     }
 }
 
@@ -2633,6 +2633,58 @@ TkDrawAngledTextLayout(
 /*
  *---------------------------------------------------------------------------
  *
+ * TkAdjustAngledTextLayout --
+ *
+ *	Calculates the width and height of a text layout when it is
+ *	rotated by 'angle' degrees.
+ *
+ * Results:
+ *	Returns the adjusted width and height. Additionally, if not
+ *	NULL, it returns the required offsets from the origin point (nw)
+ *	so TkDrawAngledTextlayout works correctly.
+ *
+ * Side effects:
+ *	None.
+ *
+ *---------------------------------------------------------------------------
+ */
+void
+TkAdjustAngledTextLayout(
+    double angle,	/* rotation angle, in degrees */
+    int *width,		/* reference to width variable (in/out) */
+    int *height,	/* reference to height variable (in/out) */
+    int *xoffset,	/* x offset from origin (out) */
+    int *yoffset)	/* y offset from origin (out) */
+{
+#define ROUND32(d) (floor((d) + 0.5))
+    double sinA = sin(angle * PI/180.0), cosA = cos(angle * PI/180.0);
+    double x[3] = {(double)*width, (double)*width, 0};
+    double y[3] = {0, (double)*height, (double)*height};
+    double xmin = 0, xmax = 0, ymin = 0, ymax = 0;
+    size_t i;
+
+    for (i = 0; i < 3; i++) {
+	TkRotatePoint(0, 0, sinA, cosA, &x[i], &y[i]);
+	if (x[i] > xmax) xmax = x[i];
+	if (x[i] < xmin) xmin = x[i];
+	if (y[i] > ymax) ymax = y[i];
+	if (y[i] < ymin) ymin = y[i];
+    }
+
+    *width = ROUND32(xmax - xmin);
+    *height = ROUND32(ymax - ymin);
+
+    if (xoffset != NULL) {
+	*xoffset = ROUND32(-xmin);
+    }
+    if (yoffset != NULL) {
+	*yoffset = ROUND32(-ymin);
+    }
+}
+
+/*
+ *---------------------------------------------------------------------------
+ *
  * Tk_UnderlineTextLayout --
  *
  *	Use the information in the Tk_TextLayout token to display an underline
@@ -2773,19 +2825,8 @@ TkUnderlineAngledTextLayout(
  *---------------------------------------------------------------------------
  */
 
-int
-Tk_PointToChar(
-    Tk_TextLayout layout,	/* Layout information, from a previous call to
-				 * Tk_ComputeTextLayout(). */
-    int x, int y)		/* Coordinates of point to check, with respect
-				 * to the upper-left corner of the text
-				 * layout. */
-{
-    return (int)TkPointToChar(layout, x, y);
-}
-
 Tcl_Size
-TkPointToChar(
+Tk_PointToChar(
     Tk_TextLayout layout,	/* Layout information, from a previous call to
 				 * Tk_ComputeTextLayout(). */
     int x, int y)		/* Coordinates of point to check, with respect
@@ -3221,7 +3262,7 @@ Tk_IntersectTextLayout(
  *---------------------------------------------------------------------------
  */
 
-static inline int
+static inline bool
 PointInQuadrilateral(
     double qx[],
     double qy[],
@@ -3237,13 +3278,13 @@ PointInQuadrilateral(
 	double dy = y - qy[i];
 
 	if (sideDX*dy < sideDY*dx) {
-	    return 0;
+	    return false;
 	}
     }
-    return 1;
+    return true;
 }
 
-static inline int
+static inline bool
 SidesIntersect(
     double ax1, double ay1, double ax2, double ay2,
     double bx1, double by1, double bx2, double by2)
@@ -3259,7 +3300,7 @@ SidesIntersect(
     r3 = (a1 * bx1) + (b1 * by1) + c1;
     r4 = (a1 * bx2) + (b1 * by2) + c1;
     if ((r3 != 0.0) && (r4 != 0.0) && (r3*r4 > 0.0)) {
-	return 0;
+	return false;
     }
 
     a2 = by2 - by1;
@@ -3268,7 +3309,7 @@ SidesIntersect(
     r1 = (a2 * ax1) + (b2 * ay1) + c2;
     r2 = (a2 * ax2) + (b2 * ay2) + c2;
     if ((r1 != 0.0) && (r2 != 0.0) && (r1*r2 > 0.0)) {
-	return 0;
+	return false;
     }
 
     denom = (a1 * b2) - (a2 * b1);
@@ -3289,14 +3330,14 @@ SidesIntersect(
     dx1 = bx1 - ax1;
     dy1 = by1 - ay1;
     if ((dx*dy1-dy*dx1 > 0.0) == (dx*(by2-ay1)-dy*(bx2-ax1) > 0.0)) {
-	return 0;
+	return false;
     }
     dx = bx2 - bx1;
     dy = by2 - by1;
     if ((dy*dx1-dx*dy1 > 0.0) == (dx*(ay2-by1)-dy*(ax2-bx1) > 0.0)) {
-	return 0;
+	return false;
     }
-    return 1;
+    return true;
 #endif
 }
 
@@ -4037,7 +4078,7 @@ NewChunk(
     if (layoutPtr->numChunks == maxChunks) {
 	maxChunks *= 2;
 	s = offsetof(TextLayout, chunks) + ((size_t)maxChunks * sizeof(LayoutChunk));
-	layoutPtr = (TextLayout *)ckrealloc(layoutPtr, s);
+	layoutPtr = (TextLayout *)Tcl_Realloc(layoutPtr, s);
 
 	*layoutPtrPtr = layoutPtr;
 	*maxPtr = maxChunks;
@@ -4467,6 +4508,76 @@ TkFontGetSymbolClass(void)
 {
     return symbolClass;
 }
+
+/*
+ *-------------------------------------------------------------------------
+ *
+ * TkFontEmojiPresentation --
+ *
+ *	Presentation of the character ch (UTS #51, properties from mojibake)
+ *	given the character after it, next, or -1 at the end of the text.
+ *	Shared by the font engines, so that every platform picks a color font
+ *	for the same characters.
+ *
+ * Results:
+ *	0 for text presentation.  1 when ch has emoji presentation by
+ *	default, 2 when a VS16 after an emoji character asks for the emoji
+ *	glyph (keycaps, "heart + VS16"): in both cases a color font is
+ *	preferred, over the font asked for too, as users expect emoji in
+ *	color.  A VS15 after ch forces text presentation.
+ *
+ * Side effects:
+ *	None.
+ *
+ *-------------------------------------------------------------------------
+ */
+
+int
+TkFontEmojiPresentation(
+    int ch,			/* Code point of the character. */
+    int next)			/* Code point after it, or -1. */
+{
+    if (next == 0xFE0F && mjb_codepoint_is_emoji((mjb_codepoint) ch)) {
+	return 2;
+    }
+    if (ch > 0x7f && next != 0xFE0E
+	    && mjb_codepoint_is_emoji_presentation((mjb_codepoint) ch)) {
+	return 1;
+    }
+    return 0;
+}
+
+/*
+ *-------------------------------------------------------------------------
+ *
+ * TkFontEmojiContinuation --
+ *
+ *	Tell whether ch must stay in the font of the character before it:
+ *	the variation selectors, ZWJ, the keycap and the tag characters
+ *	always (zero-width or combining); the skin tone modifiers only inside
+ *	an emoji cluster, since a modifier on its own is a color swatch.  The
+ *	character after a ZWJ inside an emoji cluster belongs to the cluster
+ *	too, so that the font ligates the whole sequence; that is for the
+ *	caller, which knows where the cluster started.
+ *
+ * Results:
+ *	Non-zero if ch continues the cluster of the character before it.
+ *
+ * Side effects:
+ *	None.
+ *
+ *-------------------------------------------------------------------------
+ */
+
+int
+TkFontEmojiContinuation(
+    int ch,			/* Code point of the character. */
+    int inEmoji)		/* Non-zero inside an emoji cluster. */
+{
+    return ch == 0xFE0E || ch == 0xFE0F || ch == 0x200D || ch == 0x20E3
+	    || (ch >= 0xE0020 && ch <= 0xE007F)
+	    || (inEmoji && mjb_codepoint_is_emoji_modifier((mjb_codepoint) ch));
+}
 
 /*
  *----------------------------------------------------------------------
@@ -4514,48 +4625,6 @@ TkDebugFont(
 	}
     }
     return resultPtr;
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * TkFontGetFirstTextLayout --
- *
- *	This function returns the first chunk of a Tk_TextLayout, i.e. until
- *	the first font change on the first line (or the whole first line if
- *	there is no such font change).
- *
- * Results:
- *	The return value is the byte length of the chunk, the chunk itself is
- *	copied into dst and its Tk_Font into font.
- *
- * Side effects:
- *	None.
- *
- *----------------------------------------------------------------------
- */
-
-int
-TkFontGetFirstTextLayout(
-    Tk_TextLayout layout,	/* Layout information, from a previous call to
-				 * Tk_ComputeTextLayout(). */
-    Tk_Font *font,
-    char *dst)
-{
-    TextLayout *layoutPtr = (TextLayout *) layout;
-    LayoutChunk *chunkPtr;
-    Tcl_Size numBytesInChunk;
-
-    if ((layoutPtr == NULL) || (layoutPtr->numChunks == 0)
-	    || (layoutPtr->chunks->numDisplayChars <= 0)) {
-	dst[0] = '\0';
-	return 0;
-    }
-    chunkPtr = layoutPtr->chunks;
-    numBytesInChunk = chunkPtr->numBytes;
-    strncpy(dst, chunkPtr->start, numBytesInChunk);
-    *font = layoutPtr->tkfont;
-    return numBytesInChunk;
 }
 
 /*

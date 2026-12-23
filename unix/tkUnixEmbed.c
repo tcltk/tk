@@ -178,7 +178,7 @@ Tk_UseWindow(
 	}
     }
     if (containerPtr == NULL) {
-	containerPtr = (Container *)ckalloc(sizeof(Container));
+	containerPtr = (Container *)Tcl_Alloc(sizeof(Container));
 	containerPtr->parent = parent;
 	containerPtr->parentRoot = parentAtts.root;
 	containerPtr->parentPtr = NULL;
@@ -283,7 +283,7 @@ Tk_MakeContainer(
      */
 
     Tk_MakeWindowExist(tkwin);
-    containerPtr = (Container *)ckalloc(sizeof(Container));
+    containerPtr = (Container *)Tcl_Alloc(sizeof(Container));
     containerPtr->parent = Tk_WindowId(tkwin);
     containerPtr->parentRoot = RootWindowOfScreen(Tk_Screen(tkwin));
     containerPtr->parentPtr = winPtr;
@@ -774,7 +774,7 @@ TkpRedirectKeyEvent(
      * First, find the top-level window corresponding to winPtr.
      */
 
-    while (1) {
+    while (true) {
 	if (winPtr == NULL) {
 	    /*
 	     * This window is being deleted. This is too confusing a case to
@@ -836,7 +836,7 @@ void
 TkpClaimFocus(
     TkWindow *topLevelPtr,	/* Top-level window containing desired focus
 				 * window; should be embedded. */
-    int force)			/* One means that the container should claim
+    bool force)			/* True means that the container should claim
 				 * the focus if it doesn't currently have
 				 * it. */
 {
@@ -1000,7 +1000,7 @@ EmbedWindowDeleted(
 
     prevPtr = NULL;
     containerPtr = tsdPtr->firstContainerPtr;
-    while (1) {
+    while (true) {
 	if (containerPtr == NULL) return;
 	if (containerPtr->embeddedPtr == winPtr) {
 	    containerPtr->wrapper = None;
@@ -1021,7 +1021,7 @@ EmbedWindowDeleted(
 	} else {
 	    prevPtr->nextPtr = containerPtr->nextPtr;
 	}
-	ckfree(containerPtr);
+	Tcl_Free(containerPtr);
     }
 }
 
@@ -1148,7 +1148,7 @@ TkpMakeTransparentWindowExist(
     Window parent)		/* Parent window. */
 {
     TkWindow *winPtr = (TkWindow *) tkwin;
-    long int mask = CWDontPropagate | CWEventMask;
+    unsigned long mask = CWDontPropagate | CWEventMask;
 
     /*
      * Ignore the important events while the window is mapped.

@@ -41,6 +41,8 @@
 # postedMb -		Name of the menubutton whose menu is currently
 #			posted, or an empty string if nothing is posted
 #			A grab is set on this widget.
+# menuScrollTimer -	Id of the timer which scrolls a menu while the
+#			mouse is over one of its scroll arrows.
 # pressed -		The window (menubutton or menu) and the root
 #			coordinates of the last button press which could
 #			post a menu, until the button is released.
@@ -144,7 +146,7 @@ bind Menu <Enter> {
     set tk::Priv(window) %W
     if {[%W cget -type] eq "tearoff"} {
 	if {"%m" ne "NotifyUngrab"} {
-	    if {[tk windowingsystem] eq "x11"} {
+	    if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
 		tk_menuSetFocus %W
 	    }
 	}
@@ -157,6 +159,9 @@ bind Menu <Leave> {
 }
 bind Menu <Motion> {
     tk::MenuMotion %W %x %y %s
+}
+bind Menu <MouseWheel> {
+    tk::MenuMouseWheel %W %D %x %y
 }
 bind Menu <Button> {
     tk::MenuButtonDown %W
@@ -196,7 +201,7 @@ bind Menu <Key> {
 # The following bindings apply to all windows, and are used to
 # implement keyboard menu traversal.
 
-if {[tk windowingsystem] eq "x11"} {
+if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
     bind all <Alt-Key> {
 	tk::TraverseToMenu %W %A
     }
@@ -290,7 +295,7 @@ proc ::tk::MbPost {w {x {}} {y {}}} {
     if {$menu eq "" || ![winfo exists $menu]} {
 	return
     }
-    set tearoff [expr {[tk windowingsystem] eq "x11" \
+    set tearoff [expr {[tk windowingsystem] in {x11 wayland} \
 	    || [$menu cget -type] eq "tearoff"}]
     if {[string first $w $menu] != 0} {
 	return -code error -errorcode {TK MENUBUTTON POST_NONCHILD} \
@@ -333,7 +338,7 @@ proc ::tk::MbPost {w {x {}} {y {}}} {
     }
 
     set Priv(tearoff) $tearoff
-    if {$tearoff == 0 && [tk windowingsystem] ne "x11"} {
+    if {$tearoff == 0 && [tk windowingsystem] ni {x11 wayland}} {
 	# A native menu is already closed here. [Bug 2128087]
 	MenuUnpost {}
 	return
@@ -379,6 +384,7 @@ proc ::tk::MenuUnpost menu {
     # what was posted.
 
     unset -nocomplain Priv(pressed)
+    MenuStopAutoScroll
     after cancel [array get Priv menuActivatedTimer]
     unset -nocomplain Priv(menuActivated)
     after cancel [array get Priv menuDeactivatedTimer]
@@ -442,7 +448,7 @@ proc ::tk::MenuUnpost menu {
 	    }
 	    set Priv(menuBar) {}
 	}
-	if {[tk windowingsystem] ne "x11"} {
+	if {[tk windowingsystem] ni {x11 wayland}} {
 	    set Priv(tearoff) 0
 	}
     }
@@ -502,7 +508,7 @@ proc ::tk::MbButtonUp w {
 
     unset -nocomplain Priv(pressed)
     set menu [$w cget -menu]
-    set tearoff [expr {[tk windowingsystem] eq "x11" || \
+    set tearoff [expr {[tk windowingsystem] in {x11 wayland} || \
 	    ($menu ne "" && [winfo exists $menu] && [$menu cget -type] eq "tearoff")}]
     if {($tearoff != 0) && $Priv(postedMb) eq $w \
 	    && $Priv(inMenubutton) eq $w} {
@@ -530,9 +536,10 @@ proc ::tk::MenuMotion {menu x y state} {
     if {[MenuStillPressed $menu]} {
 	# The menu was posted under the pointer by the click which is
 	# still going on.  Do not activate the entry under the pointer
-	# until the pointer moves.
+	# or scroll the menu until the pointer moves.
 	return
     }
+    MenuAutoScroll $menu $x $y
     if {$menu eq $Priv(window)} {
 	set activeindex [$menu index active]
 	if {[$menu cget -type] eq "menubar"} {
@@ -628,7 +635,7 @@ proc ::tk::MenuButtonDown menu {
 	# Must re-grab even if the grab window hasn't changed, in order
 	# to release the implicit grab from the button press.
 
-	if {[tk windowingsystem] eq "x11"} {
+	if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
 	    grab -global $menu
 	}
     }
@@ -646,6 +653,7 @@ proc ::tk::MenuButtonDown menu {
 
 proc ::tk::MenuLeave {menu rootx rooty state} {
     variable ::tk::Priv
+    MenuStopAutoScroll
     set Priv(window) {}
     if {[$menu index active] < 0} {
 	return
@@ -657,6 +665,96 @@ proc ::tk::MenuLeave {menu rootx rooty state} {
     }
     $menu activate {}
     GenerateMenuSelect $menu
+}
+
+# ::tk::MenuMouseWheel --
+# This procedure is invoked for mouse wheel events over a menu.  It scrolls
+# a menu higher than the screen and activates the entry which gets under
+# the pointer.
+#
+# Arguments:
+# menu -		The menu window.
+# delta -		The delta of the mouse wheel event.
+# x, y -		The position of the mouse in the menu.
+
+proc ::tk::MenuMouseWheel {menu delta x y} {
+    MouseWheel $menu y $delta -40.0 units
+    MenuMotion $menu $x $y 0
+}
+
+# ::tk::MenuScrollDirection --
+# Returns -1 or 1 if the position is over the scroll arrow at the top or
+# the bottom of a menu higher than the screen, and the entries can be
+# scrolled in that direction, or 0 otherwise.
+#
+# Arguments:
+# menu -		The menu window.
+# x, y -		The position in the menu.
+
+proc ::tk::MenuScrollDirection {menu x y} {
+    lassign [$menu yview] first last
+    if {$first <= 0 && $last >= 1} {
+	return 0
+    }
+    # The height of the arrow areas, as computed in ComputeMenuGeometry.
+    set arrow [expr {[winfo pixels $menu [$menu cget -borderwidth]]
+	    + [font metrics [$menu cget -font] -linespace]}]
+    if {$y < $arrow} {
+	return [expr {$first > 0 ? -1 : 0}]
+    } elseif {$y >= [winfo height $menu] - $arrow} {
+	return [expr {$last < 1 ? 1 : 0}]
+    }
+    return 0
+}
+
+# ::tk::MenuAutoScroll --
+# Scrolls a menu higher than the screen while the mouse is over one of its
+# scroll arrows.
+#
+# Arguments:
+# menu -		The menu window.
+# x, y -		The position of the mouse in the menu.
+
+proc ::tk::MenuAutoScroll {menu x y} {
+    variable ::tk::Priv
+
+    set dir [MenuScrollDirection $menu $x $y]
+    if {$dir == 0} {
+	MenuStopAutoScroll
+	return
+    }
+    if {[info exists Priv(menuScrollTimer)]} {
+	# Already scrolling.
+	return
+    }
+    MenuAutoScrollStep $menu $dir
+}
+
+proc ::tk::MenuAutoScrollStep {menu dir} {
+    variable ::tk::Priv
+
+    unset -nocomplain Priv(menuScrollTimer)
+    if {![winfo exists $menu] || ![winfo ismapped $menu]} {
+	return
+    }
+    lassign [winfo pointerxy $menu] rootx rooty
+    set x [expr {$rootx - [winfo rootx $menu]}]
+    set y [expr {$rooty - [winfo rooty $menu]}]
+    if {[winfo containing -displayof $menu $rootx $rooty] ne $menu
+	    || [MenuScrollDirection $menu $x $y] != $dir} {
+	return
+    }
+    $menu yview scroll $dir units
+    set Priv(menuScrollTimer) [after 40 [list tk::MenuAutoScrollStep $menu $dir]]
+}
+
+proc ::tk::MenuStopAutoScroll {} {
+    variable ::tk::Priv
+
+    if {[info exists Priv(menuScrollTimer)]} {
+	after cancel $Priv(menuScrollTimer)
+	unset Priv(menuScrollTimer)
+    }
 }
 
 # ::tk::MenuStillPressed --
@@ -1662,8 +1760,8 @@ proc ::tk_popup {menu x y {entry {}}} {
 	}
     }
     tk::PostOverPoint $menu $x $y $entry
-    if {[tk windowingsystem] eq "x11" && [winfo exists $menu]
-	    && [winfo viewable $menu]} {
+    if {([tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland")
+	    && [winfo exists $menu] && [winfo viewable $menu]} {
 	tk::SaveGrabInfo $menu
 	grab -global $menu
 	set Priv(popup) $menu

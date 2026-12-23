@@ -155,7 +155,7 @@ typedef struct {
      */
 
     int paletteLen;		/* Number of PLTE entries (1..256). */
-    int useTRNS;		/* Flag to indicate whether there was a
+    bool useTRNS;		/* Flag to indicate whether there was a
 				 * palette given. */
     struct {
 	unsigned char red;
@@ -416,7 +416,7 @@ CleanupPNGImage(
     }
 
     if (pngPtr->block.pixelPtr) {
-	ckfree(pngPtr->block.pixelPtr);
+	Tcl_Free(pngPtr->block.pixelPtr);
     }
     if (pngPtr->thisLineObj) {
 	Tcl_DecrRefCount(pngPtr->thisLineObj);
@@ -1268,7 +1268,7 @@ ReadIHDR(
     Tcl_Size chunkSz;
     unsigned long crc;
     unsigned long width, height;
-    int mismatch;
+    bool mismatch;
 
     /*
      * Read the appropriate number of bytes for the PNG signature.
@@ -1282,7 +1282,7 @@ ReadIHDR(
      * Compare the read bytes to the expected signature.
      */
 
-    mismatch = memcmp(sigBuf, pngSignature, PNG_SIG_SZ);
+    mismatch = memcmp(sigBuf, pngSignature, PNG_SIG_SZ) != 0;
 
     /*
      * If reading from string, reset position and try base64 decode.
@@ -1297,7 +1297,7 @@ ReadIHDR(
 	    return TCL_ERROR;
 	}
 
-	mismatch = memcmp(sigBuf, pngSignature, PNG_SIG_SZ);
+	mismatch = memcmp(sigBuf, pngSignature, PNG_SIG_SZ) != 0;
     }
 
     if (mismatch) {
@@ -1631,7 +1631,7 @@ ReadTRNS(
 	} else {
 	    pngPtr->transVal[0] = buffer[1];
 	}
-	pngPtr->useTRNS = 1;
+	pngPtr->useTRNS = true;
 	break;
 
     case PNG_COLOR_RGB:
@@ -1659,7 +1659,7 @@ ReadTRNS(
 	    pngPtr->transVal[1] = buffer[3];
 	    pngPtr->transVal[2] = buffer[5];
 	}
-	pngPtr->useTRNS = 1;
+	pngPtr->useTRNS = true;
 	break;
     }
 
@@ -2715,7 +2715,7 @@ DecodePNG(
     pngPtr->thisLineObj = Tcl_NewObj();
     Tcl_IncrRefCount(pngPtr->thisLineObj);
 
-    pngPtr->block.pixelPtr = (unsigned char *)attemptckalloc(pngPtr->blockLen);
+    pngPtr->block.pixelPtr = (unsigned char *)Tcl_AttemptAlloc(pngPtr->blockLen);
     if (!pngPtr->block.pixelPtr) {
 	Tcl_SetObjResult(interp, Tcl_NewStringObj(
 		"memory allocation failed", TCL_INDEX_NONE));

@@ -18,6 +18,7 @@
 #ifndef _TKPORT
 #include "tkPort.h"
 #endif
+#include <X11/Xatom.h>
 
 /*
  * Ensure WORDS_BIGENDIAN is defined correctly:
@@ -78,6 +79,7 @@
 #   endif
 #endif
 
+
 #if defined(__STDC_VERSION__) && (__STDC_VERSION__ >= 199901L)
 #   define TKFLEXARRAY
 #elif defined(__GNUC__) && (__GNUC__ > 2)
@@ -106,40 +108,16 @@
 #endif
 
 /*
- * Fallback in case Tk is linked against a Tcl version not having TIP #585
- * (TCL_INDEX_TEMP_TABLE) or TIP #613/#618 (TCL_NULL_OK)
- */
-
-#ifndef TCL_NULL_OK
-#   define TCL_NULL_OK 32
-#endif
-#if !defined(TCL_INDEX_TEMP_TABLE)
-#   define TCL_INDEX_TEMP_TABLE 64
-#endif
-
-#ifndef TCL_Z_MODIFIER
-#   if defined(_WIN64)
-#	define TCL_Z_MODIFIER	"I"
-#   elif defined(__GNUC__) && !defined(_WIN32)
-#	define TCL_Z_MODIFIER	"z"
-#   else
-#	define TCL_Z_MODIFIER	""
-#   endif
-#endif /* !TCL_Z_MODIFIER */
-
-#if !defined(TCL_SIZE_MODIFIER)
-#   define TCL_SIZE_MODIFIER ""
-#endif
-
-/*
  * Opaque type declarations:
  */
 
 typedef struct TkColormap TkColormap;
 typedef struct TkFontAttributes TkFontAttributes;
 typedef struct TkGrabEvent TkGrabEvent;
-typedef struct TkpCursor_ *TkpCursor;
-#define TkRegion Region
+#ifndef TK_NO_DEPRECATED
+    typedef Cursor TkpCursor;
+    typedef Region TkRegion;
+#endif
 typedef struct TkStressedCmap TkStressedCmap;
 typedef struct TkBindInfo_ *TkBindInfo;
 typedef struct Busy *TkBusy;
@@ -530,11 +508,9 @@ typedef struct TkDisplay {
      * Miscellaneous information:
      */
 
-#if defined(TK_USE_INPUT_METHODS) || (TCL_MAJOR_VERSION > 8)
     XIM inputMethod;		/* Input method for this display. */
     XIMStyle inputStyle;	/* Input style selected for this display. */
     XFontSet inputXfs;		/* XFontSet cached for over-the-spot XIM. */
-#endif /* TK_USE_INPUT_METHODS */
     Tcl_HashTable inputXfsTable;/* Maps pixel sizes to XFontSets for
 				 * over-the-spot XIM. */
     Tcl_HashTable winTable;	/* Maps from X window ids to TkWindow ptrs. */
@@ -544,16 +520,6 @@ typedef struct TkDisplay {
 				 * the display when we no longer have any Tk
 				 * applications using it. */
 
-#if TCL_MAJOR_VERSION < 9
-    /*
-     * The following field were all added for Tk8.3
-     */
-
-    int mouseButtonState;	/* Current mouse button state for this
-				 * display. NOT USED as of 8.6.10 */
-    Window mouseButtonWindow;	/* Window the button state was set in, added
-				 * in Tk 8.4. */
-#endif /* TCL_MAJOR_VERSION < 9 */
     Tk_Window warpWindow;
     Tk_Window warpMainwin;	/* For finding the root window for warping
 				 * purposes. */
@@ -663,11 +629,7 @@ typedef struct TkMainInfo {
     Tcl_HashTable nameTable;	/* Hash table mapping path names to TkWindow
 				 * structs for all windows related to this
 				 * main window. Managed by tkWindow.c. */
-#if TCL_MAJOR_VERSION > 8
     size_t deletionEpoch;		/* Incremented by window deletions. */
-#else
-    long deletionEpoch;
-#endif
     Tk_BindingTable bindingTable;
 				/* Used in conjunction with "bind" command to
 				 * bind events to Tcl commands. */
@@ -704,16 +666,10 @@ typedef struct TkMainInfo {
     struct TkMainInfo *nextPtr;	/* Next in list of all main windows managed by
 				 * this process. */
     Tcl_HashTable busyTable;	/* Information used by [tk busy] command. */
-    Tcl_ObjCmdProc *tclUpdateObjProc;
-				/* Saved Tcl [update] command, used to restore
-				 * Tcl's version of [update] after Tk is shut
-				 * down */
-#if TCL_MAJOR_VERSION > 8
+    void *notUsed;
     Tcl_ObjCmdProc2 *tclUpdateObjProc2;
 				/* Saved Tcl [update] command, used to restore
-				 * Tcl's version of [update] after Tk is shut
-				 * down, in case it's a Tcl_ObjCmdProc2 */
-#endif
+				 * Tcl's version of [update] after Tk is shut down. */
     unsigned int nbTabPosition, nbTabPlacement;
 				/* Information used by ttk::notebook. */
     int troughInnerX, troughInnerY, troughInnerWidth, troughInnerHeight;
@@ -818,9 +774,7 @@ typedef struct TkWindow {
 
     TkEventHandler *handlerList;/* First in list of event handlers declared
 				 * for this window, or NULL if none. */
-#if defined(TK_USE_INPUT_METHODS) || (TCL_MAJOR_VERSION > 8)
     XIC inputContext;		/* XIM input context. */
-#endif /* TK_USE_INPUT_METHODS */
 
     /*
      * Information used for event bindings (see "bind" and "bindtags" commands
@@ -899,18 +853,12 @@ typedef struct TkWindow {
 
     int minReqWidth;		/* Minimum requested width. */
     int minReqHeight;		/* Minimum requested height. */
-#if defined(TK_USE_INPUT_METHODS) || (TCL_MAJOR_VERSION > 8)
     int ximGeneration;          /* Used to invalidate XIC */
-#endif /* TK_USE_INPUT_METHODS */
     char *geomMgrName;          /* Records the name of the geometry manager. */
     struct TkWindow *maintainerPtr;
 				/* The geometry container for this window. The
 				 * value is NULL if the window has no container or
 				 * if its container is its parent. */
-#if !defined(TK_USE_INPUT_METHODS) && (TCL_MAJOR_VERSION < 9)
-    XIC inputContext;		/* XIM input context. */
-    int ximGeneration;          /* Used to invalidate XIC */
-#endif /* TK_USE_INPUT_METHODS */
 } TkWindow;
 
 /*
@@ -941,7 +889,7 @@ typedef struct {
 				 * %A substitution text (before backslash
 				 * adding), or NULL if that has not been
 				 * computed yet. If non-NULL, this string was
-				 * allocated with ckalloc(). */
+				 * allocated with Tcl_Alloc(). */
     Tcl_Size charValueLen;	/* Length of string in charValuePtr when that
 				 * is non-NULL. */
     KeySym keysym;		/* Key symbol computed after input methods
@@ -961,10 +909,6 @@ typedef struct {
  * The following structure is used with TkMakeEnsemble to create ensemble
  * commands and optionally to create sub-ensembles.
  */
-
-#if (TCL_MAJOR_VERSION < 9) && !defined(Tcl_ObjCmdProc2)
-#define Tcl_ObjCmdProc2 Tcl_ObjCmdProc
-#endif
 
 typedef struct TkEnsemble {
     const char *name;
@@ -1081,18 +1025,13 @@ typedef struct TkpClipMask {
  * be properly registered with Tcl:
  */
 
-typedef struct {
-    Tcl_ObjType objType;
-    size_t version;
-} TkObjType;
-
-MODULE_SCOPE const TkObjType tkBorderObjType;
-MODULE_SCOPE const TkObjType tkBitmapObjType;
-MODULE_SCOPE const TkObjType tkColorObjType;
-MODULE_SCOPE const TkObjType tkCursorObjType;
-MODULE_SCOPE const TkObjType tkFontObjType;
-MODULE_SCOPE const TkObjType tkStateKeyObjType;
-MODULE_SCOPE const TkObjType tkTextIndexType;
+MODULE_SCOPE const Tcl_ObjType tkBorderObjType;
+MODULE_SCOPE const Tcl_ObjType tkBitmapObjType;
+MODULE_SCOPE const Tcl_ObjType tkColorObjType;
+MODULE_SCOPE const Tcl_ObjType tkCursorObjType;
+MODULE_SCOPE const Tcl_ObjType tkFontObjType;
+MODULE_SCOPE const Tcl_ObjType tkStateKeyObjType;
+MODULE_SCOPE const Tcl_ObjType tkTextIndexType;
 
 /*
  * Miscellaneous variables shared among Tk modules but not exported to the
@@ -1172,54 +1111,54 @@ MODULE_SCOPE void	Ttk_TkDestroyedHandler(Tcl_Interp *interp);
  * world:
  */
 
-MODULE_SCOPE Tcl_ObjCmdProc Tk_BellObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_BindObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_BindtagsObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_BellObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_BindObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_BindtagsObjCmd;
 MODULE_SCOPE Tcl_ObjCmdProc2 Tk_BusyObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_ButtonObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_CanvasObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_CheckbuttonObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_ClipboardObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_ChooseColorObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_ChooseDirectoryObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_DestroyObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_EntryObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_EventObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_FrameObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_FocusObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_FontObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_GetOpenFileObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_GetSaveFileObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_GrabObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_GridObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_ImageObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_LabelObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_LabelframeObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_ListboxObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_LowerObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_MenuObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_ButtonObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_CanvasObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_CheckbuttonObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_ClipboardObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_ChooseColorObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_ChooseDirectoryObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_DestroyObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_EntryObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_EventObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_FrameObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_FocusObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_FontObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_GetOpenFileObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_GetSaveFileObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_GrabObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_GridObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_ImageObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_LabelObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_LabelframeObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_ListboxObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_LowerObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_MenuObjCmd;
 MODULE_SCOPE bool	TkMenubarCloneMissing(Tcl_Interp *interp, Tk_Window tkwin,
 			    const char *menuName);
-MODULE_SCOPE Tcl_ObjCmdProc Tk_MenubuttonObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_MessageBoxObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_MessageObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_PanedWindowObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_OptionObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_PackObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_PlaceObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_RadiobuttonObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_RaiseObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_ScaleObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_ScrollbarObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_SelectionObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_SendObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_SpinboxObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_TextObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_TkwaitObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_ToplevelObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_UpdateObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_WinfoObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc Tk_WmObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_MenubuttonObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_MessageBoxObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_MessageObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_PanedWindowObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_OptionObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_PackObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_PlaceObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_RadiobuttonObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_RaiseObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_ScaleObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_ScrollbarObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_SelectionObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_SendObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_SpinboxObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_TextObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_TkwaitObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_ToplevelObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_UpdateObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_WinfoObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 Tk_WmObjCmd;
 
 MODULE_SCOPE int	TkSetGeometryContainer(Tcl_Interp *interp,
 			    Tk_Window tkwin, const char *name);
@@ -1229,8 +1168,8 @@ MODULE_SCOPE void	TkFreeGeometryContainer(Tk_Window tkwin,
 MODULE_SCOPE void	TkRegisterObjTypes(void);
 MODULE_SCOPE void	TkRecordDeletedWindow(TkDisplay *dispPtr, Window window);
 MODULE_SCOPE void	TkPointerClearButtons(void);
-MODULE_SCOPE Tcl_ObjCmdProc TkDeadAppObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc TkStartEndOfClusterCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 TkDeadAppObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 TkStartEndOfClusterCmd;
 MODULE_SCOPE int	TkCanvasGetCoordObj(Tcl_Interp *interp,
 			    Tk_Canvas canvas, Tcl_Obj *obj,
 			    double *doublePtr);
@@ -1239,12 +1178,15 @@ MODULE_SCOPE int	TkGetDoublePixels(Tcl_Interp *interp, Tk_Window tkwin,
 MODULE_SCOPE int	TkPostscriptImage(Tcl_Interp *interp, Tk_Window tkwin,
 			    Tk_PostscriptInfo psInfo, XImage *ximage,
 			    int x, int y, int width, int height);
+MODULE_SCOPE void	TkPremultiplyRGBA(XImage *image, int src_x, int src_y,
+			    int w, int h, unsigned char *dst, int dstStride);
 MODULE_SCOPE void       TkMapTopFrame(Tk_Window tkwin);
 MODULE_SCOPE XEvent *	TkpGetBindingXEvent(Tcl_Interp *interp);
 MODULE_SCOPE void	TkCreateExitHandler(Tcl_ExitProc *proc,
 			    void *clientData);
 MODULE_SCOPE void	TkDeleteExitHandler(Tcl_ExitProc *proc,
 			    void *clientData);
+MODULE_SCOPE unsigned long TkGetMS(void);
 MODULE_SCOPE unsigned long TkpGetEventTime(void);
 MODULE_SCOPE Tcl_ExitProc	TkFinalize;
 MODULE_SCOPE Tcl_ExitProc	TkFinalizeThread;
@@ -1277,7 +1219,6 @@ MODULE_SCOPE void	TkpMakeTransparentWindowExist(Tk_Window tkwin,
 MODULE_SCOPE void	TkpCreateBusy(Tk_FakeWin *winPtr, Tk_Window tkRef,
 			    Window *parentPtr, Tk_Window tkParent,
 			    TkBusy busy);
-MODULE_SCOPE unsigned long	TkpChangeFocus_(TkWindow *winPtr, bool force);
 MODULE_SCOPE int	TkBackgroundEvalObjv(Tcl_Interp *interp,
 			    Tcl_Size objc, Tcl_Obj *const *objv, int flags);
 MODULE_SCOPE void	TkDrawDottedRect(Display *disp, Drawable d, GC gc,
@@ -1286,6 +1227,10 @@ MODULE_SCOPE Tcl_Command TkMakeEnsemble(Tcl_Interp *interp,
 			    const char *nsname, const char *name,
 			    void *clientData, const TkEnsemble *map);
 MODULE_SCOPE double	TkScalingLevel(Tk_Window tkwin);
+MODULE_SCOPE double	TkScalingLevel2(Tk_Window tkwin);
+MODULE_SCOPE double	TkStartScalingLevel(Tk_Window tkwin);
+MODULE_SCOPE int	TkGetScaledPixelValue(Tcl_Interp *interp, Tk_Window tkwin,
+			    Tcl_Obj *valuePtr, int *size);
 MODULE_SCOPE int	TkFormatDouble(char *buffer, size_t size,
 			    const char *format, double value);
 MODULE_SCOPE bool	TkObjIsEmpty(Tcl_Obj *objPtr);
@@ -1301,6 +1246,8 @@ MODULE_SCOPE void	TkRotatePoint(double originX, double originY,
 			    double sine, double cosine, double *xPtr,
 			    double *yPtr);
 MODULE_SCOPE int TkGetIntForIndex(Tcl_Obj *, Tcl_Size, int lastOK, Tcl_Size*);
+MODULE_SCOPE void	TkAdjustAngledTextLayout(double angle, int *width,
+			    int *height, int *xoffset, int *yoffset);
 
 #define TkNewIndexObj(value) (((Tcl_Size)(value) == TCL_INDEX_NONE) ? Tcl_NewObj() : Tcl_NewWideIntObj((Tcl_WideInt)(value)))
 #define TK_OPTION_UNDERLINE_DEF(type, field) NULL, TCL_INDEX_NONE, offsetof(type, field), TK_OPTION_NULL_OK, NULL
@@ -1326,20 +1273,22 @@ MODULE_SCOPE Status TkParseColor (Display * display,
 /*
  * These macros are just wrappers for the equivalent X Region calls.
  */
-#define TkClipBox XClipBox
-#define TkCreateRegion XCreateRegion
-#define TkDestroyRegion XDestroyRegion
-#define TkIntersectRegion XIntersectRegion
-#define TkRectInRegion XRectInRegion
-#define TkSetRegion XSetRegion
-#define TkSubtractRegion XSubtractRegion
-#define TkUnionRectWithRegion XUnionRectWithRegion
+#ifndef TK_NO_DEPRECATED
+#   define TkClipBox XClipBox
+#   define TkCreateRegion XCreateRegion
+#   define TkDestroyRegion XDestroyRegion
+#   define TkIntersectRegion XIntersectRegion
+#   define TkRectInRegion XRectInRegion
+#   define TkSetRegion XSetRegion
+#   define TkSubtractRegion XSubtractRegion
+#   define TkUnionRectWithRegion XUnionRectWithRegion
+#endif
 
-#ifdef HAVE_XFT
+#if defined(HAVE_XFT) || defined(HAVE_BIDI) || defined(TK_USE_WAYLAND)
 MODULE_SCOPE void	TkUnixSetXftClipRegion(Region clipRegion);
 #endif
 
-MODULE_SCOPE void	TkpCopyRegion(TkRegion dst, TkRegion src);
+MODULE_SCOPE void	TkpCopyRegion(Region dst, Region src);
 
 #if !defined(__cplusplus) && !defined(c_plusplus)
 # define c_class class
@@ -1350,13 +1299,13 @@ MODULE_SCOPE  void       Icu_Init(Tcl_Interp* interp);
 /*
  * Unsupported commands.
  */
-
-MODULE_SCOPE Tcl_ObjCmdProc TkUnsupported1ObjCmd;
-
+#if 0
+MODULE_SCOPE Tcl_ObjCmdProc2 TkUnsupported1ObjCmd;
+#endif
 /*
  * For Tktest.
  */
-MODULE_SCOPE Tcl_ObjCmdProc SquareObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 SquareObjCmd;
 #if !(defined(_WIN32) || defined(MAC_OSX_TK))
 #define TkplatformtestInit(x) TCL_OK
 #else

@@ -19,8 +19,8 @@
  *
  * If an application using Tcl_Main() is compiled with USE_TCL_STUBS,
  * Tcl_Main() will be replaced by a stub function, which loads
- * libtcl9.0.so/tcl90.dll and then calls its Tcl_MainEx(). If
- * libtcl9.0.so/tcl90.dll is not present (at runtime), a crash is what happens.
+ * libtcl9.2.so/tcl92.dll and then calls its Tcl_MainEx(). If
+ * libtcl9.2.so/tcl92.dll is not present (at runtime), a crash is what happens.
  *
  * So ... tkAppInit.c should not be compiled with USE_TCL_STUBS
  * (unless you want to use the TIP #596 functionality)
@@ -35,7 +35,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #undef WIN32_LEAN_AND_MEAN
-#include <locale.h>
 #include <stdlib.h>
 #include <tchar.h>
 #if (TCL_MAJOR_VERSION < 9)
@@ -54,20 +53,6 @@ extern "C" {
 #ifdef TK_TEST
 extern Tcl_LibraryInitProc Tktest_Init;
 #endif /* TK_TEST */
-
-#if !defined(TCL_USE_STATIC_PACKAGES)
-#   if TCL_MAJOR_VERSION > 8
-#	define TCL_USE_STATIC_PACKAGES 1
-#   else
-#	define TCL_USE_STATIC_PACKAGES 0
-#   endif
-#endif
-
-#if defined(STATIC_BUILD) && TCL_USE_STATIC_PACKAGES
-extern Tcl_LibraryInitProc Registry_Init;
-extern Tcl_LibraryInitProc Dde_Init;
-extern Tcl_LibraryInitProc Dde_SafeInit;
-#endif
 
 #ifdef __cplusplus
 }
@@ -151,13 +136,6 @@ _tWinMain(
     consoleRequired = TRUE;
 
     /*
-     * Set up the default locale to be standard "C" locale so parsing is
-     * performed correctly.
-     */
-
-    setlocale(LC_ALL, "C");
-
-    /*
      * Get our args from the c-runtime. Ignore lpszCmdLine.
      */
 
@@ -211,17 +189,6 @@ Tcl_AppInit(
     if ((Tcl_Init)(interp) == TCL_ERROR) {
 	return TCL_ERROR;
     }
-#if defined(STATIC_BUILD) && TCL_USE_STATIC_PACKAGES
-    if (Registry_Init(interp) == TCL_ERROR) {
-	return TCL_ERROR;
-    }
-    Tcl_StaticLibrary(interp, "Registry", Registry_Init, 0);
-
-    if (Dde_Init(interp) == TCL_ERROR) {
-	return TCL_ERROR;
-    }
-    Tcl_StaticLibrary(interp, "Dde", Dde_Init, Dde_SafeInit);
-#endif
     if (Tk_Init(interp) == TCL_ERROR) {
 	return TCL_ERROR;
     }
@@ -257,7 +224,7 @@ Tcl_AppInit(
      */
 
     /*
-     * Call Tcl_CreateObjCommand for application-specific commands, if they
+     * Call Tcl_CreateObjCommand2 for application-specific commands, if they
      * weren't already created by the init procedures called above.
      */
 
@@ -297,13 +264,6 @@ _tmain(
     int argc,
     TCHAR **argv)
 {
-    /*
-     * Set up the default locale to be standard "C" locale so parsing is
-     * performed correctly.
-     */
-
-    setlocale(LC_ALL, "C");
-
     /*
      * Console emulation widget not required as this entry is from the
      * console subsystem, thus stdin,out,err already have end-points.

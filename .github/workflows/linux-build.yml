@@ -3,7 +3,7 @@ on:
   push:
     branches:
     - "main"
-    - "core-9-0-branch"
+    - "core-9-1-branch"
     tags:
     - "core-*"
 permissions:
@@ -16,7 +16,7 @@ env:
   ERROR_ON_FAILURES: 1
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     strategy:
       matrix:
         compiler:
@@ -26,23 +26,22 @@ jobs:
           - ""
           - "CFLAGS=-DTK_NO_DEPRECATED=1"
           - "--disable-shared"
-          - "--disable-xft"
-          - "--disable-xss"
           - "--enable-symbols"
     steps:
       - name: Checkout Tk
         uses: actions/checkout@v7
         with:
           path: tk
-      - name: Checkout Tcl 9.0
+      - name: Checkout Tcl 9.2
         uses: actions/checkout@v7
         with:
           repository: tcltk/tcl
-          ref: core-9-0-branch
+          ref: main
           path: tcl
       - name: Setup Environment (compiler=${{ matrix.compiler }})
         run: |
-          sudo apt-get install libtommath-dev libxss-dev libxrandr-dev libxft-dev
+          sudo apt-get update
+          sudo apt-get install libtommath-dev libxss-dev libxft-dev libcups2-dev libatk1.0-dev libatk-bridge2.0-dev libharfbuzz-dev libspeechd-dev libwayland-egl1
           mkdir "$HOME/install dir"
           touch tk/doc/man.macros tk/generic/tkStubInit.c
           echo "CFGOPT=$CFGOPT" >> $GITHUB_ENV
@@ -124,29 +123,30 @@ jobs:
           name: Tk ${{ env.VERSION }} HTML documentation (snapshot)
           path: /tmp/dist/tk*/html
   test:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     strategy:
       matrix:
         compiler:
           - "gcc"
         config:
           - ""
-          - "--disable-xft"
+          - "--disable-accessibility"
           - "--enable-symbols"
     steps:
       - name: Checkout Tk
         uses: actions/checkout@v7
         with:
           path: tk
-      - name: Checkout Tcl 9.0
+      - name: Checkout Tcl 9.2
         uses: actions/checkout@v7
         with:
           repository: tcltk/tcl
-          ref: core-9-0-branch
+          ref: main
           path: tcl
       - name: Setup Environment (compiler=${{ matrix.compiler }})
         run: |
-          sudo apt-get install libtommath-dev libxss-dev libxrandr-dev libxft-dev xvfb libicu-dev xfonts-75dpi xfonts-100dpi xfonts-scalable libxfont2 unifont
+          sudo apt-get update
+          sudo apt-get install libtommath-dev libxss-dev libxft-dev libcups2-dev libatk1.0-dev libatk-bridge2.0-dev libatk1.0-dev libatk-bridge2.0-dev xvfb libicu-dev xfonts-75dpi xfonts-100dpi xfonts-scalable libxfont2 unifont libharfbuzz-dev libspeechd-dev at-spi2-core
           mkdir "$HOME/install dir"
           touch tk/doc/man.macros tk/generic/tkStubInit.c
           echo "CFGOPT=$CFGOPT" >> $GITHUB_ENV

@@ -17,13 +17,8 @@
 #define _TK
 
 #include <tcl.h>
-#if (TCL_MAJOR_VERSION < 9) && defined(BUILD_tk)
-#	error Tk 9.0 must be compiled with tcl.h from Tcl 9.0 or better
-#endif
-#if (TCL_MAJOR_VERSION < 9) && !defined(Tcl_Size)
-    /* tcl.h from Tcl >= 9.0.4 undefines Tcl_Size at its end in Tcl 8 mode */
-#   define Tcl_Size int
-#   define _TKSIZEHANDLED
+#if (TCL_MAJOR_VERSION < 9 || TCL_MINOR_VERSION < 1)
+#	error Tk 9.2 must be compiled with tcl.h from Tcl 9.1 or better
 #endif
 
 #ifndef EXTERN
@@ -72,14 +67,15 @@ extern "C" {
 #ifndef TK_MAJOR_VERSION
 #   define TK_MAJOR_VERSION 9
 #endif
-#if TK_MAJOR_VERSION == 9
-#   define TK_MINOR_VERSION	0
-#   define TK_RELEASE_LEVEL	TCL_FINAL_RELEASE
-#   define TK_RELEASE_SERIAL	5
+#if TK_MAJOR_VERSION != 9
+#   error "This header-file is for Tk 9 only"
+#endif
+#   define TK_MINOR_VERSION	2
+#   define TK_RELEASE_LEVEL	TCL_ALPHA_RELEASE
+#   define TK_RELEASE_SERIAL	0
 
-#   define TK_VERSION		"9.0"
-#   define TK_PATCH_LEVEL		"9.0.5"
-#endif /* TK_MAJOR_VERSION */
+#   define TK_VERSION		"9.2"
+#   define TK_PATCH_LEVEL	"9.2a0"
 
 /*
  * A special definition used to allow this header file to be included from
@@ -233,11 +229,8 @@ typedef struct Tk_OptionSpec {
  */
 
 #define TK_OPTION_DONT_SET_DEFAULT	(1 << 3)
-#if TCL_MAJOR_VERSION > 8
-#    define TK_OPTION_NULL_OK		TCL_NULL_OK
-#else
-#    define TK_OPTION_NULL_OK		(1 << 0)
-#endif
+#define TK_OPTION_NULL_OK		TCL_NULL_OK
+#define TK_OPTION_NEG_OK		(1 << 6) /* For TK_OPTION_PIXELS only, so no conflict with TK_OPTION_VAR */
 #define TK_OPTION_VAR(type)		((sizeof(type) < 2 * sizeof(int)) ? ((int)(sizeof(type)&(sizeof(int)-1))<<6) : (3<<6))
 #define TK_OPTION_ENUM_VAR		TK_OPTION_VAR(Tk_OptionType)
 
@@ -291,7 +284,6 @@ typedef struct Tk_SavedOption {
     Tcl_Obj *valuePtr;		/* The old value of the option, in the form of
 				 * a Tcl object; may be NULL if the value was
 				 * not saved as an object. */
-#if TCL_MAJOR_VERSION > 8
     long double internalForm;	/* The old value of the option, in some
 				 * internal representation such as an int or
 				 * (XColor *). Valid only if the field
@@ -302,9 +294,6 @@ typedef struct Tk_SavedOption {
 				 * bytes) is big enough. Also, using a long double
 				 * guarantees that the field is properly aligned
 				 * for storing large values. */
-#else
-    double internalForm;
-#endif
 } Tk_SavedOption;
 
 #ifdef TCL_MEM_DEBUG
@@ -421,11 +410,7 @@ typedef enum {
 #define TK_CONFIG_COLOR_ONLY		(1 << 1)
 #define TK_CONFIG_MONO_ONLY		(1 << 2)
 #define TK_CONFIG_DONT_SET_DEFAULT	(1 << 3)
-#if TCL_MAJOR_VERSION > 8
-#    define TK_CONFIG_NULL_OK		TCL_NULL_OK
-#else
-#    define TK_CONFIG_NULL_OK		(1 << 0)
-#endif
+#define TK_CONFIG_NULL_OK		TCL_NULL_OK
 #define TK_CONFIG_USER_BIT		0x100
 #endif /* __NO_OLD_CONFIG */
 
@@ -807,9 +792,7 @@ typedef struct Tk_FakeWin {
     unsigned long dummy7;	/* dirtyAtts */
     unsigned int flags;
     char *dummy8;		/* handlerList */
-#if defined(TK_USE_INPUT_METHODS) || (TCL_MAJOR_VERSION > 8)
     XIC dummy9;			/* inputContext */
-#endif /* TK_USE_INPUT_METHODS */
     void **dummy10;	/* tagPtr */
     Tcl_Size dummy11;		/* numTags */
     Tcl_Size dummy12;		/* optionLevel */
@@ -827,15 +810,9 @@ typedef struct Tk_FakeWin {
     int internalBorderBottom;
     int minReqWidth;
     int minReqHeight;
-#if defined(TK_USE_INPUT_METHODS) || (TCL_MAJOR_VERSION > 8)
     int dummy20;
-#endif /* TK_USE_INPUT_METHODS */
     char *dummy21;		/* geomMgrName */
     Tk_Window dummy22;		/* maintainerPtr */
-#if !defined(TK_USE_INPUT_METHODS) && (TCL_MAJOR_VERSION < 9)
-    XIC dummy9;			/* inputContext */
-    int dummy20;
-#endif /* TK_USE_INPUT_METHODS */
 } Tk_FakeWin;
 
 /*
@@ -1161,11 +1138,9 @@ typedef struct Tk_CanvasTextInfo {
     int cursorOn;		/* Non-zero means that an insertion cursor
 				 * should be displayed in focusItemPtr.
 				 * Read-only to items.*/
-#if TK_MAJOR_VERSION > 8
-    void *reserved1;		/* reserved for future use */
-    void *reserved2;
-    void *reserved3;
-#endif
+    Tcl_Obj *insertBorderWidthObj;
+    Tcl_Obj *insertWidthObj;
+    Tcl_Obj *selBorderWidthObj;
 } Tk_CanvasTextInfo;
 
 /*
@@ -1275,10 +1250,7 @@ struct Tk_ImageType {
     Tk_ImagePostscriptProc *postscriptProc;
 				/* Procedure to call to produce postscript
 				 * output for the image. */
-    struct Tk_ImageType *nextPtr;
-				/* Next in list of all image types currently
-				 * known. Filled in by Tk, not by image
-				 * manager. */
+    void *reserved1;		/* reserved for future expansion */
     char *reserved;		/* reserved for future expansion */
 };
 
@@ -1567,11 +1539,6 @@ typedef Tcl_Size (Tk_SelectionProc) (void *clientData, Tcl_Size offset,
 #define TCL_STORAGE_CLASS DLLIMPORT
 
 #endif /* RC_INVOKED */
-
-#ifdef _TKSIZEHANDLED
-#   undef _TKSIZEHANDLED
-#   undef Tcl_Size
-#endif
 
 /*
  * end block for C++

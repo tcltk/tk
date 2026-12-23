@@ -102,7 +102,7 @@ typedef struct {
      * Options managed by Tk_SetOptions:
      */
     Tcl_Obj *textVariableObj;	/* Name of linked variable */
-    int exportSelection;	/* Tie internal selection to X selection? */
+    bool exportSelection;	/* True means tie internal selection to X selection? */
 
     VMODE validate;		/* Validation mode */
     Tcl_Obj *validateCmdObj;	/* Validation script template */
@@ -120,6 +120,8 @@ typedef struct {
     Tcl_Obj *stateObj;		/* Compatibility option -- see CheckStateObj */
 
     Tcl_Obj *placeholderObj;	/* Text to display for placeholder text */
+
+    Tcl_Obj *localeObj;		/* locale */
 
     /*
      * Derived resources:
@@ -158,10 +160,12 @@ typedef struct {
 #define DEF_ENTRY_FONT		"TkTextFont"
 #define DEF_LIST_HEIGHT		"10"
 
+MODULE_SCOPE const Tk_ObjCustomOption TkLocaleOption;
+
 static const Tk_OptionSpec EntryOptionSpecs[] = {
     {TK_OPTION_BOOLEAN, "-exportselection", "exportSelection",
 	"ExportSelection", "1", TCL_INDEX_NONE, offsetof(Entry, entry.exportSelection),
-	0,0,0 },
+	TK_OPTION_VAR(bool), 0, 0},
     {TK_OPTION_FONT, "-font", "font", "Font",
 	DEF_ENTRY_FONT, offsetof(Entry, entry.fontObj),TCL_INDEX_NONE,
 	0,0,GEOMETRY_CHANGED},
@@ -171,6 +175,8 @@ static const Tk_OptionSpec EntryOptionSpecs[] = {
     {TK_OPTION_JUSTIFY, "-justify", "justify", "Justify",
 	NULL, TCL_INDEX_NONE, offsetof(Entry, entry.justify),
 	TK_OPTION_ENUM_VAR|TK_OPTION_NULL_OK, 0, GEOMETRY_CHANGED},
+    {TK_OPTION_CUSTOM, "-locale", "locale", "Locale",
+	"C", offsetof(Entry, entry.localeObj), TCL_INDEX_NONE, 0, &TkLocaleOption, 0},
     {TK_OPTION_STRING, "-placeholder", "placeHolder", "PlaceHolder",
 	NULL, offsetof(Entry, entry.placeholderObj), TCL_INDEX_NONE,
 	TK_OPTION_NULL_OK, 0, 0},
@@ -279,9 +285,28 @@ static void EntryInitStyleData(Entry *entryPtr, EntryStyleData *es)
      */
     es->placeholderForegroundObj = Ttk_UseColor(cache, tkwin, es->placeholderForegroundObj);
     es->foregroundObj = Ttk_UseColor(cache, tkwin, es->foregroundObj);
-    es->selForegroundObj = Ttk_UseColor(cache, tkwin, es->selForegroundObj);
+    if (TkObjIsEmpty(es->selForegroundObj)) {
+	/*
+	 * An empty -selectforeground means the same color as -foreground,
+	 * so that a state map for -foreground applies to selected text too.
+	 * [Bug 300bad1beb]
+	 */
+
+	es->selForegroundObj = es->foregroundObj;
+    } else {
+	es->selForegroundObj = Ttk_UseColor(cache, tkwin, es->selForegroundObj);
+    }
     es->insertColorObj = Ttk_UseColor(cache, tkwin, es->insertColorObj);
-    es->selBorderObj = Ttk_UseBorder(cache, tkwin, es->selBorderObj);
+    if (TkObjIsEmpty(es->selBorderObj)) {
+	/*
+	 * An empty -selectbackground means no selection background, so that
+	 * the field background of the current state shows.  [Bug 300bad1beb]
+	 */
+
+	es->selBorderObj = NULL;
+    } else {
+	es->selBorderObj = Ttk_UseBorder(cache, tkwin, es->selBorderObj);
+    }
 }
 
 /*------------------------------------------------------------------------
@@ -302,7 +327,7 @@ static char *EntryDisplayString(const char *showChar, Tcl_Size numChars)
 
     Tcl_UtfToUniChar(showChar, &ch);
     size = Tcl_UniCharToUtf(ch, buf);
-    p = displayString = (char *)ckalloc(numChars * size + 1);
+    p = displayString = (char *)Tcl_Alloc(numChars * size + 1);
 
     while (numChars--) {
 	memcpy(p, buf, size);
@@ -752,13 +777,13 @@ EntryStoreValue(Entry *entryPtr, const char *value)
     /* Free old value:
      */
     if (entryPtr->entry.displayString != entryPtr->entry.string) {
-	ckfree(entryPtr->entry.displayString);
+	Tcl_Free(entryPtr->entry.displayString);
     }
-    ckfree(entryPtr->entry.string);
+    Tcl_Free(entryPtr->entry.string);
 
     /* Store new value:
      */
-    entryPtr->entry.string = (char *)ckalloc(numBytes + 1);
+    entryPtr->entry.string = (char *)Tcl_Alloc(numBytes + 1);
     strcpy(entryPtr->entry.string, value);
     entryPtr->entry.numBytes = numBytes;
     entryPtr->entry.numChars = numChars;
@@ -857,7 +882,7 @@ InsertChars(
 	return TCL_OK;
     }
 
-    newBytes =  (char *)ckalloc(newByteCount);
+    newBytes =  (char *)Tcl_Alloc(newByteCount);
     memcpy(newBytes, string, byteIndex);
     strcpy(newBytes + byteIndex, value);
     strcpy(newBytes + byteIndex + byteCount, string + byteIndex);
@@ -872,7 +897,7 @@ InsertChars(
 	code = TCL_OK;
     }
 
-    ckfree(newBytes);
+    Tcl_Free(newBytes);
     return code;
 }
 
@@ -904,7 +929,7 @@ DeleteChars(
     byteCount = Tcl_UtfAtIndex(string+byteIndex, count) - (string+byteIndex);
 
     newByteCount = entryPtr->entry.numBytes + 1 - byteCount;
-    newBytes =  (char *)ckalloc(newByteCount);
+    newBytes =  (char *)Tcl_Alloc(newByteCount);
     memcpy(newBytes, string, byteIndex);
     strcpy(newBytes + byteIndex, string + byteIndex + byteCount);
 
@@ -917,7 +942,7 @@ DeleteChars(
     } else if (code == TCL_BREAK) {
 	code = TCL_OK;
     }
-    ckfree(newBytes);
+    Tcl_Free(newBytes);
 
     return code;
 }
@@ -969,7 +994,7 @@ EntryInitialize(
 	EntryFetchSelection, entryPtr, XA_STRING);
     TtkBlinkCursor(&entryPtr->core);
 
-    entryPtr->entry.string		= (char *)ckalloc(1);
+    entryPtr->entry.string		= (char *)Tcl_Alloc(1);
     *entryPtr->entry.string		= '\0';
     entryPtr->entry.displayString	= entryPtr->entry.string;
     entryPtr->entry.textVariableTrace	= 0;
@@ -1003,9 +1028,9 @@ EntryCleanup(void *recordPtr)
 
     Tk_FreeTextLayout(entryPtr->entry.textLayout);
     if (entryPtr->entry.displayString != entryPtr->entry.string) {
-	ckfree(entryPtr->entry.displayString);
+	Tcl_Free(entryPtr->entry.displayString);
     }
-    ckfree(entryPtr->entry.string);
+    Tcl_Free(entryPtr->entry.string);
 }
 
 /* EntryConfigure --
@@ -1061,7 +1086,7 @@ static int EntryConfigure(Tcl_Interp *interp, void *recordPtr, int mask)
     /* Recompute the displayString, in case showChar changed:
      */
     if (entryPtr->entry.displayString != entryPtr->entry.string) {
-	ckfree(entryPtr->entry.displayString);
+	Tcl_Free(entryPtr->entry.displayString);
     }
 
     entryPtr->entry.displayString
@@ -1160,7 +1185,7 @@ EntryDoLayout(void *recordPtr)
 	 * of empty space on the right.
 	 */
 	int overflow = entryPtr->entry.layoutWidth - textarea.width;
-	Tcl_Size maxLeftIndex = 1 + TkPointToChar(textLayout, overflow, 0);
+	Tcl_Size maxLeftIndex = 1 + Tk_PointToChar(textLayout, overflow, 0);
 	int leftX;
 
 	if (leftIndex > maxLeftIndex) {
@@ -1171,7 +1196,7 @@ EntryDoLayout(void *recordPtr)
 	 * rightIndex is set to one past the last fully-visible character.
 	 */
 	Tk_CharBbox(textLayout, leftIndex, &leftX, NULL, NULL, NULL);
-	rightIndex = TkPointToChar(textLayout, leftX + textarea.width, 0);
+	rightIndex = Tk_PointToChar(textLayout, leftX + textarea.width, 0);
 	entryPtr->entry.layoutX = textarea.x - leftX;
     }
 
@@ -1183,7 +1208,7 @@ EntryDoLayout(void *recordPtr)
  *      Get a GC using the specified foreground color and the entry's font.
  *      Result must be freed with Tk_FreeGC().
  */
-static GC EntryGetGC(Entry *entryPtr, Tcl_Obj *colorObj, TkRegion clip)
+static GC EntryGetGC(Entry *entryPtr, Tcl_Obj *colorObj, Region clip)
 {
     Tk_Window tkwin = entryPtr->core.tkwin;
     Tk_Font font = Tk_GetFontFromObj(tkwin, entryPtr->entry.fontObj);
@@ -1220,7 +1245,7 @@ static void EntryDisplay(void *clientData, Drawable d)
     GC gc;
     int showSelection, showCursor;
     Ttk_Box textarea;
-    TkRegion clipRegion;
+    Region clipRegion;
     XRectangle rect;
     Tcl_Obj *foregroundObj;
 
@@ -1450,7 +1475,7 @@ EntryIndex(
 	    goto badIndex;
 	}
     } else if (string[0] == '@') {
-	int roundUp = 0;
+	bool roundUp = false;
 	int maxWidth = EntryWidth(entryPtr);
 	int x;
 
@@ -1459,9 +1484,9 @@ EntryIndex(
 	}
 	if (x > maxWidth) {
 	    x = maxWidth;
-	    roundUp = 1;
+	    roundUp = true;
 	}
-	*indexPtr = TkPointToChar(entryPtr->entry.textLayout,
+	*indexPtr = Tk_PointToChar(entryPtr->entry.textLayout,
 		x - entryPtr->entry.layoutX, 0);
 
 	TtkUpdateScrollInfo(entryPtr->entry.xscrollHandle);
@@ -1753,7 +1778,7 @@ static int EntryXViewCommand(
 	if (EntryIndex(interp, entryPtr, objv[2], &newFirst) != TCL_OK) {
 	    return TCL_ERROR;
 	}
-	TtkScrollTo(entryPtr->entry.xscrollHandle, newFirst, 1);
+	TtkScrollTo(entryPtr->entry.xscrollHandle, newFirst, true);
 	return TCL_OK;
     }
     return TtkScrollviewCommand(interp, objc, objv, entryPtr->entry.xscrollHandle);
@@ -2022,6 +2047,17 @@ static void
 SpinboxInitialize(Tcl_Interp *interp, void *recordPtr)
 {
     Spinbox *sb = (Spinbox *)recordPtr;
+
+    /*
+     * Create the WideSpinbox.uparrow and WideSpinbox.downarrow
+     * elements for the Wide.TSpinbox style if necessary
+     */
+    int code = Tcl_EvalEx(interp, "ttk::wideSpinbox::CondMakeElements",
+	    TCL_INDEX_NONE, TCL_EVAL_GLOBAL);
+    if (code != TCL_OK) {
+	Tcl_BackgroundException(interp, code);
+    }
+
     TtkTrackElementState(&sb->core);
     EntryInitialize(interp, recordPtr);
 }
@@ -2136,6 +2172,7 @@ static void TextareaElementSize(
     TCL_UNUSED(void *), /* clientData */
     void *elementRecord,
     Tk_Window tkwin,
+    TCL_UNUSED(Ttk_State), /* state */
     int *widthPtr,
     int *heightPtr,
     TCL_UNUSED(Ttk_Padding *))

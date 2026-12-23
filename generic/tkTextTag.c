@@ -41,8 +41,10 @@ static const Tk_OptionSpec tagOptionSpecs[] = {
 	NULL, offsetof(TkTextTag, lMargin2Obj), TCL_INDEX_NONE, TK_OPTION_NULL_OK,0,0},
     {TK_OPTION_BORDER, "-lmargincolor", NULL, NULL,
 	NULL, TCL_INDEX_NONE, offsetof(TkTextTag, lMarginColor), TK_OPTION_NULL_OK, 0, 0},
+    {TK_OPTION_CUSTOM, "-locale", NULL, NULL,
+	NULL, TCL_INDEX_NONE, offsetof(TkTextTag, locale), TK_OPTION_NULL_OK, &TkLocaleOption, 0},
     {TK_OPTION_PIXELS, "-offset", NULL, NULL,
-	NULL, offsetof(TkTextTag, offsetObj), TCL_INDEX_NONE, TK_OPTION_NULL_OK, 0, 0},
+	NULL, offsetof(TkTextTag, offsetObj), TCL_INDEX_NONE, TK_OPTION_NULL_OK|TK_OPTION_NEG_OK, 0, 0},
     {TK_OPTION_BOOLEAN, "-overstrike", NULL, NULL,
 	NULL, TCL_INDEX_NONE, offsetof(TkTextTag, overstrike),
 	TK_OPTION_NULL_OK, 0, 0},
@@ -87,13 +89,13 @@ static const Tk_OptionSpec tagOptionSpecs[] = {
  */
 
 static void		ChangeTagPriority(TkText *textPtr, TkTextTag *tagPtr,
-			    int prio);
+			    Tcl_Size prio);
 static TkTextTag *	FindTag(Tcl_Interp *interp, TkText *textPtr,
 			    Tcl_Obj *tagName);
-static void		SortTags(int numTags, TkTextTag **tagArrayPtr);
+static void		SortTags(Tcl_Size numTags, TkTextTag **tagArrayPtr);
 static int		TagSortProc(const void *first, const void *second);
 static void		TagBindEvent(TkText *textPtr, XEvent *eventPtr,
-			    int numTags, TkTextTag **tagArrayPtr);
+			    Tcl_Size numTags, TkTextTag **tagArrayPtr);
 
 /*
  *--------------------------------------------------------------
@@ -130,8 +132,7 @@ TkTextTagCmd(
 	TAG_ADD, TAG_BIND, TAG_CGET, TAG_CONFIGURE, TAG_DELETE, TAG_LOWER,
 	TAG_NAMES, TAG_NEXTRANGE, TAG_PREVRANGE, TAG_RAISE, TAG_RANGES,
 	TAG_REMOVE
-    };
-    int optionIndex;
+    } optionIndex;
     Tcl_Size i;
     TkTextTag *tagPtr;
     TkTextIndex index1, index2;
@@ -146,16 +147,11 @@ TkTextTagCmd(
 	return TCL_ERROR;
     }
 
-    switch ((enum tagOptions)optionIndex) {
+    switch (optionIndex) {
     case TAG_ADD:
     case TAG_REMOVE: {
-	int addTag;
+	bool addTag = optionIndex == TAG_ADD;
 
-	if (((enum tagOptions)optionIndex) == TAG_ADD) {
-	    addTag = 1;
-	} else {
-	    addTag = 0;
-	}
 	if (objc < 5) {
 	    Tcl_WrongNumArgs(interp, 3, objv,
 		    "tagName index1 ?index2 index1 index2 ...?");
@@ -170,12 +166,12 @@ TkTextTagCmd(
 		*/
 		textPtr->sharedTextPtr->stateEpoch++;
 	}
-	for (i = 4; i < (Tcl_Size)objc; i += 2) {
+	for (i = 4; i < objc; i += 2) {
 	    if (TkTextGetObjIndex(interp, textPtr, objv[i],
 		    &index1) != TCL_OK) {
 		return TCL_ERROR;
 	    }
-	    if ((Tcl_Size)objc > (i+1)) {
+	    if (objc > (i+1)) {
 		if (TkTextGetObjIndex(interp, textPtr, objv[i+1],
 			&index2) != TCL_OK) {
 		    return TCL_ERROR;
@@ -228,7 +224,7 @@ TkTextTagCmd(
 				TkTextLostSelection, textPtr);
 			textPtr->flags |= GOT_SELECTION;
 		    }
-		    textPtr->abortSelections = 1;
+		    textPtr->abortSelections = true;
 		}
 	    }
 	}
@@ -251,7 +247,7 @@ TkTextTagCmd(
 	}
 
 	if (objc == 6) {
-	    int append = 0;
+	    bool append = false;
 	    unsigned long mask;
 	    const char *fifth = Tcl_GetString(objv[5]);
 
@@ -262,7 +258,7 @@ TkTextTagCmd(
 	    }
 	    if (fifth[0] == '+') {
 		fifth++;
-		append = 1;
+		append = true;
 	    }
 	    mask = Tk_CreateBinding(interp,
 		    textPtr->sharedTextPtr->bindingTable,
@@ -363,71 +359,8 @@ TkTextTagCmd(
 	     * from "unspecified").
 	     */
 
-	    if (tagPtr->borderWidthObj) {
-		int borderWidth;
-		Tk_GetPixelsFromObj(NULL, textPtr->tkwin, tagPtr->borderWidthObj, &borderWidth);
-		if (borderWidth < 0) {
-		    borderWidth = 0;
-		    Tcl_DecrRefCount(tagPtr->borderWidthObj);
-		    tagPtr->borderWidthObj = NULL;
-		}
-	    }
-	    if (tagPtr->lMargin1Obj) {
-		int lMargin1;
-		Tk_GetPixelsFromObj(NULL, textPtr->tkwin, tagPtr->lMargin1Obj, &lMargin1);
-		if (lMargin1 < 0) {
-		    lMargin1 = 0;
-		    Tcl_DecrRefCount(tagPtr->lMargin1Obj);
-		    tagPtr->lMargin1Obj = NULL;
-		}
-	    }
-	    if (tagPtr->lMargin2Obj) {
-		int lMargin2;
-		Tk_GetPixelsFromObj(NULL, textPtr->tkwin, tagPtr->lMargin2Obj, &lMargin2);
-		if (lMargin2 < 0) {
-		    lMargin2 = 0;
-		    Tcl_DecrRefCount(tagPtr->lMargin2Obj);
-		    tagPtr->lMargin2Obj = NULL;
-		}
-	    }
-	    if (tagPtr->rMarginObj) {
-		int rMargin;
-		Tk_GetPixelsFromObj(NULL, textPtr->tkwin, tagPtr->rMarginObj, &rMargin);
-		if (rMargin < 0) {
-		    rMargin = 0;
-		    Tcl_DecrRefCount(tagPtr->rMarginObj);
-		    tagPtr->rMarginObj = NULL;
-		}
-	    }
-	    if (tagPtr->spacing1Obj) {
-		int spacing1;
-		Tk_GetPixelsFromObj(NULL, textPtr->tkwin, tagPtr->spacing1Obj, &spacing1);
-		if (spacing1 < 0) {
-		    spacing1 = 0;
-		    Tcl_DecrRefCount(tagPtr->spacing1Obj);
-		    tagPtr->spacing1Obj = NULL;
-		}
-	    }
-	    if (tagPtr->spacing2Obj) {
-		int spacing2;
-		Tk_GetPixelsFromObj(NULL, textPtr->tkwin, tagPtr->spacing2Obj, &spacing2);
-		if (spacing2 < 0) {
-		    spacing2 = 0;
-		    Tcl_DecrRefCount(tagPtr->spacing2Obj);
-		    tagPtr->spacing2Obj = NULL;
-		}
-	    }
-	    if (tagPtr->spacing3Obj) {
-		int spacing3;
-		Tk_GetPixelsFromObj(NULL, textPtr->tkwin, tagPtr->spacing3Obj, &spacing3);
-		if (spacing3 < 0) {
-		    spacing3 = 0;
-		    Tcl_DecrRefCount(tagPtr->spacing3Obj);
-		    tagPtr->spacing3Obj = NULL;
-		}
-	    }
 	    if (tagPtr->tabArrayPtr != NULL) {
-		ckfree(tagPtr->tabArrayPtr);
+		Tcl_Free(tagPtr->tabArrayPtr);
 		tagPtr->tabArrayPtr = NULL;
 	    }
 	    if (tagPtr->tabStringPtr != NULL) {
@@ -469,8 +402,8 @@ TkTextTagCmd(
 		}
 	    }
 
-	    tagPtr->affectsDisplay = 0;
-	    tagPtr->affectsDisplayGeometry = 0;
+	    tagPtr->affectsDisplay = false;
+	    tagPtr->affectsDisplayGeometry = false;
 	    if ((tagPtr->elide >= 0)
 		    || (tagPtr->tkfont != NULL)
 		    || (tagPtr->justify != TK_JUSTIFY_NULL)
@@ -487,8 +420,8 @@ TkTextTagCmd(
 		    || (tagPtr->wrapMode == TEXT_WRAPMODE_CHAR)
 		    || (tagPtr->wrapMode == TEXT_WRAPMODE_NONE)
 		    || (tagPtr->wrapMode == TEXT_WRAPMODE_WORD)) {
-		tagPtr->affectsDisplay = 1;
-		tagPtr->affectsDisplayGeometry = 1;
+		tagPtr->affectsDisplay = true;
+		tagPtr->affectsDisplayGeometry = true;
 	    }
 	    if ((tagPtr->border != NULL)
 		    || (tagPtr->selBorder != NULL)
@@ -503,7 +436,7 @@ TkTextTagCmd(
 		    || (tagPtr->underlineColor != NULL)
 		    || (tagPtr->lMarginColor != NULL)
 		    || (tagPtr->rMarginColor != NULL)) {
-		tagPtr->affectsDisplay = 1;
+		tagPtr->affectsDisplay = true;
 	    }
 	    if (!newTag) {
 		/*
@@ -518,7 +451,7 @@ TkTextTagCmd(
 		 */
 
 		TkTextRedrawTag(textPtr->sharedTextPtr, NULL,
-			NULL, NULL, tagPtr, 1);
+			NULL, NULL, tagPtr, true);
 	    }
 	    return TCL_OK;
 	}
@@ -531,7 +464,7 @@ TkTextTagCmd(
 	    Tcl_WrongNumArgs(interp, 3, objv, "tagName ?tagName ...?");
 	    return TCL_ERROR;
 	}
-	for (i = 3; i < (Tcl_Size)objc; i++) {
+	for (i = 3; i < objc; i++) {
 	    hPtr = Tcl_FindHashEntry(&textPtr->sharedTextPtr->tagTable,
 		    Tcl_GetString(objv[i]));
 	    if (hPtr == NULL) {
@@ -549,7 +482,7 @@ TkTextTagCmd(
 	    }
 	    if (tagPtr->affectsDisplay) {
 		TkTextRedrawTag(textPtr->sharedTextPtr, NULL,
-			NULL, NULL, tagPtr, 1);
+			NULL, NULL, tagPtr, true);
 	    }
 	    TkTextDeleteTag(textPtr, tagPtr);
 	    Tcl_DeleteHashEntry(hPtr);
@@ -558,7 +491,7 @@ TkTextTagCmd(
     }
     case TAG_LOWER: {
 	TkTextTag *tagPtr2;
-	int prio;
+	Tcl_Size prio;
 
 	if ((objc != 4) && (objc != 5)) {
 	    Tcl_WrongNumArgs(interp, 3, objv, "tagName ?belowThis?");
@@ -588,7 +521,7 @@ TkTextTagCmd(
 	 * for all peers.
 	 */
 
-	TkTextRedrawTag(textPtr->sharedTextPtr, NULL, NULL, NULL, tagPtr, 1);
+	TkTextRedrawTag(textPtr->sharedTextPtr, NULL, NULL, NULL, tagPtr, true);
 	break;
     }
     case TAG_NAMES: {
@@ -604,7 +537,7 @@ TkTextTagCmd(
 	    Tcl_HashSearch search;
 	    Tcl_HashEntry *hPtr;
 
-	    arrayPtr = (TkTextTag **)ckalloc(textPtr->sharedTextPtr->numTags
+	    arrayPtr = (TkTextTag **)Tcl_Alloc(textPtr->sharedTextPtr->numTags
 		    * sizeof(TkTextTag *));
 	    for (i=0, hPtr = Tcl_FirstHashEntry(
 		    &textPtr->sharedTextPtr->tagTable, &search);
@@ -638,7 +571,7 @@ TkTextTagCmd(
 		    Tcl_NewStringObj(tagPtr->name,-1));
 	}
 	Tcl_SetObjResult(interp, listObj);
-	ckfree(arrayPtr);
+	Tcl_Free(arrayPtr);
 	break;
     }
     case TAG_NEXTRANGE: {
@@ -681,7 +614,7 @@ TkTextTagCmd(
 	TkBTreeStartSearch(&index1, &last, tagPtr, &tSearch);
 	if (TkBTreeCharTagged(&index1, tagPtr)) {
 	    TkTextSegment *segPtr;
-	    int offset;
+	    Tcl_Size offset;
 
 	    /*
 	     * The first character is tagged. See if there is an on-toggle
@@ -840,7 +773,7 @@ TkTextTagCmd(
     }
     case TAG_RAISE: {
 	TkTextTag *tagPtr2;
-	int prio;
+	Tcl_Size prio;
 
 	if ((objc != 4) && (objc != 5)) {
 	    Tcl_WrongNumArgs(interp, 3, objv, "tagName ?aboveThis?");
@@ -870,7 +803,7 @@ TkTextTagCmd(
 	 * for all peers.
 	 */
 
-	TkTextRedrawTag(textPtr->sharedTextPtr, NULL, NULL, NULL, tagPtr, 1);
+	TkTextRedrawTag(textPtr->sharedTextPtr, NULL, NULL, NULL, tagPtr, true);
 	break;
     }
     case TAG_RANGES: {
@@ -978,7 +911,7 @@ TkTextCreateTag(
      * to it to the hash table entry.
      */
 
-    tagPtr = (TkTextTag *)ckalloc(sizeof(TkTextTag));
+    tagPtr = (TkTextTag *)Tcl_Alloc(sizeof(TkTextTag));
     tagPtr->name = name;
     tagPtr->textPtr = NULL;
     tagPtr->toggleCount = 0;
@@ -1016,9 +949,10 @@ TkTextCreateTag(
     tagPtr->underlineColor = NULL;
     tagPtr->elide = -1;
     tagPtr->wrapMode = TEXT_WRAPMODE_NULL;
-    tagPtr->affectsDisplay = 0;
-    tagPtr->affectsDisplayGeometry = 0;
+    tagPtr->affectsDisplay = false;
+    tagPtr->affectsDisplayGeometry = false;
     textPtr->sharedTextPtr->numTags++;
+    memset(tagPtr->locale, 0, sizeof(tagPtr->locale));
     if (!strcmp(tagName, "sel")) {
 	tagPtr->textPtr = textPtr;
 	textPtr->refCount++;
@@ -1115,7 +1049,7 @@ TkTextDeleteTag(
     TkTextMakeByteIndex(textPtr->sharedTextPtr->tree, textPtr, 0, 0, &first);
     TkTextMakeByteIndex(textPtr->sharedTextPtr->tree, textPtr,
 	    TkBTreeNumLines(textPtr->sharedTextPtr->tree, textPtr), 0, &last),
-    TkBTreeTag(&first, &last, tagPtr, 0);
+    TkBTreeTag(&first, &last, tagPtr, false);
 
     if (tagPtr == textPtr->selTagPtr) {
 	/*
@@ -1168,7 +1102,7 @@ TkTextFreeTag(
     TkText *textPtr,		/* Info about overall widget. */
     TkTextTag *tagPtr)	/* Tag being deleted. */
 {
-    int i;
+    Tcl_Size i;
 
     /*
      * Let Tk do most of the hard work for us.
@@ -1182,7 +1116,7 @@ TkTextFreeTag(
      */
 
     if (tagPtr->tabArrayPtr != NULL) {
-	ckfree(tagPtr->tabArrayPtr);
+	Tcl_Free(tagPtr->tabArrayPtr);
     }
 
     /*
@@ -1210,7 +1144,7 @@ TkTextFreeTag(
 	    Tcl_Panic("Tag being deleted from wrong widget");
 	}
 	if (textPtr->refCount-- <= 1) {
-	    ckfree(textPtr);
+	    Tcl_Free(textPtr);
 	}
 	tagPtr->textPtr = NULL;
     }
@@ -1219,7 +1153,7 @@ TkTextFreeTag(
      * Finally free the tag's memory.
      */
 
-    ckfree(tagPtr);
+    Tcl_Free(tagPtr);
 }
 
 /*
@@ -1241,10 +1175,10 @@ TkTextFreeTag(
 
 static void
 SortTags(
-    int numTags,		/* Number of tag pointers at *tagArrayPtr. */
+    Tcl_Size numTags,		/* Number of tag pointers at *tagArrayPtr. */
     TkTextTag **tagArrayPtr)	/* Pointer to array of pointers. */
 {
-    int i, j, prio;
+    Tcl_Size i, j, prio;
     TkTextTag **tagPtrPtr;
     TkTextTag **maxPtrPtr, *tmp;
 
@@ -1299,7 +1233,10 @@ TagSortProc(
 
     tagPtr1 = * (TkTextTag **) first;
     tagPtr2 = * (TkTextTag **) second;
-    return tagPtr1->priority - tagPtr2->priority;
+    if (tagPtr1->priority == tagPtr2->priority) {
+	return 0;
+    }
+    return (tagPtr1->priority > tagPtr2->priority) ? 1 : -1;
 }
 
 /*
@@ -1326,9 +1263,9 @@ static void
 ChangeTagPriority(
     TkText *textPtr,		/* Information about text widget. */
     TkTextTag *tagPtr,		/* Tag whose priority is to be changed. */
-    int prio)			/* New priority for tag. */
+    Tcl_Size prio)			/* New priority for tag. */
 {
-    int low, high, delta;
+    Tcl_Size low, high, delta;
     TkTextTag *tagPtr2;
     Tcl_HashEntry *hPtr;
     Tcl_HashSearch search;
@@ -1470,7 +1407,7 @@ TkTextBindProc(
 
   done:
     if (textPtr->refCount-- <= 1) {
-	ckfree(textPtr);
+	Tcl_Free(textPtr);
     }
 }
 
@@ -1510,10 +1447,11 @@ TkTextPickCurrent(
     TkTextTag **copyArrayPtr = NULL;
 				/* Initialization needed to prevent compiler
 				 * warning. */
-    int numOldTags, i, nearby;
+    Tcl_Size numOldTags, i;
     Tcl_Size numNewTags, j;
     size_t size;
     XEvent event;
+    bool nearby;
 
     /*
      * If a button is down, then don't do anything at all; we'll be called
@@ -1604,7 +1542,7 @@ TkTextPickCurrent(
     SortTags(textPtr->numCurTags, textPtr->curTagArrayPtr);
     if (numNewTags > 0) {
 	size = numNewTags * sizeof(TkTextTag *);
-	copyArrayPtr = (TkTextTag **)ckalloc(size);
+	copyArrayPtr = (TkTextTag **)Tcl_Alloc(size);
 	memcpy(copyArrayPtr, newArrayPtr, size);
 	for (i = 0; i < textPtr->numCurTags; i++) {
 	    for (j = 0; j < numNewTags; j++) {
@@ -1654,7 +1592,7 @@ TkTextPickCurrent(
 	    event.xcrossing.detail = NotifyAncestor;
 	    TagBindEvent(textPtr, &event, numOldTags, oldArrayPtr);
 	}
-	ckfree(oldArrayPtr);
+	Tcl_Free(oldArrayPtr);
     }
 
     /*
@@ -1676,7 +1614,7 @@ TkTextPickCurrent(
 	    event.xcrossing.detail = NotifyAncestor;
 	    TagBindEvent(textPtr, &event, numNewTags, copyArrayPtr);
 	}
-	ckfree(copyArrayPtr);
+	Tcl_Free(copyArrayPtr);
     }
 }
 
@@ -1703,20 +1641,20 @@ static void
 TagBindEvent(
     TkText *textPtr,		/* Text widget to fire bindings in. */
     XEvent *eventPtr,		/* What actually happened. */
-    int numTags,		/* Number of relevant tags. */
+    Tcl_Size numTags,		/* Number of relevant tags. */
     TkTextTag **tagArrayPtr)	/* Array of relevant tags. */
 {
 #   define NUM_BIND_TAGS 10
     const char *nameArray[NUM_BIND_TAGS];
     const char **nameArrPtr;
-    int i;
+    Tcl_Size i;
 
     /*
      * Try to avoid allocation unless there are lots of tags.
      */
 
     if (numTags > NUM_BIND_TAGS) {
-	nameArrPtr = (const char **)ckalloc(numTags * sizeof(const char *));
+	nameArrPtr = (const char **)Tcl_Alloc(numTags * sizeof(const char *));
     } else {
 	nameArrPtr = nameArray;
     }
@@ -1746,7 +1684,7 @@ TagBindEvent(
 	    textPtr->tkwin, numTags, (void **) nameArrPtr);
 
     if (numTags > NUM_BIND_TAGS) {
-	ckfree(nameArrPtr);
+	Tcl_Free(nameArrPtr);
     }
 }
 

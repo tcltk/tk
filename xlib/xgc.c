@@ -13,10 +13,6 @@
  */
 
 #include "tkInt.h"
-#include <X11/Xlib.h>
-#if defined(MAC_OSX_TK)
-#endif
-
 
 #define MAX_DASH_LIST_SIZE 10
 typedef struct {
@@ -44,7 +40,7 @@ static TkpClipMask *AllocClipMask(GC gc) {
     TkpClipMask *clip_mask = (TkpClipMask*) gc->clip_mask;
 
     if (clip_mask == NULL) {
-	clip_mask = (TkpClipMask *)ckalloc(sizeof(TkpClipMask));
+	clip_mask = (TkpClipMask *)Tcl_Alloc(sizeof(TkpClipMask));
 	gc->clip_mask = (Pixmap) clip_mask;
     } else if (clip_mask->type == TKP_CLIP_REGION) {
 	XDestroyRegion(clip_mask->value.region);
@@ -78,7 +74,7 @@ static void FreeClipMask(GC gc) {
     if (clip_mask->type == TKP_CLIP_REGION) {
 	XDestroyRegion(clip_mask->value.region);
     }
-    ckfree(clip_mask);
+    Tcl_Free(clip_mask);
     gc->clip_mask = None;
 }
 
@@ -114,7 +110,7 @@ XCreateGC(
      * initialization.
      */
 
-    gp = (GC)ckalloc(sizeof(XGCValuesWithDash));
+    gp = (GC)Tcl_Alloc(sizeof(XGCValuesWithDash));
 
 #define InitField(name,maskbit,default) \
 	(gp->name = (mask & (maskbit)) ? values->name : (default))
@@ -234,7 +230,7 @@ int XFreeGC(
 {
     if (gc != NULL) {
 	FreeClipMask(gc);
-	ckfree(gc);
+	Tcl_Free(gc);
     }
     return Success;
 }
@@ -423,7 +419,7 @@ int
 XSetRegion(
     TCL_UNUSED(Display *),
     GC gc,
-    TkRegion r)
+    Region r)
 {
     if (r == NULL) {
 	Tcl_Panic("must not pass NULL to XSetRegion for compatibility with X11; use XSetClipMask instead");
@@ -465,7 +461,7 @@ XSetClipRectangles(
     int n,
     TCL_UNUSED(int))
 {
-    TkRegion clipRgn = XCreateRegion();
+    Region clipRgn = XCreateRegion();
     TkpClipMask * clip_mask = AllocClipMask(gc);
     clip_mask->type = TKP_CLIP_REGION;
     clip_mask->value.region = clipRgn;
@@ -660,24 +656,6 @@ XCreateWindow(
     TCL_UNUSED(Visual *),
     TCL_UNUSED(unsigned long),
     TCL_UNUSED(XSetWindowAttributes *))
-{
-	return 0;
-}
-
-int
-XPointInRegion(
-    TCL_UNUSED(Region),
-    TCL_UNUSED(int),
-    TCL_UNUSED(int))
-{
-	return 0;
-}
-
-int
-XUnionRegion(
-    TCL_UNUSED(Region),
-    TCL_UNUSED(Region),
-    TCL_UNUSED(Region))
 {
 	return 0;
 }

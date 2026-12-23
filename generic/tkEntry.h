@@ -66,7 +66,7 @@ typedef struct {
 
     int scanMarkX;		/* X-position at which scan started (e.g.
 				 * button was pressed here). */
-    int scanMarkIndex;		/* Character index of character that was at
+    Tcl_Size scanMarkIndex;		/* Character index of character that was at
 				 * left of window when scan started. */
 
     /*
@@ -81,13 +81,9 @@ typedef struct {
     Tk_3DBorder readonlyBorder;	/* Used for drawing border around whole window
 				 * in readonly state, plus used for
 				 * background. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *borderWidthObj;	/* Width of 3-D border around window. */
-#else
-    int borderWidth;
-#endif
     Tk_Cursor cursor;		/* Current cursor for window, or NULL. */
-    int exportSelection;	/* Non-zero means tie internal entry selection
+    bool exportSelection;	/* True means tie internal entry selection
 				 * to X selection. */
     Tk_Font tkfont;		/* Information about text font, or NULL. */
     XColor *fgColorPtr;		/* Text color in normal mode. */
@@ -95,39 +91,23 @@ typedef struct {
     XColor *highlightBgColorPtr;/* Color for drawing traversal highlight area
 				 * when highlight is off. */
     XColor *highlightColorPtr;	/* Color for drawing traversal highlight. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *highlightWidthObj;	/* Width in pixels of highlight to draw around
 				 * widget when it has the focus. <= 0 means
 				 * don't draw a highlight. */
-#else
-    int highlightWidth;
-#endif
     Tk_3DBorder insertBorder;	/* Used to draw vertical bar for insertion
 				 * cursor. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *insertBorderWidthObj;	/* Width of 3-D border around insert cursor. */
-#else
-    int insertBorderWidth;
-#endif
     int insertOffTime;		/* Number of milliseconds cursor should spend
 				 * in "off" state for each blink. */
     int insertOnTime;		/* Number of milliseconds cursor should spend
 				 * in "on" state for each blink. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *insertWidthObj;	/* Total width of insert cursor. */
-#else
-    int insertWidth;
-#endif
     Tk_Justify justify;		/* Justification to use for text within
 				 * window. */
     int relief;			/* 3-D effect: TK_RELIEF_RAISED, etc. */
     Tk_3DBorder selBorder;	/* Border and background for selected
 				 * characters. */
-#if TK_MAJOR_VERSION > 8
     Tcl_Obj *selBorderWidthObj;	/* Width of border around selection. */
-#else
-    int selBorderWidth;
-#endif
     XColor *selFgColorPtr;	/* Foreground color for selected text. */
     int state;			/* Normal or disabled. Entry is read-only when
 				 * disabled. */
@@ -201,8 +181,9 @@ typedef struct {
     XColor *placeholderColorPtr;/* Color value of placeholder foreground. */
     GC placeholderGC;		/* For drawing placeholder text. */
     int placeholderX;		/* Origin for layout. */
-    int placeholderLeftIndex;	/* Character index of left-most character
+    Tcl_Size placeholderLeftIndex;	/* Character index of left-most character
 				 * visible in window. */
+    char locale[8];	/* locale */
 } Entry;
 
 /*
@@ -232,7 +213,7 @@ typedef struct {
      * Spinbox specific fields for use with configuration settings above.
      */
 
-    int wrap;			/* whether to wrap around when spinning */
+    bool wrap;			/* whether to wrap around when spinning */
 
     int selElement;		/* currently selected control */
     int curElement;		/* currently mouseover control */
@@ -257,8 +238,8 @@ typedef struct {
 
     Tcl_Obj *valueObj;		/* Values List. */
     Tcl_Obj *listObj;		/* Pointer to the list object being used */
-    int eIndex;			/* Holds the current index into elements */
-    int nElements;		/* Holds the current count of elements */
+    Tcl_Size eIndex;			/* Holds the current index into elements */
+    Tcl_Size nElements;		/* Holds the current count of elements */
 } Spinbox;
 
 /*
@@ -315,6 +296,8 @@ enum state {
 enum selelement {
     SEL_BUTTONDOWN, SEL_BUTTONUP, SEL_NONE, SEL_NULL, SEL_ENTRY
 };
+
+MODULE_SCOPE const Tk_ObjCustomOption TkLocaleOption;
 
 /*
  * Declaration of functions used in the implementation of the native side of

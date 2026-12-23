@@ -199,11 +199,11 @@ static void NotebookStyleOptions(
 static Tab *CreateTab(Tcl_Interp *interp, Notebook *nb, Tk_Window window)
 {
     Tk_OptionTable optionTable = nb->notebook.paneOptionTable;
-    Tab *record = (Tab *)ckalloc(sizeof(Tab));
+    Tab *record = (Tab *)Tcl_Alloc(sizeof(Tab));
     memset(record, 0, sizeof(Tab));
 
     if (Tk_InitOptions(interp, record, optionTable, window) != TCL_OK) {
-	ckfree(record);
+	Tcl_Free(record);
 	return NULL;
     }
 
@@ -214,7 +214,7 @@ static void DestroyTab(Notebook *nb, Tab *tab)
 {
     void *record = tab;
     Tk_FreeConfigOptions(record, nb->notebook.paneOptionTable, nb->core.tkwin);
-    ckfree(record);
+    Tcl_Free(record);
 }
 
 static int ConfigureTab(
@@ -422,10 +422,8 @@ static int NotebookSize(void *clientData, int *widthPtr, int *heightPtr)
     for (i = 0; i < Ttk_NumberContent(nb->notebook.mgr); ++i) {
 	Tk_Window window = Ttk_ContentWindow(nb->notebook.mgr, i);
 	Tab *tab = (Tab *)Ttk_ContentData(nb->notebook.mgr, i);
-	int width
-	    = Tk_ReqWidth(window) + Ttk_PaddingWidth(tab->padding);
-	int height
-	    = Tk_ReqHeight(window) + Ttk_PaddingHeight(tab->padding);
+	int width = Tk_ReqWidth(window) + Ttk_PaddingWidth(tab->padding);
+	int height = Tk_ReqHeight(window) + Ttk_PaddingHeight(tab->padding);
 
 	clientWidth = MAX(clientWidth, width);
 	clientHeight = MAX(clientHeight, height);
@@ -485,13 +483,13 @@ static int NotebookSize(void *clientData, int *widthPtr, int *heightPtr)
 static void SqueezeTabs(
     Notebook *nb, int needed, int available)
 {
-    int nTabs = Ttk_NumberContent(nb->notebook.mgr);
+    Tcl_Size nTabs = Ttk_NumberContent(nb->notebook.mgr);
 
     if (nTabs > 0) {
 	int difference = available - needed;
-	double delta = (double)difference / needed;
+	double delta = (double)difference / (double)needed;
 	double slack = 0;
-	int i;
+	Tcl_Size i;
 
 	for (i = 0; i < nTabs; ++i) {
 	    Tab *tab = (Tab *)Ttk_ContentData(nb->notebook.mgr,i);
@@ -509,8 +507,8 @@ static void PlaceTabs(
     Notebook *nb, Ttk_Box tabrowBox, Ttk_PositionSpec tabPlacement)
 {
     Ttk_Layout tabLayout = nb->notebook.tabLayout;
-    int nTabs = Ttk_NumberContent(nb->notebook.mgr);
-    int i;
+    Tcl_Size nTabs = Ttk_NumberContent(nb->notebook.mgr);
+    Tcl_Size i;
 
     for (i = 0; i < nTabs; ++i) {
 	Tab *tab = (Tab *)Ttk_ContentData(nb->notebook.mgr, i);
@@ -669,7 +667,7 @@ static void SelectTab(Notebook *nb, Tcl_Size index)
  *	in the normal state (e.g., not hidden or disabled),
  *	or -1 if all tabs are disabled or hidden.
  */
-static int NextTab(Notebook *nb, int index)
+static Tcl_Size NextTab(Notebook *nb, Tcl_Size index)
 {
     Tcl_Size nTabs = Ttk_NumberContent(nb->notebook.mgr);
     Tcl_Size nextIndex;
@@ -1017,8 +1015,8 @@ static int NotebookInsertCommand(
 	return TCL_ERROR;
     }
 
-    if (destIndex  >= nContent) {
-	destIndex  = nContent - 1;
+    if (destIndex >= nContent) {
+	destIndex = nContent - 1;
     }
     Ttk_ReorderContent(nb->notebook.mgr, srcIndex, destIndex);
 
@@ -1379,7 +1377,7 @@ static Ttk_Layout NotebookGetLayout(
  * +++ Display routines.
  */
 
-static void DisplayTab(Notebook *nb, int index, Drawable d)
+static void DisplayTab(Notebook *nb, Tcl_Size index, Drawable d)
 {
     Ttk_Layout tabLayout = nb->notebook.tabLayout;
     Tab *tab = (Tab *)Ttk_ContentData(nb->notebook.mgr, index);

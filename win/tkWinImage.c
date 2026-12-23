@@ -21,8 +21,8 @@ static int		PutPixel(XImage *image, int x, int y,
  *
  * DestroyImage --
  *
- *	This is a trivial wrapper around ckfree to make it possible to pass
- *	ckfree as a pointer.
+ *	This is a trivial wrapper around Tcl_Free to make it possible to pass
+ *	Tcl_Free as a pointer.
  *
  * Results:
  *	None.
@@ -39,9 +39,9 @@ DestroyImage(
 {
     if (imagePtr) {
 	if (imagePtr->data) {
-	    ckfree(imagePtr->data);
+	    Tcl_Free(imagePtr->data);
 	}
-	ckfree(imagePtr);
+	Tcl_Free(imagePtr);
     }
     return 0;
 }
@@ -170,7 +170,7 @@ PutPixel(
 	 * Pixel is bit in MSBFirst order.
 	 */
 
-	int mask = (0x80 >> (x%8));
+	unsigned char mask = (0x80 >> (x%8));
 
 	if (pixel) {
 	    (*destPtr) |= mask;
@@ -212,7 +212,7 @@ XCreateImage(
     int bitmap_pad,
     int bytes_per_line)
 {
-    XImage* imagePtr = (XImage*)ckalloc(sizeof(XImage));
+    XImage* imagePtr = (XImage*)Tcl_Alloc(sizeof(XImage));
 
     imagePtr->width = width;
     imagePtr->height = height;
@@ -295,7 +295,7 @@ XGetImageZPixmap(
     HBITMAP hbmp, hbmpPrev;
     BITMAPINFO *bmInfo = NULL;
     HPALETTE hPal, hPalPrev1 = 0, hPalPrev2 = 0;
-    int size;
+    size_t size;
     unsigned int n;
     unsigned int depth;
     unsigned char *data;
@@ -351,13 +351,13 @@ XGetImageZPixmap(
     if (depth <= 8) {
 	size += sizeof(unsigned short) << depth;
     }
-    bmInfo = (BITMAPINFO *)ckalloc(size);
+    bmInfo = (BITMAPINFO *)Tcl_Alloc(size);
 
     bmInfo->bmiHeader.biSize		= sizeof(BITMAPINFOHEADER);
     bmInfo->bmiHeader.biWidth		= width;
     bmInfo->bmiHeader.biHeight		= -(int) height;
     bmInfo->bmiHeader.biPlanes		= 1;
-    bmInfo->bmiHeader.biBitCount	= depth;
+    bmInfo->bmiHeader.biBitCount	= (WORD)depth;
     bmInfo->bmiHeader.biCompression	= BI_RGB;
     bmInfo->bmiHeader.biSizeImage	= 0;
     bmInfo->bmiHeader.biXPelsPerMeter	= 0;
@@ -369,7 +369,7 @@ XGetImageZPixmap(
 	unsigned char *p, *pend;
 
 	GetDIBits(hdcMem, hbmp, 0, height, NULL, bmInfo, DIB_PAL_COLORS);
-	data = (unsigned char *)ckalloc(bmInfo->bmiHeader.biSizeImage);
+	data = (unsigned char *)Tcl_Alloc(bmInfo->bmiHeader.biSizeImage);
 	if (!data) {
 	    /* printf("Failed to allocate data area for XImage.\n"); */
 	    ret_image = NULL;
@@ -378,7 +378,7 @@ XGetImageZPixmap(
 	ret_image = XCreateImage(display, NULL, depth, ZPixmap, 0, (char *) data,
 		width, height, 32, (int) ((width + 31) >> 3) & ~1);
 	if (ret_image == NULL) {
-	    ckfree(data);
+	    Tcl_Free(data);
 	    goto cleanup;
 	}
 
@@ -388,8 +388,8 @@ XGetImageZPixmap(
 
 	if (GetDIBits(hdcMem, hbmp, 0, height, data, bmInfo,
 		DIB_PAL_COLORS) == 0) {
-	    ckfree(ret_image->data);
-	    ckfree(ret_image);
+	    Tcl_Free(ret_image->data);
+	    Tcl_Free(ret_image);
 	    ret_image = NULL;
 	    goto cleanup;
 	}
@@ -405,7 +405,7 @@ XGetImageZPixmap(
 	unsigned char *p;
 
 	GetDIBits(hdcMem, hbmp, 0, height, NULL, bmInfo, DIB_PAL_COLORS);
-	data = (unsigned char *)ckalloc(bmInfo->bmiHeader.biSizeImage);
+	data = (unsigned char *)Tcl_Alloc(bmInfo->bmiHeader.biSizeImage);
 	if (!data) {
 	    /* printf("Failed to allocate data area for XImage.\n"); */
 	    ret_image = NULL;
@@ -414,7 +414,7 @@ XGetImageZPixmap(
 	ret_image = XCreateImage(display, NULL, 8, ZPixmap, 0, (char *) data,
 		width, height, 8, (int) width);
 	if (ret_image == NULL) {
-	    ckfree(data);
+	    Tcl_Free(data);
 	    goto cleanup;
 	}
 
@@ -424,8 +424,8 @@ XGetImageZPixmap(
 
 	if (GetDIBits(hdcMem, hbmp, 0, height, data, bmInfo,
 		DIB_PAL_COLORS) == 0) {
-	    ckfree(ret_image->data);
-	    ckfree(ret_image);
+	    Tcl_Free(ret_image->data);
+	    Tcl_Free(ret_image);
 	    ret_image = NULL;
 	    goto cleanup;
 	}
@@ -436,7 +436,7 @@ XGetImageZPixmap(
 	}
     } else if (depth == 16) {
 	GetDIBits(hdcMem, hbmp, 0, height, NULL, bmInfo, DIB_RGB_COLORS);
-	data = (unsigned char *)ckalloc(bmInfo->bmiHeader.biSizeImage);
+	data = (unsigned char *)Tcl_Alloc(bmInfo->bmiHeader.biSizeImage);
 	if (!data) {
 	    /* printf("Failed to allocate data area for XImage.\n"); */
 	    ret_image = NULL;
@@ -445,7 +445,7 @@ XGetImageZPixmap(
 	ret_image = XCreateImage(display, NULL, 16, ZPixmap, 0, (char *) data,
 		width, height, 16, 0 /* will be calc'ed from bitmap_pad */);
 	if (ret_image == NULL) {
-	    ckfree(data);
+	    Tcl_Free(data);
 	    goto cleanup;
 	}
 
@@ -455,14 +455,14 @@ XGetImageZPixmap(
 
 	if (GetDIBits(hdcMem, hbmp, 0, height, ret_image->data, bmInfo,
 		DIB_RGB_COLORS) == 0) {
-	    ckfree(ret_image->data);
-	    ckfree(ret_image);
+	    Tcl_Free(ret_image->data);
+	    Tcl_Free(ret_image);
 	    ret_image = NULL;
 	    goto cleanup;
 	}
     } else {
 	GetDIBits(hdcMem, hbmp, 0, height, NULL, bmInfo, DIB_RGB_COLORS);
-	data = (unsigned char *)ckalloc(width * height * 4);
+	data = (unsigned char *)Tcl_Alloc(width * height * 4);
 	if (!data) {
 	    /* printf("Failed to allocate data area for XImage.\n"); */
 	    ret_image = NULL;
@@ -471,7 +471,7 @@ XGetImageZPixmap(
 	ret_image = XCreateImage(display, NULL, 32, ZPixmap, 0, (char *) data,
 		width, height, 0, (int) width * 4);
 	if (ret_image == NULL) {
-	    ckfree(data);
+	    Tcl_Free(data);
 	    goto cleanup;
 	}
 
@@ -485,10 +485,10 @@ XGetImageZPixmap(
 	    unsigned int byte_width, h, w;
 
 	    byte_width = ((width * 3 + 3) & ~(unsigned)3);
-	    smallBitBase = (unsigned char *)ckalloc(byte_width * height);
+	    smallBitBase = (unsigned char *)Tcl_Alloc(byte_width * height);
 	    if (!smallBitBase) {
-		ckfree(ret_image->data);
-		ckfree(ret_image);
+		Tcl_Free(ret_image->data);
+		Tcl_Free(ret_image);
 		ret_image = NULL;
 		goto cleanup;
 	    }
@@ -500,9 +500,9 @@ XGetImageZPixmap(
 
 	    if (GetDIBits(hdcMem, hbmp, 0, height, smallBitData, bmInfo,
 		    DIB_RGB_COLORS) == 0) {
-		ckfree(ret_image->data);
-		ckfree(ret_image);
-		ckfree(smallBitBase);
+		Tcl_Free(ret_image->data);
+		Tcl_Free(ret_image);
+		Tcl_Free(smallBitBase);
 		ret_image = NULL;
 		goto cleanup;
 	    }
@@ -527,7 +527,7 @@ XGetImageZPixmap(
 	     * Free the Device contexts, and the Bitmap.
 	     */
 
-	    ckfree(smallBitBase);
+	    Tcl_Free(smallBitBase);
 	} else {
 	    /*
 	     * Get the BITMAP info directly into the Image.
@@ -535,8 +535,8 @@ XGetImageZPixmap(
 
 	    if (GetDIBits(hdcMem, hbmp, 0, height, ret_image->data, bmInfo,
 		    DIB_RGB_COLORS) == 0) {
-		ckfree(ret_image->data);
-		ckfree(ret_image);
+		Tcl_Free(ret_image->data);
+		Tcl_Free(ret_image);
 		ret_image = NULL;
 		goto cleanup;
 	    }
@@ -545,7 +545,7 @@ XGetImageZPixmap(
 
   cleanup:
     if (bmInfo) {
-	ckfree(bmInfo);
+	Tcl_Free(bmInfo);
     }
     if (hPal) {
 	SelectPalette(hdcMem, hPalPrev1, FALSE);
@@ -615,7 +615,7 @@ XGetImage(
 	imagePtr = XCreateImage(display, NULL, 32, format, 0, NULL,
 		width, height, 32, 0);
 	size = imagePtr->bytes_per_line * imagePtr->height;
-	imagePtr->data = (char *)ckalloc(size);
+	imagePtr->data = (char *)Tcl_Alloc(size);
 	memset(imagePtr->data, 0, size);
 
 	for (yy = 0; yy < height; yy++) {
@@ -662,7 +662,7 @@ XGetImage(
 
 	imagePtr = XCreateImage(display, NULL, 1, XYBitmap, 0, NULL,
 		width, height, 32, 0);
-	imagePtr->data = (char *)ckalloc(imagePtr->bytes_per_line * imagePtr->height);
+	imagePtr->data = (char *)Tcl_Alloc(imagePtr->bytes_per_line * imagePtr->height);
 
 	dc = GetDC(NULL);
 
@@ -687,6 +687,212 @@ XGetImage(
     }
 
     return imagePtr;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * RGBA compositing support (TkpPutRGBAImage) --
+ *
+ *	TkpPutRGBAImage composites an RGBA image onto a drawable with GDI
+ *	AlphaBlend.  It is called once per 9-slice tile, so creating and
+ *	destroying a DIB section and memory DC on each call dominated the cost.
+ *	A small per-thread source DIB + memory DC is therefore cached and
+ *	reused, grown on demand up to TK_RGBA_DIB_CACHE_MAX per side; larger
+ *	one-off draws bypass the cache and allocate transiently.
+ *
+ *----------------------------------------------------------------------
+ */
+
+#define TK_RGBA_DIB_CACHE_MAX 256	/* Cache DIBs up to this size per side. */
+
+typedef struct {
+    HDC		memDC;		/* Cached memory DC, or NULL. */
+    HBITMAP	dib;		/* DIB section selected into memDC, or NULL. */
+    HBITMAP	oldBmp;		/* memDC's original bitmap, restored on free. */
+    void	*bits;		/* Pixel pointer of dib. */
+    int		w, h;		/* Size dib was allocated at. */
+} RGBACache;
+
+static Tcl_ThreadDataKey rgbaCacheKey;
+
+/* RGBACacheExitHandler -- free this thread's cached DIB and memory DC. */
+static void
+RGBACacheExitHandler(
+    TCL_UNUSED(void *))
+{
+    RGBACache *cache = (RGBACache *)
+	    Tcl_GetThreadData(&rgbaCacheKey, sizeof(RGBACache));
+
+    if (cache->memDC != NULL) {
+	if (cache->oldBmp != NULL) {
+	    SelectObject(cache->memDC, cache->oldBmp);
+	}
+	DeleteDC(cache->memDC);
+    }
+    if (cache->dib != NULL) {
+	DeleteObject(cache->dib);
+    }
+    memset(cache, 0, sizeof(*cache));
+}
+
+/* CreateRGBADib -- a top-down 32-bit BGRA DIB section; returns it and bits. */
+static HBITMAP
+CreateRGBADib(
+    HDC refDC,
+    int w, int h,
+    void **bitsPtr)
+{
+    BITMAPINFO bmi;
+
+    memset(&bmi, 0, sizeof(bmi));
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = w;
+    bmi.bmiHeader.biHeight = -h;		/* negative = top-down */
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    return CreateDIBSection(refDC, &bmi, DIB_RGB_COLORS, bitsPtr, NULL, 0);
+}
+
+/* GetRGBACache -- this thread's cached DIB + memory DC, grown to >= w x h. */
+static RGBACache *
+GetRGBACache(
+    HDC refDC,
+    int w, int h)
+{
+    RGBACache *cache = (RGBACache *)
+	    Tcl_GetThreadData(&rgbaCacheKey, sizeof(RGBACache));
+
+    if (cache->memDC == NULL) {
+	cache->memDC = CreateCompatibleDC(refDC);
+	if (cache->memDC == NULL) {
+	    return NULL;
+	}
+	Tcl_CreateThreadExitHandler(RGBACacheExitHandler, NULL);
+    }
+    if (cache->dib != NULL && (cache->w < w || cache->h < h)) {
+	SelectObject(cache->memDC, cache->oldBmp);
+	DeleteObject(cache->dib);
+	cache->dib = NULL;
+    }
+    if (cache->dib == NULL) {
+	int newW = (w > cache->w) ? w : cache->w;
+	int newH = (h > cache->h) ? h : cache->h;
+
+	cache->dib = CreateRGBADib(refDC, newW, newH, &cache->bits);
+	if (cache->dib == NULL) {
+	    return NULL;
+	}
+	cache->oldBmp = (HBITMAP) SelectObject(cache->memDC, cache->dib);
+	cache->w = newW;
+	cache->h = newH;
+    }
+    return cache;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkpPutRGBAImage --
+ *
+ *	Composite an RGBA image (4 bytes/pixel, NOT premultiplied) onto a
+ *	drawable using GDI AlphaBlend (Porter-Duff
+ *	source-over).  Enabled by TK_CAN_RENDER_RGBA in tkWinPort.h; called by
+ *	TkImgPhotoDisplay in place of the software BlendComplexAlpha path, which
+ *	reads the destination back with XGetImage and blends per pixel on the
+ *	CPU.  Works for both window and pixmap drawables.
+ *
+ * Results:
+ *	Success, or BadDrawable if a device context or DIB could not be
+ *	obtained.
+ *
+ * Side effects:
+ *	Draws onto the drawable.
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkpPutRGBAImage(
+    Display *display,
+    Drawable drawable,
+    GC gc,
+    XImage *image,		/* Source image; RGBA, not premultiplied. */
+    int src_x, int src_y,	/* Top-left of the sub-rect within image. */
+    int dest_x, int dest_y,	/* Top-left within drawable. */
+    unsigned int width, unsigned int height)
+{
+    TkWinDCState state;
+    HDC dstDC;
+    BLENDFUNCTION bf = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+				/* AC_SRC_ALPHA wants the premultiplied BGRA
+				 * that TkPremultiplyRGBA produces, matching
+				 * the 32-bit DIB pixel layout. */
+    int w = (int) width, h = (int) height;
+    (void) gc;
+
+    if (w <= 0 || h <= 0) {
+	return Success;
+    }
+
+    dstDC = TkWinGetDrawableDC(display, drawable, &state);
+    if (dstDC == NULL) {
+	return BadDrawable;
+    }
+
+    if (w <= TK_RGBA_DIB_CACHE_MAX && h <= TK_RGBA_DIB_CACHE_MAX) {
+	/*
+	 * Common case: composite through the per-thread cached DIB + memory
+	 * DC, so repeated small draws (e.g. 9-slice tiles) don't churn GDI
+	 * objects.  The DIB may be wider than w, so premultiply with its
+	 * stride and AlphaBlend just the (0,0,w,h) sub-rect.
+	 */
+
+	RGBACache *cache = GetRGBACache(dstDC, w, h);
+
+	if (cache != NULL) {
+	    TkPremultiplyRGBA(image, src_x, src_y, w, h,
+		    (unsigned char *) cache->bits, cache->w * 4);
+	    if (!AlphaBlend(dstDC, dest_x, dest_y, w, h,
+		    cache->memDC, 0, 0, w, h, bf)) {
+		BitBlt(dstDC, dest_x, dest_y, w, h, cache->memDC, 0, 0, SRCCOPY);
+	    }
+	    TkWinReleaseDrawableDC(drawable, dstDC, &state);
+	    return Success;
+	}
+
+	/* Cache setup failed; fall through to a one-off allocation. */
+    }
+
+    /*
+     * Oversized draw (or cache allocation failed): one-off DIB + memory DC.
+     */
+
+    {
+	HDC memDC;
+	HBITMAP dib, oldBmp;
+	void *bits = NULL;
+
+	dib = CreateRGBADib(dstDC, w, h, &bits);
+	if (dib == NULL) {
+	    TkWinReleaseDrawableDC(drawable, dstDC, &state);
+	    return BadDrawable;
+	}
+	TkPremultiplyRGBA(image, src_x, src_y, w, h, (unsigned char *) bits, w * 4);
+
+	memDC = CreateCompatibleDC(dstDC);
+	oldBmp = (HBITMAP) SelectObject(memDC, dib);
+	if (!AlphaBlend(dstDC, dest_x, dest_y, w, h, memDC, 0, 0, w, h, bf)) {
+	    BitBlt(dstDC, dest_x, dest_y, w, h, memDC, 0, 0, SRCCOPY);
+	}
+	SelectObject(memDC, oldBmp);
+	DeleteDC(memDC);
+	DeleteObject(dib);
+    }
+
+    TkWinReleaseDrawableDC(drawable, dstDC, &state);
+    return Success;
 }
 
 /*

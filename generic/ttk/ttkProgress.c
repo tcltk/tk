@@ -214,6 +214,7 @@ static void ProgressbarInitialize(
 
     pb->progress.variableTrace = 0;
     pb->progress.timer = 0;
+    pb->progress.justifyObj = NULL;
 }
 
 static void ProgressbarCleanup(void *recordPtr)
@@ -238,7 +239,7 @@ static int ProgressbarConfigure(Tcl_Interp *interp, void *recordPtr, int mask)
     Tcl_Obj *varName = pb->progress.variableObj;
     Ttk_TraceHandle *vt = 0;
 
-    if (varName != NULL && *Tcl_GetString(varName) != '\0') {
+    if (!TkObjIsEmpty(varName)) {
 	vt = Ttk_TraceVariable(interp, varName, VariableChanged, recordPtr);
 	if (!vt) return TCL_ERROR;
     }

@@ -145,8 +145,7 @@ typedef struct ParseInfo {
  * Prototypes for procedures used only locally in this file:
  */
 
-static int		ImgBmapCmd(void *clientData, Tcl_Interp *interp,
-			    int objc, Tcl_Obj *const objv[]);
+static Tcl_ObjCmdProc2 ImgBmapCmd;
 static void		ImgBmapCmdDeletedProc(void *clientData);
 static void		ImgBmapConfigureInstance(BitmapInstance *instancePtr);
 static int		ImgBmapConfigureModel(BitmapModel *modelPtr,
@@ -183,11 +182,11 @@ ImgBmapCreate(
     void **clientDataPtr)	/* Store manager's token for image here; it
 				 * will be returned in later callbacks. */
 {
-    BitmapModel *modelPtr = (BitmapModel *)ckalloc(sizeof(BitmapModel));
+    BitmapModel *modelPtr = (BitmapModel *)Tcl_Alloc(sizeof(BitmapModel));
 
     modelPtr->tkModel = model;
     modelPtr->interp = interp;
-    modelPtr->imageCmd = Tcl_CreateObjCommand(interp, name, ImgBmapCmd,
+    modelPtr->imageCmd = Tcl_CreateObjCommand2(interp, name, ImgBmapCmd,
 	    modelPtr, ImgBmapCmdDeletedProc);
     modelPtr->width = modelPtr->height = 0;
     modelPtr->data = NULL;
@@ -250,7 +249,7 @@ ImgBmapConfigureModel(
      */
 
     if (modelPtr->data != NULL) {
-	ckfree(modelPtr->data);
+	Tcl_Free(modelPtr->data);
 	modelPtr->data = NULL;
     }
     if ((modelPtr->fileString != NULL) || (modelPtr->dataString != NULL)) {
@@ -262,7 +261,7 @@ ImgBmapConfigureModel(
 	}
     }
     if (modelPtr->maskData != NULL) {
-	ckfree(modelPtr->maskData);
+	Tcl_Free(modelPtr->maskData);
 	modelPtr->maskData = NULL;
     }
     if ((modelPtr->maskFileString != NULL)
@@ -282,7 +281,7 @@ ImgBmapConfigureModel(
 	}
 	if ((maskWidth != modelPtr->width)
 		|| (maskHeight != modelPtr->height)) {
-	    ckfree(modelPtr->maskData);
+	    Tcl_Free(modelPtr->maskData);
 	    modelPtr->maskData = NULL;
 	    Tcl_SetObjResult(modelPtr->interp, Tcl_NewStringObj(
 		    "bitmap and mask have different sizes", TCL_INDEX_NONE));
@@ -538,7 +537,7 @@ TkGetBitmapData(
     height = 0;
     hotX = -1;
     hotY = -1;
-    while (1) {
+    while (true) {
 	if (NextBitmapWord(&pi) != TCL_OK) {
 	    goto error;
 	}
@@ -579,7 +578,7 @@ TkGetBitmapData(
 		goto error;
 	    }
 	} else if ((pi.word[0] == 'c') && (strcmp(pi.word, "char") == 0)) {
-	    while (1) {
+	    while (true) {
 		if (NextBitmapWord(&pi) != TCL_OK) {
 		    goto error;
 		}
@@ -609,7 +608,7 @@ TkGetBitmapData(
 	goto error;
     }
     numBytes = ((width+7)/8) * height;
-    data = (char *)ckalloc(numBytes);
+    data = (char *)Tcl_Alloc(numBytes);
     for (p = data; numBytes > 0; p++, numBytes--) {
 	if (NextBitmapWord(&pi) != TCL_OK) {
 	    goto error;
@@ -642,7 +641,7 @@ TkGetBitmapData(
 
   errorCleanup:
     if (data != NULL) {
-	ckfree(data);
+	Tcl_Free(data);
     }
     if (pi.chan != NULL) {
 	Tcl_Close(NULL, pi.chan);
@@ -705,7 +704,7 @@ NextBitmapWord(
 	}
 	for ( ; !isspace(UCHAR(c)) && (c != ',') && (c != EOF);
 		c = GetByte(parseInfoPtr->chan)) {
-	    *dst = c;
+	    *dst = (char)c;
 	    dst++;
 	    parseInfoPtr->wordLength++;
 	    if (parseInfoPtr->wordLength > MAX_WORD_LENGTH) {
@@ -742,7 +741,7 @@ static int
 ImgBmapCmd(
     void *clientData,	/* Information about the image model. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     static const char *const bmapOptions[] = {"cget", "configure", NULL};
@@ -829,7 +828,7 @@ ImgBmapGet(
      * the image.
      */
 
-    instancePtr = (BitmapInstance *)ckalloc(sizeof(BitmapInstance));
+    instancePtr = (BitmapInstance *)Tcl_Alloc(sizeof(BitmapInstance));
     instancePtr->refCount = 1;
     instancePtr->modelPtr = modelPtr;
     instancePtr->tkwin = tkwin;
@@ -884,7 +883,7 @@ ImgBmapDisplay(
 				 * to imageX and imageY. */
 {
     BitmapInstance *instancePtr = (BitmapInstance *)clientData;
-    int masking;
+    bool masking;
 
     /*
      * If there's no graphics context, it means that an error occurred while
@@ -973,7 +972,7 @@ ImgBmapFree(
 	}
 	prevPtr->nextPtr = instancePtr->nextPtr;
     }
-    ckfree(instancePtr);
+    Tcl_Free(instancePtr);
 }
 
 /*
@@ -1008,13 +1007,13 @@ ImgBmapDelete(
 	Tcl_DeleteCommandFromToken(modelPtr->interp, modelPtr->imageCmd);
     }
     if (modelPtr->data != NULL) {
-	ckfree(modelPtr->data);
+	Tcl_Free(modelPtr->data);
     }
     if (modelPtr->maskData != NULL) {
-	ckfree(modelPtr->maskData);
+	Tcl_Free(modelPtr->maskData);
     }
     Tk_FreeOptions(configSpecs, modelPtr, NULL, 0);
-    ckfree(modelPtr);
+    Tcl_Free(modelPtr);
 }
 
 /*

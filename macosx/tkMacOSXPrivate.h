@@ -250,8 +250,8 @@ MODULE_SCOPE bool	TkMacOSXSetupDrawingContext(Drawable d, GC gc,
 			    TkMacOSXDrawingContext *dcPtr);
 MODULE_SCOPE void	TkMacOSXRestoreDrawingContext(
 			    TkMacOSXDrawingContext *dcPtr);
-MODULE_SCOPE void	TkMacOSXSetColorInContext(GC gc, unsigned long pixel,
-			    CGContextRef context);
+MODULE_SCOPE void	TkMacOSXSetColorInContext(unsigned long pixel,
+			    CGContextRef context, bool useDarkAppearance);
 MODULE_SCOPE void       TkMacOSXRedrawViewIdleTask(void *clientData);
 MODULE_SCOPE void       TkMacOSXUpdateViewIdleTask(void *clientData);
 #define TkMacOSXGetTkWindow(window) ((TkWindow *)Tk_MacOSXGetTkWindow(window))
@@ -265,16 +265,16 @@ MODULE_SCOPE NSImage*	TkMacOSXGetNSImageFromTkImage(Display *display,
 			    Tk_Image image, int width, int height);
 MODULE_SCOPE NSImage*	TkMacOSXGetNSImageFromBitmap(Display *display,
 			    Pixmap bitmap, GC gc, int width, int height);
-MODULE_SCOPE NSColor*	TkMacOSXGetNSColor(GC gc, unsigned long pixel);
+MODULE_SCOPE NSColor*	TkMacOSXGetNSColor(unsigned long pixel);
 MODULE_SCOPE NSFont*	TkMacOSXNSFontForFont(Tk_Font tkfont);
 MODULE_SCOPE NSDictionary* TkMacOSXNSFontAttributesForFont(Tk_Font tkfont);
 MODULE_SCOPE NSModalSession TkMacOSXGetModalSession(void);
 MODULE_SCOPE void	TkMacOSXSelDeadWindow(TkWindow *winPtr);
 MODULE_SCOPE void	TkMacOSXApplyWindowAttributes(TkWindow *winPtr,
 			    NSWindow *macWindow);
-MODULE_SCOPE Tcl_ObjCmdProc TkMacOSXStandardAboutPanelObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc TkMacOSXIconBitmapObjCmd;
-MODULE_SCOPE Tcl_ObjCmdProc TkMacOSXNSImageObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 TkMacOSXStandardAboutPanelObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 TkMacOSXIconBitmapObjCmd;
+MODULE_SCOPE Tcl_ObjCmdProc2 TkMacOSXNSImageObjCmd;
 MODULE_SCOPE void       TkMacOSXDrawSolidBorder(Tk_Window tkwin, GC gc,
 			    int inset, int thickness);
 MODULE_SCOPE int	TkMacOSXServices_Init(Tcl_Interp *interp);
@@ -284,6 +284,13 @@ MODULE_SCOPE bool       TkMacOSXInDarkMode(Tk_Window tkwin);
 MODULE_SCOPE NSColor*   controlAccentColor(void);
 MODULE_SCOPE void       Ttk_MacOSXInit(void);
 MODULE_SCOPE unsigned long TkMacOSXClearPixel(void);
+MODULE_SCOPE bool	TkSetMacColor2(unsigned long pixel, CGColorRef *color,
+			    bool useDarkAppearance);
+MODULE_SCOPE CGColorRef	TkMacOSXGetCGColorFromNSColorUsingAppearance(
+			    NSColor *color, bool useDarkAppearance);
+MODULE_SCOPE NSColor*	TkMacOSXGetNSColorFromNSColorUsingColorSpaceAndAppearance(
+			    NSColor *color, NSColorSpace *colorSpace,
+			    bool useDarkAppearance);
 MODULE_SCOPE int MacSystrayInit(Tcl_Interp *);
 MODULE_SCOPE int MacPrint_Init(Tcl_Interp *);
 MODULE_SCOPE NSString*  TkMacOSXOSTypeToUTI(OSType ostype);
@@ -292,8 +299,12 @@ MODULE_SCOPE NSWindow*  TkMacOSXGetKeyWindowSuccessor(
 			     Tcl_Interp *interp, NSWindow *w);
 MODULE_SCOPE void TkMacOSXAssignNewKeyWindow(Tcl_Interp *interp,
 					     NSWindow *ignore);
+MODULE_SCOPE void TkMacOSXUpdatePointerAfterMap(TkWindow *winPtr);
+MODULE_SCOPE void TkMacOSXUpdatePointerBeforeUnmap(TkWindow *winPtr);
+MODULE_SCOPE void TkMacOSXUpdatePointerAfterDestroy (NSWindow *deadNSWindow);
 MODULE_SCOPE void TkMacOSXInstallWindowMenubar(TkWindow *winPtr);
 MODULE_SCOPE void TkMacOSXInstallMainMenubar(Tcl_Interp *interp);
+MODULE_SCOPE void TkMacOSXNotifyVisibility(TkWindow *winPtr, XEvent *eventPtr);
 MODULE_SCOPE int TkMacOSXAccessibility_Init(Tcl_Interp *interp);
 
 #pragma mark Private Objective-C Classes
@@ -330,6 +341,7 @@ VISIBILITY_HIDDEN
 @property int macOSVersion;
 @property Bool tkLiveResizeEnded;
 @property Bool tkWillExit;
+@property Tcl_Interp* eventInterp;
 
 /*
  * Persistent state variables used by processMouseEvent.
@@ -347,6 +359,10 @@ VISIBILITY_HIDDEN
 - (void)_resetAutoreleasePool;
 - (void)_lockAutoreleasePool;
 - (void)_unlockAutoreleasePool;
+@end
+@interface TKApplication(TKColor)
+- (void) performAsCurrentDrawingAppearance:(void (^)(void))block
+		       usingDarkAppearance:(BOOL)useDarkAppearance;
 @end
 @interface TKApplication(TKKeyboard)
 - (void) keyboardChanged: (NSNotification *) notification;
@@ -414,7 +430,8 @@ VISIBILITY_HIDDEN
     NSString *privateWorkingText;
 }
 @property CGContextRef tkLayerBitmapContext;
-@property Bool onScreen;
+@property Bool hasBeenExposed;
+@property int orderFrontCount;
 @end
 
 @interface TKContentView(TKKeyEvent)
@@ -427,6 +444,12 @@ VISIBILITY_HIDDEN
 - (void) tkToolbarButton: (id) sender;
 - (void) resetTkLayerBitmapContext;
 @end
+
+@interface TkAccessibilityElement : NSAccessibilityElement
+@property (nonatomic, strong)  TKContentView  *parentView;
+@property Tk_Window tk_win;
+@end
+
 
 @interface NSWindow(TKWm)
 - (NSPoint) tkConvertPointToScreen:(NSPoint)point;
@@ -442,6 +465,7 @@ VISIBILITY_HIDDEN
 
 @interface TKWindow(TKWm)
 - (void)    tkLayoutChanged;
+- (void)    tkOrderFront;
 @end
 
 @interface TKDrawerWindow : NSWindow
@@ -459,6 +483,7 @@ VISIBILITY_HIDDEN
 
 @interface TKPanel(TKWm)
 - (void)    tkLayoutChanged;
+- (void)    tkOrderFront;
 @end
 #pragma mark NSMenu & NSMenuItem Utilities
 
@@ -470,7 +495,6 @@ VISIBILITY_HIDDEN
 - (NSMenuItem *)itemInSupermenu;
 @end
 
-#if MAC_OS_X_VERSION_MAX_ALLOWED >= 101400
 // Need undocumented appearance: argument
 @interface NSMenu(TKMenu)
 - (BOOL)popUpMenuPositioningItem:(NSMenuItem *)item
@@ -478,7 +502,6 @@ VISIBILITY_HIDDEN
 			  inView:(NSView *)view
 		      appearance:(NSAppearance *)appearance;
 @end
-#endif
 
 @interface NSMenuItem(TKUtils)
 + (id)itemWithSubmenu:(NSMenu *)submenu;

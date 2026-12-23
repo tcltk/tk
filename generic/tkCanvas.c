@@ -23,6 +23,13 @@
 #ifdef _WIN32
 #include "tkWinInt.h"
 #endif
+#ifdef TK_USE_WAYLAND
+#include "tkWaylandInt.h"
+#endif
+
+#ifndef AA_PAD
+#define AA_PAD 0
+#endif
 
 /*
  * See tkCanvas.h for key data structures used to implement canvases.
@@ -56,10 +63,10 @@ typedef struct TagSearch {
     int type;			/* Search type (see #defs below) */
     Tcl_Size id;			/* Item id for searches by id */
     const char *string;		/* Tag expression string */
-    int stringIndex;		/* Current position in string scan */
-    int stringLength;		/* Length of tag expression string */
+    Tcl_Size stringIndex;		/* Current position in string scan */
+    Tcl_Size stringLength;		/* Length of tag expression string */
     char *rewritebuffer;	/* Tag string (after removing escapes) */
-    unsigned int rewritebufferAllocated;
+    size_t rewritebufferAllocated;
 				/* Available space for rewrites. */
     TagSearchExpr *expr;	/* Compiled tag expression. */
 } TagSearch;
@@ -121,17 +128,17 @@ static const Tk_ConfigSpec configSpecs[] = {
     {TK_CONFIG_BORDER, "-insertbackground", "insertBackground", "Foreground",
 	DEF_CANVAS_INSERT_BG, offsetof(TkCanvas, textInfo.insertBorder), 0, NULL},
     {TK_CONFIG_PIXELS, "-insertborderwidth", "insertBorderWidth", "BorderWidth",
-	DEF_CANVAS_INSERT_BD_COLOR, offsetof(TkCanvas, textInfo.reserved1),
+	DEF_CANVAS_INSERT_BD_COLOR, offsetof(TkCanvas, textInfo.insertBorderWidthObj),
 	TK_CONFIG_OBJS|TK_CONFIG_COLOR_ONLY, NULL},
     {TK_CONFIG_PIXELS, "-insertborderwidth", "insertBorderWidth", "BorderWidth",
-	DEF_CANVAS_INSERT_BD_MONO, offsetof(TkCanvas, textInfo.reserved1),
+	DEF_CANVAS_INSERT_BD_MONO, offsetof(TkCanvas, textInfo.insertBorderWidthObj),
 	TK_CONFIG_OBJS|TK_CONFIG_MONO_ONLY, NULL},
     {TK_CONFIG_INT, "-insertofftime", "insertOffTime", "OffTime",
 	DEF_CANVAS_INSERT_OFF_TIME, offsetof(TkCanvas, insertOffTime), 0, NULL},
     {TK_CONFIG_INT, "-insertontime", "insertOnTime", "OnTime",
 	DEF_CANVAS_INSERT_ON_TIME, offsetof(TkCanvas, insertOnTime), 0, NULL},
     {TK_CONFIG_PIXELS, "-insertwidth", "insertWidth", "InsertWidth",
-	DEF_CANVAS_INSERT_WIDTH, offsetof(TkCanvas, textInfo.reserved2), TK_CONFIG_OBJS, NULL},
+	DEF_CANVAS_INSERT_WIDTH, offsetof(TkCanvas, textInfo.insertWidthObj), TK_CONFIG_OBJS, NULL},
     {TK_CONFIG_CUSTOM, "-offset", "offset", "Offset", "0,0",
 	offsetof(TkCanvas, tsoffset),TK_CONFIG_DONT_SET_DEFAULT,
 	&offsetOption},
@@ -147,10 +154,10 @@ static const Tk_ConfigSpec configSpecs[] = {
 	DEF_CANVAS_SELECT_MONO, offsetof(TkCanvas, textInfo.selBorder),
 	TK_CONFIG_MONO_ONLY, NULL},
     {TK_CONFIG_PIXELS, "-selectborderwidth", "selectBorderWidth", "BorderWidth",
-	DEF_CANVAS_SELECT_BD_COLOR, offsetof(TkCanvas, textInfo.reserved3),
+	DEF_CANVAS_SELECT_BD_COLOR, offsetof(TkCanvas, textInfo.selBorderWidthObj),
 	TK_CONFIG_OBJS|TK_CONFIG_COLOR_ONLY, NULL},
     {TK_CONFIG_PIXELS, "-selectborderwidth", "selectBorderWidth", "BorderWidth",
-	DEF_CANVAS_SELECT_BD_MONO, offsetof(TkCanvas, textInfo.reserved3),
+	DEF_CANVAS_SELECT_BD_MONO, offsetof(TkCanvas, textInfo.selBorderWidthObj),
 	TK_CONFIG_OBJS|TK_CONFIG_MONO_ONLY, NULL},
     {TK_CONFIG_COLOR, "-selectforeground", "selectForeground", "Background",
 	DEF_CANVAS_SELECT_FG_COLOR, offsetof(TkCanvas, textInfo.selFgColorPtr),
@@ -237,7 +244,7 @@ static void		CanvasSetOrigin(TkCanvas *canvasPtr,
 			    int xOrigin, int yOrigin);
 static void		CanvasUpdateScrollbars(TkCanvas *canvasPtr);
 static int		CanvasWidgetCmd(void *clientData,
-			    Tcl_Interp *interp, int objc,
+			    Tcl_Interp *interp, Tcl_Size objc,
 			    Tcl_Obj *const *objv);
 static void		CanvasWorldChanged(void *instanceData);
 static int		ConfigureCanvas(Tcl_Interp *interp,
@@ -400,7 +407,7 @@ static inline void
 ItemCursor(
     TkCanvas *canvasPtr,
     Tk_Item *itemPtr,
-    int index)
+    Tcl_Size index)
 {
     itemPtr->typePtr->icursorProc((Tk_Canvas) canvasPtr, itemPtr, index);
 }
@@ -409,8 +416,8 @@ static inline void
 ItemDelChars(
     TkCanvas *canvasPtr,
     Tk_Item *itemPtr,
-    int first,
-    int last)
+    Tcl_Size first,
+    Tcl_Size last)
 {
     itemPtr->typePtr->dCharsProc((Tk_Canvas) canvasPtr, itemPtr, first, last);
 }
@@ -456,7 +463,7 @@ static inline void
 ItemInsert(
     TkCanvas *canvasPtr,
     Tk_Item *itemPtr,
-    int beforeThis,
+    Tcl_Size beforeThis,
     Tcl_Obj *toInsert)
 {
     itemPtr->typePtr->insertProc((Tk_Canvas) canvasPtr, itemPtr,
@@ -501,7 +508,7 @@ static inline Tcl_Size
 ItemSelection(
     TkCanvas *canvasPtr,
     Tk_Item *itemPtr,
-    int offset,
+    Tcl_Size offset,
     char *buffer,
     Tcl_Size maxBytes)
 {
@@ -510,7 +517,7 @@ ItemSelection(
     }
 
     return itemPtr->typePtr->selectionProc((Tk_Canvas) canvasPtr, itemPtr,
-	    offset, buffer, (int)maxBytes);
+	    offset, buffer, maxBytes);
 }
 
 static inline void
@@ -574,7 +581,7 @@ DefaultRotateImplementation(
     if (ItemCoords(canvasPtr, itemPtr, 0, NULL) == TCL_OK &&
 	    Tcl_ListObjGetElements(NULL, Tcl_GetObjResult(interp),
 		    &objc, &objv) == TCL_OK) {
-	coordv = (double *)ckalloc(sizeof(double) * objc);
+	coordv = (double *)Tcl_Alloc(sizeof(double) * objc);
 	for (i=0 ; i<objc ; i++) {
 	    if (Tcl_GetDoubleFromObj(NULL, objv[i], &coordv[i]) != TCL_OK) {
 		ok = 0;
@@ -600,7 +607,7 @@ DefaultRotateImplementation(
 	     * Write the coordinates back into the item.
 	     */
 
-	    newObjv = (Tcl_Obj **)ckalloc(sizeof(Tcl_Obj *) * objc);
+	    newObjv = (Tcl_Obj **)Tcl_Alloc(sizeof(Tcl_Obj *) * objc);
 	    for (i=0 ; i<objc ; i++) {
 		newObjv[i] = Tcl_NewDoubleObj(coordv[i]);
 		Tcl_IncrRefCount(newObjv[i]);
@@ -609,9 +616,9 @@ DefaultRotateImplementation(
 	    for (i=0 ; i<objc ; i++) {
 		Tcl_DecrRefCount(newObjv[i]);
 	    }
-	    ckfree(newObjv);
+	    Tcl_Free(newObjv);
 	}
-	ckfree(coordv);
+	Tcl_Free(coordv);
     }
 
     /*
@@ -642,7 +649,7 @@ int
 Tk_CanvasObjCmd(
     void *clientData,	/* Main window associated with interpreter. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     Tk_Window tkwin = (Tk_Window)clientData;
@@ -669,11 +676,11 @@ Tk_CanvasObjCmd(
      * pointers).
      */
 
-    canvasPtr = (TkCanvas *)ckalloc(sizeof(TkCanvas));
+    canvasPtr = (TkCanvas *)Tcl_Alloc(sizeof(TkCanvas));
     canvasPtr->tkwin = newWin;
     canvasPtr->display = Tk_Display(newWin);
     canvasPtr->interp = interp;
-    canvasPtr->widgetCmd = Tcl_CreateObjCommand(interp,
+    canvasPtr->widgetCmd = Tcl_CreateObjCommand2(interp,
 	    Tk_PathName(canvasPtr->tkwin), CanvasWidgetCmd, canvasPtr,
 	    CanvasCmdDeletedProc);
     canvasPtr->firstItemPtr = NULL;
@@ -691,7 +698,7 @@ Tk_CanvasObjCmd(
     canvasPtr->confine = 0;
     canvasPtr->textInfo.selBorder = NULL;
     canvasPtr->textInfo.selBorderWidth = 0;
-    canvasPtr->textInfo.reserved3 = NULL;
+    canvasPtr->textInfo.selBorderWidthObj = NULL;
     canvasPtr->textInfo.selFgColorPtr = NULL;
     canvasPtr->textInfo.selItemPtr = NULL;
     canvasPtr->textInfo.selectFirst = TCL_INDEX_NONE;
@@ -700,9 +707,9 @@ Tk_CanvasObjCmd(
     canvasPtr->textInfo.selectAnchor = 0;
     canvasPtr->textInfo.insertBorder = NULL;
     canvasPtr->textInfo.insertWidth = 0;
-    canvasPtr->textInfo.reserved2 = NULL;
+    canvasPtr->textInfo.insertWidthObj = NULL;
     canvasPtr->textInfo.insertBorderWidth = 0;
-    canvasPtr->textInfo.reserved1 = NULL;
+    canvasPtr->textInfo.insertBorderWidthObj = NULL;
     canvasPtr->textInfo.focusItemPtr = NULL;
     canvasPtr->textInfo.gotFocus = 0;
     canvasPtr->textInfo.cursorOn = 0;
@@ -793,7 +800,7 @@ static int
 CanvasWidgetCmd(
     void *clientData,	/* Information about canvas widget. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     TkCanvas *canvasPtr = (TkCanvas *)clientData;
@@ -952,7 +959,7 @@ CanvasWidgetCmd(
 	}
 
 	if (objc == 5) {
-	    int append = 0;
+	    bool append = false;
 	    unsigned int mask;
 	    const char *argv4 = Tcl_GetString(objv[4]);
 
@@ -993,7 +1000,7 @@ CanvasWidgetCmd(
 	    }
 	    if (argv4[0] == '+') {
 		argv4++;
-		append = 1;
+		append = true;
 	    }
 	    mask = Tk_CreateBinding(interp, canvasPtr->bindingTable,
 		    object, Tcl_GetString(objv[3]), argv4, append);
@@ -1269,7 +1276,7 @@ CanvasWidgetCmd(
 	}
 
 	typePtr = matchPtr;
-	itemPtr = (Tk_Item *)ckalloc(typePtr->itemSize);
+	itemPtr = (Tk_Item *)Tcl_Alloc(typePtr->itemSize);
 	itemPtr->id = canvasPtr->nextId++;
 	itemPtr->tagPtr = itemPtr->staticTagSpace;
 	itemPtr->tagSpace = TK_TAG_SPACE;
@@ -1279,7 +1286,7 @@ CanvasWidgetCmd(
 	itemPtr->redraw_flags = 0;
 
 	if (ItemCreate(canvasPtr, itemPtr, objc, objv) != TCL_OK) {
-	    ckfree(itemPtr);
+	    Tcl_Free(itemPtr);
 	    result = TCL_ERROR;
 	    goto done;
 	}
@@ -1362,7 +1369,7 @@ CanvasWidgetCmd(
 		}
 		ItemDelete(canvasPtr, itemPtr);
 		if (itemPtr->tagPtr != itemPtr->staticTagSpace) {
-		    ckfree(itemPtr->tagPtr);
+		    Tcl_Free(itemPtr->tagPtr);
 		}
 		entryPtr = Tcl_FindHashEntry(&canvasPtr->idTable,
 			INT2PTR(itemPtr->id));
@@ -1382,7 +1389,7 @@ CanvasWidgetCmd(
 		if (canvasPtr->lastItemPtr == itemPtr) {
 		    canvasPtr->lastItemPtr = itemPtr->prevPtr;
 		}
-		ckfree(itemPtr);
+		Tcl_Free(itemPtr);
 		if (itemPtr == canvasPtr->currentItemPtr) {
 		    canvasPtr->currentItemPtr = NULL;
 		    canvasPtr->flags |= REPICK_NEEDED;
@@ -1491,10 +1498,10 @@ CanvasWidgetCmd(
 	}
 	FIRST_CANVAS_ITEM_MATCHING(objv[2], &searchPtr, goto done);
 	if (itemPtr != NULL) {
-	    int i;
+	    Tcl_Size i;
 	    Tcl_Obj *resultObj = Tcl_NewObj();
 
-	    for (i = 0; i < (int)itemPtr->numTags; i++) {
+	    for (i = 0; i < itemPtr->numTags; i++) {
 		Tcl_ListObjAppendElement(NULL, resultObj,
 			Tcl_NewStringObj(itemPtr->tagPtr[i], TCL_INDEX_NONE));
 	    }
@@ -2203,9 +2210,9 @@ DestroyCanvas(
 	canvasPtr->firstItemPtr = itemPtr->nextPtr;
 	ItemDelete(canvasPtr, itemPtr);
 	if (itemPtr->tagPtr != itemPtr->staticTagSpace) {
-	    ckfree(itemPtr->tagPtr);
+	    Tcl_Free(itemPtr->tagPtr);
 	}
-	ckfree(itemPtr);
+	Tcl_Free(itemPtr);
     }
 
     /*
@@ -2229,7 +2236,7 @@ DestroyCanvas(
     }
     Tk_FreeOptions(configSpecs, canvasPtr, canvasPtr->display, 0);
     canvasPtr->tkwin = NULL;
-    ckfree(canvasPtr);
+    Tcl_Free(canvasPtr);
 }
 
 /*
@@ -2306,67 +2313,13 @@ ConfigureCanvas(
     Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->borderWidthObj, &borderWidth);
     Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->heightObj, &height);
     Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->highlightWidthObj, &highlightWidth);
-    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, (Tcl_Obj *)canvasPtr->textInfo.reserved1, &canvasPtr->textInfo.insertBorderWidth);
-    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, (Tcl_Obj *)canvasPtr->textInfo.reserved2, &canvasPtr->textInfo.insertWidth);
-    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, (Tcl_Obj *)canvasPtr->textInfo.reserved3, &canvasPtr->textInfo.selBorderWidth);
+    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->textInfo.insertBorderWidthObj, &canvasPtr->textInfo.insertBorderWidth);
+    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->textInfo.insertWidthObj, &canvasPtr->textInfo.insertWidth);
+    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->textInfo.selBorderWidthObj, &canvasPtr->textInfo.selBorderWidth);
     Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->widthObj, &width);
     Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->xScrollIncrementObj, &xScrollIncrement);
     Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->yScrollIncrementObj, &yScrollIncrement);
-    if (borderWidth < 0) {
-	borderWidth = 0;
-	Tcl_DecrRefCount(canvasPtr->borderWidthObj);
-	canvasPtr->borderWidthObj = Tcl_NewIntObj(0);
-	Tcl_IncrRefCount(canvasPtr->borderWidthObj);
-    }
-    if (height < 0) {
-	height = 0;
-	Tcl_DecrRefCount(canvasPtr->heightObj);
-	canvasPtr->heightObj = Tcl_NewIntObj(0);
-	Tcl_IncrRefCount(canvasPtr->heightObj);
-    }
-    if (highlightWidth < 0) {
-	highlightWidth = 0;
-	Tcl_DecrRefCount(canvasPtr->highlightWidthObj);
-	canvasPtr->highlightWidthObj = Tcl_NewIntObj(0);
-	Tcl_IncrRefCount(canvasPtr->highlightWidthObj);
-    }
-    if (width < 0) {
-	width = 0;
-	Tcl_DecrRefCount(canvasPtr->widthObj);
-	canvasPtr->widthObj = Tcl_NewIntObj(0);
-	Tcl_IncrRefCount(canvasPtr->widthObj);
-    }
-    if (xScrollIncrement < 0) {
-	xScrollIncrement = 0;
-	Tcl_DecrRefCount(canvasPtr->xScrollIncrementObj);
-	canvasPtr->xScrollIncrementObj = Tcl_NewIntObj(0);
-	Tcl_IncrRefCount(canvasPtr->xScrollIncrementObj);
-    }
-    if (yScrollIncrement < 0) {
-	yScrollIncrement = 0;
-	Tcl_DecrRefCount(canvasPtr->yScrollIncrementObj);
-	canvasPtr->yScrollIncrementObj = Tcl_NewIntObj(0);
-	Tcl_IncrRefCount(canvasPtr->yScrollIncrementObj);
-    }
     canvasPtr->inset = borderWidth + highlightWidth;
-    if (canvasPtr->textInfo.insertBorderWidth < 0) {
-	canvasPtr->textInfo.insertBorderWidth = 0;
-	Tcl_DecrRefCount((Tcl_Obj *)canvasPtr->textInfo.reserved1);
-	canvasPtr->textInfo.reserved1 = Tcl_NewIntObj(0);
-	Tcl_IncrRefCount((Tcl_Obj *)canvasPtr->textInfo.reserved1);
-    }
-    if (canvasPtr->textInfo.insertWidth < 0) {
-	canvasPtr->textInfo.insertWidth = 0;
-	Tcl_DecrRefCount((Tcl_Obj *)canvasPtr->textInfo.reserved2);
-	canvasPtr->textInfo.reserved2 = Tcl_NewIntObj(0);
-	Tcl_IncrRefCount((Tcl_Obj *)canvasPtr->textInfo.reserved2);
-    }
-    if (canvasPtr->textInfo.selBorderWidth < 0) {
-	canvasPtr->textInfo.selBorderWidth = 0;
-	Tcl_DecrRefCount((Tcl_Obj *)canvasPtr->textInfo.reserved3);
-	canvasPtr->textInfo.reserved3 = Tcl_NewIntObj(0);
-	Tcl_IncrRefCount((Tcl_Obj *)canvasPtr->textInfo.reserved3);
-    }
 
     gcValues.function = GXcopy;
     gcValues.graphics_exposures = False;
@@ -2437,7 +2390,7 @@ ConfigureCanvas(
 	    Tcl_SetErrorCode(interp, "TK", "CANVAS", "SCROLL_REGION", (char *)NULL);
 	badRegion:
 	    Tcl_DecrRefCount(canvasPtr->regionObj);
-	    ckfree(argv2);
+	    Tcl_Free(argv2);
 	    canvasPtr->regionObj = NULL;
 	    return TCL_ERROR;
 	}
@@ -2451,7 +2404,7 @@ ConfigureCanvas(
 		    argv2[3], &canvasPtr->scrollY2) != TCL_OK)) {
 	    goto badRegion;
 	}
-	ckfree(argv2);
+	Tcl_Free(argv2);
     }
 
     flags = canvasPtr->tsoffset.flags;
@@ -2516,9 +2469,9 @@ CanvasWorldChanged(
     TkCanvas *canvasPtr = (TkCanvas *)instanceData;
     Tk_Item *itemPtr;
 
-    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, (Tcl_Obj *)canvasPtr->textInfo.reserved1, &canvasPtr->textInfo.insertBorderWidth);
-    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, (Tcl_Obj *)canvasPtr->textInfo.reserved2, &canvasPtr->textInfo.insertWidth);
-    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, (Tcl_Obj *)canvasPtr->textInfo.reserved3, &canvasPtr->textInfo.selBorderWidth);
+    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->textInfo.insertBorderWidthObj, &canvasPtr->textInfo.insertBorderWidth);
+    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->textInfo.insertWidthObj, &canvasPtr->textInfo.insertWidth);
+    Tk_GetPixelsFromObj(NULL, canvasPtr->tkwin, canvasPtr->textInfo.selBorderWidthObj, &canvasPtr->textInfo.selBorderWidth);
 
     itemPtr = canvasPtr->firstItemPtr;
     for ( ; itemPtr != NULL; itemPtr = itemPtr->nextPtr) {
@@ -2874,7 +2827,7 @@ DrawCanvas(
     blockPtr.offset[3] = 3;
 #endif
 
-    blockPtr.pixelPtr = (unsigned char *)ckalloc(blockPtr.pixelSize * blockPtr.height * blockPtr.width);
+    blockPtr.pixelPtr = (unsigned char *)Tcl_Alloc(blockPtr.pixelSize * blockPtr.height * blockPtr.width);
 
     /*
      * Now convert the image data pixel by pixel from XImage to 32bit RGBA
@@ -3054,7 +3007,7 @@ DrawCanvas(
 
 done:
     if (blockPtr.pixelPtr)
-	ckfree(blockPtr.pixelPtr);
+	Tcl_Free(blockPtr.pixelPtr);
     if (pixmap)
 	Tk_FreePixmap(Tk_Display(tkwin), pixmap);
     if (ximagePtr)
@@ -3092,7 +3045,7 @@ DisplayCanvas(
     Pixmap pixmap;
     int screenX1, screenX2, screenY1, screenY2, width, height;
     int borderWidth, highlightWidth;
-    int repickAgain = 0;	/* A new current item is needed again after
+    bool repickAgain = false;	/* A new current item is needed again after
 				 * the current one was chosen. */
 
     if (canvasPtr->tkwin == NULL) {
@@ -3205,12 +3158,41 @@ DisplayCanvas(
 	    (screenY2 + 30 - canvasPtr->drawableYOrigin),
 	    Tk_Depth(tkwin));
 #else
+	/* Set up a clipping rectangle for the redraw area. */
 	canvasPtr->drawableXOrigin = canvasPtr->xOrigin;
 	canvasPtr->drawableYOrigin = canvasPtr->yOrigin;
-	pixmap = Tk_WindowId(tkwin);
+	pixmap = Tk_WindowId(tkwin); /* Really it's a window, not a pixmap. */
+	/* Expand the clipping rectangle if we are anti-aliasing. */
+	int clipX = screenX1 - canvasPtr->xOrigin - AA_PAD;
+	int clipY = screenY1 - canvasPtr->yOrigin - AA_PAD;
+	int clipW = width + 2*AA_PAD;
+	int clipH = height + 2*AA_PAD;
+	if (AA_PAD) {
+	    /* But make sure the clip stays inside the inset rectangle. */
+	    if (clipX < canvasPtr->inset) clipX = canvasPtr->inset;
+	    if (clipY < canvasPtr->inset) clipY = canvasPtr->inset;
+#ifdef TK_USE_WAYLAND
+	    /*
+	     * clipX and clipY are window coordinates, so the far edge of the
+	     * inset rectangle is at width - inset, not width - 2 * inset.
+	     */
+	    if (clipX + clipW > Tk_Width(tkwin) - canvasPtr->inset) {
+		clipW = Tk_Width(tkwin) - canvasPtr->inset - clipX;
+	    }
+	    if (clipY + clipH > Tk_Height(tkwin) - canvasPtr->inset) {
+		clipH = Tk_Height(tkwin) - canvasPtr->inset - clipY;
+	    }
+#else
+	    if (clipX + clipW > Tk_Width(tkwin) - 2 * canvasPtr->inset) {
+		clipW = Tk_Width(tkwin) - 2 * canvasPtr->inset - clipX;
+	    }
+	    if (clipY + clipH > Tk_Height(tkwin) - 2 * canvasPtr->inset) {
+		clipH = Tk_Height(tkwin) - 2 * canvasPtr->inset - clipY;
+	    }
+#endif /* TK_USE_WAYLAND */
+	}
 	Tk_ClipDrawableToRect(Tk_Display(tkwin), pixmap,
-		screenX1 - canvasPtr->xOrigin, screenY1 - canvasPtr->yOrigin,
-		width, height);
+	    clipX, clipY, clipW, clipH);
 	/*
 	 * Call ItemDisplay for all window items.  This does not redraw the
 	 * windows, but sets their position within the canvas, which ensures
@@ -3236,13 +3218,17 @@ DisplayCanvas(
 #endif /* TK_NO_DOUBLE_BUFFERING */
 
 	/*
-	 * Clear the area to be redrawn.
+	 * Clear the area to be redrawn.  If items are anti-aliased
+	 * we need to also clear the nearby pixels which were modified
+	 * by the anti-aliasing.  Otherwise, dragging an object in the
+	 * canvas will leave a vapor trail of boundary-colored pixels.
 	 */
 
 	XFillRectangle(Tk_Display(tkwin), pixmap, canvasPtr->pixmapGC,
-		screenX1 - canvasPtr->drawableXOrigin,
-		screenY1 - canvasPtr->drawableYOrigin, (unsigned int) width,
-		(unsigned int) height);
+		screenX1 - canvasPtr->drawableXOrigin - AA_PAD,
+		screenY1 - canvasPtr->drawableYOrigin - AA_PAD,
+		(unsigned int) width + 2*AA_PAD,
+		(unsigned int) height + 2*AA_PAD);
 
 	/*
 	 * Scan through the item list, redrawing those items that need it. An
@@ -3250,19 +3236,24 @@ DisplayCanvas(
 	 * on-screen area or (b) it intersects the full canvas area and its
 	 * type requests that it be redrawn always (e.g. so subwindows can be
 	 * unmapped when they move off-screen).
+	 *
+	 * If the items are anti-aliased we use a larger bounding box,
+	 * expanded by AA_PAD, which is an upper bound for the thickness of
+	 * the feathering halo.
+	 *
 	 */
 
 	for (itemPtr = canvasPtr->firstItemPtr; itemPtr != NULL;
 		itemPtr = itemPtr->nextPtr) {
-	    if ((itemPtr->x1 >= screenX2)
-		    || (itemPtr->y1 >= screenY2)
-		    || (itemPtr->x2 < screenX1)
-		    || (itemPtr->y2 < screenY1)) {
+	    if ((itemPtr->x1 - AA_PAD >= screenX2)
+		    || (itemPtr->y1 - AA_PAD >= screenY2)
+		    || (itemPtr->x2 + AA_PAD < screenX1)
+		    || (itemPtr->y2 + AA_PAD < screenY1)) {
 		if (!AlwaysRedraw(itemPtr)
-			|| (itemPtr->x1 >= canvasPtr->redrawX2)
-			|| (itemPtr->y1 >= canvasPtr->redrawY2)
-			|| (itemPtr->x2 < canvasPtr->redrawX1)
-			|| (itemPtr->y2 < canvasPtr->redrawY1)) {
+			|| (itemPtr->x1 - AA_PAD >= canvasPtr->redrawX2)
+			|| (itemPtr->y1 - AA_PAD >= canvasPtr->redrawY2)
+			|| (itemPtr->x2 + AA_PAD < canvasPtr->redrawX1)
+			|| (itemPtr->y2 + AA_PAD < canvasPtr->redrawY1)) {
 		    continue;
 		}
 	    }
@@ -3271,8 +3262,21 @@ DisplayCanvas(
 		    canvasPtr->canvas_state == TK_STATE_HIDDEN)) {
 		continue;
 	    }
+#ifdef TK_USE_WAYLAND
+	    /*
+	     * The background was cleared over the redraw area expanded by
+	     * AA_PAD, so items must repaint that whole area.  Image and bitmap
+	     * items only redraw the part of themselves inside the rectangle
+	     * they are given; with the unpadded rectangle they would leave an
+	     * AA_PAD-wide band of background around every redraw area.
+	     */
+	    ItemDisplay(canvasPtr, itemPtr, pixmap,
+		    screenX1 - AA_PAD, screenY1 - AA_PAD,
+		    width + 2*AA_PAD, height + 2*AA_PAD);
+#else
 	    ItemDisplay(canvasPtr, itemPtr, pixmap, screenX1, screenY1, width,
 		    height);
+#endif /* TK_USE_WAYLAND */
 	}
 
 #ifndef TK_NO_DOUBLE_BUFFERING
@@ -3787,7 +3791,7 @@ TagSearchExprInit(
     TagSearchExpr *expr = *exprPtrPtr;
 
     if (expr == NULL) {
-	expr = (TagSearchExpr *)ckalloc(sizeof(TagSearchExpr));
+	expr = (TagSearchExpr *)Tcl_Alloc(sizeof(TagSearchExpr));
 	expr->allocated = 0;
 	expr->uids = NULL;
 	expr->next = NULL;
@@ -3818,9 +3822,9 @@ TagSearchExprDestroy(
 {
     if (expr != NULL) {
 	if (expr->uids) {
-	    ckfree(expr->uids);
+	    Tcl_Free(expr->uids);
 	}
-	ckfree(expr);
+	Tcl_Free(expr);
     }
 }
 
@@ -3868,7 +3872,7 @@ TagSearchScan(
 	 * Allocate primary search struct on first call.
 	 */
 
-	*searchPtrPtr = searchPtr = (TagSearch *)ckalloc(sizeof(TagSearch));
+	*searchPtrPtr = searchPtr = (TagSearch *)Tcl_Alloc(sizeof(TagSearch));
 	searchPtr->expr = NULL;
 
 	/*
@@ -3876,7 +3880,7 @@ TagSearchScan(
 	 */
 
 	searchPtr->rewritebufferAllocated = 100;
-	searchPtr->rewritebuffer = (char *)ckalloc(searchPtr->rewritebufferAllocated);
+	searchPtr->rewritebuffer = (char *)Tcl_Alloc(searchPtr->rewritebufferAllocated);
     }
     TagSearchExprInit(&searchPtr->expr);
 
@@ -3894,7 +3898,7 @@ TagSearchScan(
 	    searchPtr->rewritebufferAllocated) {
 	searchPtr->rewritebufferAllocated = searchPtr->stringLength + 100;
 	searchPtr->rewritebuffer = (char *)
-		ckrealloc(searchPtr->rewritebuffer,
+		Tcl_Realloc(searchPtr->rewritebuffer,
 		searchPtr->rewritebufferAllocated);
     }
 
@@ -4022,8 +4026,8 @@ TagSearchDestroy(
 {
     if (searchPtr) {
 	TagSearchExprDestroy(searchPtr->expr);
-	ckfree(searchPtr->rewritebuffer);
-	ckfree(searchPtr);
+	Tcl_Free(searchPtr->rewritebuffer);
+	Tcl_Free(searchPtr);
     }
 }
 
@@ -4076,10 +4080,10 @@ TagSearchScanExpr(
 	if (expr->index >= expr->allocated-1) {
 	    expr->allocated += 15;
 	    if (expr->uids) {
-		expr->uids = (Tk_Uid *)ckrealloc(expr->uids,
+		expr->uids = (Tk_Uid *)Tcl_Realloc(expr->uids,
 			expr->allocated * sizeof(Tk_Uid));
 	    } else {
-		expr->uids = (Tk_Uid *)ckalloc(expr->allocated * sizeof(Tk_Uid));
+		expr->uids = (Tk_Uid *)Tcl_Alloc(expr->allocated * sizeof(Tk_Uid));
 	    }
 	}
 
@@ -4202,7 +4206,7 @@ TagSearchScanExpr(
 		 * Remove trailing whitespace.
 		 */
 
-		while (1) {
+		while (true) {
 		    c = *--tag;
 
 		    /*
@@ -4709,11 +4713,11 @@ DoItem(
 	Tk_Uid *newTagPtr;
 
 	itemPtr->tagSpace += 5;
-	newTagPtr = (Tk_Uid *)ckalloc(itemPtr->tagSpace * sizeof(Tk_Uid));
+	newTagPtr = (Tk_Uid *)Tcl_Alloc(itemPtr->tagSpace * sizeof(Tk_Uid));
 	memcpy(newTagPtr, itemPtr->tagPtr,
 		itemPtr->numTags * sizeof(Tk_Uid));
 	if (itemPtr->tagPtr != itemPtr->staticTagSpace) {
-	    ckfree(itemPtr->tagPtr);
+	    Tcl_Free(itemPtr->tagPtr);
 	}
 	itemPtr->tagPtr = newTagPtr;
 	tagPtr = &itemPtr->tagPtr[itemPtr->numTags];
@@ -4898,7 +4902,7 @@ FindItems(
 	    return TCL_OK;
 	}
 	closestDist = ItemPoint(canvasPtr, itemPtr, coords, halo);
-	while (1) {
+	while (true) {
 	    double newDist;
 
 	    /*
@@ -4918,7 +4922,7 @@ FindItems(
 	     * the starting item.
 	     */
 
-	    while (1) {
+	    while (true) {
 		itemPtr = itemPtr->nextPtr;
 		if (itemPtr == NULL) {
 		    itemPtr = canvasPtr->firstItemPtr;
@@ -5617,7 +5621,7 @@ CanvasDoEvent(
     if (numObjects <= NUM_STATIC) {
 	objectPtr = staticObjects;
     } else {
-	objectPtr = (void **)ckalloc(numObjects * sizeof(void *));
+	objectPtr = (void **)Tcl_Alloc(numObjects * sizeof(void *));
     }
     objectPtr[0] = (char *)searchUids->allUid;
     for (i = itemPtr->numTags - 1; i != TCL_INDEX_NONE; i--) {
@@ -5648,7 +5652,7 @@ CanvasDoEvent(
 		numObjects, objectPtr);
     }
     if (objectPtr != staticObjects) {
-	ckfree(objectPtr);
+	Tcl_Free(objectPtr);
     }
 }
 

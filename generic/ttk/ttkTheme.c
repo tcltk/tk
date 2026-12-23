@@ -37,7 +37,7 @@ typedef struct Ttk_Style_
 
 static Style *NewStyle(void)
 {
-    Style *stylePtr = (Style *)ckalloc(sizeof(Style));
+    Style *stylePtr = (Style *)Tcl_Alloc(sizeof(Style));
 
     stylePtr->styleName = NULL;
     stylePtr->parentStyle = NULL;
@@ -72,7 +72,7 @@ static void FreeStyle(Style *stylePtr)
 
     Ttk_FreeLayoutTemplate(stylePtr->layoutTemplate);
 
-    ckfree(stylePtr);
+    Tcl_Free(stylePtr);
 }
 
 /*
@@ -124,6 +124,8 @@ struct Ttk_ElementClass_ {
     int nResources;		/* #Element options */
     Tcl_Obj **defaultValues;	/* Array of option default values */
     Tcl_HashTable optMapCache;	/* Map: Tk_OptionTable * -> OptionMap */
+    unsigned cacheFlags;	/* Render-cache policy (TTK_ELEMENT_* flags) */
+    Ttk_ElementCacheProc *cacheProc;	/* Cache-info query, or NULL */
 };
 
 /* TTKGetOptionSpec --
@@ -178,7 +180,7 @@ static const Tk_OptionSpec *TTKGetOptionSpec(
 static OptionMap
 BuildOptionMap(Ttk_ElementClass *elementClass, Tk_OptionTable optionTable)
 {
-    OptionMap optionMap = (OptionMap)ckalloc(
+    OptionMap optionMap = (OptionMap)Tcl_Alloc(
 	    sizeof(const Tk_OptionSpec) * elementClass->nResources + 1);
     int i;
 
@@ -220,13 +222,13 @@ GetOptionMap(Ttk_ElementClass *elementClass, Tk_OptionTable optionTable)
 static Ttk_ElementClass *
 NewElementClass(const char *name, const Ttk_ElementSpec *specPtr, void *clientData)
 {
-    Ttk_ElementClass *elementClass = (Ttk_ElementClass *)ckalloc(sizeof(Ttk_ElementClass));
+    Ttk_ElementClass *elementClass = (Ttk_ElementClass *)Tcl_Alloc(sizeof(Ttk_ElementClass));
     int i;
 
     elementClass->name = name;
     elementClass->specPtr = specPtr;
     elementClass->clientData = clientData;
-    elementClass->elementRecord = ckalloc(specPtr->elementSize);
+    elementClass->elementRecord = Tcl_Alloc(specPtr->elementSize);
 
     /* Count #element resources:
      */
@@ -237,7 +239,7 @@ NewElementClass(const char *name, const Ttk_ElementSpec *specPtr, void *clientDa
     /* Initialize default values:
      */
     elementClass->defaultValues = (Tcl_Obj **)
-	ckalloc(elementClass->nResources * sizeof(Tcl_Obj *) + 1);
+	Tcl_Alloc(elementClass->nResources * sizeof(Tcl_Obj *) + 1);
     for (i=0; i < elementClass->nResources; ++i) {
 	const char *defaultValue = specPtr->options[i].defaultValue;
 	if (defaultValue) {
@@ -252,7 +254,41 @@ NewElementClass(const char *name, const Ttk_ElementSpec *specPtr, void *clientDa
      */
     Tcl_InitHashTable(&elementClass->optMapCache, TCL_ONE_WORD_KEYS);
 
+    /* Render-cache policy: off until the element opts in. */
+    elementClass->cacheFlags = 0;
+    elementClass->cacheProc = NULL;
+
     return elementClass;
+}
+
+/* TtkSetElementCachePolicy --
+ *	Record an element class's render-cache policy and optional cache-info
+ *	query.  Called once by an element after registration.
+ */
+void TtkSetElementCachePolicy(
+    Ttk_ElementClass *eclass,
+    unsigned cacheFlags,
+    Ttk_ElementCacheProc *cacheProc)
+{
+    eclass->cacheFlags = cacheFlags;
+    eclass->cacheProc = cacheProc;
+}
+
+/* Ttk_ElementClassCacheable --
+ *	Return nonzero if the element class opted into per-node render caching.
+ */
+int Ttk_ElementClassCacheable(Ttk_ElementClass *eclass)
+{
+    return (eclass->cacheFlags & TTK_ELEMENT_CACHEABLE) != 0;
+}
+
+/* Ttk_ElementClassStable --
+ *	Return nonzero if the element class declared its draw deterministic
+ *	for an unchanged (parcel, state, content epoch).
+ */
+int Ttk_ElementClassStable(Ttk_ElementClass *eclass)
+{
+    return (eclass->cacheFlags & TTK_ELEMENT_STABLE) != 0;
 }
 
 /*
@@ -273,20 +309,20 @@ static void FreeElementClass(Ttk_ElementClass *elementClass)
 	    Tcl_DecrRefCount(elementClass->defaultValues[i]);
 	}
     }
-    ckfree(elementClass->defaultValues);
+    Tcl_Free(elementClass->defaultValues);
 
     /*
      * Free option map cache:
      */
     entryPtr = Tcl_FirstHashEntry(&elementClass->optMapCache, &search);
     while (entryPtr != NULL) {
-	ckfree(Tcl_GetHashValue(entryPtr));
+	Tcl_Free(Tcl_GetHashValue(entryPtr));
 	entryPtr = Tcl_NextHashEntry(&search);
     }
     Tcl_DeleteHashTable(&elementClass->optMapCache);
 
-    ckfree(elementClass->elementRecord);
-    ckfree(elementClass);
+    Tcl_Free(elementClass->elementRecord);
+    Tcl_Free(elementClass);
 }
 
 /*------------------------------------------------------------------------
@@ -314,7 +350,7 @@ typedef struct Ttk_Theme_
 
 static Theme *NewTheme(Ttk_ResourceCache cache, Ttk_Theme parent)
 {
-    Theme *themePtr = (Theme *)ckalloc(sizeof(Theme));
+    Theme *themePtr = (Theme *)Tcl_Alloc(sizeof(Theme));
     Tcl_HashEntry *entryPtr;
     int unused;
 
@@ -368,7 +404,7 @@ static void FreeTheme(Theme *themePtr)
     /*
      * Free theme record:
      */
-    ckfree(themePtr);
+    Tcl_Free(themePtr);
 
     return;
 }
@@ -433,7 +469,7 @@ static void Ttk_StylePkgFree(
      */
     entryPtr = Tcl_FirstHashEntry(&pkgPtr->factoryTable, &search);
     while (entryPtr != NULL) {
-	ckfree(Tcl_GetHashValue(entryPtr));
+	Tcl_Free(Tcl_GetHashValue(entryPtr));
 	entryPtr = Tcl_NextHashEntry(&search);
     }
     Tcl_DeleteHashTable(&pkgPtr->factoryTable);
@@ -450,11 +486,11 @@ static void Ttk_StylePkgFree(
     while (cleanup) {
 	Cleanup *next = cleanup->next;
 	cleanup->cleanupProc(cleanup->clientData);
-	ckfree(cleanup);
+	Tcl_Free(cleanup);
 	cleanup = next;
     }
 
-    ckfree(pkgPtr);
+    Tcl_Free(pkgPtr);
 }
 
 /*
@@ -480,7 +516,7 @@ void Ttk_RegisterCleanup(
     Tcl_Interp *interp, void *clientData, Ttk_CleanupProc *cleanupProc)
 {
     StylePackageData *pkgPtr = GetStylePackageData(interp);
-    Cleanup *cleanup = (Cleanup *)ckalloc(sizeof(*cleanup));
+    Cleanup *cleanup = (Cleanup *)Tcl_Alloc(sizeof(*cleanup));
 
     cleanup->clientData = clientData;
     cleanup->cleanupProc = cleanupProc;
@@ -821,7 +857,7 @@ int Ttk_RegisterElementFactory(
     Ttk_ElementFactory factory, void *clientData)
 {
     StylePackageData *pkgPtr = GetStylePackageData(interp);
-    FactoryRec *recPtr = (FactoryRec *)ckalloc(sizeof(*recPtr));
+    FactoryRec *recPtr = (FactoryRec *)Tcl_Alloc(sizeof(*recPtr));
     Tcl_HashEntry *entryPtr;
     int newEntry;
 
@@ -831,7 +867,7 @@ int Ttk_RegisterElementFactory(
     entryPtr = Tcl_CreateHashEntry(&pkgPtr->factoryTable, name, &newEntry);
     if (!newEntry) {
 	/* Free old factory: */
-	ckfree(Tcl_GetHashValue(entryPtr));
+	Tcl_Free(Tcl_GetHashValue(entryPtr));
     }
     Tcl_SetHashValue(entryPtr, recPtr);
 
@@ -944,14 +980,14 @@ int Ttk_RegisterElementSpec(Ttk_Theme theme,
  * AllocateResource --
  *	Extra initialization for element options like TK_OPTION_COLOR, etc.
  *
- * Returns: 1 if OK, 0 on failure.
+ * Returns: true if OK, false on failure.
  *
  * Note: if resource allocation fails at this point (just prior
  * to drawing an element), there's really no good place to
  * report the error.  Instead we just silently fail.
  */
 
-static int AllocateResource(
+static bool AllocateResource(
     Ttk_ResourceCache cache,
     Tk_Window tkwin,
     Tcl_Obj **destPtr,
@@ -969,7 +1005,7 @@ static int AllocateResource(
 	    return (*destPtr = Ttk_UseBorder(cache, tkwin, resource)) != NULL;
 	default:
 	    /* no-op; always succeeds */
-	    return 1;
+	    return true;
     }
 }
 
@@ -984,14 +1020,14 @@ static int AllocateResource(
  *	otherwise the default value specified at registration time.
  *
  * Returns:
- *	1 if OK, 0 if an error is detected.
+ *	true if OK, false if an error is detected.
  *
  * NOTES:
  *	Tcl_Obj * reference counts are _NOT_ adjusted.
  */
 
 static
-int InitializeElementRecord(
+bool InitializeElementRecord(
     Ttk_ElementClass *eclass,	/* Element instance to initialize */
     Ttk_Style style,		/* Style table */
     void *widgetRecord,		/* Source of widget option values */
@@ -1029,11 +1065,11 @@ int InitializeElementRecord(
 	}
 
 	if (!AllocateResource(cache, tkwin, dest, elementOption->type)) {
-	    return 0;
+	    return false;
 	}
     }
 
-    return 1;
+    return true;
 }
 
 /*------------------------------------------------------------------------
@@ -1106,7 +1142,7 @@ Ttk_ElementSize(
     }
     eclass->specPtr->size(
 	eclass->clientData, eclass->elementRecord,
-	tkwin, widthPtr, heightPtr, paddingPtr);
+	tkwin, state, widthPtr, heightPtr, paddingPtr);
 }
 
 /*
@@ -1129,13 +1165,40 @@ Ttk_DrawElement(
 	return;
     }
     if (!InitializeElementRecord(
-	    eclass, style, recordPtr, optionTable, tkwin,  state))
-    {
+	    eclass, style, recordPtr, optionTable, tkwin,  state)) {
 	return;
     }
     eclass->specPtr->draw(
 	eclass->clientData, eclass->elementRecord,
 	tkwin, d, b, state);
+}
+
+/* Ttk_ElementGetCacheInfo --
+ *	Query a cacheable element's opacity and content epoch for (tkwin, state).
+ *	Defaults to {not opaque, epoch 0} when no cache proc is registered.
+ */
+void
+Ttk_ElementGetCacheInfo(
+    Ttk_ElementClass *eclass,
+    Ttk_Style style,
+    void *recordPtr,
+    Tk_OptionTable optionTable,
+    Tk_Window tkwin,
+    Ttk_Box b,
+    Ttk_State state,
+    Ttk_ElementCacheInfo *info)
+{
+    info->opaque = 0;
+    info->epoch = 0;
+    if (eclass->cacheProc == NULL) {
+	return;
+    }
+    if (!InitializeElementRecord(
+	    eclass, style, recordPtr, optionTable, tkwin, state)) {
+	return;
+    }
+    eclass->cacheProc(
+	eclass->clientData, eclass->elementRecord, tkwin, b, state, info);
 }
 
 /*------------------------------------------------------------------------
@@ -1205,7 +1268,7 @@ StyleMapCmd(
     Ttk_Theme theme = pkgPtr->currentTheme;
     const char *styleName;
     Style *stylePtr;
-    int i;
+    Tcl_Size i;
 
     if (objc < 3) {
 usage:
@@ -1270,7 +1333,7 @@ static int StyleConfigureCmd(
     Ttk_Theme theme = pkgPtr->currentTheme;
     const char *styleName;
     Style *stylePtr;
-    int i;
+    Tcl_Size i;
 
     if (objc < 3) {
 usage:
@@ -1406,7 +1469,7 @@ static int StyleThemeCreateCmd(
     Ttk_Theme parentTheme = pkgPtr->defaultTheme, newTheme;
     Tcl_Obj *settingsScript = NULL;
     const char *themeName;
-    int i;
+    Tcl_Size i;
 
     if (objc < 4 || objc % 2 != 0) {
 	Tcl_WrongNumArgs(interp, 3, objv, "name ?-option value ...?");
@@ -1727,7 +1790,7 @@ static int
 StyleObjCmd(
     void *clientData,		/* StylePackageData pointer */
     Tcl_Interp *interp,			/* Current interpreter */
-    int objc,				/* Number of arguments */
+    Tcl_Size objc,				/* Number of arguments */
     Tcl_Obj *const objv[])		/* Argument objects */
 {
     return Ttk_InvokeEnsemble(StyleEnsemble, 1, clientData,interp,objc,objv);
@@ -1768,7 +1831,7 @@ void Ttk_StylePkgInit(Tcl_Interp *interp)
 {
     Tcl_Namespace *nsPtr;
 
-    StylePackageData *pkgPtr = (StylePackageData *)ckalloc(sizeof(StylePackageData));
+    StylePackageData *pkgPtr = (StylePackageData *)Tcl_Alloc(sizeof(StylePackageData));
 
     pkgPtr->interp = interp;
     Tcl_InitHashTable(&pkgPtr->themeTable, TCL_STRING_KEYS);
@@ -1798,7 +1861,7 @@ void Ttk_StylePkgInit(Tcl_Interp *interp)
     /*
      * Register commands:
      */
-    Tcl_CreateObjCommand(interp, "::ttk::style", StyleObjCmd, pkgPtr, 0);
+    Tcl_CreateObjCommand2(interp, "::ttk::style", StyleObjCmd, pkgPtr, 0);
 
     nsPtr = Tcl_FindNamespace(interp, "::ttk", NULL, TCL_LEAVE_ERR_MSG);
     Tcl_Export(interp, nsPtr, "style", 0 /* dontResetList */);

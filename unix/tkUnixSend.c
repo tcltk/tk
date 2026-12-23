@@ -61,8 +61,8 @@ typedef struct NameRegistry {
 				 * none. See format description above; this is
 				 * *not* terminated by the first null
 				 * character. Dynamically allocated. */
-    int allocedByX;		/* Non-zero means must free property with
-				 * XFree; zero means use ckfree. */
+    bool allocedByX;		/* Non-zero means must free property with
+				 * XFree; zero means use Tcl_Free. */
 } NameRegistry;
 
 /*
@@ -269,11 +269,11 @@ RegOpen(
 
     handler = Tk_CreateErrorHandler(dispPtr->display, -1, -1, -1, NULL, NULL);
 
-    regPtr = (NameRegistry *)ckalloc(sizeof(NameRegistry));
+    regPtr = (NameRegistry *)Tcl_Alloc(sizeof(NameRegistry));
     regPtr->dispPtr = dispPtr;
     regPtr->locked = 0;
     regPtr->modified = 0;
-    regPtr->allocedByX = 1;
+    regPtr->allocedByX = true;
     propertyPtr = &regPtr->property;
 
     if (lock && !localData.sendDebug) {
@@ -479,7 +479,7 @@ RegAddName(
     snprintf(id, sizeof(id), "%x ", (unsigned) commWindow);
     idLength = strlen(id);
     newBytes = idLength + strlen(name) + 1;
-    newProp = (char *)ckalloc(regPtr->propLength + newBytes);
+    newProp = (char *)Tcl_Alloc(regPtr->propLength + newBytes);
     strcpy(newProp, id);
     strcpy(newProp+idLength, name);
     if (regPtr->property != NULL) {
@@ -487,13 +487,13 @@ RegAddName(
 	if (regPtr->allocedByX) {
 	    XFree(regPtr->property);
 	} else {
-	    ckfree(regPtr->property);
+	    Tcl_Free(regPtr->property);
 	}
     }
     regPtr->modified = 1;
     regPtr->propLength += newBytes;
     regPtr->property = newProp;
-    regPtr->allocedByX = 0;
+    regPtr->allocedByX = false;
 }
 
 /*
@@ -557,10 +557,10 @@ RegClose(
 	if (regPtr->allocedByX) {
 	    XFree(regPtr->property);
 	} else {
-	    ckfree(regPtr->property);
+	    Tcl_Free(regPtr->property);
 	}
     }
-    ckfree(regPtr);
+    Tcl_Free(regPtr);
 }
 
 /*
@@ -647,7 +647,7 @@ ValidateName(
 		    break;
 		}
 	    }
-	    ckfree(argv);
+	    Tcl_Free(argv);
 	}
     } else {
 	result = 0;
@@ -831,13 +831,13 @@ Tk_SetAppName(
 	     * the "send" command to the interpreter.
 	     */
 
-	    riPtr = (RegisteredInterp *)ckalloc(sizeof(RegisteredInterp));
+	    riPtr = (RegisteredInterp *)Tcl_Alloc(sizeof(RegisteredInterp));
 	    riPtr->interp = interp;
 	    riPtr->dispPtr = winPtr->dispPtr;
 	    riPtr->nextPtr = tsdPtr->interpListPtr;
 	    tsdPtr->interpListPtr = riPtr;
 	    riPtr->name = NULL;
-	    Tcl_CreateObjCommand(interp, "send", Tk_SendObjCmd, riPtr, DeleteProc);
+	    Tcl_CreateObjCommand2(interp, "send", Tk_SendObjCmd, riPtr, DeleteProc);
 	    if (Tcl_IsSafe(interp)) {
 		Tcl_HideCommand(interp, "send", "send");
 	    }
@@ -851,7 +851,7 @@ Tk_SetAppName(
 
 	    if (riPtr->name) {
 		RegDeleteName(regPtr, riPtr->name);
-		ckfree(riPtr->name);
+		Tcl_Free(riPtr->name);
 	    }
 	    break;
 	}
@@ -915,7 +915,7 @@ Tk_SetAppName(
 
     RegAddName(regPtr, actualName, Tk_WindowId(dispPtr->commTkwin));
     RegClose(regPtr);
-    riPtr->name = (char *)ckalloc(strlen(actualName) + 1);
+    riPtr->name = (char *)Tcl_Alloc(strlen(actualName) + 1);
     strcpy(riPtr->name, actualName);
     if (actualName != name) {
 	Tcl_DStringFree(&dString);
@@ -947,7 +947,7 @@ Tk_SendObjCmd(
     TCL_UNUSED(void *),	/* Information about sender (only dispPtr
 				 * field is used). */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument strings. */
 {
     enum {
@@ -961,7 +961,8 @@ Tk_SendObjCmd(
     Window commWindow;
     PendingCommand pending;
     RegisteredInterp *riPtr;
-    int result, async, i, firstArg, index;
+    int result, async, index;
+    Tcl_Size i, firstArg;
     Tk_RestrictProc *prevProc;
     void *prevArg;
     TkDisplay *dispPtr;
@@ -1188,7 +1189,7 @@ Tk_SendObjCmd(
 		    msg = "target application died";
 		}
 		pending.code = TCL_ERROR;
-		pending.result = (char *)ckalloc(strlen(msg) + 1);
+		pending.result = (char *)Tcl_Alloc(strlen(msg) + 1);
 		strcpy(pending.result, msg);
 		pending.gotResponse = 1;
 	    } else {
@@ -1218,14 +1219,14 @@ Tk_SendObjCmd(
 
 	Tcl_ResetResult(interp);
 	Tcl_AddErrorInfo(interp, pending.errorInfo);
-	ckfree(pending.errorInfo);
+	Tcl_Free(pending.errorInfo);
     }
     if (pending.errorCode != NULL) {
 	Tcl_SetObjErrorCode(interp, Tcl_NewStringObj(pending.errorCode, TCL_INDEX_NONE));
-	ckfree(pending.errorCode);
+	Tcl_Free(pending.errorCode);
     }
     Tcl_SetObjResult(interp, Tcl_NewStringObj(pending.result, TCL_INDEX_NONE));
-    ckfree(pending.result);
+    Tcl_Free(pending.result);
     return pending.code;
 }
 
@@ -1711,16 +1712,16 @@ SendEventProc(
 		}
 		pcPtr->code = code;
 		if (resultString != NULL) {
-		    pcPtr->result = (char *)ckalloc(strlen(resultString) + 1);
+		    pcPtr->result = (char *)Tcl_Alloc(strlen(resultString) + 1);
 		    strcpy(pcPtr->result, resultString);
 		}
 		if (code == TCL_ERROR) {
 		    if (errorInfo != NULL) {
-			pcPtr->errorInfo = (char *)ckalloc(strlen(errorInfo) + 1);
+			pcPtr->errorInfo = (char *)Tcl_Alloc(strlen(errorInfo) + 1);
 			strcpy(pcPtr->errorInfo, errorInfo);
 		    }
 		    if (errorCode != NULL) {
-			pcPtr->errorCode = (char *)ckalloc(strlen(errorCode) + 1);
+			pcPtr->errorCode = (char *)Tcl_Alloc(strlen(errorCode) + 1);
 			strcpy(pcPtr->errorCode, errorCode);
 		    }
 		}
@@ -1811,7 +1812,7 @@ AppendErrorProc(
     for (pcPtr = tsdPtr->pendingCommands; pcPtr != NULL;
 	    pcPtr = pcPtr->nextPtr) {
 	if ((pcPtr == pendingPtr) && (pcPtr->result == NULL)) {
-	    pcPtr->result = (char *)ckalloc(strlen(pcPtr->target) + 50);
+	    pcPtr->result = (char *)Tcl_Alloc(strlen(pcPtr->target) + 50);
 	    snprintf(pcPtr->result, strlen(pcPtr->target) + 50, "no application named \"%s\"",
 		    pcPtr->target);
 	    pcPtr->code = TCL_ERROR;
@@ -1864,7 +1865,7 @@ DeleteProc(
 	    }
 	}
     }
-    ckfree(riPtr->name);
+    Tcl_Free(riPtr->name);
     riPtr->interp = NULL;
     UpdateCommWindow(riPtr->dispPtr);
     Tcl_EventuallyFree(riPtr, TCL_DYNAMIC);
@@ -2040,7 +2041,7 @@ TkpTestsendCmd(
 	    if (property != NULL) {
 		XFree(property);
 	    }
-	} else if (Tcl_GetString(objv[4])[0] == 0) {
+	} else if (TkObjIsEmpty(objv[4])) {
 	    handler = Tk_CreateErrorHandler(winPtr->dispPtr->display,
 		    -1, -1, -1, NULL, NULL);
 	    XDeleteProperty(winPtr->dispPtr->display, w, propName);

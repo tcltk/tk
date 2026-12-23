@@ -59,6 +59,10 @@ typedef unsigned int Ttk_State;
 #define TTK_STATE_USER3		(1<<13)
 #define TTK_STATE_USER2		(1<<14)
 #define TTK_STATE_USER1		(1<<15)
+#define TTK_STATE_OPEN		(1<<16)
+#define TTK_STATE_LEAF		(1<<17)
+#define TTK_STATE_FIRST		(1<<18)
+#define TTK_STATE_LAST		(1<<19)
 
 /* Maintenance note: if you get all the way to "USER1",
  * see tkstate.c
@@ -199,7 +203,8 @@ typedef void (Ttk_CleanupProc)(void *clientData);
 enum TTKStyleVersion2 { TK_STYLE_VERSION_2 = 2 };
 
 typedef void (Ttk_ElementSizeProc)(void *clientData, void *elementRecord,
-	Tk_Window tkwin, int *widthPtr, int *heightPtr, Ttk_Padding*);
+	Tk_Window tkwin, Ttk_State state, int *widthPtr, int *heightPtr,
+	Ttk_Padding*);
 typedef void (Ttk_ElementDrawProc)(void *clientData, void *elementRecord,
 	Tk_Window tkwin, Drawable d, Ttk_Box b, Ttk_State state);
 
@@ -393,10 +398,11 @@ MODULE_SCOPE int TtkEnumerateHashTable(Tcl_Interp *, Tcl_HashTable *);
  * Drawing utilities for theme code:
  * (@@@ find a better home for this)
  */
-typedef enum { ARROW_UP, ARROW_DOWN, ARROW_LEFT, ARROW_RIGHT } ArrowDirection;
-MODULE_SCOPE void TtkArrowSize(int h, ArrowDirection, int *widthPtr, int *heightPtr);
-MODULE_SCOPE void TtkDrawArrow(Display *, Drawable, GC, Ttk_Box, ArrowDirection);
-MODULE_SCOPE void TtkFillArrow(Display *, Drawable, GC, Ttk_Box, ArrowDirection);
+typedef enum { ARROW_UP, ARROW_DOWN, ARROW_LEFT, ARROW_RIGHT,
+	CHEVRON_UP, CHEVRON_DOWN, CHEVRON_LEFT, CHEVRON_RIGHT } ArrowDirection;
+MODULE_SCOPE void TtkGetScaledArrowSize(int h, ArrowDirection, Tk_Window, int *widthPtr, int *heightPtr);
+MODULE_SCOPE Tk_Image TtkMakeArrowImage(int h, ArrowDirection, const XColor *, Tk_Window);
+MODULE_SCOPE Tk_Image TtkMakeChevronImage(int h, ArrowDirection, const XColor *, Tk_Window);
 
 #ifdef __cplusplus
 }

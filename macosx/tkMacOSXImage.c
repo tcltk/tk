@@ -121,7 +121,7 @@ static void ReleaseData(
     TCL_UNUSED(const void *), /* data */
     TCL_UNUSED(size_t))        /* size */
 {
-    ckfree(info);
+    Tcl_Free(info);
 }
 
 static CGImageRef
@@ -148,7 +148,7 @@ TkMacOSXCreateCGImageWithXImage(
 
 	bitsPerComponent = 1;
 	bitsPerPixel = 1;
-	data = (char *)ckalloc(len);
+	data = (char *)Tcl_Alloc(len);
 	if (data) {
 	    if (image->bitmap_bit_order != MSBFirst) {
 		char *srcPtr = image->data + image->xoffset;
@@ -164,7 +164,7 @@ TkMacOSXCreateCGImageWithXImage(
 	    provider = CGDataProviderCreateWithData(data, data, len,
 		    releaseData);
 	    if (!provider) {
-		ckfree(data);
+		Tcl_Free(data);
 	    }
 	    img = CGImageMaskCreate(image->width, image->height,
 		    bitsPerComponent, bitsPerPixel, image->bytes_per_line,
@@ -188,13 +188,13 @@ TkMacOSXCreateCGImageWithXImage(
 	CGColorSpaceRef colorspace = CGColorSpaceCreateDeviceRGB();
 	bitsPerComponent = 8;
 	bitsPerPixel = 32;
-	data = (char *)ckalloc(len);
+	data = (char *)Tcl_Alloc(len);
 	if (data) {
 	    memcpy(data, image->data + image->xoffset, len);
 	    provider = CGDataProviderCreateWithData(data, data, len,
 		    releaseData);
 	    if (!provider) {
-		ckfree(data);
+		Tcl_Free(data);
 	    }
 	    img = CGImageCreate(image->width, image->height, bitsPerComponent,
 		    bitsPerPixel, image->bytes_per_line, colorspace, bitmapInfo,
@@ -232,9 +232,9 @@ DestroyImage(
 {
     if (image) {
 	if (image->data) {
-	    ckfree(image->data);
+	    Tcl_Free(image->data);
 	}
-	ckfree(image);
+	Tcl_Free(image);
     }
     return 0;
 }
@@ -404,7 +404,7 @@ XCreateImage(
     XImage *ximage;
 
     LastKnownRequestProcessed(display)++;
-    ximage = (XImage *)ckalloc(sizeof(XImage));
+    ximage = (XImage *)Tcl_Alloc(sizeof(XImage));
 
     ximage->height = height;
     ximage->width = width;
@@ -788,8 +788,10 @@ CreatePDFFromDrawableRect(
      * Caller owns returned CFDataRef.
      */
 
-    return CFBridgingRetain(pdfData);
+    return (CFDataRef)CFBridgingRetain(pdfData);
 }
+
+
 
 
 /*
@@ -908,7 +910,7 @@ XGetImage(
 	    [bitmapRep release];
 	    return NULL;
 	}
-	bitmap = (char *)ckalloc(size);
+	bitmap = (char *)Tcl_Alloc(size);
 	memcpy(bitmap, (char *)[bitmapRep bitmapData], size);
 	[bitmapRep release];
 
@@ -973,8 +975,8 @@ ClipCopyRects(
  *	region.
  *
  * Results:
- *	Returns 0 if the scroll generated no additional damage. Otherwise, sets
- *	the region that needs to be repainted after scrolling and returns 1.
+ *	Returns false if the scroll generated no additional damage. Otherwise, sets
+ *	the region that needs to be repainted after scrolling and returns true.
  *      When drawRect was in use, this function used the now deprecated
  *      scrollRect method of NSView.  With the current updateLayer
  *      implementation, using a CGImage as the view's backing layer, we are
@@ -999,7 +1001,7 @@ ClipCopyRects(
  *----------------------------------------------------------------------
  */
 
-int
+bool
 TkScrollWindow(
     Tk_Window tkwin,		/* The window to be scrolled. */
     GC gc,			/* GC for window to be scrolled. */
@@ -1012,7 +1014,7 @@ TkScrollWindow(
     HIShapeRef srcRgn, dstRgn;
     HIMutableShapeRef dmgRgn = HIShapeCreateMutable();
     NSRect srcRect, dstRect;
-    int result = 0;
+    bool result = false;
     NSView *view = TkMacOSXGetNSViewForDrawable(drawable);
     CGRect viewBounds = [view bounds];
 
@@ -1040,12 +1042,12 @@ TkScrollWindow(
 	ChkErr(HIShapeDifference, srcRgn, dstRgn, dmgRgn);
 	CFRelease(dstRgn);
 	CFRelease(srcRgn);
-	result = HIShapeIsEmpty(dmgRgn) ? 0 : 1;
+	result = !HIShapeIsEmpty(dmgRgn);
 
     }
 
     /*
-     * Convert the HIShape dmgRgn into a TkRegion and store it.
+     * Convert the HIShape dmgRgn into a Region and store it.
      */
 
     TkMacOSXSetWithNativeRegion(damageRgn, dmgRgn);
@@ -1201,7 +1203,8 @@ XCopyPlane(
 		     */
 
 		    CGContextClipToMask(context, rect, submask);
-		    TkMacOSXSetColorInContext(gc, gc->background, dc.context);
+		    TkMacOSXSetColorInContext(gc->background, dc.context,
+			    TkMacOSXInDarkMode((Tk_Window)dstDraw->winPtr));
 		    CGContextFillRect(context, rect);
 
 		    /*
@@ -1212,7 +1215,8 @@ XCopyPlane(
 		    CGImageRef subimage = CGImageCreateWithImageInRect(
 			    img, srcRect);
 		    CGContextClipToMask(context, rect, subimage);
-		    TkMacOSXSetColorInContext(gc, gc->foreground, context);
+		    TkMacOSXSetColorInContext(gc->foreground, context,
+			    TkMacOSXInDarkMode((Tk_Window)dstDraw->winPtr));
 		    CGContextFillRect(context, rect);
 		    CGContextRestoreGState(context);
 		    CGImageRelease(img);
@@ -1220,13 +1224,9 @@ XCopyPlane(
 		    CGImageRelease(submask);
 		    CGImageRelease(subimage);
 		} else {
-		    srcRect = CGRectMake(src_x, src_y, width, height);
-		    CGImageRef subimage = CGImageCreateWithImageInRect(
-			    img, srcRect);
 		    dstRect = CGRectMake(dest_x, dest_y, width, height);
-		    TkMacOSXDrawCGImage(dst, gc, dc.context, subimage,
+		    TkMacOSXDrawCGImage(dst, gc, dc.context, img,
 			    gc->foreground, imageBackground, dstRect);
-		    CGImageRelease(subimage);
 		    CGImageRelease(img);
 		}
 	    } else {
@@ -1528,7 +1528,7 @@ TkMacOSXNSImageConfigureModel(
 	newImage.size = size;
 	modelPtr->image = [newImage retain];
 	if (modelPtr->templ) {
-	    newImage.template = YES;
+	    newImage.template = true;
 	}
 	modelPtr->darkModeImage = [[newImage copy] retain];
 	if ([modelPtr->darkModeImage isTemplate]) {
@@ -1633,7 +1633,7 @@ int
 TkMacOSXNSImageObjCmd(
     void *clientData,	/* Information about the image model. */
     Tcl_Interp *interp,		/* Current interpreter. */
-    int objc,			/* Number of arguments. */
+    Tcl_Size objc,			/* Number of arguments. */
     Tcl_Obj *const objv[])	/* Argument objects. */
 {
     TkMacOSXNSImageModel *modelPtr = (TkMacOSXNSImageModel *)clientData;
@@ -1729,10 +1729,10 @@ TkMacOSXNSImageCreate(
     TkMacOSXNSImageModel *modelPtr;
     Tk_OptionTable optionTable = Tk_CreateOptionTable(interp, systemImageOptions);
 
-    modelPtr = (TkMacOSXNSImageModel *)ckalloc(sizeof(TkMacOSXNSImageModel));
+    modelPtr = (TkMacOSXNSImageModel *)Tcl_Alloc(sizeof(TkMacOSXNSImageModel));
     modelPtr->tkModel = model;
     modelPtr->interp = interp;
-    modelPtr->imageName = (char *)ckalloc(strlen(name) + 1);
+    modelPtr->imageName = (char *)Tcl_Alloc(strlen(name) + 1);
     strcpy(modelPtr->imageName, name);
     modelPtr->flags = 0;
     modelPtr->instancePtr = NULL;
@@ -1750,7 +1750,7 @@ TkMacOSXNSImageCreate(
 	TkMacOSXNSImageDelete(modelPtr);
 	return TCL_ERROR;
     }
-    Tcl_CreateObjCommand(interp, name, TkMacOSXNSImageObjCmd, modelPtr, NULL);
+    Tcl_CreateObjCommand2(interp, name, TkMacOSXNSImageObjCmd, modelPtr, NULL);
     *clientDataPtr = modelPtr;
     return TCL_OK;
 }
@@ -1780,7 +1780,7 @@ TkMacOSXNSImageGet(
     TkMacOSXNSImageModel *modelPtr = (TkMacOSXNSImageModel *) clientData;
     TkMacOSXNSImageInstance *instPtr;
 
-    instPtr = (TkMacOSXNSImageInstance *)ckalloc(sizeof(TkMacOSXNSImageInstance));
+    instPtr = (TkMacOSXNSImageInstance *)Tcl_Alloc(sizeof(TkMacOSXNSImageInstance));
     instPtr->modelPtr = modelPtr;
     return instPtr;
 }
@@ -1895,7 +1895,7 @@ TkMacOSXNSImageFree(
     TCL_UNUSED(Display *))	/* display */
 {
     TkMacOSXNSImageInstance *instPtr = (TkMacOSXNSImageInstance *) clientData;
-    ckfree(instPtr);
+    Tcl_Free(instPtr);
 }
 
 /*
@@ -1923,12 +1923,12 @@ TkMacOSXNSImageDelete(
     TkMacOSXNSImageModel *modelPtr = (TkMacOSXNSImageModel *) clientData;
 
     Tcl_DeleteCommand(modelPtr->interp, modelPtr->imageName);
-    ckfree(modelPtr->imageName);
+    Tcl_Free(modelPtr->imageName);
     Tcl_DecrRefCount(modelPtr->sourceObj);
     Tcl_DecrRefCount(modelPtr->asObj);
     [modelPtr->image release];
     [modelPtr->darkModeImage release];
-    ckfree(modelPtr);
+    Tcl_Free(modelPtr);
 }
 
 /*

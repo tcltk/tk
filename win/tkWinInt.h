@@ -28,6 +28,8 @@
 #include "tkInt.h"
 #endif
 
+#include <usp10.h>		/* Uniscribe types of the font interfaces. */
+
 /*
  * Define constants missing from older Win32 SDK header files.
  */
@@ -147,6 +149,13 @@ MODULE_SCOPE const int tkpWinBltModes[];
 #define TK_3D_DARK2 TK_3D_DARK_GC+2
 
 /*
+ * Defines for tkTextDisp.c and tkFont.c
+ */
+
+#define TK_LAYOUT_WITH_BASE_CHUNKS	1
+#define TK_DRAW_IN_CONTEXT		1
+
+/*
  * Internal functions used by more than one source file.
  */
 
@@ -174,16 +183,86 @@ MODULE_SCOPE HICON TkWinGetIcon(Tk_Window tkw, DWORD iconsize);
  */
 
 MODULE_SCOPE void TkWinDisplayChanged(Display *display);
+typedef struct TkWinColorGlyphCache TkWinColorGlyphCache;
+				/* Color emoji cache of a subfont (tkWinColorEmoji.c). */
+MODULE_SCOPE int TkWinDrawColorGlyphs(HDC hdc, HFONT hFont,
+	TkWinColorGlyphCache **cachePtr, int x, int y,
+	const SCRIPT_ANALYSIS *saPtr, const WORD *glyphs, const int *advances,
+	const GOFFSET *offsets, int glyphCount);
+MODULE_SCOPE void TkWinFreeColorGlyphCache(TkWinColorGlyphCache **cachePtr);
 MODULE_SCOPE void TkWinCleanupContainerList(void);
-MODULE_SCOPE void TkWinSuspendPointer(int suspend);
+MODULE_SCOPE LRESULT TkWinEmbeddedEventProc(HWND, UINT, WPARAM, LPARAM);
+MODULE_SCOPE unsigned int TkWinGetModifierState(void);
+MODULE_SCOPE HPALETTE TkWinGetSystemPalette(void);
+MODULE_SCOPE int TkWinIndexOfColor(XColor *colorPtr);
+MODULE_SCOPE HWND TkWinGetWrapperWindow(Tk_Window tkwin);
+MODULE_SCOPE HPALETTE TkWinSelectPalette(HDC, Colormap);
+
 
 /*
- * Used by tkWinWm.c for embedded menu handling. May become public.
+ * Undocumented messages which Windows sends to a window to let it draw its
+ * menu bar, and their parameters.
  */
 
-MODULE_SCOPE HWND Tk_GetMenuHWND(Tk_Window tkwin);
-MODULE_SCOPE HWND Tk_GetEmbeddedMenuHWND(Tk_Window tkwin);
-MODULE_SCOPE void Tk_WinMenuWrapperChanged(HMENU hMenu);
+#define WM_UAHDRAWMENU		0x0091
+#define WM_UAHDRAWMENUITEM	0x0092
+#define WM_UAHMEASUREMENUITEM	0x0094
+
+typedef struct {
+    HMENU hmenu;
+    HDC hdc;
+    DWORD dwFlags;
+} UAHMENU;
+
+typedef union {
+    struct {
+	DWORD cx;
+	DWORD cy;
+    } rgsizeBar[2];
+    struct {
+	DWORD cx;
+	DWORD cy;
+    } rgsizePopup[4];
+} UAHMENUITEMMETRICS;
+
+typedef struct {
+    DWORD rgcx[4];
+    DWORD fUpdateMaxWidths : 2;
+} UAHMENUPOPUPMETRICS;
+
+typedef struct {
+    int iPosition;
+    UAHMENUITEMMETRICS umim;
+    UAHMENUPOPUPMETRICS umpm;
+} UAHMENUITEM;
+
+typedef struct {
+    DRAWITEMSTRUCT dis;
+    UAHMENU um;
+    UAHMENUITEM umi;
+} UAHDRAWMENUITEM;
+
+typedef struct {
+    MEASUREITEMSTRUCT mis;
+    UAHMENU um;
+    UAHMENUITEM umi;
+} UAHMEASUREMENUITEM;
+
+/*
+ * Used by tkWinWm.c for embedded menu handling.
+ */
+
+MODULE_SCOPE HWND TkGetMenuHWND(Tk_Window tkwin);
+MODULE_SCOPE HWND TkGetEmbeddedMenuHWND(Tk_Window tkwin);
+MODULE_SCOPE void TkWinCancelMouseTimer(void);
+MODULE_SCOPE void TkWinSuspendPointer(int suspend);
+MODULE_SCOPE int TkWinHandleMenuEvent(HWND *, UINT *, WPARAM *, LPARAM *, LRESULT *);
+MODULE_SCOPE int TkWinHandleMenubarDraw(HWND, UINT, WPARAM, LPARAM, LRESULT *);
+MODULE_SCOPE void TkWinDrawMenubarLine(HWND);
+MODULE_SCOPE void TkWinSetMenu(Tk_Window, HMENU);
+MODULE_SCOPE void TkWinMenuWrapperChanged(HMENU);
+MODULE_SCOPE Tcl_Obj *TkWinGetMenuSystemDefault(Tk_Window, const char *, const char *);
+
 
 /*
  * The following allows us to cache these encoding for multiple functions.
@@ -194,12 +273,14 @@ MODULE_SCOPE Tcl_Encoding	TkWinGetUnicodeEncoding(void);
 MODULE_SCOPE void		TkWinSetupSystemFonts(TkMainInfo *mainPtr);
 
 /*
- * Values returned by TkWinGetPlatformTheme.
+ * Values used to be returned by TkWinGetPlatformTheme.
  */
 
-#define TK_THEME_WIN_CLASSIC    1
-#define TK_THEME_WIN_XP         2
-#define TK_THEME_WIN_VISTA      3
+#ifndef TK_NO_DEPRECATED
+#   define TK_THEME_WIN_CLASSIC    1
+#   define TK_THEME_WIN_XP         2
+#   define TK_THEME_WIN_VISTA      3
+#endif
 
 /*
  * The following is implemented in tkWinWm and used by tkWinEmbed.c

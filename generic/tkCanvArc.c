@@ -130,7 +130,7 @@ static const Tk_ConfigSpec configSpecs[] = {
 	NULL, offsetof(ArcItem, outline.dash),
 	TK_CONFIG_NULL_OK, &dashOption},
     {TK_CONFIG_PIXELS, "-dashoffset", NULL, NULL,
-	"0", offsetof(ArcItem, outline.offsetObj), TK_CONFIG_OBJS, NULL},
+	"0", offsetof(ArcItem, outline.offsetObj), TK_CONFIG_OBJS|TK_OPTION_NEG_OK, NULL},
     {TK_CONFIG_CUSTOM, "-disableddash", NULL, NULL,
 	NULL, offsetof(ArcItem, outline.disabledDash),
 	TK_CONFIG_NULL_OK, &dashOption},
@@ -715,7 +715,7 @@ DeleteArc(
 
     Tk_DeleteOutline(display, &(arcPtr->outline));
     if (arcPtr->numOutlinePoints != 0) {
-	ckfree(arcPtr->outlinePtr);
+	Tcl_Free(arcPtr->outlinePtr);
     }
     if (arcPtr->fillColor != NULL) {
 	Tk_FreeColor(arcPtr->fillColor);
@@ -814,8 +814,10 @@ ComputeArcBbox(
      * positions, if they are relevant.
      */
 
-    arcPtr->header.x1 = arcPtr->header.x2 = (int) arcPtr->center1[0];
-    arcPtr->header.y1 = arcPtr->header.y2 = (int) arcPtr->center1[1];
+    arcPtr->header.x1 = arcPtr->header.x2 =
+	    (int) TkCanvClampCoord(arcPtr->center1[0]);
+    arcPtr->header.y1 = arcPtr->header.y2 =
+	    (int) TkCanvClampCoord(arcPtr->center1[1]);
     TkIncludePoint((Tk_Item *) arcPtr, arcPtr->center2);
     center[0] = (arcPtr->bbox[0] + arcPtr->bbox[2])/2;
     center[1] = (arcPtr->bbox[1] + arcPtr->bbox[3])/2;
@@ -1083,7 +1085,8 @@ ArcToPoint(
     ArcItem *arcPtr = (ArcItem *) itemPtr;
     double vertex[2], pointAngle, diff, dist, newDist;
     double poly[8], polyDist, width, t1, t2;
-    int filled, angleInRange;
+    bool filled;
+    int angleInRange;
     Tk_State state = itemPtr->state;
 
     if (state == TK_STATE_NULL) {
@@ -1137,7 +1140,7 @@ ArcToPoint(
 
     if (arcPtr->style == ARC_STYLE) {
 	if (angleInRange) {
-	    return TkOvalToPoint(arcPtr->bbox, width, 0, pointPtr);
+	    return TkOvalToPoint(arcPtr->bbox, width, false, pointPtr);
 	}
 	dist = hypot(pointPtr[0] - arcPtr->center1[0],
 		pointPtr[1] - arcPtr->center1[1]);
@@ -1150,9 +1153,9 @@ ArcToPoint(
     }
 
     if ((arcPtr->fillGC != NULL) || (arcPtr->outline.gc == NULL)) {
-	filled = 1;
+	filled = true;
     } else {
-	filled = 0;
+	filled = false;
     }
     if (arcPtr->outline.gc == NULL) {
 	width = 0.0;
@@ -1631,7 +1634,7 @@ ComputeArcOutline(
      */
 
     if (arcPtr->numOutlinePoints == 0) {
-	arcPtr->outlinePtr = (double *)ckalloc(26 * sizeof(double));
+	arcPtr->outlinePtr = (double *)Tcl_Alloc(26 * sizeof(double));
 	arcPtr->numOutlinePoints = 22;
     }
     outlinePtr = arcPtr->outlinePtr;

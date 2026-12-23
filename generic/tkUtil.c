@@ -23,14 +23,13 @@
  * object, used for quickly finding a mapping in a TkStateMap.
  */
 
-const TkObjType tkStateKeyObjType = {
-    {"statekey",		/* name */
+const Tcl_ObjType tkStateKeyObjType = {
+    "statekey",		/* name */
     NULL,			/* freeIntRepProc */
     NULL,			/* dupIntRepProc */
     NULL,			/* updateStringProc */
     NULL,			/* setFromAnyProc */
-    TCL_OBJTYPE_V0},
-    0
+    TCL_OBJTYPE_V0
 };
 
 /*
@@ -429,7 +428,7 @@ TkOffsetPrintProc(
 	if (offsetPtr->flags >= INT_MAX) {
 	    return "end";
 	}
-	p = (char *)ckalloc(32);
+	p = (char *)Tcl_Alloc(32);
 	snprintf(p, 32, "%d", offsetPtr->flags & ~TK_OFFSET_INDEX);
 	*freeProcPtr = TCL_DYNAMIC;
 	return p;
@@ -459,7 +458,7 @@ TkOffsetPrintProc(
 	    return "se";
 	}
     }
-    q = p = (char *)ckalloc(32);
+    q = p = (char *)Tcl_Alloc(32);
     if (offsetPtr->flags & TK_OFFSET_RELATIVE) {
 	*q++ = '#';
     }
@@ -524,7 +523,7 @@ TkPixelPrintProc(
     Tcl_FreeProc **freeProcPtr)	/* not used */
 {
     double *doublePtr = (double *) (widgRec + offset);
-    char *p = (char *)ckalloc(24);
+    char *p = (char *)Tcl_Alloc(24);
 
     Tcl_PrintDouble(NULL, *doublePtr, p);
     *freeProcPtr = TCL_DYNAMIC;
@@ -633,8 +632,9 @@ Tk_DrawFocusHighlight(
  *
  * Side effects:
  *	A dotted rectangle is drawn in the specified Drawable.  On the
- *	windowing systems x11 and aqua the GC components line_style,
- *	line_width, dashes, and dash_offset are modified as needed.
+ *	windowing systems x11, wayland, and aqua the GC components
+ *	line_style, line_width, dash_list, dash_count, and dash_offset
+ *	are modified as needed.
  *
  *----------------------------------------------------------------------
  */
@@ -1043,7 +1043,7 @@ TkFindStateNumObj(
      * See if the value is in the object cache.
      */
 
-    if ((keyPtr->typePtr == &tkStateKeyObjType.objType)
+    if ((keyPtr->typePtr == &tkStateKeyObjType)
 	    && (keyPtr->internalRep.twoPtrValue.ptr1 == mapPtr)) {
 	return PTR2INT(keyPtr->internalRep.twoPtrValue.ptr2);
     }
@@ -1061,7 +1061,7 @@ TkFindStateNumObj(
 	    }
 	    keyPtr->internalRep.twoPtrValue.ptr1 = (void *) mapPtr;
 	    keyPtr->internalRep.twoPtrValue.ptr2 = INT2PTR(mPtr->numKey);
-	    keyPtr->typePtr = &tkStateKeyObjType.objType;
+	    keyPtr->typePtr = &tkStateKeyObjType;
 	    return mPtr->numKey;
 	}
     }
@@ -1243,7 +1243,8 @@ TkMakeEnsemble(
  *
  * TkScalingLevel --
  *
- *	Returns the display's DPI scaling level as 1.0, 1.25, 1.5, ....
+ *	Returns the display's DPI scaling level as a decimal value, where
+ *	0.9 is 90%, 1.0 is 100%, 1.1 is 110%, 2.0 is 200%, etc.
  *
  * Results:
  *      The scaling level.
@@ -1258,16 +1259,124 @@ double
 TkScalingLevel(
     Tk_Window tkwin)
 {
+    Screen *screenPtr = Tk_Screen(tkwin);
+
+    return 25.4/72.0*WidthOfScreen(screenPtr)/WidthMMOfScreen(screenPtr)*0.75;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkScalingLevel2 --
+ *
+ *	Returns the display's DPI scaling level as 0.25, 0.5, 0.75, 1.0,
+ *	1.25, 1.5, 1.75, ..., corresponding to the value of the variable
+ *	tk::scalingPct.
+ *
+ * Results:
+ *      The scaling level.
+ *
+ * Side effects:
+ *      None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+double
+TkScalingLevel2(
+    Tk_Window tkwin)
+{
     Tcl_Interp *interp = Tk_Interp(tkwin);
     Tcl_Obj *scalingPctPtr = Tcl_GetVar2Ex(interp, "::tk::scalingPct", NULL,
 	    TCL_GLOBAL_ONLY);
-    if (scalingPctPtr == NULL) {
+    if (scalingPctPtr == NULL) {			/* not expected */
 	return 1.0;
     } else {
 	int scalingPct;
 	Tcl_GetIntFromObj(interp, scalingPctPtr, &scalingPct);
 	return scalingPct / 100.0;
     }
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkStartScalingLevel --
+ *
+ *	Returns the display's DPI scaling level at application start time.
+ *	When invoked for the first time, the function retrieves this value
+ *	from the floating point variable tk::startScalingLevel and saves
+ *	it in a static variable; subsequent invocations simply return the
+ *	value of that static variable.
+ *
+ * Results:
+ *      The start scaling level.
+ *
+ * Side effects:
+ *      None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+double
+TkStartScalingLevel(
+    Tk_Window tkwin)
+{
+    static double startScalingLevel = 0.0;
+
+    if (startScalingLevel == 0.0) {
+	Tcl_Interp *interp = Tk_Interp(tkwin);
+	Tcl_Obj *startScalingLevelPtr = Tcl_GetVar2Ex(interp,
+	    "::tk::startScalingLevel", NULL, TCL_GLOBAL_ONLY);
+	if (startScalingLevelPtr == NULL) {		/* not expected */
+	    startScalingLevel = 1.0;
+	} else {
+	    Tcl_GetDoubleFromObj(interp, startScalingLevelPtr,
+		&startScalingLevel);
+	    if (startScalingLevel == 0.0) {		/* not expected */
+		startScalingLevel = 1.0;
+	    }
+	}
+    }
+
+    return startScalingLevel;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
+ * TkGetScaledPixelValue --
+ *
+ *	Returns a scaled pixel value for a given screen unit value.
+ *
+ * Results:
+ *      The scaled screen unit value in pixels or TCL_ERROR for error.
+ *
+ * Side effects:
+ *      None.
+ *
+ *----------------------------------------------------------------------
+ */
+
+int
+TkGetScaledPixelValue(
+    Tcl_Interp *interp,		/* Used for reporting errors. */
+    Tk_Window tkwin,
+    Tcl_Obj *valuePtr,		/* Value to scale */
+    int *size)			/* Return value */
+{
+    double d;
+
+    if (Tcl_GetDoubleFromObj(NULL, valuePtr, &d) == TCL_OK) {
+	/* Unscaled pixel value, so do scaling */
+	*size = (int)round(d * TkScalingLevel(tkwin));
+    } else if (Tk_GetDoublePixelsFromObj(interp, tkwin, valuePtr, &d) == TCL_OK) {
+	/* Other screen units value, already scaled  */
+	*size = (int)round(d);
+    } else {
+	return TCL_ERROR;
+    }
+    return TCL_OK;
 }
 
 /*

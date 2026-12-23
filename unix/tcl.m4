@@ -54,17 +54,17 @@ AC_DEFUN([SC_PATH_TCLCONFIG], [
 	    if test x"${ac_cv_c_tclconfig}" = x ; then
 		for i in \
 			../tcl \
-			`ls -dr ../tcl[[8-9]].[[0-9]].[[0-9]]* 2>/dev/null` \
-			`ls -dr ../tcl[[8-9]].[[0-9]] 2>/dev/null` \
-			`ls -dr ../tcl[[8-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ../tcl9.[[1-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ../tcl9.[[1-9]] 2>/dev/null` \
+			`ls -dr ../tcl9.[[1-9]]* 2>/dev/null` \
 			../../tcl \
-			`ls -dr ../../tcl[[8-9]].[[0-9]].[[0-9]]* 2>/dev/null` \
-			`ls -dr ../../tcl[[8-9]].[[0-9]] 2>/dev/null` \
-			`ls -dr ../../tcl[[8-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ../../tcl9.[[1-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ../../tcl9.[[1-9]] 2>/dev/null` \
+			`ls -dr ../../tcl9.[[1-9]]* 2>/dev/null` \
 			../../../tcl \
-			`ls -dr ../../../tcl[[8-9]].[[0-9]].[[0-9]]* 2>/dev/null` \
-			`ls -dr ../../../tcl[[8-9]].[[0-9]] 2>/dev/null` \
-			`ls -dr ../../../tcl[[8-9]].[[0-9]]* 2>/dev/null` ; do
+			`ls -dr ../../../tcl9.[[1-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ../../../tcl9.[[1-9]] 2>/dev/null` \
+			`ls -dr ../../../tcl9.[[1-9]]* 2>/dev/null` ; do
 		    if test -f "$i/unix/tclConfig.sh" ; then
 			ac_cv_c_tclconfig="`(cd $i/unix; pwd)`"
 			break
@@ -93,11 +93,11 @@ AC_DEFUN([SC_PATH_TCLCONFIG], [
 			`ls -d /usr/local/lib 2>/dev/null` \
 			`ls -d /usr/contrib/lib 2>/dev/null` \
 			`ls -d /usr/pkg/lib 2>/dev/null` \
-			`ls -d /usr/lib/tcl9.0 2>/dev/null` \
+			`ls -d /usr/lib/tcl9.2 2>/dev/null` \
 			`ls -d /usr/lib 2>/dev/null` \
 			`ls -d /usr/lib64 2>/dev/null` \
-			`ls -d /usr/local/lib/tcl9.0 2>/dev/null` \
-			`ls -d /usr/local/lib/tcl/tcl9.0 2>/dev/null` \
+			`ls -d /usr/local/lib/tcl9.2 2>/dev/null` \
+			`ls -d /usr/local/lib/tcl/tcl9.2 2>/dev/null` \
 			; do
 		    if test -f "$i/tclConfig.sh" ; then
 			ac_cv_c_tclconfig="`(cd $i; pwd)`"
@@ -110,9 +110,9 @@ AC_DEFUN([SC_PATH_TCLCONFIG], [
 	    if test x"${ac_cv_c_tclconfig}" = x ; then
 		for i in \
 			${srcdir}/../tcl \
-			`ls -dr ${srcdir}/../tcl[[8-9]].[[0-9]].[[0-9]]* 2>/dev/null` \
-			`ls -dr ${srcdir}/../tcl[[8-9]].[[0-9]] 2>/dev/null` \
-			`ls -dr ${srcdir}/../tcl[[8-9]].[[0-9]]* 2>/dev/null` ; do
+			`ls -dr ${srcdir}/../tcl9.[[1-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ${srcdir}/../tcl9.[[1-9]] 2>/dev/null` \
+			`ls -dr ${srcdir}/../tcl9.[[1-9]]* 2>/dev/null` ; do
 		    if test -f "$i/unix/tclConfig.sh" ; then
 			ac_cv_c_tclconfig="`(cd $i/unix; pwd)`"
 			break
@@ -187,17 +187,17 @@ AC_DEFUN([SC_PATH_TKCONFIG], [
 	    if test x"${ac_cv_c_tkconfig}" = x ; then
 		for i in \
 			../tk \
-			`ls -dr ../tk[[8-9]].[[0-9]].[[0-9]]* 2>/dev/null` \
-			`ls -dr ../tk[[8-9]].[[0-9]] 2>/dev/null` \
-			`ls -dr ../tk[[8-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ../tk9.[[0-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ../tk9.[[0-9]] 2>/dev/null` \
+			`ls -dr ../tk9.[[0-9]]* 2>/dev/null` \
 			../../tk \
-			`ls -dr ../../tk[[8-9]].[[0-9]].[[0-9]]* 2>/dev/null` \
-			`ls -dr ../../tk[[8-9]].[[0-9]] 2>/dev/null` \
-			`ls -dr ../../tk[[8-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ../../tk9.[[0-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ../../tk9.[[0-9]] 2>/dev/null` \
+			`ls -dr ../../tk9.[[0-9]]* 2>/dev/null` \
 			../../../tk \
-			`ls -dr ../../../tk[[8-9]].[[0-9]].[[0-9]]* 2>/dev/null` \
-			`ls -dr ../../../tk[[8-9]].[[0-9]] 2>/dev/null` \
-			`ls -dr ../../../tk[[8-9]].[[0-9]]* 2>/dev/null` ; do
+			`ls -dr ../../../tk9.[[0-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ../../../tk9.[[0-9]] 2>/dev/null` \
+			`ls -dr ../../../tk9.[[0-9]]* 2>/dev/null` ; do
 		    if test -f "$i/unix/tkConfig.sh" ; then
 			ac_cv_c_tkconfig="`(cd $i/unix; pwd)`"
 			break
@@ -226,11 +226,11 @@ AC_DEFUN([SC_PATH_TKCONFIG], [
 			`ls -d /usr/local/lib 2>/dev/null` \
 			`ls -d /usr/contrib/lib 2>/dev/null` \
 			`ls -d /usr/pkg/lib 2>/dev/null` \
-			`ls -d /usr/lib/tk9.0 2>/dev/null` \
+			`ls -d /usr/lib/tk9.2 2>/dev/null` \
 			`ls -d /usr/lib 2>/dev/null` \
 			`ls -d /usr/lib64 2>/dev/null` \
-			`ls -d /usr/local/lib/tk9.0 2>/dev/null` \
-			`ls -d /usr/local/lib/tcl/tk9.0 2>/dev/null` \
+			`ls -d /usr/local/lib/tk9.2 2>/dev/null` \
+			`ls -d /usr/local/lib/tcl/tk9.2 2>/dev/null` \
 			; do
 		    if test -f "$i/tkConfig.sh" ; then
 			ac_cv_c_tkconfig="`(cd $i; pwd)`"
@@ -243,9 +243,9 @@ AC_DEFUN([SC_PATH_TKCONFIG], [
 	    if test x"${ac_cv_c_tkconfig}" = x ; then
 		for i in \
 			${srcdir}/../tk \
-			`ls -dr ${srcdir}/../tk[[8-9]].[[0-9]].[[0-9]]* 2>/dev/null` \
-			`ls -dr ${srcdir}/../tk[[8-9]].[[0-9]] 2>/dev/null` \
-			`ls -dr ${srcdir}/../tk[[8-9]].[[0-9]]* 2>/dev/null` ; do
+			`ls -dr ${srcdir}/../tk9.[[0-9]].[[0-9]]* 2>/dev/null` \
+			`ls -dr ${srcdir}/../tk9.[[0-9]] 2>/dev/null` \
+			`ls -dr ${srcdir}/../tk9.[[0-9]]* 2>/dev/null` ; do
 		    if test -f "$i/unix/tkConfig.sh" ; then
 			ac_cv_c_tkconfig="`(cd $i/unix; pwd)`"
 			break
@@ -437,12 +437,17 @@ AC_DEFUN([SC_PROG_TCLSH], [
     AC_CACHE_VAL(ac_cv_path_tclsh, [
 	search_path=`echo ${PATH} | sed -e 's/:/ /g'`
 	for dir in $search_path ; do
-	    for j in `ls -r $dir/tclsh[[8-9]]* 2> /dev/null` \
+	    for j in `ls -r $dir/tclsh9* 2> /dev/null` \
 		    `ls -r $dir/tclsh* 2> /dev/null` ; do
 		if test x"$ac_cv_path_tclsh" = x ; then
 		    if test -f "$j" ; then
-			ac_cv_path_tclsh=$j
-			break
+			if ! echo '[if {![package vsatisfies [info tclversion] 9.1]} { exit 1 }]' | $j; then
+			    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: rejected $j - insufficient version, 9.1 or later is required." >&5
+			      printf %s "rejected $j - insufficient version, 9.1 or later is required. " >&6; }
+			else
+			    ac_cv_path_tclsh=$j
+			    break
+			fi
 		    fi
 		fi
 	    done
@@ -2176,6 +2181,7 @@ AC_DEFUN([SC_TCL_LINK_LIBS], [
     #--------------------------------------------------------------------
 
     AC_CHECK_LIB(inet, main, [LIBS="$LIBS -linet"])
+    AC_CHECK_LIB(rt, clock_gettime, [LIBS="$LIBS -lrt"])
     AC_CHECK_HEADER(net/errno.h, [
 	AC_DEFINE(HAVE_NET_ERRNO_H, 1, [Do we have <net/errno.h>?])])
 
@@ -2254,7 +2260,7 @@ AC_DEFUN([SC_TCL_LINK_LIBS], [
 
     ac_saved_libs=$LIBS
     LIBS="$LIBS $THREADS_LIBS"
-    AC_CHECK_FUNCS(pthread_attr_setstacksize pthread_atfork)
+    AC_CHECK_FUNCS(pthread_attr_setstacksize pthread_atfork clock_gettime)
     LIBS=$ac_saved_libs
 ])
 
