@@ -24,27 +24,6 @@
 
 #define radians(d) ((d) * (M_PI / 180.0))
 
-/* Perf counters, printed at exit under TK_WAYLAND_PERF. */
-#include <stdlib.h>
-#include <stdio.h>
-static long tkwlDrawFillCount, tkwlDrawStrokeCount, tkwlDrawTextCount;
-static void TkWaylandDrawPerfPrint(void)
-{
-    if (getenv("TK_WAYLAND_PERF") == NULL) return;
-    fprintf(stderr, "[tkwl-perf] drawCalls fill=%ld stroke=%ld text=%ld\n",
-            tkwlDrawFillCount, tkwlDrawStrokeCount, tkwlDrawTextCount);
-}
-static int tkwlDrawPerfInit(void)
-{
-    atexit(TkWaylandDrawPerfPrint);
-    return 1;
-}
-#define nvgFill(vg) (tkwlDrawFillCount++, nvgFill(vg))
-#define nvgStroke(vg) (tkwlDrawStrokeCount++, nvgStroke(vg))
-#define nvgText(...) (tkwlDrawTextCount++, nvgText(__VA_ARGS__))
-__attribute__((constructor)) static void tkwlDrawPerfCtor(void) { tkwlDrawPerfInit(); }
-
-
 /*
  * Minimal region representation for this Wayland port.
  *
