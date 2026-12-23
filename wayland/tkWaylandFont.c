@@ -3629,6 +3629,7 @@ DrawOutlineGlyph(
 #undef OLX
 #undef OLY
     nvgFill(vg);
+    nvgBeginPath(vg);   /* do not leave glyph outlines as current path */
 
   done:
     if (area != areaBuf) {
@@ -6024,26 +6025,21 @@ TkpDrawAngledCharsInContext(
 
     /*
      * Determine whether we need to add the width of preceding text to the
-     * X coordinate. When the substring is part of a larger string and we're
-     * rendering it in isolation, we need to know where it starts horizontally.
+     * X coordinate (x is the origin of the whole source string).
      *
-     * This is needed when:
-     * - The substring has combining characters (which need precise positioning).
-     * - OR both the full string and substring are simple AND there's no emoji.
+     * Only the fast path below needs this: it hands the range to nvgText(),
+     * which starts at pen position 0.  The shaped path draws each glyph at
+     * its position within the whole string, so adding the prefix width
+     * there counts the prefix twice.  That holds for text with combining
+     * marks too: after the insert cursor splits a line, the chunk after it
+     * would be shifted right, leaving a gap or overprinting other text.
      *
-     * When the full string is complex (e.g., contains bidirectional text),
-     * shaping already provides absolute glyph positions from byte 0, so adding
-     * the prefix width would incorrectly shift the rendering.
-     *
-     * Stippled text is shaped over the whole string, so glyph pen
-     * positions are already absolute from byte 0; adding a prefix
-     * offset would count the prefix twice.
+     * useFastPath must be the only test for both decisions.
      */
-    bool needsPrefixOffset = !stippled && (hasCombining ||
-        (fullIsSimple && IsSimpleOnly(rangePtr, (int)(rangeEnd - rangePtr)) &&
-	 !hasEmoji));
+    bool useFastPath = !stippled && fullIsSimple && !hasEmoji &&
+	IsSimpleOnly(rangePtr, (int)(rangeEnd - rangePtr));
     double drawX = x;
-    if (drawStart > 0 && needsPrefixOffset) {
+    if (drawStart > 0 && useFastPath) {
         /* Simple path: directly measure the width of the prefix text. */
         float scale = 1.0f;
         if (dc.glfwWindow) {
@@ -6151,9 +6147,7 @@ TkpDrawAngledCharsInContext(
      * single nvgText() call advances its own pen internally, so no
      * manual per-glyph position bookkeeping is needed.
      */
-    if (!stippled && fullIsSimple &&
-	IsSimpleOnly(rangePtr, (int)(rangeEnd - rangePtr)) &&
-	!hasEmoji) {
+    if (useFastPath) {
         nvgFontFaceId(vg, primaryId);
         if (hasCombining) {
             char *composedRange = ComposeUTF8String(rangePtr,
@@ -6393,16 +6387,27 @@ TkpDrawAngledCharsInContext(
 			(uc>=0x0900 && uc<=0x0DFF)) {
                         isComplexCluster = true;
                     }
-                    /* Any other real script: HarfBuzz may reorder glyphs
-                     * relative to codepoints (pre-base vowels, medials),
-                     * so glyph k is not codepoint k and the per-codepoint
-                     * path below draws the wrong characters at the shaped
-                     * pen positions.  Such clusters must be drawn by the
-                     * glyph IDs HarfBuzz chose, at their pen positions. */
+                    /* LTR scripts not covered above (e.g. Myanmar):
+                     * HarfBuzz may reorder glyphs relative to
+                     * codepoints (pre-base vowels, medials), so glyph
+                     * k is not codepoint k and the per-codepoint path
+                     * below draws the wrong characters at the shaped
+                     * pen positions.  Such clusters must be drawn by
+                     * glyph ID.  RTL scripts are excluded: Arabic
+                     * joining clusters already take the outline path
+                     * above, and Hebrew etc. were correct on the
+                     * per-codepoint path.  This cannot be restricted
+                     * to multi-glyph clusters: HarfBuzz gives Myanmar
+                     * medials and pre-base vowels their own cluster
+                     * values, so they arrive as single-glyph clusters
+                     * whose codepoint still does not match the glyph
+                     * at that pen position. */
                     hb_script_t sc = hb_unicode_script(
                         hb_unicode_funcs_get_default(), uc);
                     if (sc != HB_SCRIPT_LATIN && sc != HB_SCRIPT_COMMON
-                            && sc != HB_SCRIPT_INHERITED) {
+                            && sc != HB_SCRIPT_INHERITED
+                            && hb_script_get_horizontal_direction(sc)
+                                == HB_DIRECTION_LTR) {
                         isShapedCluster = true;
                     }
                 }
@@ -6488,24 +6493,19 @@ TkpDrawAngledCharsInContext(
 				rendered[gi]=true; continue;
 			    }
 			}
-                        int faceId = fontPtr->faces[faceIdx].nvgFontId;
+			int faceId = fontPtr->faces[faceIdx].nvgFontId;
 			if (faceId < 0) {
 			    faceId = primaryId;
-			    nvgFontFaceId(vg, faceId);
-			    nvgFontSize(vg, (float)fontPtr->pixelSize);
-                        char single[16]={0};
-			int sl=cpLens[k];
-			if (sl > 15) {
-			    sl=15;
 			}
-			memcpy(single, cpStarts[k], sl);
-                        nvgText(vg,
+			nvgFontFaceId(vg, faceId);
+			nvgFontSize(vg, (float)fontPtr->pixelSize);
+			int sl = cpLens[k];
+			nvgText(vg,
 				(float)clusters[gi].pen_x,
 				(float)clusters[gi].pen_y,
-				single,
-				single+sl);
-                        rendered[gi]=true;
-			}
+				cpStarts[k],
+				cpStarts[k] + sl);
+			rendered[gi] = true;
 		    }
 		}
 	    }
