@@ -152,6 +152,22 @@ proc selectedText {w} {
     return $sel
 }
 
+# isWayland / waylandUpdate --
+#
+# True on the Wayland backend.  waylandUpdate is a no-op elsewhere:
+# the width-sweep tests below need a full update (not just
+# idletasks) between geometries on Wayland, where configure/expose
+# is a compositor round-trip, but other platforms should run the
+# test exactly as written, without processing extra events.
+proc isWayland {} {
+    if {[tk windowingsystem] eq "wayland"} { return 1 }
+    if {![catch {testConstraint wayland} v]} { return $v }
+    return 0
+}
+proc waylandUpdate {} {
+    if {[isWayland]} { update }
+}
+
 # noOrphanLineStart --
 #
 # True if $line does not start with a mark that must never start
@@ -496,6 +512,13 @@ test textGrapheme-5.1 {Thai: no orphan line start at any wrap width} -setup {
 	pack .t1
 	.t1 insert end $sample
 	update idletasks
+	# On Wayland the configure/expose for the new geometry must
+	# also be processed and painted before the next iteration
+	# destroys .t1 and resizes the toplevel again, or the vacated
+	# area keeps stale framebuffer contents (the gray boxes
+	# around the text).  idletasks does not wait for the
+	# compositor round-trip.  No-op on other platforms.
+	waylandUpdate
 	foreach line [wrappedLines .t1] {
 	    if {![noOrphanLineStart $line]} {
 		lappend bad "width=$width line=<$line>"
@@ -506,6 +529,10 @@ test textGrapheme-5.1 {Thai: no orphan line start at any wrap width} -setup {
 	set b [regsub -all {\s} $joined ""]
 	if {$a ne $b} { lappend bad "width=$width lost/duplicated chars" }
 	destroy .t1
+	# Let the toplevel shrink/repaint at the empty geometry
+	# before the next width recreates .t1; without this the
+	# redraws coalesce and previous geometries show through.
+	waylandUpdate
     }
     set bad
 } -cleanup {
@@ -521,6 +548,13 @@ test textGrapheme-5.2 {Lao: no orphan line start at any wrap width} -setup {
 	pack .t1
 	.t1 insert end $sample
 	update idletasks
+	# On Wayland the configure/expose for the new geometry must
+	# also be processed and painted before the next iteration
+	# destroys .t1 and resizes the toplevel again, or the vacated
+	# area keeps stale framebuffer contents (the gray boxes
+	# around the text).  idletasks does not wait for the
+	# compositor round-trip.  No-op on other platforms.
+	waylandUpdate
 	foreach line [wrappedLines .t1] {
 	    if {![noOrphanLineStart $line]} {
 		lappend bad "width=$width line=<$line>"
@@ -531,6 +565,10 @@ test textGrapheme-5.2 {Lao: no orphan line start at any wrap width} -setup {
 	set b [regsub -all {\s} $joined ""]
 	if {$a ne $b} { lappend bad "width=$width lost/duplicated chars" }
 	destroy .t1
+	# Let the toplevel shrink/repaint at the empty geometry
+	# before the next width recreates .t1; without this the
+	# redraws coalesce and previous geometries show through.
+	waylandUpdate
     }
     set bad
 } -cleanup {
@@ -546,6 +584,13 @@ test textGrapheme-5.3 {Khmer: no orphan line start at any wrap width} -setup {
 	pack .t1
 	.t1 insert end $sample
 	update idletasks
+	# On Wayland the configure/expose for the new geometry must
+	# also be processed and painted before the next iteration
+	# destroys .t1 and resizes the toplevel again, or the vacated
+	# area keeps stale framebuffer contents (the gray boxes
+	# around the text).  idletasks does not wait for the
+	# compositor round-trip.  No-op on other platforms.
+	waylandUpdate
 	foreach line [wrappedLines .t1] {
 	    if {![noOrphanLineStart $line]} {
 		lappend bad "width=$width line=<$line>"
@@ -556,6 +601,10 @@ test textGrapheme-5.3 {Khmer: no orphan line start at any wrap width} -setup {
 	set b [regsub -all {\s} $joined ""]
 	if {$a ne $b} { lappend bad "width=$width lost/duplicated chars" }
 	destroy .t1
+	# Let the toplevel shrink/repaint at the empty geometry
+	# before the next width recreates .t1; without this the
+	# redraws coalesce and previous geometries show through.
+	waylandUpdate
     }
     set bad
 } -cleanup {
@@ -571,6 +620,13 @@ test textGrapheme-5.4 {Myanmar: no orphan line start at any wrap width} -setup {
 	pack .t1
 	.t1 insert end $sample
 	update idletasks
+	# On Wayland the configure/expose for the new geometry must
+	# also be processed and painted before the next iteration
+	# destroys .t1 and resizes the toplevel again, or the vacated
+	# area keeps stale framebuffer contents (the gray boxes
+	# around the text).  idletasks does not wait for the
+	# compositor round-trip.  No-op on other platforms.
+	waylandUpdate
 	foreach line [wrappedLines .t1] {
 	    if {![noOrphanLineStart $line]} {
 		lappend bad "width=$width line=<$line>"
@@ -581,6 +637,10 @@ test textGrapheme-5.4 {Myanmar: no orphan line start at any wrap width} -setup {
 	set b [regsub -all {\s} $joined ""]
 	if {$a ne $b} { lappend bad "width=$width lost/duplicated chars" }
 	destroy .t1
+	# Let the toplevel shrink/repaint at the empty geometry
+	# before the next width recreates .t1; without this the
+	# redraws coalesce and previous geometries show through.
+	waylandUpdate
     }
     set bad
 } -cleanup {
