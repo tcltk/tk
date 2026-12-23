@@ -229,7 +229,7 @@ TkWaylandPopupCreateRenderer(
      * GL resources), so make sure a context is current first.
      */
     if (popupGlobals.mainWindow) {
-        glfwMakeContextCurrent(popupGlobals.mainWindow);
+        TkWaylandMakeCurrent(popupGlobals.mainWindow);
     } else {
         DEBUG_LOG("TkWaylandPopupCreateRenderer: WARNING - no main window, "
                   "GL context may not be current");
@@ -351,7 +351,7 @@ TkWaylandPopupDestroyRenderer(
     }
 
     if (popupGlobals.mainWindow) {
-        glfwMakeContextCurrent(popupGlobals.mainWindow);
+        TkWaylandMakeCurrent(popupGlobals.mainWindow);
     }
     if (renderer->fbo) {
         glDeleteFramebuffers(1, &renderer->fbo);
@@ -1180,7 +1180,7 @@ TkWaylandPopupBeginDraw(TkWaylandPopup *popup)
 
     /* Make the GL context current if we have a main window. */
     if (popupGlobals.mainWindow) {
-        glfwMakeContextCurrent(popupGlobals.mainWindow);
+        TkWaylandMakeCurrent(popupGlobals.mainWindow);
     } else {
         DEBUG_LOG("TkWaylandPopupBeginDraw: no main window for context");
         return TCL_ERROR;

@@ -1040,6 +1040,19 @@ MODULE_SCOPE void TkpSetCursor(Cursor cursor);
 
 #define AA_PAD 6
 
+/*
+ * eglMakeCurrent() is expensive in Mesa even when the context is already
+ * current, so only call it when the context really changes.
+ */
+
+static inline void
+TkWaylandMakeCurrent(GLFWwindow *window)
+{
+    if (glfwGetCurrentContext() != window) {
+	glfwMakeContextCurrent(window);
+    }
+}
+
 #endif /* _TkWaylandINT_H */
 
 /*

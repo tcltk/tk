@@ -985,7 +985,7 @@ TkWaylandFramebufferSizeCallback(
      * nvgluCreateFramebuffer() fails.  Even if the FBO cannot be created,
      * Tk must still learn the new size below.
      */
-    glfwMakeContextCurrent(window);
+    TkWaylandMakeCurrent(window);
 
     NVGcontext *vg = infoPtr->vg;
     if (vg == NULL) {

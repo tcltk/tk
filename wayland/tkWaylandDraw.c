@@ -24,6 +24,27 @@
 
 #define radians(d) ((d) * (M_PI / 180.0))
 
+/* Perf counters, printed at exit under TK_WAYLAND_PERF. */
+#include <stdlib.h>
+#include <stdio.h>
+static long tkwlDrawFillCount, tkwlDrawStrokeCount, tkwlDrawTextCount;
+static void TkWaylandDrawPerfPrint(void)
+{
+    if (getenv("TK_WAYLAND_PERF") == NULL) return;
+    fprintf(stderr, "[tkwl-perf] drawCalls fill=%ld stroke=%ld text=%ld\n",
+            tkwlDrawFillCount, tkwlDrawStrokeCount, tkwlDrawTextCount);
+}
+static int tkwlDrawPerfInit(void)
+{
+    atexit(TkWaylandDrawPerfPrint);
+    return 1;
+}
+#define nvgFill(vg) (tkwlDrawFillCount++, nvgFill(vg))
+#define nvgStroke(vg) (tkwlDrawStrokeCount++, nvgStroke(vg))
+#define nvgText(...) (tkwlDrawTextCount++, nvgText(__VA_ARGS__))
+__attribute__((constructor)) static void tkwlDrawPerfCtor(void) { tkwlDrawPerfInit(); }
+
+
 /*
  * Minimal region representation for this Wayland port.
  *
@@ -1397,8 +1418,21 @@ XDrawRectangles(
         return BadDrawable;
 
     AlignStroke(dc.vg, gc);
+    if (!IsDashed(gc)) {
+        /* One path, one stroke for all rects unless stippled. */
+        nvgBeginPath(dc.vg);
+        for (i = 0; i < nRects; i++) {
+            nvgRect(dc.vg, rectArr[i].x, rectArr[i].y,
+                    rectArr[i].width, rectArr[i].height);
+        }
+        if (!StippleStroke(dc.vg, gc)) {
+            nvgStroke(dc.vg);
+        }
+        TkWaylandEndDraw(&dc);
+        return Success;
+    }
     for (i = 0; i < nRects; i++) {
-        if (IsDashed(gc) && DashRect(dc.vg, gc, (float)rectArr[i].x,
+        if (DashRect(dc.vg, gc, (float)rectArr[i].x,
                 (float)rectArr[i].y, (float)rectArr[i].width,
                 (float)rectArr[i].height)) {
             continue;
@@ -1456,17 +1490,19 @@ XFillRectangles(
     if (TkWaylandBeginDraw(drawable, gc, &dc) != TCL_OK) {
         return BadDrawable;
     }
+    nvgShapeAntiAlias(dc.vg, 0);
+    /* One path, one fill for all rects unless stippled. */
+    nvgBeginPath(dc.vg);
     for (i = 0; i < nrectangles; i++) {
-        nvgBeginPath(dc.vg);
         nvgRect(dc.vg,
                 (float)rectangles[i].x,
                 (float)rectangles[i].y,
                 (float)rectangles[i].width,
                 (float)rectangles[i].height);
-	nvgFillColor(dc.vg, color);
-	if (!StippleFill(dc.vg, gc)) {
-	    nvgFill(dc.vg);
-	}
+    }
+    nvgFillColor(dc.vg, color);
+    if (!StippleFill(dc.vg, gc)) {
+        nvgFill(dc.vg);
     }
     TkWaylandEndDraw(&dc);
     return Success;
@@ -2409,7 +2445,7 @@ TkScrollWindow(
      * TkWaylandFlushOpenFrame() is a no-op when no frame is open.
      */
     TkWaylandFlushOpenFrame();
-    glfwMakeContextCurrent(glfwWindow);
+    TkWaylandMakeCurrent(glfwWindow);
     glfwGetWindowContentScale(glfwWindow, &scale, NULL);
     glfwGetFramebufferSize(glfwWindow, &winFbWidth, &winFbHeight);
 

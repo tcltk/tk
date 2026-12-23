@@ -1196,7 +1196,7 @@ static void glnvg__renderFlush(void* uptr)
 		glFrontFace(GL_CCW);
 		glEnable(GL_BLEND);
 		//glDisable(GL_DEPTH_TEST);
-		glDisable(GL_SCISSOR_TEST);
+		/* scissor is set by the caller */
 		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		glStencilMask(0xffffffff);
 		glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);

@@ -1107,7 +1107,7 @@ TkWaylandFreeStippleImage(
 	    glfwTkInfo *info = glfwGetWindowUserPointer(win);
 
 	    if (info && info->vg == pixmapPtr->stippleVg) {
-		glfwMakeContextCurrent(win);
+		TkWaylandMakeCurrent(win);
 		nvgDeleteImage(pixmapPtr->stippleVg, pixmapPtr->stippleImage);
 	    }
 	}
@@ -1187,7 +1187,7 @@ Tk_GetPixmap(
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
 
     /* The GL context must be current when creating the FBO. */
-    glfwMakeContextCurrent(glfwWindow);
+    TkWaylandMakeCurrent(glfwWindow);
     DEBUG_LOG("Tk_GetPixmap: Creating a framebuffer.");
     pixmapPtr->fb = nvgluCreateFramebuffer(infoPtr->vg,
 					 width, height, 0);
@@ -1256,7 +1256,7 @@ Tk_FreePixmap(
          */
         int canDelete = 0;
         if (win && !glfwWindowShouldClose(win)) {
-            glfwMakeContextCurrent(win);
+            TkWaylandMakeCurrent(win);
             glfwTkInfo *info = glfwGetWindowUserPointer(win);
             if (info && info->vg &&
                 pixmapPtr->fb->ctx == info->vg) {

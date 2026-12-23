@@ -119,7 +119,7 @@ void createClipShaders(TkWindow *winPtr) {
     if (!toplevelPtr->privatePtr) return;
     if (!toplevelPtr->privatePtr->glfwWindow) return;
     if (toplevelPtr->wmInfoPtr == NULL) return;
-    glfwMakeContextCurrent(toplevelPtr->privatePtr->glfwWindow);
+    TkWaylandMakeCurrent(toplevelPtr->privatePtr->glfwWindow);
     GLuint vs = glCreateShader(GL_VERTEX_SHADER);
     glShaderSource(vs, 1, &clipVertexShader, NULL);
     /* Compile the vertex shader. */
@@ -950,7 +950,7 @@ void updateClipRects(
     n = appendVerticesForRect(bottom, vertices, n);
 
     /* Upload the vertex array to the VBO. */
-    glfwMakeContextCurrent(glfwWindow);
+    TkWaylandMakeCurrent(glfwWindow);
     glBindBuffer(GL_ARRAY_BUFFER, winPtr->privatePtr->clipVBO);
     glBufferData(GL_ARRAY_BUFFER, n * sizeof(vertex), (float*)vertices,
 	GL_DYNAMIC_DRAW);

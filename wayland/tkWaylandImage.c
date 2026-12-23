@@ -652,7 +652,7 @@ XGetImage(
              * TkWaylandFlushOpenFrame() calls nvgEndFrame().
              */
             TkWaylandFlushOpenFrame();
-            glfwMakeContextCurrent(glfwWindow);
+            TkWaylandMakeCurrent(glfwWindow);
             nvgluBindFramebuffer(fb);
             /* GL rows go from the bottom up. */
             glReadPixels(x0, fbH - y1, rw, rh, GL_RGBA, GL_UNSIGNED_BYTE,

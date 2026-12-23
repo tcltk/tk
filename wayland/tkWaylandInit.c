@@ -148,7 +148,7 @@ GLFWwindow *mainGlfwWindow;
 static void GLtest(GLFWwindow *window) {
     int fbWidth = 0, fbHeight = 0;
     glfwGetWindowSize(window, &fbWidth, &fbHeight);
-    glfwMakeContextCurrent(window);
+    TkWaylandMakeCurrent(window);
     glViewport(0, 0, fbWidth, fbHeight); // Your expected new size
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -220,8 +220,7 @@ static glfwTkInfo* createGlfwTkInfo(
 	.nextPtr = glfwTkInfoList};
     glfwTkInfoList = infoPtr;
 
-    infoPtr->vg = nvgCreateGLES3(NVG_ANTIALIAS
-				  | NVG_STENCIL_STROKES);
+    infoPtr->vg = nvgCreateGLES3(NVG_ANTIALIAS);
     if (!infoPtr->vg) {
         DEBUG_LOG("createGlfwTkInfo: nvgCreateGLES3() failed");
         glfwDestroyWindow(glfwWindow);
@@ -289,7 +288,7 @@ static void destroyGlfwTkInfo(
 	    } else {
 		prev->nextPtr = infoPtr->nextPtr;
 	    }
-	    glfwMakeContextCurrent(glfwWindow);
+	    TkWaylandMakeCurrent(glfwWindow);
 	    glfwSetWindowUserPointer(glfwWindow, NULL);
 	    /*
 	     * Remove all references to this NVGcontext from the font
@@ -932,7 +931,7 @@ TkWaylandFlushOpenFrame(void)
         return;
     }
 
-    glfwMakeContextCurrent(glfwWindow);
+    TkWaylandMakeCurrent(glfwWindow);
     glfwGetFramebufferSize(glfwWindow, &fbWidth, &fbHeight);
     if (fbWidth <= 0 || fbHeight <= 0) {
         nvgCancelFrame(vg);
@@ -951,6 +950,23 @@ TkWaylandFlushOpenFrame(void)
         DEBUG_LOG("FlushOpenFrame: FBO incomplete (status=0x%x)", status);
     }
 
+    /* Limit rasterization to the widget being drawn. */
+    {
+	int cx = 0, cy = 0;
+	TkWindow *w;
+	for (w = clipWinPtr; w && !Tk_IsTopLevel(w); w = w->parentPtr) {
+	    cx += w->changes.x;
+	    cy += w->changes.y;
+	}
+	if (clipWinPtr != toplevelPtr) {
+	    float sc = openFrame.scale;
+	    cy += TkWaylandMenubarOffset(toplevelPtr);
+	    glEnable(GL_SCISSOR_TEST);
+	    glScissor((int)(cx*sc), fbHeight - (int)((cy+Tk_Height(clipWinPtr))*sc + 0.999f),
+		    (int)(Tk_Width(clipWinPtr)*sc + 0.999f),
+		    (int)(Tk_Height(clipWinPtr)*sc + 0.999f));
+	}
+    }
     tkWaylandDrawClipMask(clipWinPtr, glfwWindow);
 
     glEnable(GL_DEPTH_TEST);
@@ -958,6 +974,7 @@ TkWaylandFlushOpenFrame(void)
 
     infoPtr->flags &= ~TKWL_IS_DRAWING;
     nvgEndFrame(vg);
+    glDisable(GL_SCISSOR_TEST);
     DrainPendingImages(vg);
     nvgluBindFramebuffer(NULL);
 
@@ -1016,7 +1033,7 @@ static int renderFBO(
     int fbW,fbH;
     /* Present is a flush point: queued drawing is not in the FBO until nvgEndFrame. */
     TkWaylandFlushOpenFrame();
-    glfwMakeContextCurrent(glfwWindow); glfwGetFramebufferSize(glfwWindow,&fbW,&fbH);
+    TkWaylandMakeCurrent(glfwWindow); glfwGetFramebufferSize(glfwWindow,&fbW,&fbH);
     if (fbW<=0||fbH<=0) return 1;
     glFlush();
     glBindFramebuffer(GL_READ_FRAMEBUFFER, fb->fbo);
@@ -1218,7 +1235,7 @@ PresentOverridePopup(
     if (fb == NULL || fb->fbo == 0) {
 	return;
     }
-    glfwMakeContextCurrent(glfwWindow);
+    TkWaylandMakeCurrent(glfwWindow);
     glfwGetFramebufferSize(glfwWindow, &fbW, &fbH);
     if (fbW <= 0 || fbH <= 0) {
 	return;
@@ -1644,7 +1661,7 @@ TkWaylandInitialize(Tcl_Interp *interp)
     /*
      *  Make context current BEFORE any GL/EGL assumptions.
      */
-    glfwMakeContextCurrent(mainGlfwWindow);
+    TkWaylandMakeCurrent(mainGlfwWindow);
     glfwPollEvents();
 
     /*
@@ -1767,7 +1784,7 @@ TkWaylandShutdown(TCL_UNUSED(void *))
         while (infoPtr) {
             glfwTkInfo *next = infoPtr->nextPtr;
             if (infoPtr->glfwWindow) {
-                glfwMakeContextCurrent(infoPtr->glfwWindow);
+                TkWaylandMakeCurrent(infoPtr->glfwWindow);
                 glfwSetWindowUserPointer(infoPtr->glfwWindow, NULL);
                 TkWaylandClearCallbacks(infoPtr->glfwWindow);
                 if (infoPtr->vg) {
@@ -1783,11 +1800,11 @@ TkWaylandShutdown(TCL_UNUSED(void *))
     }
 
     if (mainGlfwWindow) {
-        glfwMakeContextCurrent(NULL);
+        TkWaylandMakeCurrent(NULL);
         glfwSetErrorCallback(NULL);
         mainGlfwWindow = NULL;
     } else {
-        glfwMakeContextCurrent(NULL);
+        TkWaylandMakeCurrent(NULL);
         glfwSetErrorCallback(NULL);
     }
 
@@ -1899,7 +1916,7 @@ TkWaylandCreateWindow(
 	    * Keep the window hidden; TkWmMapWindow is responsible for the
 	    * first show so the user never sees an unpainted frame. */
 
-	glfwMakeContextCurrent(glfwWindow);
+	TkWaylandMakeCurrent(glfwWindow);
         glfwSwapInterval(0);
         glfwSetWindowTitle(glfwWindow, title ? title : "");
         glfwHideWindow(glfwWindow);
@@ -1929,7 +1946,7 @@ TkWaylandCreateWindow(
             return NULL;
         }
 
-        glfwMakeContextCurrent(glfwWindow);
+        TkWaylandMakeCurrent(glfwWindow);
         glfwSwapInterval(0);
     }
 
@@ -1963,7 +1980,7 @@ TkWaylandCreateWindow(
             Tk_PathName(winPtr), scale);
 
     /* Create a framebuffer for the backing store of the window. */
-    glfwMakeContextCurrent(glfwWindow);
+    TkWaylandMakeCurrent(glfwWindow);
     glfwGetFramebufferSize(glfwWindow, &fbWidth, &fbHeight);
     winPtr->privatePtr->fb = nvgluCreateFramebuffer(infoPtr->vg,
                                                      fbWidth, fbHeight, 0);
@@ -2169,7 +2186,7 @@ TkWaylandBeginDraw(
 	 * Bind the pixmap's FBO so reads (XGetImage) and the flush in
 	 * TkWaylandEndDraw both target the off-screen surface.
 	 */
-	glfwMakeContextCurrent(pixmap->glfwWindow);
+	TkWaylandMakeCurrent(pixmap->glfwWindow);
 	nvgluBindFramebuffer(pixmap->fb);
 	glViewport(0, 0, pixmap->width, pixmap->height);
 	nvgResetTransform(dcPtr->vg);
@@ -2263,7 +2280,7 @@ TkWaylandBeginDraw(
      * toplevel (e.g. a tooltip) presented is created in that window's
      * context and samples black when the frame flushes here.
      */
-    glfwMakeContextCurrent(glfwWindow);
+    TkWaylandMakeCurrent(glfwWindow);
 
     nvgResetTransform(dcPtr->vg);
 
@@ -2395,7 +2412,7 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
     /* Drawable is pixmap. */
     if (TkWaylandDrawableIsPixmap(dcPtr->drawable)) {
 	TkWaylandPixmap *pixmap = TkWaylandPixmapFromDrawable(dcPtr->drawable);
-	glfwMakeContextCurrent(pixmap->glfwWindow);
+	TkWaylandMakeCurrent(pixmap->glfwWindow);
 	nvgluBindFramebuffer(pixmap->fb);
 	glViewport(0, 0, pixmap->width, pixmap->height);
 	nvgEndFrame(dcPtr->vg);
@@ -2448,7 +2465,7 @@ TkWaylandEndDraw(TkWaylandDrawingContext *dcPtr)
      */
     nvgRestore(dcPtr->vg);
     /* Safety valve: bound one frame's queued vertex buffer. */
-    if (openFrame.draws >= 512) {
+    if (openFrame.draws >= 65536) {
         TkWaylandFlushOpenFrame();
     }
     if (!(infoPtr->flags & TKWL_DONT_SWAP)) {
@@ -2651,7 +2668,9 @@ TkWaylandGetNVGContextForMeasure(void)
         return NULL;
     }
 
-    glfwMakeContextCurrent(mainGlfwWindow);
+    if (glfwGetCurrentContext() == NULL) {
+	TkWaylandMakeCurrent(mainGlfwWindow);
+    }
 
     /*
      * Text metrics (nvgTextBounds / nvgTextGlyphPositions) depend on the
