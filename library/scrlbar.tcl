@@ -14,10 +14,8 @@
 # The code below creates the default class bindings for scrollbars.
 #-------------------------------------------------------------------------
 
-# Standard Motif bindings for x11, aqua and wayland.
-if {[tk windowingsystem] eq "x11" ||
-    [tk windowingsystem] eq "wayland" ||
-    [tk windowingsystem] eq "aqua"} {
+# Standard Motif bindings:
+if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "aqua"} {
 
 bind Scrollbar <Enter> {
     if {$tk_strictMotif} {
@@ -375,7 +373,7 @@ proc ::tk::ScrollByUnits {w orient amount {factor 1.0}} {
     }
 
     if {[string length $orient] == 2 && $factor != 1.0} {
-    # Make sure that the array elements ::tk::Priv(xEvents) and
+	# Make sure that the array elements ::tk::Priv(xEvents) and
 	# ::tk::Priv(yEvents) exist (see bug [082a30e45a])
 
 	variable ::tk::Priv

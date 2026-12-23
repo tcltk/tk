@@ -67,38 +67,16 @@ should see the notes below):
 Specifies the alpha transparency level of the toplevel. It accepts a value
 from \fB0.0\fR (fully transparent) to \fB1.0\fR (opaque).  Values outside that
 range will be constrained.  Where not supported, the \fB\-alpha\fR value
-remains at \fB1.0\fR. This setting may not be honored on Wayland.
+remains at \fB1.0\fR.
 .\" OPTION: -appearance
 .TP
 \fB\-appearance\fR
 .
-Specifies whether the window is rendered in "dark mode".  Allowed values are
-\fBauto\fR, \fBlight\fR and \fBdark\fR, and may be abbreviated.  If the
-setting is \fBauto\fR then the appearance of the window is controlled by
-the System Settings.
-.RS
-.PP
-On X11 and Wayland the system gives a window no appearance of its own, so the
-appearance of a window is the color it is painted: \fBlight\fR and \fBdark\fR
-apply a palette, as \fBtk_setPalette\fR does, and the colours which go with
-the selection are left alone.  The option database which a palette is written
-to has no per-window scope, so on X11 and Wayland this attribute belongs to
-the application: setting it on any window sets the appearance of them all.
-.PP
-\fBauto\fR is the default, and follows the desktop: the color scheme it asks
-for through the XDG desktop portal, and the accent color it offers, which
-then becomes the colour of the selection.  A color the user has chosen in X
-resources outranks both, and where the desktop asks for nothing, or cannot
-be asked, \fBauto\fR is the palette Tk started with.  The appearance events
-described below are sent when the desktop changes what it asks for.  See
-\fBtk appearance\fR for the settings themselves.
-.PP
-On X11 and Wayland the color of the window decorations are generally controlled by the
-system. The window decorations on X11 may update dynamically if switched in the system
-settings by the user, as they do on macOS and Windows. On Wayland, the window decoration
-color is determined at app startup, and will require a re-launch of the application to
-update if the system settings are changed.
-.RE
+Specifies whether the window is rendered in "dark mode" on Windows or
+macOS; on linux this command has no effect.  Allowed values are
+\fBauto\fR, \fBlight\fR and \fBdark\fR.  If the setting is
+\fBauto\fR then the appearance of the window is controlled by the
+System Settings.
 .\" OPTION: -fullscreen
 .TP
 \fB\-fullscreen\fR
@@ -110,7 +88,7 @@ Windows, dock and menubar on macOS, general window decorations on X11).
 .TP
 \fB\-topmost\fR
 .
-Specifies whether this is a topmost window (displays above all other windows). This setting may not be honored on Wayland.
+Specifies whether this is a topmost window (displays above all other windows).
 .PP
 On Windows, the following attributes may be set.
 .\" OPTION: -disabled
@@ -440,7 +418,7 @@ may be omitted.  \fIWidth\fR and \fIheight\fR are positive integers
 specifying the desired dimensions of \fIwindow\fR.  If \fIwindow\fR
 is gridded (see \fBGRIDDED GEOMETRY MANAGEMENT\fR below) then the dimensions
 are specified in grid units;  otherwise they are specified in pixel
-units. On Wayland, this command will support the window width and height, but screen position may be ignored.
+units.
 .RS
 .PP
 \fIX\fR and \fIy\fR specify the desired location of
@@ -550,8 +528,6 @@ otherwise each button in the taskbar shows the badge it was assigned.
 Badge display on macOS is configured in the system preferences. App
 panel display behavior on X11 will depend on the window manager and/or
 desktop environment.
-.PP
-On Wayland, this command has no effect.
 .RE
 .\" METHOD: iconbitmap
 .TP
@@ -582,8 +558,6 @@ file for which the shell has assigned an icon.  Tcl will
 first test if the file contains an icon, then if it has an assigned
 icon, and finally, if that fails, test for
 a bitmap.
-.PP
-On Wayland, this command is not supported.
 .RE
 .\" METHOD: iconify
 .TP
@@ -642,7 +616,6 @@ most modern window managers support.  A \fBwm iconbitmap\fR may exist
 simultaneously.  It is recommended to use not more than 2 icons, placing
 the larger icon first. This command also sets the panel icon for the
 application if the window manager or desktop environment supports it.
-It overrides the icon from the .desktop file installed with Tk, if any.
 .PP
 On Macintosh, the first image called is loaded into an OS-native icon
 format, and becomes the application icon in dialogs, the Dock, and
@@ -651,15 +624,6 @@ script level the command will accept only the first image passed in the
 parameters as support for multiple sizes/resolutions on macOS is outside Tk's
 scope. Developers should use the largest icon they can support
 (preferably 512 pixels) to ensure smooth rendering on the Mac.
-.PP
-On Wayland, this command has no effect. The icon comes from
-the .desktop file matched against the window's app_id. For wish
-invocations without -name, the app_id is "tk", so the window matches
-the tk.desktop file installed with Tk, if it is installed in a
-directory searched by the desktop. An application that wants its own
-icon and taskbar grouping must be started with -name (see wish(1))
-or change its name with \fBtk appname\fR (see tk(n)) and ship its own
-.desktop file with a matching StartupWMClass.
 .RE
 .\" METHOD: iconposition
 .TP
@@ -691,7 +655,7 @@ an icon window;  this is needed in order to allow window managers to
 .QW own
 those events.
 Note that not all window managers support the notion of an icon window, and
-the concept is entirely meaningless on non-X11 platforms including Wayland.
+the concept is entirely meaningless on non-X11 platforms.
 .\" METHOD: manage
 .TP
 \fBwm manage \fIwidget\fR
@@ -760,8 +724,6 @@ Note that the override-redirect flag is only guaranteed to be taken notice of
 when the window is first mapped or when mapped after the state is changed from
 withdrawn to normal. Some, but not all, platforms will take notice at
 additional times.
-.PP
-On Wayland, overrideredirect is implemented as a subsurface of a toplevel window, and is not an independent toplevel.
 .RE
 .\" METHOD: positionfrom
 .TP
@@ -925,7 +887,7 @@ acyclic.  In particular, it is an error to attempt to make a window a
 transient of itself.  The window manager may also decorate a transient
 window differently, removing some features normally present (e.g.,
 minimize and maximize buttons) though this is entirely at the
-discretion of the window manager or compositor.
+discretion of the window manager.
 .\" METHOD: widthdraw
 .TP
 \fBwm withdraw \fIwindow\fR

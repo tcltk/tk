@@ -94,8 +94,6 @@ namespace eval ::tk::test::generic {
 	}
     }
 
-    if 0 {
-
     proc deleteWindows {} {
 	destroy {*}[winfo children .]
 	# This update is needed to avoid intermittent failures on macOS in unixEmbed.test
@@ -105,15 +103,6 @@ namespace eval ::tk::test::generic {
 	# is not understood, but it appears that this update prevents the test failures.
 	update
     }
-}
-proc deleteWindows {} {
-    catch {destroy {*}[winfo children .]}
-    # Only service idle handlers (DisplayText etc), not events
-    # that reference dead bindings
-    catch {update idletasks}
-    # Drain any remaining idle
-    while {[catch {update idletasks}]} {}
-}
 
     proc fixfocus {} {
 	catch {destroy .focus}
@@ -447,13 +436,6 @@ namespace eval ::tk::test::child {
 
 	$name eval [list set argv $cmdArgs]
 	catch {eval [loadTkCommand] $name}
-
-	# A child must not pop up the desktop's file chooser any more than
-	# its parent may: the tests drive the dialogs implemented in Tcl.
-	# A safe interpreter never uses the portal to begin with.
-	if {!$safe} {
-	    catch {$name eval {namespace eval ::tk::portal {variable enabled 0}}}
-	}
     }
 
     # childTkProcess --
@@ -610,15 +592,9 @@ namespace eval ::tk::test::dialog {
     #
     proc init {} {
 	variable dialogType [file rootname [file tail [info script]]]
+	variable dialogIsNative [isNative $dialogType]
 	variable testDialog
 	variable testDialogFont
-
-	# The tests drive the dialogs implemented in Tcl; never pop up the
-	# desktop's file chooser.  This comes before isNative, whose answer
-	# depends on it.
-	namespace eval ::tk::portal {variable enabled 0}
-
-	variable dialogIsNative [isNative $dialogType]
     }
 
     proc Click {button} {
@@ -649,20 +625,13 @@ namespace eval ::tk::test::dialog {
     proc isNative {type} {
 	switch -- $type {
 	    "choosedir" {
-		# One command on every platform, which shows the dialog of
-		# the platform only where there is one and tk_useNativeDialogs
-		# lets it.
-		return [expr {$::tk_useNativeDialogs
-			&& ([info commands ::tk::NativeChooseDirectory] ne ""
-			    || [::tk::portal::Available FileChooser 3])}]
-	    }
-	    "filebox" {
-		return [expr {$::tk_useNativeDialogs
-			&& ([info commands ::tk::NativeGetOpenFile] ne ""
-			    || [::tk::portal::Available FileChooser])}]
+		set cmd ::tk_chooseDirectory
 	    }
 	    "clrpick" {
 		set cmd ::tk_chooseColor
+	    }
+	    "filebox" {
+		set cmd ::tk_getOpenFile
 	    }
 	    "msgbox" {
 		set cmd ::tk_messageBox

@@ -18,7 +18,7 @@ positionWindow $w
 ttk::frame $w._bg
 place $w._bg -x 0 -y 0 -relwidth 1 -relheight 1
 
-ttk::label $w.msg -font $font -wraplength 4i -justify left -text "Enter a file or directory name in the entry box or click on the \"Browse\" buttons to select a file or directory name using the file and directory selection dialogs."
+ttk::label $w.msg -font $font -wraplength 4i -justify left -text "Enter a file name in the entry box or click on the \"Browse\" buttons to select a file name using the file selection dialog."
 pack $w.msg -side top
 
 ## See Code / Dismiss buttons
@@ -34,42 +34,17 @@ foreach i {open save} {
     grid $f.lab_$i $f.ent_$i $f.but_$i -pady 3p -sticky w
     grid configure $f.ent_$i -padx 3p -sticky ew
 }
-ttk::label $f.lab_dir -text "Select a directory:"
-ttk::entry $f.ent_dir -width 20
-ttk::button $f.but_dir -text "Browse ..." -command \
-	"dirDialog $w $f.ent_dir"
-grid $f.lab_dir $f.ent_dir $f.but_dir -pady 3p -sticky w
-grid configure $f.ent_dir -padx 3p -sticky ew
 grid columnconfigure $f 1 -weight 1
 pack $f -fill x -padx 1c
 
-proc fileboxSetStyle {} {
-    global fileboxStyle tk_useNativeDialogs tk_strictMotif
-    set tk_useNativeDialogs [expr {$fileboxStyle eq "native"}]
-    set tk_strictMotif [expr {$fileboxStyle eq "motif"}]
-}
-
 if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
-    set f [ttk::frame $w.style]
-    foreach {value text} {
-	native "Desktop Dialog"
-	tk "Tk Dialog"
-	motif "Motif Style Dialog"
-    } {
-	ttk::radiobutton $f.$value -text $text -value $value \
-		-variable fileboxStyle -command fileboxSetStyle
-	pack $f.$value -side left -padx 3p
-    }
-    pack $f -anchor c
-    set fileboxStyle native
-    fileboxSetStyle
+    ttk::checkbutton $w.strict -text "Use Motif Style Dialog" \
+	-variable tk_strictMotif -onvalue 1 -offvalue 0
+    pack $w.strict -anchor c
 
     # This binding ensures that we don't run the rest of the demos
-    # with Tk or Motif style dialogs
-    bind $f <Destroy> {
-	set tk_useNativeDialogs 1
-	set tk_strictMotif 0
-    }
+    # with motif style interactions
+    bind $w.strict <Destroy> {set tk_strictMotif 0}
 }
 
 proc fileDialog {w ent operation} {
@@ -102,19 +77,6 @@ proc fileDialog {w ent operation} {
     if {[string compare $file ""]} {
 	$ent delete 0 end
 	$ent insert 0 $file
-	$ent xview end
-    }
-}
-
-proc dirDialog {w ent} {
-    set options [list -parent $w]
-    if {[$ent get] ne ""} {
-	lappend options -initialdir [$ent get]
-    }
-    set dir [tk_chooseDirectory {*}$options]
-    if {$dir ne ""} {
-	$ent delete 0 end
-	$ent insert 0 $dir
 	$ent xview end
     }
 }

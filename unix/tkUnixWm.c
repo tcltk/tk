@@ -50,17 +50,13 @@ typedef struct {
 } WmAttributes;
 
 typedef enum {
-    WMATT_ALPHA, WMATT_APPEARANCE, WMATT_FULLSCREEN, WMATT_TOPMOST,
-    WMATT_TYPE, WMATT_ZOOMED, _WMATT_LAST_ATTRIBUTE
+    WMATT_ALPHA, WMATT_FULLSCREEN, WMATT_TOPMOST, WMATT_TYPE,
+    WMATT_ZOOMED, _WMATT_LAST_ATTRIBUTE
 } WmAttribute;
 
 static const char *const WmAttributeNames[] = {
-    "-alpha", "-appearance", "-fullscreen", "-topmost",
-    "-type", "-zoomed", NULL
-};
-
-static const char *const WmAppearanceNames[] = {
-    "light", "dark", "auto", NULL
+    "-alpha", "-fullscreen", "-topmost", "-type",
+    "-zoomed", NULL
 };
 
 /*
@@ -984,74 +980,6 @@ TkWmDeadWindow(
 /*
  *--------------------------------------------------------------
  *
- * IsWishMainWindow --
- *
- *	Tells whether the window is the main window of an application run
- *	by wish whose name was NOT set with "-name". That is "wish",
- *	"wish9.2", "wish9.2 foo.tcl" and so on; the application name is then
- *	just the tail of argv0 (the script, or the executable if there is no
- *	script), possibly with a suffix such as " #2". The name "tk" is
- *	accepted too, since that is what tk.desktop passes with "-name tk".
- *	This identifies the window for desktop identity, not for the
- *	application name itself: see TkWmSetClass. The application name
- *	(as returned by [tk appname]) is unchanged.
- *
- *	Other toplevels (including ones with an explicit -class), tclsh or
- *	any other executable that loads Tk, and "wish -name foo" are not
- *	matched, so they keep their own WM_CLASS.
- *
- * Results:
- *	True or false.
- *
- * Side effects:
- *	None.
- *
- *--------------------------------------------------------------
- */
-
-static bool
-IsWishMainWindow(
-    TkWindow *winPtr)		/* Top-level window. */
-{
-    const char *exe = Tcl_GetNameOfExecutable();
-    const char *name = winPtr->nameUid;
-    const char *argv0, *p;
-    size_t length;
-
-    if (winPtr->mainPtr == NULL || winPtr->mainPtr->winPtr != winPtr
-	    || exe == NULL || name == NULL) {
-	return false;
-    }
-    p = strrchr(exe, '/');
-    exe = p ? p + 1 : exe;
-    if (strncmp(exe, "wish", 4) != 0) {
-	return false;
-    }
-
-    p = strstr(name, " #");
-    length = p ? (size_t)(p - name) : strlen(name);
-    if (length == 2 && strncmp(name, "tk", 2) == 0) {
-	return true;
-    }
-
-    /*
-     * Without -name, the application name is the tail of argv0. This does
-     * not depend on whether the executable was started through a symlink.
-     */
-
-    argv0 = Tcl_GetVar2(winPtr->mainPtr->interp, "argv0", NULL,
-	    TCL_GLOBAL_ONLY);
-    if (argv0 == NULL) {
-	return false;
-    }
-    p = strrchr(argv0, '/');
-    argv0 = p ? p + 1 : argv0;
-    return length == strlen(argv0) && strncmp(name, argv0, length) == 0;
-}
-
-/*
- *--------------------------------------------------------------
- *
  * TkWmSetClass --
  *
  *	This function is invoked whenever a top-level window's class is
@@ -1085,19 +1013,6 @@ TkWmSetClass(
 	classPtr = XAllocClassHint();
 	classPtr->res_name = Tcl_DStringValue(&name);
 	classPtr->res_class = Tcl_DStringValue(&ds);
-	if (IsWishMainWindow(winPtr)) {
-	    /*
-	     * By design, the desktop identity of a wish invocation
-	     * without "-name" is "tk": its taskbar grouping and
-	     * .desktop file matching follow the installed tk.desktop
-	     * (StartupWMClass=tk), and it gets the Tk icon. Only
-	     * res_class is replaced; res_name stays the application
-	     * name. An application that wants its own desktop
-	     * identity must use "-name" or [tk appname] and ship
-	     * its own .desktop file; see wish(1) and tk(n).
-	     */
-	    classPtr->res_class = (char *)"tk";
-	}
 	XSetClassHint(winPtr->display, winPtr->wmInfoPtr->wrapperPtr->window,
 		classPtr);
 	XFree(classPtr);
@@ -1398,33 +1313,6 @@ WmSetAttribute(
 
 	break;
     }
-    case WMATT_APPEARANCE: {
-	int index;
-	Tcl_Obj *cmd;
-	int code;
-
-	if (Tcl_GetIndexFromObjStruct(interp, value, WmAppearanceNames,
-		sizeof(char *), "appearancename", 0, &index) != TCL_OK) {
-	    return TCL_ERROR;
-	}
-
-	/*
-	 * X11 gives a window no appearance of its own, so the appearance of a
-	 * window here is the colour it is painted.  Setting it is a matter of
-	 * palette, which belongs in the script library; and because the
-	 * option database a palette is written to has no per-window scope,
-	 * this sets the appearance of the whole application.
-	 */
-
-	cmd = Tcl_ObjPrintf("::tk::SetAppearance %s", WmAppearanceNames[index]);
-	Tcl_IncrRefCount(cmd);
-	code = Tcl_EvalObjEx(interp, cmd, TCL_EVAL_GLOBAL);
-	Tcl_DecrRefCount(cmd);
-	if (code != TCL_OK) {
-	    return TCL_ERROR;
-	}
-	break;
-    }
     case WMATT_TOPMOST:
 	if (Tcl_GetBooleanFromObj(interp, value,
 		&wmPtr->reqState.topmost) != TCL_OK) {
@@ -1482,20 +1370,6 @@ WmGetAttribute(
     switch (attribute) {
     case WMATT_ALPHA:
 	return Tcl_NewDoubleObj(wmPtr->attributes.alpha);
-    case WMATT_APPEARANCE: {
-	Tcl_Obj *appearance = Tcl_GetVar2Ex(winPtr->mainPtr->interp,
-		"::tk::appearance", NULL, TCL_GLOBAL_ONLY);
-
-	/*
-	 * The value last set, which is the default until one is set.  It is
-	 * the application's, not this window's: see WmSetAttribute.
-	 */
-
-	if (appearance == NULL) {
-	    appearance = Tcl_NewStringObj("auto", TCL_INDEX_NONE);
-	}
-	return appearance;
-    }
     case WMATT_TOPMOST:
 	return Tcl_NewBooleanObj(wmPtr->attributes.topmost);
     case WMATT_ZOOMED:

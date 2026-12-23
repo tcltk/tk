@@ -1226,7 +1226,6 @@ test bind-15.7 {MatchPatterns procedure, ignoring type mismatches} -setup {
     event generate .t.f <ButtonRelease-1>
     event generate .t.f <Button-1>
     event generate .t.f <ButtonRelease-1>
-    set x
     return $x
 } -cleanup {
     destroy .t.f
@@ -6909,7 +6908,7 @@ test bind-33.21 {simulate use of the keyboard to trigger a pattern sequence with
     destroy .t.f
 } -result {1_Button1 1_Button1_2}
 
-test bind-34.1 {-warp works relatively to a window} -constraints pointerWarp -setup {
+test bind-34.1 {-warp works relatively to a window} -setup {
     toplevel .top
     wm geometry .top +100+100
     after 10 ; update
@@ -6940,7 +6939,7 @@ test bind-34.1 {-warp works relatively to a window} -constraints pointerWarp -se
 } -cleanup {
     destroy .top
 } -result 1
-test bind-34.2 {-warp works relatively to the screen} -constraints pointerWarp -setup {
+test bind-34.2 {-warp works relatively to the screen} -setup {
 } -body {
     # Contrary to bind-34.1, we're directly checking screen coordinates
     event generate {} <Motion> -x 20 -y 20 -warp 1
@@ -6951,7 +6950,7 @@ test bind-34.2 {-warp works relatively to the screen} -constraints pointerWarp -
     lappend res {*}[winfo pointerxy .]
 } -cleanup {
 } -result {20 20 200 200}
-test bind-34.3 {-warp works with null or negative coordinates} -constraints pointerWarp -setup {
+test bind-34.3 {-warp works with null or negative coordinates} -setup {
     # On some OS/WM, at least Linux with KDE, the "Screen edges" feature
     # provides hot spots that can be associated with some action.
     # When activated, the WM will not allow warping to happen on top of
@@ -6987,7 +6986,7 @@ test bind-34.3 {-warp works with null or negative coordinates} -constraints poin
     set res
 } -cleanup {
 } -result {ok ok ok ok}
-test bind-34.4 {Pointer warp relative to the root window of the screen when the Tk root window is unmapped. (Ticket e2418ce5fe)} -constraints pointerWarp -setup {
+test bind-34.4 {Pointer warp relative to the root window of the screen when the Tk root window is unmapped. (Ticket e2418ce5fe)} -setup {
     deleteWindows
     if {! [winfo ismapped .]} {
 	wm deiconify .
@@ -7005,7 +7004,7 @@ test bind-34.4 {Pointer warp relative to the root window of the screen when the 
 } -cleanup {
     wm deiconify .
 } -result {360 250}
-test bind-34.5 {Pointer warp relative to an arbitrary toplevel when the Tk root window is unmapped. (Ticket e2418ce5fe)} -constraints pointerWarp -setup {
+test bind-34.5 {Pointer warp relative to an arbitrary toplevel when the Tk root window is unmapped. (Ticket e2418ce5fe)} -setup {
     deleteWindows
     if {! [winfo ismapped .]} {
 	wm deiconify .
@@ -7108,8 +7107,7 @@ test bind-35.3 {Events agree for modifier keys} -constraints {aqua} -setup {
 } -cleanup {
 } -result pass
 
-# Warping is not well supported on Wayland
-test bind-36.1 {pointer warp with grab on toplevel, bug [e3888d5820]} -constraints notWayland  -setup {
+test bind-36.1 {pointer warp with grab on toplevel, bug [e3888d5820]} -setup {
     event generate {} <Motion> -warp 1 -x 50 -y 50
     controlPointerWarpTiming
     toplevel .top

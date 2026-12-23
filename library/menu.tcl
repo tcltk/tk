@@ -146,7 +146,7 @@ bind Menu <Enter> {
     set tk::Priv(window) %W
     if {[%W cget -type] eq "tearoff"} {
 	if {"%m" ne "NotifyUngrab"} {
-	    if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
+	    if {[tk windowingsystem] eq "x11"} {
 		tk_menuSetFocus %W
 	    }
 	}
@@ -201,7 +201,7 @@ bind Menu <Key> {
 # The following bindings apply to all windows, and are used to
 # implement keyboard menu traversal.
 
-if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
+if {[tk windowingsystem] eq "x11"} {
     bind all <Alt-Key> {
 	tk::TraverseToMenu %W %A
     }
@@ -295,7 +295,7 @@ proc ::tk::MbPost {w {x {}} {y {}}} {
     if {$menu eq "" || ![winfo exists $menu]} {
 	return
     }
-    set tearoff [expr {[tk windowingsystem] in {x11 wayland} \
+    set tearoff [expr {[tk windowingsystem] eq "x11" \
 	    || [$menu cget -type] eq "tearoff"}]
     if {[string first $w $menu] != 0} {
 	return -code error -errorcode {TK MENUBUTTON POST_NONCHILD} \
@@ -338,7 +338,7 @@ proc ::tk::MbPost {w {x {}} {y {}}} {
     }
 
     set Priv(tearoff) $tearoff
-    if {$tearoff == 0 && [tk windowingsystem] ni {x11 wayland}} {
+    if {$tearoff == 0 && [tk windowingsystem] ne "x11"} {
 	# A native menu is already closed here. [Bug 2128087]
 	MenuUnpost {}
 	return
@@ -448,7 +448,7 @@ proc ::tk::MenuUnpost menu {
 	    }
 	    set Priv(menuBar) {}
 	}
-	if {[tk windowingsystem] ni {x11 wayland}} {
+	if {[tk windowingsystem] ne "x11"} {
 	    set Priv(tearoff) 0
 	}
     }
@@ -508,7 +508,7 @@ proc ::tk::MbButtonUp w {
 
     unset -nocomplain Priv(pressed)
     set menu [$w cget -menu]
-    set tearoff [expr {[tk windowingsystem] in {x11 wayland} || \
+    set tearoff [expr {[tk windowingsystem] eq "x11" || \
 	    ($menu ne "" && [winfo exists $menu] && [$menu cget -type] eq "tearoff")}]
     if {($tearoff != 0) && $Priv(postedMb) eq $w \
 	    && $Priv(inMenubutton) eq $w} {
@@ -635,7 +635,7 @@ proc ::tk::MenuButtonDown menu {
 	# Must re-grab even if the grab window hasn't changed, in order
 	# to release the implicit grab from the button press.
 
-	if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
+	if {[tk windowingsystem] eq "x11"} {
 	    grab -global $menu
 	}
     }
@@ -1760,8 +1760,8 @@ proc ::tk_popup {menu x y {entry {}}} {
 	}
     }
     tk::PostOverPoint $menu $x $y $entry
-    if {([tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland")
-	    && [winfo exists $menu] && [winfo viewable $menu]} {
+    if {[tk windowingsystem] eq "x11" && [winfo exists $menu]
+	    && [winfo viewable $menu]} {
 	tk::SaveGrabInfo $menu
 	grab -global $menu
 	set Priv(popup) $menu

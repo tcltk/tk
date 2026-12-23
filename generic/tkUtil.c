@@ -632,9 +632,8 @@ Tk_DrawFocusHighlight(
  *
  * Side effects:
  *	A dotted rectangle is drawn in the specified Drawable.  On the
- *	windowing systems x11, wayland, and aqua the GC components
- *	line_style, line_width, dash_list, dash_count, and dash_offset
- *	are modified as needed.
+ *	windowing systems x11 and aqua the GC components line_style,
+ *	line_width, dashes, and dash_offset are modified as needed.
  *
  *----------------------------------------------------------------------
  */
