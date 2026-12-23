@@ -282,9 +282,7 @@ IsSpaceAtByte(
  *	be parsed by TkGetIntForIndex, or if word segmentation fails.
  *
  * Side effects:
- *	Allocates a temporary break array and a break-offset list,
- *	both freed before returning. May evaluate a Tcl command via
- *	Tcl_EvalObjv when locale is "TCL8".
+  *	May evaluate a Tcl command via Tcl_EvalObjv when locale is "TCL8".
  *
  *----------------------------------------------------------------------
  */
@@ -344,51 +342,50 @@ TkIcuWordCmd(
      * return.
      */
     index = ByteOffsetForCharIndex(tclBytes, index);
-    idx = index;
     if (following && wantSpace) { /* ::tk::endOfWord */
-        if (idx < 0) {
-            idx = 0;
+        if (index < 0) {
+            index = 0;
         }
-        while (idx < tclLen && IsSpaceAtByte(tclBytes, idx, tclLen)) {
-            mojibake_grapheme_next(tclBytes, tclLen, idx, (size_t*)&idx);
+        while (index < tclLen && IsSpaceAtByte(tclBytes, index, tclLen)) {
+            mojibake_grapheme_next(tclBytes, tclLen, index, (size_t*)&index);
         }
-        if (idx < tclLen) {
-            idx = TkGraphemeNextWordBreak(tclBytes, tclLen, idx, NULL);
+        if (index < tclLen) {
+            index = TkGraphemeNextWordBreak(tclBytes, tclLen, index, NULL);
         }
-        if (idx >= tclLen) {
-            idx = TCL_INDEX_NONE;
+        if (index >= tclLen) {
+            index = TCL_INDEX_NONE;
         }
     } else if (following) { /*::tk::startOfNextWord */
-        if (idx < 0) {
-            idx = 0;
+        if (index < 0) {
+            index = 0;
         }
-        idx = TkGraphemeNextWordBreak(tclBytes, tclLen, idx, NULL);
-        while (idx < tclLen && IsSpaceAtByte(tclBytes, idx, tclLen)) {
-            mojibake_grapheme_next(tclBytes, tclLen, idx, (size_t*)&idx);
+        index = TkGraphemeNextWordBreak(tclBytes, tclLen, index, NULL);
+        while (index < tclLen && IsSpaceAtByte(tclBytes, index, tclLen)) {
+            mojibake_grapheme_next(tclBytes, tclLen, index, (size_t*)&index);
         }
-        if (idx >= tclLen) {
-            idx = TCL_INDEX_NONE;
+        if (index >= tclLen) {
+            index = TCL_INDEX_NONE;
         }
-    } else if (idx > 0) {/* ::tk::startOfPreviousWord */
-	while (idx > 0) {
-            size_t prev = idx;
-            mojibake_grapheme_prev(tclBytes, tclLen, idx, (size_t*)&prev);
+    } else if (index > 0) {/* ::tk::startOfPreviousWord */
+	while (index > 0) {
+            size_t prev = index;
+            mojibake_grapheme_prev(tclBytes, tclLen, index, (size_t*)&prev);
             if (!IsSpaceAtByte(tclBytes, prev, tclLen)) {
                 break;
             }
-            idx = prev;
+            index = prev;
         }
-	if (idx == 0) {
-            idx = TCL_INDEX_NONE; /* Only spaces before start: no word */
+	if (index == 0) {
+            index = TCL_INDEX_NONE; /* Only spaces before start: no word */
         } else {
-            idx = TkGraphemePrevWordBreak(tclBytes, tclLen, idx, NULL);
+            index = TkGraphemePrevWordBreak(tclBytes, tclLen, index, NULL);
         }
     } else {
-	idx = TCL_INDEX_NONE;
+	index = TCL_INDEX_NONE;
     }
-    if (idx != TCL_INDEX_NONE) {
+    if (index != TCL_INDEX_NONE) {
 	Tcl_SetObjResult(interp, Tcl_NewLongObj(
-	    CharIndexForByteOffset(tclBytes, idx)));
+	    CharIndexForByteOffset(tclBytes, index)));
     }
     return TCL_OK;
 }

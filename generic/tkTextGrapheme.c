@@ -921,36 +921,33 @@ TkGraphemePrevWordBreak(
     }
 
     mjb_text text = mjb_text_utf8(buf, byteLen);
-    size_t back = byteOffset;
+    size_t start = byteOffset;
     mjb_codepoint cp = 0;
     mjb_script script = MJB_SC_ZYYY;
     int status;
 
     /*
-     * Step back to the base codepoint immediately preceding byteOffset.
+     * Move back to the start of the codepoint containing byteOffset.
+     * and find the script of that codepoint.
      */
-    while (back > 0) {
-        status = mjb_decode_previous(&text, MJB_MALFORMED_REPLACE, &back,
-            &cp, NULL);
-        if (status != MJB_STATUS_OK) {
-            break;
-        }
-        script = mjb_codepoint_script(cp);
-        if (script != MJB_SC_ZINH) {
-            break;
-        }
+    while(start > 0 &&
+	  byteOffset - start < 3 &&
+	  (buf[start] & 0xC0) == 0x80) {
+          start--;
     }
-
+    cp = decodeTUTF8At(buf, byteLen, start, NULL);
+    script = mjb_codepoint_script(cp);
     if (TkWordDictExists(script)) {
         size_t max_bytes = TkWordDictMaxBytes(script);
         if (breaks != NULL) {
+	    /* We are using precomputed breaks. */
             return prevDictWordBreak(&text, byteOffset, script, max_bytes,
                 breaks);
         }
-        size_t limit = (back > max_bytes) ? (back - max_bytes) : 0;
-        size_t raw_start = back;
-        while (raw_start > limit) {
-            size_t prev = raw_start;
+        size_t limit = (start > max_bytes) ? (start - max_bytes) : 0;
+        size_t start2 = start;
+        while (start2 > limit) {
+            size_t prev = start2;
             status = mjb_decode_previous(&text, MJB_MALFORMED_REPLACE, &prev,
                 &cp, NULL);
             if (status != MJB_STATUS_OK || prev < limit) {
@@ -958,15 +955,16 @@ TkGraphemePrevWordBreak(
             }
             mjb_script sc = mjb_codepoint_script(cp);
             if (sc != script && sc != MJB_SC_ZINH) {
+		/* Make sure we don't enter another script. */
                 break;
             }
-            raw_start = prev;
+            start2 = prev;
         }
         size_t window_end = byteOffset + max_bytes;
         if (window_end > byteLen) {
             window_end = byteLen;
         }
-        size_t window_len = window_end - raw_start;
+        size_t window_len = window_end - start2;
 	TextBreak *local_breaks;
 	TextBreak stack_breaks[512];
 	if (window_len < 512) {
@@ -975,17 +973,18 @@ TkGraphemePrevWordBreak(
 	    local_breaks = Tcl_Alloc(window_len + 1);
 	}
 	memset(local_breaks, 0, window_len + 1);
-        mojibake_grapheme_breaks(buf + raw_start, window_len, local_breaks);
-
-        mjb_text sub = mjb_text_utf8(buf + raw_start, window_len);
-        size_t result = raw_start + prevDictWordBreak(
-            &sub, byteOffset - raw_start, script, max_bytes, local_breaks);
+	/* Find grapheme breaks in the window. */
+        mojibake_grapheme_breaks(buf + start2, window_len, local_breaks);
+	/* Find the dictionary word break preceding the byte at byteOffset
+	 * using the grapheme breaks computed for the window. */
+        mjb_text win_text = mjb_text_utf8(buf + start2, window_len);
+        size_t result = start2 + prevDictWordBreak(
+            &win_text, byteOffset - start2, script, max_bytes, local_breaks);
         if (local_breaks != stack_breaks) {
             Tcl_Free(local_breaks);
         }
         return result;
     }
-
     size_t result;
     mojibake_word_prev(text.buffer, text.byte_length, byteOffset, &result);
     return result;
