@@ -2680,7 +2680,7 @@ ShapeStringImpl(
 
                 int runFaceIndex = FindFaceCoveringRange(fontPtr, ucs4Chars, subrunStart, subrunEnd - subrunStart);
                 if (runFaceIndex == 0 && subrunEnd - subrunStart > 1) {
-                    int firstIdx = GetRunFaceIndex(fontPtr, ucs4Chars, subrunStart, 1);
+                    int firstIdx = GetRunFaceIndex(fontPtr, ucs4Chars, anchorChar, 1);
                     if (firstIdx != 0) runFaceIndex = firstIdx;
                 }
 
@@ -6384,6 +6384,7 @@ TkpDrawAngledCharsInContext(
                  * For other scripts keep per-glyph for GPOS.
                  */
                 bool isComplexCluster = false;
+                bool isShapedCluster = false;
                 for (int k=0;k<cpn;k++) {
                     FcChar32 uc;
 		    FcUtf8ToUcs4((const FcChar8*)cpStarts[k], &uc, cpLens[k]);
@@ -6391,8 +6392,46 @@ TkpDrawAngledCharsInContext(
 			(uc>=0x1780 && uc<=0x17FF) ||
 			(uc>=0x0900 && uc<=0x0DFF)) {
                         isComplexCluster = true;
-			break;
                     }
+                    /* Any other real script: HarfBuzz may reorder glyphs
+                     * relative to codepoints (pre-base vowels, medials),
+                     * so glyph k is not codepoint k and the per-codepoint
+                     * path below draws the wrong characters at the shaped
+                     * pen positions.  Such clusters must be drawn by the
+                     * glyph IDs HarfBuzz chose, at their pen positions. */
+                    hb_script_t sc = hb_unicode_script(
+                        hb_unicode_funcs_get_default(), uc);
+                    if (sc != HB_SCRIPT_LATIN && sc != HB_SCRIPT_COMMON
+                            && sc != HB_SCRIPT_INHERITED) {
+                        isShapedCluster = true;
+                    }
+                }
+                if (isShapedCluster && !isComplexCluster) {
+                    bool usable = true;
+                    for (int gg = 0; gg < groupN; gg++) {
+                        if (!OutlineFaceUsable(fontPtr,
+                                clusters[groupIdx[gg]].face_idx)) {
+                            usable = false;
+                            break;
+                        }
+                    }
+                    if (usable) {
+                        nvgFillColor(vg, fillCol);
+                        for (int gg = 0; gg < groupN; gg++) {
+                            int gi = groupIdx[gg];
+                            DrawOutlineGlyph(vg, fontPtr,
+                                clusters[gi].face_idx,
+                                (hb_codepoint_t)clusters[gi].glyph_id,
+                                (float)clusters[gi].pen_x,
+                                (float)clusters[gi].pen_y,
+                                (float)fontPtr->pixelSize);
+                            rendered[gi] = true;
+                        }
+                        continue;
+                    }
+                    /* No outline path: whole-cluster text at least keeps
+                     * the marks attached, unlike per-codepoint drawing. */
+                    isComplexCluster = true;
                 }
                 if (isComplexCluster) {
                     int g0 = groupIdx[0];
