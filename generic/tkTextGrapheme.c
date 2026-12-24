@@ -809,139 +809,6 @@ int TkGraphemeCannotStartLine(
     }
     return 0;
 }
-#if 0
-int TkTextGraphemeCannotStartLine(
-    const char *buf,
-    size_t byteLen,
-    size_t byteOffset)
-{
-    int status;
-    if (buf == NULL || byteOffset >= byteLen) {
-        return 0;
-    }
-
-    mjb_codepoint cp = decodeTUTF8At(buf, byteLen, byteOffset, NULL);
-    int32_t lbp = MJB_LBP_NOT_SET;
-
-    status = mjb_codepoint_property_int(cp, MJB_PR_LINE_BREAK, &lbp); 
-    if ( status == MJB_STATUS_OK) {
-        /* Mandatory line breaks should be used (LB4, LB5). */
-        if (lbp == MJB_LBP_BK || lbp == MJB_LBP_CR ||
-            lbp == MJB_LBP_LF || lbp == MJB_LBP_NL) {
-            return 0;
-        }
-        /*
-	 * If the character at byteOffset cannot start a line it should not be
-	 * a line break.  (LB8a, LB9, LB11, LB13, LB21)
-	 */
-        switch (lbp) {
-            case MJB_LBP_CM:  /* Combining marks */
-            case MJB_LBP_ZWJ: /* Zero-width joiner U+200D */
-            case MJB_LBP_CL:  /* Close punctuation: 。 、 」 』 ） ] } */
-            case MJB_LBP_CP:  /* Close parenthesis: ) ] */
-            case MJB_LBP_EX:  /* Exclamation/Interrogation: ! ? ！ ？ */
-            case MJB_LBP_IS:  /* Infix numeric separator: , . : ; */
-            case MJB_LBP_SY:  /* Symbols allowing break after: / */
-            case MJB_LBP_NS:  /* Nonstarters: っ ゃ ー 々 ๆ ฯ ໆ */
-            case MJB_LBP_WJ:  /* Word joiner U+2060 */
-            case MJB_LBP_BA:  /* Break after: ។ ៕ hyphens/dashes */
-                return 1;
-            default:
-                break;
-        }
-    }
-
-    /*
-     * If its preceding character cannot end a line then the character at
-     * byteOffset should not be a line break.
-     */
-    if (byteOffset > 0) {
-        const unsigned char *u = (const unsigned char *)buf;
-        size_t pos = byteOffset;
-
-        while (pos > 0) {
-            size_t prev = pos - 1;
-            while (prev > 0 && (pos - prev) < 4 && (u[prev] & 0xC0) == 0x80) {
-                prev--;
-            }
-            pos = prev;
-            mjb_codepoint prevCp = decodeTUTF8At(buf, byteLen, pos, NULL);
-	    status = mjb_codepoint_property_int(prevCp, MJB_PR_LINE_BREAK, &lbp); 
-            if (status != MJB_STATUS_OK) {
-                break;
-            }
-            if (lbp == MJB_LBP_CM) continue; /* LB9: skip trailing marks */
-            if (lbp == MJB_LBP_OP  ||  /* Opening punctuation */
-                lbp == MJB_LBP_GL  ||  /* Glue */
-                lbp == MJB_LBP_BB  ||  /* Break before*/
-                lbp == MJB_LBP_ZWJ ||  /* Zero width joiner */
-                lbp == MJB_LBP_WJ) {   /* Word joiner */
-                return 1;
-            }
-            break;
-        }
-    }
-    return 0;
-}
-
-int
-XXXTkGraphemeCannotStartLine(
-    const char *buf,
-    size_t byteLen,
-    size_t byteOffset)
-{
-    if (buf == NULL || byteOffset >= byteLen) {
-	return 0;
-    }
-    mjb_codepoint cp = decodeTUTF8At(buf, byteLen, byteOffset, NULL);
-    if (cp == 0x200D) return 1; /* ZWJ */
-    if (cp == 0x0E46) return 1; /* THAI MAIYAMOK (repetition) */
-    if (cp == 0x0E2F) return 1; /* THAI PAIYANNOI */
-    if (cp == 0x0EC6) return 1; /* LAO KO LA (repetition) */
-    if (cp == 0x17D4) return 1; /* KHMER SIGN KHAN (repetition) */
-    if (cp == 0x17D5) return 1; /* KHMER SIGN BARI */
-    /* Combining / spacing marks of Thai, Lao, Khmer, Myanmar. */
-    if (cp >= 0x0E31 && cp <= 0x0E3A) return 1;
-    if (cp >= 0x0E47 && cp <= 0x0E4E) return 1;
-    if (cp >= 0x0EB1 && cp <= 0x0EB9) return 1;
-    if (cp >= 0x0EBB && cp <= 0x0EBC) return 1;
-    if (cp >= 0x0EC8 && cp <= 0x0ECD) return 1;
-    if (cp >= 0x17C6 && cp <= 0x17D3) return 1;
-    if (cp == 0x17DD) return 1;
-    if (cp >= 0x102B && cp <= 0x103E) return 1; /* Myanmar dependent signs */
-    /* Also return 1 if the preceding character cannot end a line (e.g. because
-     * it is an opening parenthesis or a non-breaking hyphen or glue between
-     * two graphemes.
-     */
-    if (byteOffset > 0) {
-        const unsigned char *u = (const unsigned char *)buf;
-        size_t pos = byteOffset;
-        int32_t lbp = MJB_LBP_NOT_SET;
-        while (pos > 0) {
-	    int status;
-            size_t prev = pos - 1;
-            while (prev > 0 && (pos - prev) < 4 && (u[prev] & 0xC0) == 0x80) {
-                prev--;
-            }
-            pos = prev;
-            mjb_codepoint prevCp = decodeTUTF8At(buf, byteLen, pos, NULL);
-	    status = mjb_codepoint_property_int(prevCp, MJB_PR_LINE_BREAK, &lbp); 
-            if (status != MJB_STATUS_OK) {
-                break;
-            }
-            if (lbp == MJB_LBP_CM) continue; /* LB9: skip trailing marks */
-            if (lbp == MJB_LBP_OP ||
-                lbp == MJB_LBP_GL ||
-                lbp == MJB_LBP_BB ||
-                lbp == MJB_LBP_ZWJ) {
-                return 1;
-            }
-            break;
-        }
-    }
-    return 0;
-}
-#endif
 
 /*
  * ---------------------------------------------------------------
@@ -974,6 +841,7 @@ TkGraphemeNextWordBreak(
     mjb_codepoint cp = 0;
     mjb_script script = MJB_SC_ZYYY;
     int status;
+    size_t result;
     /*
      * Make sure we are at the start of a codepoint.
      */
@@ -1050,15 +918,12 @@ TkGraphemeNextWordBreak(
 	if (local_breaks != stack_breaks) {
 	    Tcl_Free(local_breaks);
 	}
-#if 0
-	if (result == byteOffset) {
-	    fprintf(stderr, "Did not advance from %lld in %s\n", byteOffset, buf);
-	}
-#endif
-	return result;
+    } else {
+	mojibake_word_next(text.buffer, text.byte_length, byteOffset, &result);
     }
-    size_t result;
-    mojibake_word_next(text.buffer, text.byte_length, byteOffset, &result);
+    if (result >= byteLen) {
+	result = byteLen - 1;;
+    }
     return result;
 }
 
