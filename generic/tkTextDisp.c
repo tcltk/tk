@@ -1889,7 +1889,7 @@ BidiRunLength(
  *
  *----------------------------------------------------------------------
  */
- 
+
 static bool
 ChunkHasDigit(
     const char *chars,
@@ -1983,6 +1983,7 @@ BidiLookaheadText(
 	}
 	q = nextSegPtr->body.chars;
 	e = q + nextSegPtr->size;
+
 	while (q < e && *q != '\t' && *q != '\n') {
 	    q++;
 	}
@@ -10078,8 +10079,10 @@ WordBreakIndexNoDict(
     if (bytesThatFit < len) {
 	len = bytesThatFit;
     }
+
     for (i = 0; i < len; i++) {
-	if (p[i] == ' ' || p[i] == '\t' || p[i] == '\n') {
+	unsigned char c = (unsigned char) p[i];
+	if (c == '-' || c == ' ' || (c >= '\t' && c <= '\r')) {
 	    best = i + 1;
 	}
     }
