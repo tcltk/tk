@@ -8060,6 +8060,49 @@ test text-46.6 {RTL detection: a pasted right-to-left line is tagged} -setup {
 
 unset -nocomplain rtlWord
 
+test text-47.0 {wordend does not go past newline} -setup {
+    destroy .t1
+    pack [text .t1]
+    update
+    set result {}
+} -body {
+    lappend result [.t1 index insert]
+    .t1 insert end "hello\nworld"
+    lappend result [.t1 index "1.5 wordend"]
+    .t1 mark set insert "1.2 wordend"
+    lappend result [.t1 index insert]
+    lappend result [.t1 get 1.1 "1.1 wordend"]
+    set result
+} -cleanup {
+    destroy .t1
+} -result {1.0 1.5 1.5 ello}
+
+test text-47.1 {wordstart can use the dictionary} -setup {
+    destroy .t1
+    pack [text .t1]
+    update
+    set result {}
+} -body {
+    .t1 insert end "ภาษาไทย"
+    lappend result [.t1 index "1.2 wordstart"]
+    lappend result [.t1 index "1.5 wordstart"]
+    set result
+} -cleanup {
+    destroy .t1
+} -result {1.0 1.4}
+
+test text-47.2 {lines wrap after a hyphen} -setup {
+    destroy .t1
+    pack [text .t1 -wrap word -width 20]
+    update
+    set result {}
+} -body {
+    .t1 insert end XXXXXXXXXXXXXXX-YYYYYY
+    set result [.t1 get 0.0 "0.0 + 1 display lines display linestart"]
+} -cleanup {
+    destroy .t1
+} -result {XXXXXXXXXXXXXXX-}
+
 #
 # TESTFILE CLEANUP
 #
