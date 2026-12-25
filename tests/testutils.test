@@ -43,7 +43,7 @@ assert {"testutils" in [info procs testutils]}
 #
 
 testutils import timing
-timer_stats
+timer_stats -format table
 debugLog.init
 
 # deleteTimerEvents --
