@@ -661,12 +661,12 @@ namespace eval ::tk::test::generic {
 	    # trigger in quick succession.
 	    #
 	    debugLog "$ID\t*** timeout handler invoked"
-	    unset [namespace current]::waitUntil($ID,waitVar)
 	    set [namespace current]::waitUntil($ID,timeout) 1
+	    unset [namespace current]::waitUntil($ID,waitVar)
 	}]]
 	debugLog "$ID\tscheduled timeout handler $timeoutID"
 	while {1} {
-	    debugLog "$ID\tabout to evaluate condition, iteration [incr i]"
+	    debugLog "$ID\t==> Iteration [incr i], about to evaluate condition"
 	    if {[catch {uplevel 1 $cmd} result]} {
 		# evaluating the condition resulted in an error
 		after cancel $timeoutID
@@ -674,10 +674,16 @@ namespace eval ::tk::test::generic {
 		return -code error $result
 	    } elseif {$result} {
 		# condition true
-		debugLog "$ID\t*** condition true, iteration $i, exit waitID $ID"
+		debugLog "$ID\t*** condition true, exit waitID $ID"
 		after cancel $timeoutID
 		array unset waitUntil $ID,*
 		break
+	    }
+	    if {$waitUntil($ID,timeout) == 1} {
+		debugLog "$ID\t*** process timeout, exit waitID $ID"
+		after cancel $afterID
+		array unset waitUntil $ID,*
+		return -code error "wait for condition \"$condition\" timed out (> $timeout ms)"
 	    }
 
 	    #
@@ -686,15 +692,9 @@ namespace eval ::tk::test::generic {
 	    #
 	    set duration [expr {$duration == 0?1:2 * $duration}]
 	    set afterID [after $duration [list incr [namespace current]::waitUntil($ID,waitVar)]]
-	    debugLog "$ID\tabout to wait, iteration $i, to be unblocked by afterID=$afterID"
+	    debugLog "$ID\tabout to wait, to be unblocked by afterID=$afterID"
 	    vwait [namespace current]::waitUntil($ID,waitVar)
-	    debugLog "$ID\twaiting unblocked, iteration $i"
-	    if {$waitUntil($ID,timeout) == 1} {
-		debugLog "$ID\t*** process timeout, iteration $i, exit waitID $ID"
-		after cancel $afterID
-		array unset waitUntil $ID,*
-		return -code error "wait for condition \"$condition\" timed out (> $timeout ms)"
-	    }
+	    debugLog "$ID\twaiting unblocked"
 	}
 	if {$duration == 0} {
 	    return -code error "condition \"$condition\" was true already before the proc's invocation"
