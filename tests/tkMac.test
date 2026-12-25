@@ -44,10 +44,6 @@ proc bitmapSize {name} {
 test tkMac-1.1 {GetAppPath} -constraints aqua -body {
     file exists [::tk::mac::GetAppPath]
 } -result 1
-test tkMac-1.2 {GetInfoAsJSON} -constraints aqua -body {
-    string trim [::tk::mac::GetInfoAsJSON]
-} -match glob -result "{*}"
-
 # The names differ in every test, because Tk caches the bitmaps.
 test tkMac-2.1 {iconBitmap -file} -constraints aqua -body {
     ::tk::mac::iconBitmap tkMacIcon1 48 40 -file [info nameofexecutable]

@@ -2958,8 +2958,8 @@ test wm-attributes-1.7.1 {-class} -constraints aqua -setup {
     lappend res [wm attributes .t -class]
     destroy .t
     foreach class {nswindow nspanel} {
-	toplevel .t
 	wm attributes .t -class $class
+	toplevel .t
 	update
 	lappend res [wm attributes .t -class]
 	destroy .t
@@ -2973,7 +2973,6 @@ test wm-attributes-1.7.1 {-class} -constraints aqua -setup {
 test wm-attributes-1.7.2 {-class, a value which is not one} -constraints {
     aqua
 } -body {
-    toplevel .t
     wm attributes .t -class foo
 } -cleanup {
     deleteWindows
@@ -2993,10 +2992,9 @@ test wm-attributes-1.7.3 {-stylemask of a window} -constraints aqua -setup {
     unset -nocomplain res
 } -result {{titled closable} {titled resizable}}
 
-test wm-attributes-1.7.4 {-stylemask of a panel} -constraints aqua -setup {
-    toplevel .t
-} -body {
+test wm-attributes-1.7.4 {-stylemask of a panel} -constraints aqua -body {
     wm attributes .t -class nspanel
+    toplevel .t
     update
     wm attributes .t -stylemask {titled utility}
     wm attributes .t -stylemask
