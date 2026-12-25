@@ -2004,6 +2004,9 @@ static int EmitFocusChanged(
     ClearChildIdTableForToplevel(toplevel);
     int nextId = 1;
     AssignChildIdsRecursive(toplevel, &nextId, interp, toplevel);
+
+    /* The old table was freed; get the new one. */
+    childIdTable = GetChildIdTableForToplevel(toplevel);
     LONG childId = GetChildIdForTkWindow(win, childIdTable);
     if (childId <= 0) {
 	Tcl_AppendResult(interp, "Failed to find child ID for ", path, (char *)NULL);

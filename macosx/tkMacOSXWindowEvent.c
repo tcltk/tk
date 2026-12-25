@@ -1039,8 +1039,9 @@ ExposeRestrictProc(
     if (self) {
 	self.wantsLayer = true;
 	self.layerContentsRedrawPolicy = NSViewLayerContentsRedrawOnSetNeedsDisplay;
+	// Old contents stay at the top left after a resize ("top" is maximum Y).
 	self.layer.contentsGravity = self.layer.contentsAreFlipped ?
-	    kCAGravityTopLeft : kCAGravityBottomLeft;
+	    kCAGravityBottomLeft : kCAGravityTopLeft;
 	NSTrackingArea *trackingArea = [[NSTrackingArea alloc]
 			   initWithRect:[self bounds]
 				options:(NSTrackingMouseEnteredAndExited |
@@ -1435,6 +1436,8 @@ static const char *const accentNames[] = {
     // The context is also released in TkWmDeadWindow.
     CGContextRelease(self.tkLayerBitmapContext);
     self.tkLayerBitmapContext = newCtx;
+    // A pending update would show this black bitmap before Tk draws into it.
+    Tcl_CancelIdleCall(TkMacOSXUpdateViewIdleTask, self);
 }
 
 /*Add support for accessibility in TKContentView.*/

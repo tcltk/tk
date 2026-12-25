@@ -7163,6 +7163,68 @@ test bind-37.1 {Promotion tables do not contain duplicate sequences, bug [435739
     destroy .c
 } -returnCodes ok -result {}  ; # shall not crash (assertion failed)
 
+test bind-38.1 {TouchpadScroll event} -setup {
+    set result {}
+} -body {
+    pack [frame .f -width 50 -height 50]
+    update
+    bind .f <TouchpadScroll> {
+	lappend result %# [tk::PreciseScrollDeltas %D]
+    }
+    event generate .f <TouchpadScroll> -serial 5 \
+	    -delta [expr {(3 << 16) | 4}]
+    event generate .f <TouchpadScroll> -serial 6 \
+	    -delta [expr {(-3 << 16) | (-4 & 0xffff)}]
+    set result
+} -cleanup {
+    destroy .f
+    unset -nocomplain result
+} -result {5 {3 4} 6 {-3 -4}}
+
+# Command is an alias of a modifier which depends on the platform.
+test bind-39.1 {Command modifier} -setup {
+    switch [tk windowingsystem] {
+	aqua	{set alias Mod1}
+	win32	{set alias Control}
+	default	{set alias Meta}
+    }
+    set result {}
+} -body {
+    pack [frame .f -width 50 -height 50]
+    focus -force .f
+    update
+    bind .f <Key-a> {lappend result plain}
+    bind .f <Command-Key-a> {lappend result command}
+    event generate .f <Key-a>
+    event generate .f <Command-Key-a>
+    event generate .f <$alias-Key-a>
+    # The other way around.
+    bind .f <Command-Key-a> {}
+    bind .f <$alias-Key-a> {lappend result alias}
+    event generate .f <Command-Key-a>
+    set result
+} -cleanup {
+    destroy .f
+    unset -nocomplain result alias
+} -result {plain command command alias}
+test bind-39.2 {Command modifier differs from Control} -constraints {
+    notWin32
+} -setup {
+    set result {}
+} -body {
+    pack [frame .f -width 50 -height 50]
+    focus -force .f
+    update
+    bind .f <Control-Key-a> {lappend result control}
+    bind .f <Command-Key-a> {lappend result command}
+    event generate .f <Control-Key-a>
+    event generate .f <Command-Key-a>
+    set result
+} -cleanup {
+    destroy .f
+    unset -nocomplain result
+} -result {control command}
+
 #
 # TESTFILE CLEANUP
 #

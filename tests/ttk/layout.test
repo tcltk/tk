@@ -46,6 +46,27 @@ test layout-2 "Empty -children not allowed" -body {
     ttk::style layout Test.Tentry {Entry.field -children {}}
 } -returnCodes error -result {Invalid -children value}
 
+test layout-3.1 "-unit option" -body {
+    ttk::style layout Unit.TButton {
+	Button.border -unit 1 -children {Button.label}
+    }
+    ttk::style layout Unit.TButton
+} -result {Button.border -sticky nswe -unit 1 -children\
+    {Button.label -sticky nswe}}
+
+test layout-3.2 "-unit option: false value is not reported" -body {
+    ttk::style layout Unit.TButton {Button.label -unit 0}
+    ttk::style layout Unit.TButton
+} -result {Button.label -sticky nswe}
+
+test layout-3.3 "-unit option: bad value" -body {
+    ttk::style layout Unit.TButton {Button.label -unit bogus}
+} -returnCodes error -result {expected boolean value but got "bogus"}
+
+test layout-3.4 "-unit option: missing value" -body {
+    ttk::style layout Unit.TButton {Button.label -unit}
+} -returnCodes error -result {Missing value for option -unit}
+
 #
 # TESTFILE CLEANUP
 #

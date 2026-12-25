@@ -185,6 +185,23 @@ test fontchooser-5.1 {fontchooser multiple configure} -constraints {scriptImpl} 
     tk fontchooser configure -title
 } -result {TestTitle}
 
+test fontchooser-6.1 {tk fontchooser hide} -constraints {scriptImpl} -body {
+    tk fontchooser configure -parent . -command {}
+    tk fontchooser show
+    update
+    set result [tk fontchooser configure -visible]
+    tk fontchooser hide
+    update
+    lappend result [tk fontchooser configure -visible]
+} -cleanup {
+    tk fontchooser hide
+} -result {1 0}
+
+test fontchooser-6.2 {tk fontchooser hide: wrong number of arguments} \
+	-constraints {scriptImpl} -body {
+    tk fontchooser hide foo
+} -returnCodes error -match glob -result {wrong # args: *}
+
 #
 # TESTFILE CLEANUP
 #

@@ -1008,6 +1008,102 @@ test spinbox-1.85 {configuration option: "xscrollcommand"} -setup {
     destroy .e
 } -result {Some command}
 
+test spinbox-1.86 {configuration option: "buttondownrelief"} -setup {
+    spinbox .e -borderwidth 2 -highlightthickness 2 -font {Helvetica -12} \
+	-relief sunken
+    pack .e
+    update
+} -body {
+    .e configure -buttondownrelief sunken
+    .e cget -buttondownrelief
+} -cleanup {
+    destroy .e
+} -result {sunken}
+
+test spinbox-1.87 {configuration option: "buttondownrelief"} -setup {
+    spinbox .e -borderwidth 2 -highlightthickness 2 -font {Helvetica -12} \
+	-relief sunken
+    pack .e
+    update
+} -body {
+    .e configure -buttondownrelief 1.5
+} -cleanup {
+    destroy .e
+} -returnCodes error -result {bad relief "1.5": must be\
+	flat, groove, raised, ridge, solid, or sunken}
+
+test spinbox-1.88 {configuration option: "buttonuprelief"} -setup {
+    spinbox .e -borderwidth 2 -highlightthickness 2 -font {Helvetica -12} \
+	-relief sunken
+    pack .e
+    update
+} -body {
+    .e configure -buttonuprelief groove
+    .e cget -buttonuprelief
+} -cleanup {
+    destroy .e
+} -result {groove}
+
+test spinbox-1.89 {configuration option: "buttonuprelief" for spinbox} -setup {
+    spinbox .e -borderwidth 2 -highlightthickness 2 -font {Helvetica -12} \
+	-relief sunken
+    pack .e
+    update
+} -body {
+    .e configure -buttonuprelief 1.5
+} -cleanup {
+    destroy .e
+} -returnCodes error -result {bad relief "1.5": must be\
+	flat, groove, raised, ridge, solid, or sunken}
+
+test spinbox-1.90 {configuration option: "vcmd"} -setup {
+    spinbox .e -borderwidth 2 -highlightthickness 2 -font {Helvetica -12} \
+	-relief sunken
+    pack .e
+    update
+} -body {
+    .e configure -vcmd "a command"
+    list [lindex [.e configure -vcmd] 0] [.e cget -vcmd] \
+	    [.e cget -validatecommand]
+} -cleanup {
+    destroy .e
+} -result {-validatecommand {a command} {a command}}
+
+test spinbox-1.91 {configuration option: "placeholder"} -setup {
+    spinbox .e -borderwidth 2 -highlightthickness 2 -font {Helvetica -12} \
+	-relief sunken
+    pack .e
+    update
+} -body {
+    .e configure -placeholder {Some text}
+    .e cget -placeholder
+} -cleanup {
+    destroy .e
+} -result {Some text}
+
+test spinbox-1.92 {configuration option: "placeholderforeground"} -setup {
+    spinbox .e -borderwidth 2 -highlightthickness 2 -font {Helvetica -12} \
+	-relief sunken
+    pack .e
+    update
+} -body {
+    .e configure -placeholderforeground red
+    .e cget -placeholderforeground
+} -cleanup {
+    destroy .e
+} -result {red}
+
+test spinbox-1.93 {configuration option: "placeholderforeground"} -setup {
+    spinbox .e -borderwidth 2 -highlightthickness 2 -font {Helvetica -12} \
+	-relief sunken
+    pack .e
+    update
+} -body {
+    .e configure -placeholderforeground bogus
+} -cleanup {
+    destroy .e
+} -returnCodes error -result {unknown color name "bogus"}
+
 
 test spinbox-2.1 {Tk_SpinboxCmd procedure} -body {
     spinbox
@@ -2140,6 +2236,14 @@ test spinbox-5.14 {ConfigureSpinbox procedure, -values not containing the value 
     destroy .e
     unset -nocomplain textVar
 } -result {January January April April}
+test spinbox-5.15 {ConfigureSpinbox procedure, -locale} -setup {
+    spinbox .e
+} -body {
+    .e configure -locale AB_cd.utf8
+    .e configure -locale
+} -cleanup {
+    destroy .e
+} -result {-locale locale Locale C ab_CD}
 
 # No tests for DisplaySpinbox.
 

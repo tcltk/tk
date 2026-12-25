@@ -1,0 +1,211 @@
+# This file is a Tcl script to test out the "tk accessible" command.
+#
+# See the file "license.terms" for information on usage and redistribution
+# of this file, and for a DISCLAIMER OF ALL WARRANTIES.
+
+# NOTE
+#
+# If no screen reader is running, "tk accessible" does nothing and returns 0.
+# So most tests use the commands behind its subcommands,
+# ::tk::accessible::set_acc_role etc.
+#
+
+#
+# TESTFILE INITIALIZATION
+#
+
+package require tcltest 2.2; # needed in mode -singleproc 0
+
+# Load the main script main.tcl, which takes care of:
+# - setup for the application and the root window
+# - importing commands from the tcltest namespace
+# - loading of the testutils mechanism along with its utility procs
+# - loading of Tk specific test constraints (additionally to constraints
+#   provided by the package tcltest)
+source [file join [tcltest::configure -testdir] main.tcl]
+
+# Ensure a pristine initial window state
+resetWindows
+
+#
+# LOCAL TEST CONSTRAINTS
+#
+
+# Not if Tk was built without accessibility support, or if it could not be
+# initialized.
+testConstraint accessible [dict exists \
+	[namespace ensemble configure tk -map] accessible]
+
+#
+# COMMON TEST SETUP
+#
+
+set properties {role name description value state action help}
+
+#
+# TESTS
+#
+
+test accessible-1.1 {tk accessible check_screenreader} -constraints {
+    accessible
+} -body {
+    string is integer -strict [tk accessible check_screenreader]
+} -result 1
+
+test accessible-2.1 {setting and getting the properties} -setup {
+    button .b
+    set res {}
+} -body {
+    foreach property $properties value {
+	Button Save {Save the file} 1 normal {.b invoke} {Press Space}
+    } {
+	::tk::accessible::set_acc_$property .b $value
+    }
+    foreach property $properties {
+	lappend res [::tk::accessible::get_acc_$property .b]
+    }
+    set res
+} -cleanup {
+    destroy .b
+    unset -nocomplain res property value
+} -result {Button Save {Save the file} 1 normal {.b invoke} {Press Space}}
+test accessible-2.2 {changing the properties} -setup {
+    button .b
+    set res {}
+} -body {
+    foreach property $properties {
+	::tk::accessible::set_acc_$property .b first
+	::tk::accessible::set_acc_$property .b second
+	lappend res [::tk::accessible::get_acc_$property .b]
+    }
+    set res
+} -cleanup {
+    destroy .b
+    unset -nocomplain res property
+} -result [lrepeat 7 second]
+test accessible-2.3 {the properties belong to the window} -setup {
+    button .b1
+    button .b2
+} -body {
+    foreach w {.b1 .b2} {
+	::tk::accessible::set_acc_role $w Button
+	::tk::accessible::set_acc_name $w "name of $w"
+    }
+    list [::tk::accessible::get_acc_name .b1] \
+	    [::tk::accessible::get_acc_name .b2]
+} -cleanup {
+    destroy .b1 .b2
+    unset -nocomplain w
+} -result {{name of .b1} {name of .b2}}
+test accessible-2.4 {the properties are lost with the window} -setup {
+    button .b
+} -body {
+    ::tk::accessible::set_acc_role .b Button
+    destroy .b
+    button .b
+    ::tk::accessible::get_acc_role .b
+} -cleanup {
+    destroy .b
+} -returnCodes error -result {No table found. You must set the accessibility role first.}
+
+test accessible-3.1 {errors: setting a property before the role} -setup {
+    button .b
+} -body {
+    lsort -unique [lmap property [lrange $properties 1 end] {
+	list [catch {::tk::accessible::set_acc_$property .b foo} msg] $msg
+    }]
+} -cleanup {
+    destroy .b
+    unset -nocomplain property msg
+} -result {{1 {No table found. You must set the accessibility role first.}}}
+test accessible-3.2 {errors: getting a property before the role} -setup {
+    button .b
+} -body {
+    lsort -unique [lmap property $properties {
+	list [catch {::tk::accessible::get_acc_$property .b} msg] $msg
+    }]
+} -cleanup {
+    destroy .b
+    unset -nocomplain property msg
+} -result {{1 {No table found. You must set the accessibility role first.}}}
+test accessible-3.3 {errors: getting a property which is not set} -setup {
+    button .b
+} -body {
+    ::tk::accessible::set_acc_role .b Button
+    lmap property [lrange $properties 1 end] {
+	catch {::tk::accessible::get_acc_$property .b} msg
+	set msg
+    }
+} -cleanup {
+    destroy .b
+    unset -nocomplain property msg
+} -result {{No name found} {No description found} {No value found} {No state found} {No action found} {No help found}}
+test accessible-3.4 {errors: nonexistent window} -body {
+    lsort -unique [concat {*}[lmap property $properties {
+	list [catch {::tk::accessible::set_acc_$property .nosuch foo} msg] \
+		$msg [catch {::tk::accessible::get_acc_$property .nosuch} msg] \
+		$msg
+    }]]
+} -cleanup {
+    unset -nocomplain property msg
+} -result {1 {bad window path name ".nosuch"}}
+test accessible-3.5 {errors: missing arguments} -setup {
+    button .b
+} -body {
+    lsort -unique [concat {*}[lmap property $properties {
+	list [catch {::tk::accessible::set_acc_$property .b} msg] \
+		[string match {wrong # args: *} $msg] \
+		[catch {::tk::accessible::get_acc_$property} msg] \
+		[string match {wrong # args: *} $msg]
+    }]]
+} -cleanup {
+    destroy .b
+    unset -nocomplain property msg
+} -result 1
+
+test accessible-4.1 {registering a widget and notifying} -constraints {
+    accessible
+} -setup {
+    pack [button .b]
+    update
+} -body {
+    ::tk::accessible::set_acc_role .b Button
+    ::tk::accessible::add_acc_object .b
+    ::tk::accessible::emit_selection_change .b
+    winfo exists .b
+} -cleanup {
+    destroy .b
+} -result 1
+# There is no emit_focus_change on macOS.
+test accessible-4.2 {notifying about the focus} -constraints {
+    accessible aquaKnownBug
+} -setup {
+    pack [button .b]
+    update
+} -body {
+    ::tk::accessible::set_acc_role .b Button
+    ::tk::accessible::add_acc_object .b
+    ::tk::accessible::emit_focus_change .b
+    winfo exists .b
+} -cleanup {
+    destroy .b
+} -result 1
+test accessible-4.3 {errors: missing argument} -constraints accessible -body {
+    lmap command {add_acc_object emit_selection_change} {
+	list [catch {::tk::accessible::$command} msg] \
+		[string match {wrong # args: *} $msg]
+    }
+} -cleanup {
+    unset -nocomplain command msg
+} -result {{1 1} {1 1}}
+
+#
+# TESTFILE CLEANUP
+#
+
+unset properties
+cleanupTests
+
+# Local variables:
+# mode: tcl
+# End:

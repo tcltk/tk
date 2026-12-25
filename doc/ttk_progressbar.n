@@ -106,13 +106,16 @@ are:
 .br
 \fB\-lightcolor\fP \fIcolor\fP
 .br
-\fB\-maxphase\fP
+\fB\-maxphase\fP \fIcount\fP
 .RS
-For the aqua theme.
+The largest value of the \fB\-phase\fR option, after which it starts again at 0.
 .RE
-\fB\-period\fP
+\fB\-period\fP \fImilliseconds\fP
 .RS
-For the aqua theme.
+The time between two increments of the \fB\-phase\fR option.
+The widget is animated only if this option is greater than 0.
+Of the built-in themes, only \fBaqua\fR sets \fB\-maxphase\fR and
+\fB\-period\fR by default.
 .RE
 \fB\-troughcolor\fP \fIcolor\fP
 .PP

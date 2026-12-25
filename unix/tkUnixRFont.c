@@ -1,4 +1,4 @@
- /*
+/*
  * tkUnixRFont.c --
  *
  *	Alternate implementation of tkUnixFont.c using Xft.
@@ -413,10 +413,16 @@ InitFont(
     fontPtr->screen = Tk_ScreenNumber(tkwin);
     fontPtr->colormap = Tk_Colormap(tkwin);
     fontPtr->visual = Tk_Visual(tkwin);
-    fontPtr->ftDraw = 0;
-    fontPtr->ftDraw2 = 0;
+    fontPtr->ftDraw = XftDrawCreate(Tk_Display(tkwin), None,
+	    Tk_Visual(tkwin), Tk_Colormap(tkwin));
+    fontPtr->ftDraw2 = XftDrawCreate(Tk_Display(tkwin), None,
+	    Tk_Visual(tkwin), Tk_Colormap(tkwin));
     fontPtr->ncolors = 0;
     fontPtr->firstColor = -1;
+
+    if (!fontPtr->ftDraw || !fontPtr->ftDraw2) {
+	goto error;
+    }
 
     /*
      * Fill in platform-specific fields of TkFont.
@@ -428,18 +434,14 @@ InitFont(
     ftFont = GetFont(fontPtr, 0, 0.0);
     if ((ftFont == NULL) || tsdPtr->errorFlag) {
 	Tk_DeleteErrorHandler(handler);
-	FinishedWithFont(fontPtr);
-	Tcl_Free(fontPtr);
-	return NULL;
+	goto error;
     }
     fontPtr->font.fid = XLoadFont(Tk_Display(tkwin), "fixed");
     GetTkFontAttributes(tkwin, ftFont, &fontPtr->font.fa);
     GetTkFontMetrics(ftFont, &fontPtr->font.fm);
     Tk_DeleteErrorHandler(handler);
     if (tsdPtr->errorFlag) {
-	FinishedWithFont(fontPtr);
-	Tcl_Free(fontPtr);
-	return NULL;
+	goto error;
     }
 
     /*
@@ -471,9 +473,7 @@ InitFont(
 	Tk_MeasureChars((Tk_Font) fPtr, "I", 1, -1, 0, &iWidth);
 	Tk_DeleteErrorHandler(handler);
 	if (tsdPtr->errorFlag) {
-	    FinishedWithFont(fontPtr);
-	    Tcl_Free(fontPtr);
-	    return NULL;
+	    goto error;
 	}
 	fPtr->underlineHeight = iWidth / 3;
 	if (fPtr->underlineHeight == 0) {
@@ -489,6 +489,11 @@ InitFont(
     }
 
     return fontPtr;
+
+  error:
+    FinishedWithFont(fontPtr);
+    Tcl_Free(fontPtr);
+    return NULL;
 }
 
 static void
@@ -1100,11 +1105,8 @@ Tk_DrawChars(
 	    Tk_FreePixmap(display, tiledStipple);
 	}
     }
-    if (fontPtr->ftDraw == 0) {
-	DEBUG(("Switch to drawable 0x%lx\n", drawable));
-	fontPtr->ftDraw = XftDrawCreate(display, drawable,
-		fontPtr->visual, fontPtr->colormap);
-    } else {
+    DEBUG(("Switch to drawable 0x%lx\n", drawable));
+    {
 	Tk_ErrorHandler handler =
 		Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
 
@@ -1115,11 +1117,8 @@ Tk_DrawChars(
 	XftDrawSetClip(fontPtr->ftDraw, tsdPtr->clipRegion);
     }
     if (xftcolor2) {
-	if (fontPtr->ftDraw2 == 0) {
-	    DEBUG(("Switch to drawable 0x%lx\n", drawable2));
-	    fontPtr->ftDraw2 = XftDrawCreate(display, drawable2,
-		    fontPtr->visual, fontPtr->colormap);
-	} else {
+	DEBUG(("Switch to drawable 0x%lx\n", drawable2));
+	{
 	    Tk_ErrorHandler handler =
 		    Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
 
@@ -1349,11 +1348,8 @@ TkDrawAngledChars(
 	    Tk_FreePixmap(display, tiledStipple);
 	}
     }
-    if (fontPtr->ftDraw == 0) {
-	DEBUG(("Switch to drawable 0x%lx\n", drawable));
-	fontPtr->ftDraw = XftDrawCreate(display, drawable,
-		fontPtr->visual, fontPtr->colormap);
-    } else {
+    DEBUG(("Switch to drawable 0x%lx\n", drawable));
+    {
 	Tk_ErrorHandler handler =
 		Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
 
@@ -1364,11 +1360,8 @@ TkDrawAngledChars(
 	XftDrawSetClip(fontPtr->ftDraw, tsdPtr->clipRegion);
     }
     if (xftcolor2) {
-	if (fontPtr->ftDraw2 == 0) {
-	    DEBUG(("Switch to drawable 0x%lx\n", drawable2));
-	    fontPtr->ftDraw2 = XftDrawCreate(display, drawable2,
-		    fontPtr->visual, fontPtr->colormap);
-	} else {
+	DEBUG(("Switch to drawable 0x%lx\n", drawable2));
+	{
 	    Tk_ErrorHandler handler =
 		    Tk_CreateErrorHandler(display, -1, -1, -1, NULL, NULL);
 

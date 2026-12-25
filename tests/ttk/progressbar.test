@@ -229,6 +229,32 @@ test progressbar-5.1 "stopped indeterminate progressbar is not animated - Bug 89
     unset -nocomplain ::done phase
 } -result {0 1 0}
 
+test progressbar-6.1 "start and stop commands" -setup {
+    ttk::progressbar .w -maximum 100
+} -body {
+    .w start 10000 5
+    set result [.w cget -value]
+    .w stop
+    lappend result [.w cget -value]
+} -cleanup {
+    destroy .w
+    unset -nocomplain result
+} -result {5.0 0}
+test progressbar-6.2 "start command: the value grows" -setup {
+    ttk::progressbar .w -maximum 100
+} -body {
+    .w start 10 2
+    after 100 {set ::done 1}; vwait ::done
+    set result [expr {[.w cget -value] > 2}]
+    .w stop
+    set value [.w cget -value]
+    after 100 {set ::done 1}; vwait ::done
+    lappend result $value [.w cget -value]
+} -cleanup {
+    destroy .w
+    unset -nocomplain ::done result value
+} -result {1 0 0}
+
 #
 # TESTFILE CLEANUP
 #

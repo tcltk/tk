@@ -1,0 +1,138 @@
+# This file is a Tcl script to test out images of type "nsimage", which
+# exist only on macOS.
+#
+# See the file "license.terms" for information on usage and redistribution
+# of this file, and for a DISCLAIMER OF ALL WARRANTIES.
+
+#
+# TESTFILE INITIALIZATION
+#
+
+package require tcltest 2.2; # needed in mode -singleproc 0
+
+# Load the main script main.tcl, which takes care of:
+# - setup for the application and the root window
+# - importing commands from the tcltest namespace
+# - loading of the testutils mechanism along with its utility procs
+# - loading of Tk specific test constraints (additionally to constraints
+#   provided by the package tcltest)
+source [file join [tcltest::configure -testdir] main.tcl]
+
+# Ensure a pristine initial window state
+resetWindows
+
+#
+# COMMON TEST SETUP
+#
+
+# 320x200
+set earthFile [file join [tcltest::configure -testdir] earth.gif]
+
+#
+# TESTS
+#
+
+test imgNSImage-1.1 {the default values of the options} -constraints {
+    aqua
+} -body {
+    image create nsimage img -source NSCaution
+    lmap option {-source -as -radius -ring -alpha -pressed -template} {
+	img cget $option
+    }
+} -cleanup {
+    image delete img
+    unset -nocomplain option
+} -result {NSCaution name 0 0 1.0 0 0}
+test imgNSImage-1.2 {-source is required} -constraints aqua -body {
+    image create nsimage img
+} -returnCodes error -match glob -result {Unknown named NSImage.*}
+
+test imgNSImage-2.1 {-as name} -constraints aqua -body {
+    image create nsimage img -source NSCaution -as name
+    list [image type img] [expr {[image width img] > 0}] \
+	    [expr {[image height img] > 0}]
+} -cleanup {
+    image delete img
+} -result {nsimage 1 1}
+test imgNSImage-2.2 {-as name, an unknown name} -constraints aqua -body {
+    image create nsimage img -source NoSuchImage
+} -returnCodes error -match glob -result {Unknown named NSImage.*}
+test imgNSImage-2.3 {-as file} -constraints aqua -body {
+    image create nsimage img -source $earthFile -as file
+    list [image width img] [image height img]
+} -cleanup {
+    image delete img
+} -result {320 200}
+test imgNSImage-2.4 {-as file, a nonexistent file} -constraints aqua -body {
+    image create nsimage img -source /no/such/file -as file
+} -returnCodes error -match glob -result {Failed to load image file.*}
+test imgNSImage-2.5 {-as path} -constraints aqua -body {
+    image create nsimage img -source $earthFile -as path -width 32 -height 32
+    list [image width img] [image height img]
+} -cleanup {
+    image delete img
+} -result {32 32}
+test imgNSImage-2.6 {-as filetype} -constraints aqua -body {
+    image create nsimage img -source txt -as filetype -width 32 -height 32
+    list [image width img] [image height img]
+} -cleanup {
+    image delete img
+} -result {32 32}
+test imgNSImage-2.7 {-as, a value which is not one} -constraints aqua -body {
+    image create nsimage img -source NSCaution -as foo
+} -returnCodes error -match glob -result {Unknown interpretation for source*}
+
+test imgNSImage-3.1 {-width and -height} -constraints aqua -body {
+    image create nsimage img -source $earthFile -as file -width 50 -height 60
+    list [image width img] [image height img]
+} -cleanup {
+    image delete img
+} -result {50 60}
+test imgNSImage-3.2 {-width only, the aspect ratio is kept} -constraints {
+    aqua
+} -body {
+    image create nsimage img -source $earthFile -as file -width 160
+    list [image width img] [image height img]
+} -cleanup {
+    image delete img
+} -result {160 100}
+test imgNSImage-3.3 {-height only, the aspect ratio is kept} -constraints {
+    aqua
+} -body {
+    image create nsimage img -source $earthFile -as file -height 50
+    list [image width img] [image height img]
+} -cleanup {
+    image delete img
+} -result {80 50}
+
+test imgNSImage-4.1 {the options which change how the image is drawn} \
+	-constraints aqua -setup {
+    image create nsimage img -source $earthFile -as file -width 64 -height 40
+    pack [label .l -image img]
+    update
+    set res {}
+} -body {
+    foreach {option value} {
+	-radius 5 -ring 3 -alpha 0.5 -pressed 1 -template 1
+    } {
+	img configure $option $value
+	update
+	lappend res [img cget $option]
+    }
+    lappend res [image width img] [image height img]
+} -cleanup {
+    destroy .l
+    image delete img
+    unset -nocomplain res option value
+} -result {5 3 0.5 1 1 64 40}
+
+#
+# TESTFILE CLEANUP
+#
+
+unset earthFile
+cleanupTests
+
+# Local variables:
+# mode: tcl
+# End:

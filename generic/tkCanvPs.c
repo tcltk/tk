@@ -251,24 +251,28 @@ TkCanvPostscriptObjCmd(
     if (psInfo.pageXObj != NULL) {
 	if (GetPostscriptPoints(interp, psInfo.pageXObj,
 		&psInfo.pageX) != TCL_OK) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
     }
     if (psInfo.pageYObj != NULL) {
 	if (GetPostscriptPoints(interp, psInfo.pageYObj,
 		&psInfo.pageY) != TCL_OK) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
     }
     if (psInfo.pageWidthObj != NULL) {
 	if (GetPostscriptPoints(interp, psInfo.pageWidthObj,
 		&psInfo.scale) != TCL_OK) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
 	psInfo.scale /= psInfo.width;
     } else if (psInfo.pageHeightObj != NULL) {
 	if (GetPostscriptPoints(interp, psInfo.pageHeightObj,
 		&psInfo.scale) != TCL_OK) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
 	psInfo.scale /= psInfo.height;
@@ -355,11 +359,13 @@ TkCanvPostscriptObjCmd(
 
 	p = Tcl_TranslateFileName(interp, Tcl_GetString(psInfo.fileNameObj), &buffer);
 	if (p == NULL) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
 	psInfo.chan = Tcl_OpenFileChannel(interp, p, "w", 0666);
 	Tcl_DStringFree(&buffer);
 	if (psInfo.chan == NULL) {
+	    result = TCL_ERROR;
 	    goto cleanup;
 	}
     }

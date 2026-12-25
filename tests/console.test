@@ -1,0 +1,97 @@
+# This file is a Tcl script to test out the "console" command and the
+# "consoleinterp" command of the console interpreter.
+#
+# See the file "license.terms" for information on usage and redistribution
+# of this file, and for a DISCLAIMER OF ALL WARRANTIES.
+
+#
+# TESTFILE INITIALIZATION
+#
+
+package require tcltest 2.2; # needed in mode -singleproc 0
+
+# Load the main script main.tcl, which takes care of:
+# - setup for the application and the root window
+# - importing commands from the tcltest namespace
+# - loading of the testutils mechanism along with its utility procs
+# - loading of Tk specific test constraints (additionally to constraints
+#   provided by the package tcltest)
+source [file join [tcltest::configure -testdir] main.tcl]
+
+# Ensure a pristine initial window state
+resetWindows
+
+#
+# LOCAL TEST CONSTRAINTS
+#
+
+# The command exists only on Windows and macOS, and only if the application
+# was started with a console.
+testConstraint console [llength [info commands console]]
+
+#
+# TESTS
+#
+
+test console-1.1 {console eval} -constraints console -body {
+    console eval {expr {6 * 7}}
+} -result 42
+test console-1.2 {console eval: error} -constraints console -body {
+    console eval {error oops}
+} -returnCodes error -result oops
+test console-1.3 {console eval: wrong number of arguments} -constraints {
+    console
+} -body {
+    console eval
+} -returnCodes error -result {wrong # args: should be "console eval script"}
+
+test console-2.1 {console show and console hide} -constraints console -setup {
+    set state [console eval {wm state .}]
+} -body {
+    console show
+    set res [console eval {wm state .}]
+    console hide
+    lappend res [console eval {wm state .}]
+} -cleanup {
+    if {$state ne "withdrawn"} {
+	console show
+    }
+    unset -nocomplain state res
+} -result {normal withdrawn}
+
+test console-3.1 {console title} -constraints console -setup {
+    set title [console title]
+} -body {
+    console title {Test console}
+    list [console title] [console eval {wm title .}]
+} -cleanup {
+    console title $title
+    unset -nocomplain title
+} -result {{Test console} {Test console}}
+
+test console-4.1 {consoleinterp eval} -constraints console -setup {
+    unset -nocomplain ::consoleVar
+} -body {
+    list [console eval {consoleinterp eval {set ::consoleVar 5}}] \
+	    $::consoleVar
+} -cleanup {
+    unset -nocomplain ::consoleVar
+} -result {5 5}
+test console-4.2 {consoleinterp record} -constraints console -setup {
+    unset -nocomplain ::consoleVar
+} -body {
+    set res [console eval {consoleinterp record {set ::consoleVar 6}}]
+    lappend res $::consoleVar [string trim [history event 0]]
+} -cleanup {
+    unset -nocomplain ::consoleVar res
+} -result {6 6 {set ::consoleVar 6}}
+
+#
+# TESTFILE CLEANUP
+#
+
+cleanupTests
+
+# Local variables:
+# mode: tcl
+# End:

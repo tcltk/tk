@@ -28,6 +28,32 @@ testConstraint vista \
     [expr {"vista" in [ttk::style theme names]}]
 
 #
+# LOCAL UTILITY PROCS
+#
+
+# vsapiSize ?-label? className partId ?stateMap? ?options? --
+#	Returns the requested size of a widget which consists only of a new
+#	element made with the given arguments, or with -label, of such an
+#	element around a label.
+proc vsapiSize {args} {
+    variable vsapiCount
+    set name vsapiTest[incr vsapiCount]
+    set children {}
+    if {[lindex $args 0] eq "-label"} {
+	set args [lrange $args 1 end]
+	set children {-children {Label.label -sticky news}}
+    }
+    ttk::style element create $name vsapi {*}$args
+    ttk::style layout $name [list $name.$name -sticky news {*}$children]
+    ttk::label .l -style $name -text Text -font {Arial -60}
+    pack .l
+    update
+    set size [list [winfo reqwidth .l] [winfo reqheight .l]]
+    destroy .l
+    return $size
+}
+
+#
 # TESTS
 #
 
@@ -67,8 +93,126 @@ test vsapi-1.3 "EXPLORERBAR EBP_HEADERCLOSE" -constraints vista -body {
     list [winfo reqwidth .b] [winfo reqheight .b]
 } -cleanup { destroy .b } -result [list 16 16]
 
+test vsapi-3.11 "errors: a state map with an odd number of elements" -constraints {
+    win
+} -body {
+    ttk::style element create vsapiBad vsapi WINDOW 19 {disabled 4 pressed}
+} -returnCodes error -result {State map must have an even number of elements}
+
+test vsapi-2.1 "the default state map" -constraints vista -body {
+    vsapiSize WINDOW 19
+} -result [list 13 13]
+
+# The element contains a label which is larger than the part.
+test vsapi-2.2 "-padding option" -constraints vista -setup {
+    set res {}
+} -body {
+    lassign [vsapiSize -label WINDOW 19 {{} 1}] w0 h0
+    foreach padding {10 {3 4} {3 4 5} {3 4 5 6}} {
+	lassign [vsapiSize -label WINDOW 19 {{} 1} -padding $padding] w h
+	lappend res [list [expr {$w - $w0}] [expr {$h - $h0}]]
+    }
+    set res
+} -cleanup {
+    unset -nocomplain res w0 h0 w h padding
+} -result {{20 20} {6 8} {8 8} {8 10}}
+test vsapi-2.3 "-margins option" -constraints vista -setup {
+    set res {}
+} -body {
+    lassign [vsapiSize WINDOW 19 {{} 1}] w0 h0
+    foreach margins {10 {3 4 5 6}} {
+	lassign [vsapiSize WINDOW 19 {{} 1} -margins $margins] w h
+	lappend res [list [expr {$w - $w0}] [expr {$h - $h0}]]
+    }
+    set res
+} -cleanup {
+    unset -nocomplain res w0 h0 w h margins
+} -result {{20 20} {8 10}}
+# The element is twice as large as requested.
+test vsapi-2.4 "-width and -height options" -constraints {
+    vista knownBug
+} -body {
+    vsapiSize WINDOW 19 {{} 1} -width 30 -height 20
+} -result {30 20}
+
+test vsapi-2.5 "-syssize option" -constraints vista -body {
+    lassign [vsapiSize SCROLLBAR 1 {{} 1} \
+	    -syssize {SM_CXVSCROLL SM_CYVSCROLL}] w h
+    list [expr {$w > 1}] [expr {$h > 1}]
+} -cleanup {
+    unset -nocomplain w h
+} -result {1 1}
+test vsapi-2.6 "-halfheight and -halfwidth options" -constraints vista -setup {
+    set res {}
+} -body {
+    set args {SCROLLBAR 1 {{} 1} -syssize {SM_CXVSCROLL SM_CYVSCROLL}}
+    lassign [vsapiSize {*}$args] w0 h0
+    foreach {halfwidth halfheight} {0 0  0 1  1 0  1 1} {
+	lassign [vsapiSize {*}$args -halfwidth $halfwidth \
+		-halfheight $halfheight] w h
+	lappend res [expr {$w == ($halfwidth ? $w0 / 2 : $w0)}] \
+		[expr {$h == ($halfheight ? $h0 / 2 : $h0)}]
+    }
+    set res
+} -cleanup {
+    unset -nocomplain res args w0 h0 w h halfwidth halfheight
+} -result {1 1 1 1 1 1 1 1}
+
+test vsapi-3.1 "errors: no part" -constraints vista -body {
+    ttk::style element create vsapiBad vsapi WINDOW
+} -returnCodes error -result {missing required arguments 'class' and/or 'partId'}
+test vsapi-3.2 "errors: bad part" -constraints vista -body {
+    ttk::style element create vsapiBad vsapi WINDOW foo
+} -returnCodes error -result {expected integer but got "foo"}
+test vsapi-3.3 "errors: bad state" -constraints vista -body {
+    ttk::style element create vsapiBad vsapi WINDOW 19 {foo 1}
+} -returnCodes error -result {Invalid state name foo}
+test vsapi-3.4 "errors: bad value in the state map" -constraints vista -body {
+    ttk::style element create vsapiBad vsapi WINDOW 19 {{} foo}
+} -returnCodes error -result {expected integer but got "foo"}
+test vsapi-3.5 "errors: unknown option" -constraints vista -body {
+    ttk::style element create vsapiBad vsapi WINDOW 19 {{} 1} -foo 1
+} -returnCodes error -match glob -result {bad option "-foo": must be *}
+test vsapi-3.6 "errors: option without a value" -constraints vista -body {
+    ttk::style element create vsapiBad vsapi WINDOW 19 {{} 1} -width
+} -returnCodes error -result {Missing value for "-width".}
+test vsapi-3.7 "errors: bad values of the options" -constraints vista -body {
+    lmap option {-padding -margins -width -height} {
+	catch {
+	    ttk::style element create vsapiBad vsapi WINDOW 19 {{} 1} \
+		$option foo
+	} msg
+	set msg
+    }
+} -cleanup {
+    unset -nocomplain option msg
+} -result [lrepeat 4 {expected integer but got "foo"}]
+test vsapi-3.8 "errors: bad constant in -syssize" -constraints vista -body {
+    ttk::style element create vsapiBad vsapi WINDOW 19 {{} 1} \
+	-syssize {SM_CXVSCROLL foo}
+} -returnCodes error -match glob -result {bad system constant "foo": must be *}
+test vsapi-3.9 "errors: one constant in -syssize" -constraints vista -body {
+    ttk::style element create vsapiBad vsapi WINDOW 19 {{} 1} \
+	-syssize SM_CXVSCROLL
+} -returnCodes error -result {wrong # args}
+test vsapi-3.10 "errors: bad -halfheight and -halfwidth" -constraints {
+    vista
+} -body {
+    lmap option {-halfheight -halfwidth} {
+	catch {
+	    ttk::style element create vsapiBad vsapi WINDOW 19 {{} 1} \
+		$option foo
+	} msg
+	set msg
+    }
+} -cleanup {
+    unset -nocomplain option msg
+} -result [lrepeat 2 {expected boolean value but got "foo"}]
+
 #
 # TESTFILE CLEANUP
 #
 
+rename vsapiSize {}
+unset -nocomplain vsapiCount
 tcltest::cleanupTests
