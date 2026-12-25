@@ -41,7 +41,6 @@
 #include <X11/Xresource.h>
 #include <X11/Xlocale.h>
 #include <X11/keysym.h>
-#include <X11/XKBlib.h>
 
 /*
  *======================================================================
@@ -913,33 +912,6 @@ XUngrabServer(
 {
     /* No-op - server grabbing not applicable to Wayland. */
     return 0;
-}
-
-/*
- *----------------------------------------------------------------------
- *
- * XKeycodeToKeysym --
- *
- *	Convert keycode to keysym (legacy). No-op in Wayland port.
- *
- * Results:
- *	Always returns NoSymbol.
- *
- * Side effects:
- *	None.
- *
- *----------------------------------------------------------------------
- */
-
-KeySym
-XKeycodeToKeysym(
-    TCL_UNUSED(Display *),
-    unsigned int kc,  /* Note: unsigned int, not KeyCode */
-    TCL_UNUSED(int))
-{
-    /* No-op - keyboard mapping handled by GLFW. */
-    (void)kc;  /* Suppress unused parameter warning */
-    return NoSymbol;
 }
 
 /*
