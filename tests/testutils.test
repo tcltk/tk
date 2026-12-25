@@ -68,6 +68,48 @@ proc deleteTimerEvents {} {
 # Testutils domain "generic"
 #
 
+test after-99.1 {firing order of immediately successive schedulings, after 10} -setup {
+    set result [list ]
+    set done 0
+} -body {
+    after 20 set done 1
+    for {set i 1} {$i <= 10} {incr i} {
+	after 10 lappend result $i
+    }
+    vwait done
+    set result
+} -cleanup {
+    unset -nocomplain done i result
+} -result {1 2 3 4 5 6 7 8 9 10}
+
+test after-99.2 {firing order of immediately successive schedulings, after 1000} -setup {
+    set result [list ]
+    set done 0
+} -body {
+    after 1500 set done 1
+    for {set i 1} {$i <= 10} {incr i} {
+	after 1000 lappend result $i
+    }
+    vwait done
+    set result
+} -cleanup {
+    unset -nocomplain done i result
+} -result {1 2 3 4 5 6 7 8 9 10}
+
+test after-99.3 {firing order of immediately successive schedulings, timer in 1 microseconds} -setup {
+    set result [list ]
+    set done 0
+} -body {
+    timer in 20 microseconds [list set done 1]
+    for {set i 1} {$i <= 10} {incr i} {
+	timer in 1 microseconds [list lappend result $i]
+    }
+    vwait done
+    set result
+} -cleanup {
+    unset -nocomplain done i result
+} -result {1 2 3 4 5 6 7 8 9 10}
+
 test evalOnWindowEvent-1.0 {default timeout} -setup {
     deleteTimerEvents
     proc myBgerrorCmd {args} {
