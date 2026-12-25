@@ -5,7 +5,6 @@
 #include <X11/Xresource.h>
 #include <X11/Xlocale.h>
 #include <X11/keysym.h>
-#include <X11/XKBlib.h>
 #include <math.h>
 #include <ctype.h>
 #include <assert.h>
