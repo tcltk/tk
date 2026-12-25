@@ -51,11 +51,18 @@ of style \fIstyle\fR.
 \fBttk::style element create\fI elementName type\fR ?\fIargs...\fR?
 .
 Creates a new element in the current theme of type \fItype\fR.
-The only cross-platform built-in element type is \fIimage\fR
-(see \fBttk_image\fR(n)) but themes may define other element types
+The cross-platform built-in element types are \fBimage\fR
+(see \fBttk_image\fR(n)) and \fBfrom\fR (see below),
+but themes may define other element types
 (see \fBTtk_RegisterElementFactory\fR). On suitable versions of Windows
 an element factory is registered to create Windows theme elements
 (see \fBttk_vsapi\fR(n)).
+.TP
+\fBttk::style element create\fI elementName \fBfrom\fI themeName\fR ?\fIfromElement\fR?
+.
+Creates a new element in the current theme which is a copy of the element
+\fIfromElement\fR of the theme \fIthemeName\fR.
+If \fIfromElement\fR is omitted, it defaults to \fIelementName\fR.
 .TP
 \fBttk::style element names\fR
 .

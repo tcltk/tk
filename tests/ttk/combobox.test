@@ -190,6 +190,53 @@ test combobox-5.3 "Popdown which fits below is posted below" \
 } -result {below 1 1 1 10}
 rename postComboboxAt {}
 
+test combobox-6.1 "icursor command" -setup {
+    ttk::combobox .cb
+    .cb insert end abcdef
+} -body {
+    .cb icursor 3
+    set res [.cb index insert]
+    .cb icursor end
+    lappend res [.cb index insert]
+} -cleanup {
+    destroy .cb
+    unset -nocomplain res
+} -result {3 6}
+test combobox-6.2 "xview command" -setup {
+    ttk::combobox .cb -width 10
+    pack .cb
+    .cb insert end [string repeat abcdefghij 10]
+    update
+} -body {
+    set res [lindex [.cb xview] 0]
+    .cb xview moveto 0.5
+    lappend res [lindex [.cb xview] 0]
+    .cb xview 0
+    lappend res [lindex [.cb xview] 0] [.cb index @0]
+    .cb xview scroll 5 units
+    lappend res [.cb index @0]
+} -cleanup {
+    destroy .cb
+    unset -nocomplain res
+} -result {0.0 0.5 0.0 0 5}
+test combobox-6.3 "-postcommand option" \
+	-constraints notAqua -setup {
+    ttk::combobox .cb -values {a b c}
+    pack .cb
+    update
+    set count 0
+} -body {
+    set res [list [.cb cget -postcommand]]
+    .cb configure -postcommand {incr count; .cb configure -values {x y}}
+    ttk::combobox::Post .cb
+    update
+    ttk::combobox::Unpost .cb
+    lappend res $count [.cb cget -values] [grab current]
+} -cleanup {
+    destroy .cb
+    unset -nocomplain res count
+} -result {{} 1 {x y} {}}
+
 #
 # TESTFILE CLEANUP
 #
