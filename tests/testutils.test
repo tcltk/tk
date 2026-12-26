@@ -526,10 +526,12 @@ test waitUntil-2.1 {timeout default value} -body {
     deleteTimerEvents
     set x 0
     set afterID [after 150 {set x 1}]; # expect time out after 100 ms
+    debugLog.init
     waitUntil {$x == 1}
 } -cleanup {
     after cancel $afterID
     unset afterID x
+    debugLog.puts
 } -result {wait for condition "$x == 1" timed out (> 100 ms)} -returnCodes error
 
 test waitUntil-2.2 {custom timeout argument} -body {
