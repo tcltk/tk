@@ -253,6 +253,19 @@ test systray-19 {systray icon creation with zero pixel image, bug 49da3717bd} -c
     image delete _zero
 } -result {}
 
+test systray-20 {systray creation with invalid image should not lead to unrecoverable state, bug 8938dfe0} -setup {
+    # Use a separate interpreter since the unrecoverable state would cause all subsequent [tk systray] usage to fail in that interpreter.
+    childTkInterp second
+    second eval image create photo _page -data \
+	    R0lGODlhCwAPAKIAAP//////AMDAwICAgAAA/wAAAAAAAAAAACwAAAAACwAPAAADMzi6CzAugiAgDGE68aB0RXgRJBFVX0SNpQlUWfahQOvSsgrX7eZJMlQMWBEYj8iQchlKAAA7
+} -body {
+    second eval {catch {tk systray create -image _bogus}}
+    second eval tk systray create -image _page
+    second eval tk systray destroy
+} -cleanup {
+    interp delete second
+} -result {}
+
 
 test sysnotify-1 {system notification popup} -constraints {
     sessionBus

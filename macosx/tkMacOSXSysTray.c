@@ -236,12 +236,33 @@ MacSystrayObjCmd(
 	    return TCL_ERROR;
 	}
 
+	/*
+	 * Validate text argument.
+	 */
+
+	NSString *tooltip = [NSString stringWithUTF8String:Tcl_GetString(objv[3])];
+	if (tooltip == nil) {
+	    Tcl_AppendResult(interp, " unable to set tooltip for systray icon", (char *)NULL);
+	    return TCL_ERROR;
+	}
+
+	/*
+	 * Validate image argument.
+	 */
+
+	Tk_Window tkwin = Tk_MainWindow(interp);
+	tk_image = Tk_GetImage(interp, tkwin, Tcl_GetString(objv[2]), NULL, NULL);
+	if (tk_image == NULL) {
+	    return TCL_ERROR;
+	}
+
+	/*
+	 * Create a new TkStatusItem.
+	 */
+
 	if (statusItem == NULL) {
 	    statusItem = [[TkStatusItem alloc] init: interp];
 	    *info = statusItem;
-	} else {
-	    Tcl_AppendResult(interp, "Only one system tray icon supported per interpreter", (char *)NULL);
-	    return TCL_ERROR;
 	}
 
 	/*
@@ -249,16 +270,9 @@ MacSystrayObjCmd(
 	 */
 
 	int width, height;
-	Tk_Window tkwin = Tk_MainWindow(interp);
 	TkWindow *winPtr = (TkWindow *)tkwin;
 	Display *d = winPtr->display;
 	NSImage *icon;
-
-	tk_image = Tk_GetImage(interp, tkwin, Tcl_GetString(objv[2]), NULL, NULL);
-	if (tk_image == NULL) {
-	    return TCL_ERROR;
-	}
-
 	Tk_SizeOfImage(tk_image, &width, &height);
 	if (width != 0 && height != 0) {
 	    icon = TkMacOSXGetNSImageFromTkImage(d, tk_image,
@@ -270,12 +284,6 @@ MacSystrayObjCmd(
 	/*
 	 * Set the text for the tooltip.
 	 */
-
-	NSString *tooltip = [NSString stringWithUTF8String: Tcl_GetString(objv[3])];
-	if (tooltip == nil) {
-	    Tcl_AppendResult(interp, " unable to set tooltip for systray icon", (char *)NULL);
-	    return TCL_ERROR;
-	}
 
 	[statusItem setTextwithString: tooltip];
 
