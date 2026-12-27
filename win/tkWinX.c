@@ -843,13 +843,25 @@ TkTranslateWinEvent(
 	 * Reflect these messages back to the sender so that they can be
 	 * handled by the window proc for the control. Note that we need to be
 	 * careful not to reflect a message that is targeted to this window,
-	 * or we will loop.
+	 * or we will loop. Only reflect to a child window: another process
+	 * can send these messages with any lParam, for example HWND_BROADCAST,
+	 * which would make all Tk applications reflect them to each other.
+	 * The lParam of WM_NOTIFY is a pointer, which is only valid if the
+	 * message was sent by this thread.
 	 */
 
-	HWND target = (message == WM_NOTIFY)
-		? ((NMHDR*)lParam)->hwndFrom : (HWND) lParam;
+	HWND target;
 
-	if (target && target != hwnd) {
+	if (message == WM_NOTIFY) {
+	    if (InSendMessage() || lParam == 0) {
+		break;
+	    }
+	    target = ((NMHDR *) lParam)->hwndFrom;
+	} else {
+	    target = (HWND) lParam;
+	}
+
+	if (target && target != hwnd && IsChild(hwnd, target)) {
 	    *resultPtr = SendMessageW(target, message, wParam, lParam);
 	    return 1;
 	}
