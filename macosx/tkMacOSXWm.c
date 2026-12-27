@@ -2063,8 +2063,23 @@ WmSetAttribute(
 		    true);
 	    }
 	break;
-    case WMATT_CLASS:
+    case WMATT_CLASS: {
+	int index;
+
+	if (Tcl_GetIndexFromObjStruct(interp, value, subclassNames,
+		sizeof(char *), "NSWindow subclass", 0, &index) != TCL_OK) {
+	    return TCL_ERROR;
+	}
+	if (index != ([macWindow isKindOfClass:[NSPanel class]] ?
+		subclassNSPanel : subclassNSWindow)) {
+	    Tcl_SetObjResult(interp, Tcl_NewStringObj(
+		    "Cannot change the class after the mac window is created.",
+		    TCL_INDEX_NONE));
+	    Tcl_SetErrorCode(interp, "TK", "CLASS_CHANGE", (char *)NULL);
+	    return TCL_ERROR;
+	}
 	break;
+    }
     case WMATT_TYPE:
 	TKLog(@"The type attribute is ignored on macOS.");
 	break;
@@ -2285,6 +2300,31 @@ WmAttributesCmd(
 	Tk_MakeWindowExist((Tk_Window)winPtr);
     }
     if (!TkMacOSXHostToplevelExists(winPtr)) {
+	/*
+	 * The class can only be set before the Aqua window is created. Look
+	 * for it among the attributes given with other attributes too.
+	 */
+
+	if (objc >= 5 && (objc - 3) % 2 == 0) {
+	    Tcl_Size i;
+
+	    for (i = 3; i < objc; i += 2) {
+		int index, isNew;
+
+		if (Tcl_GetIndexFromObjStruct(NULL, objv[i], WmAttributeNames,
+			sizeof(char *), "attribute", 0, &attribute) != TCL_OK
+			|| attribute != WMATT_CLASS) {
+		    continue;
+		}
+		if (Tcl_GetIndexFromObjStruct(interp, objv[i+1], subclassNames,
+			sizeof(char *), "NSWindow subclass", 0, &index) != TCL_OK) {
+		    return TCL_ERROR;
+		}
+		ensureHashTablesExist();
+		Tcl_SetHashValue(Tcl_CreateHashEntry(&pathnameToSubclass,
+			Tk_PathName(winPtr), &isNew), INT2PTR(index));
+	    }
+	}
 	TkMacOSXMakeRealWindowExist(winPtr);
     }
     macWindow = TkMacOSXGetNSWindowForDrawable(winPtr->window);

@@ -3207,6 +3207,42 @@ test wm-attributes-1.7.9 {-titlepath} -constraints aqua -setup {
     deleteWindows
     unset -nocomplain res path
 } -result {{} 1 {}}
+# The class is remembered for the path name, so these tests use their own.
+test wm-attributes-1.7.10 {-class with another attribute} -constraints {
+    aqua
+} -body {
+    toplevel .tc1
+    wm attributes .tc1 -class nspanel -alpha 0.9
+    update
+    wm attributes .tc1 -class
+} -cleanup {
+    deleteWindows
+} -result {nspanel}
+test wm-attributes-1.7.11 {-class with another attribute, a value which is not one} -constraints {
+    aqua
+} -body {
+    toplevel .tc2
+    wm attributes .tc2 -class foo -alpha 0.9
+} -cleanup {
+    deleteWindows
+} -returnCodes error -result {bad NSWindow subclass "foo": must be nswindow or nspanel}
+test wm-attributes-1.7.12 {-class cannot be changed} -constraints aqua -setup {
+    toplevel .tc3
+    update
+} -body {
+    wm attributes .tc3 -class nspanel -alpha 0.9
+} -cleanup {
+    deleteWindows
+} -returnCodes error -result {Cannot change the class after the mac window is created.}
+test wm-attributes-1.7.13 {-class set to the current class} -constraints aqua -setup {
+    toplevel .tc4
+    update
+} -body {
+    wm attributes .tc4 -class nswindow -alpha 0.9
+    wm attributes .tc4 -class
+} -cleanup {
+    deleteWindows
+} -result {nswindow}
 
 #
 # TESTFILE CLEANUP
