@@ -410,6 +410,8 @@ TestwineventObjCmd(
 	{WM_GETTEXT,		"WM_GETTEXT"},
 	{WM_SETTEXT,		"WM_SETTEXT"},
 	{WM_COMMAND,            "WM_COMMAND"},
+	{WM_HSCROLL,		"WM_HSCROLL"},
+	{WM_VSCROLL,		"WM_VSCROLL"},
 	{WM_MOUSEACTIVATE,	"WM_MOUSEACTIVATE"},
 	{WM_SYSCOMMAND,         "WM_SYSCOMMAND"},
 	{-1,			NULL}
@@ -522,6 +524,8 @@ TestwineventObjCmd(
 	Tcl_SetObjResult(interp, Tcl_NewStringObj(buf, TCL_INDEX_NONE));
 	break;
     }
+    case WM_HSCROLL:
+    case WM_VSCROLL:
     case WM_MOUSEACTIVATE:
 	result = SendMessageW(hwnd, message, wParam, lParam);
 	Tcl_SetObjResult(interp, Tcl_NewWideIntObj(result));

@@ -846,6 +846,37 @@ test scrollbar-11.2 {bug fix: [011706ec42] Scrollbar unsafe wrt widget destructi
     destroy .top.s .top
 } -result {}
 
+# SB_LINEDOWN is 1
+test scrollbar-12.1 {WM_VSCROLL is reflected to the child scrollbar} -constraints {
+    win testwinevent
+} -setup {
+    set res {}
+    scrollbar .s -command {lappend res}
+    pack .s
+    update
+} -body {
+    testwinevent [winfo id .] 0 WM_VSCROLL 1 [winfo id .s]
+    set res
+} -cleanup {
+    destroy .s
+    unset -nocomplain res
+} -result {scroll 1 units}
+test scrollbar-12.2 {WM_VSCROLL is not reflected to a window which is not a child, bug [7643cca5f4]} -constraints {
+    win testwinevent
+} -setup {
+    set res {}
+    toplevel .t
+    scrollbar .t.s -command {lappend res}
+    pack .t.s
+    update
+} -body {
+    testwinevent [winfo id .] 0 WM_VSCROLL 1 [winfo id .t.s]
+    set res
+} -cleanup {
+    destroy .t
+    unset -nocomplain res
+} -result {}
+
 #
 # TESTFILE CLEANUP
 #
