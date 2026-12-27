@@ -1297,7 +1297,7 @@ MODULE_SCOPE void	TkpCopyRegion(Region dst, Region src);
 MODULE_SCOPE  void       Icu_Init(Tcl_Interp* interp);
 
 /*
- * Declatations needed to use a TkWordDict (implemented in tkWordDict.c
+ * Declarations needed to use a TkWordDict (implemented in tkWordDict.c
  * and used in tkTextGrapheme.c.
  */
 
