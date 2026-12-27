@@ -45,7 +45,14 @@ test imgNSImage-1.1 {the default values of the options} -constraints {
 } -result {NSCaution name 0 0 1.0 0 0}
 test imgNSImage-1.2 {-source is required} -constraints aqua -body {
     image create nsimage img
-} -returnCodes error -match glob -result {Unknown named NSImage.*}
+} -returnCodes error -result {-source is required.}
+test imgNSImage-1.3 {-source is required, an empty value} -constraints aqua -setup {
+    image create nsimage img -source NSCaution
+} -body {
+    img configure -source {}
+} -cleanup {
+    image delete img
+} -returnCodes error -result {-source is required.}
 
 test imgNSImage-2.1 {-as name} -constraints aqua -body {
     image create nsimage img -source NSCaution -as name

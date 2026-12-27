@@ -1338,7 +1338,7 @@ static Tk_ImageType TkMacOSXNSImageType = {
 /*
  * Default values used for parsing configuration specifications:
  */
-#define DEF_SOURCE   ""
+#define DEF_SOURCE   NULL
 #define DEF_AS       "name"
 #define DEF_HEIGHT   "0"
 #define DEF_WIDTH    "0"
@@ -1350,7 +1350,8 @@ static Tk_ImageType TkMacOSXNSImageType = {
 
 static const Tk_OptionSpec systemImageOptions[] = {
     {TK_OPTION_STRING, "-source", NULL, NULL, DEF_SOURCE,
-     offsetof(TkMacOSXNSImageModel, sourceObj), TCL_INDEX_NONE, 0, NULL, 0},
+     offsetof(TkMacOSXNSImageModel, sourceObj), TCL_INDEX_NONE,
+     TK_OPTION_NULL_OK, NULL, 0},
     {TK_OPTION_STRING, "-as", NULL, NULL, DEF_AS,
      offsetof(TkMacOSXNSImageModel, asObj), TCL_INDEX_NONE, 0, NULL, 0},
     {TK_OPTION_INT, "-width", NULL, NULL, DEF_WIDTH,
@@ -1924,7 +1925,9 @@ TkMacOSXNSImageDelete(
 
     Tcl_DeleteCommand(modelPtr->interp, modelPtr->imageName);
     Tcl_Free(modelPtr->imageName);
-    Tcl_DecrRefCount(modelPtr->sourceObj);
+    if (modelPtr->sourceObj) {
+	Tcl_DecrRefCount(modelPtr->sourceObj);
+    }
     Tcl_DecrRefCount(modelPtr->asObj);
     [modelPtr->image release];
     [modelPtr->darkModeImage release];
