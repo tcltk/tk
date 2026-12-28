@@ -1,0 +1,124 @@
+'\"
+'\" Copyright (c) 2026 Serhiy Storchaka
+'\"
+'\" See the file "license.terms" for information on usage and redistribution
+'\" of this file, and for a DISCLAIMER OF ALL WARRANTIES.
+'\"
+.TH Tk_CreateOutline 3 8.3 Tk "Tk Library Procedures"
+.so man.macros
+.BS
+.SH NAME
+Tk_CreateOutline, Tk_DeleteOutline, Tk_ConfigOutlineGC, Tk_ChangeOutlineGC, Tk_ResetOutlineGC, Tk_CanvasPsOutline \- outline support for canvas item types
+.SH SYNOPSIS
+.nf
+\fB#include <tk.h>\fR
+
+void
+\fBTk_CreateOutline\fR(\fIoutline\fR)
+
+void
+\fBTk_DeleteOutline\fR(\fIdisplay, outline\fR)
+
+int
+\fBTk_ConfigOutlineGC\fR(\fIgcValues, canvas, item, outline\fR)
+
+int
+\fBTk_ChangeOutlineGC\fR(\fIcanvas, item, outline\fR)
+
+int
+\fBTk_ResetOutlineGC\fR(\fIcanvas, item, outline\fR)
+
+int
+\fBTk_CanvasPsOutline\fR(\fIcanvas, item, outline\fR)
+.fi
+.SH ARGUMENTS
+.AS Tk_Outline *gcValues
+.AP Tk_Outline *outline in/out
+Outline of a canvas item.
+.AP Display *display in
+Display of the canvas.
+.AP XGCValues *gcValues out
+Graphics context values to fill in.
+.AP Tk_Canvas canvas in
+Canvas containing the item.
+.AP Tk_Item *item in
+Item whose outline is used.
+.BE
+.SH DESCRIPTION
+.PP
+These procedures help implementing the outline of a canvas item type
+(see \fBTk_CreateItemType\fR): its color, width, dash pattern and stipple,
+each with variants for the active and disabled states.
+They are used by the built-in item types for options such as
+\fB\-outline\fR, \fB\-width\fR, \fB\-dash\fR, \fB\-dashoffset\fR,
+\fB\-outlinestipple\fR and \fB\-outlineoffset\fR, and their
+\fB\-active\fR and \fB\-disabled\fR variants (see \fBcanvas\fR(n)).
+The fields of the \fBTk_Outline\fR structure are normally set by the
+configuration options of the item:
+.PP
+.CS
+typedef struct Tk_Outline {
+    GC \fIgc\fR;
+    double \fIwidth\fR;
+    double \fIactiveWidth\fR;
+    double \fIdisabledWidth\fR;
+    int \fIoffset\fR;
+    Tk_Dash \fIdash\fR;
+    Tk_Dash \fIactiveDash\fR;
+    Tk_Dash \fIdisabledDash\fR;
+    Tcl_Obj *\fIoffsetObj\fR;
+    void *\fIreserved2\fR;
+    void *\fIreserved3\fR;
+    Tk_TSOffset \fItsoffset\fR;
+    XColor *\fIcolor\fR;
+    XColor *\fIactiveColor\fR;
+    XColor *\fIdisabledColor\fR;
+    Pixmap \fIstipple\fR;
+    Pixmap \fIactiveStipple\fR;
+    Pixmap \fIdisabledStipple\fR;
+} \fBTk_Outline\fR;
+.CE
+.PP
+The values for the active state are used when the item is the current
+item of the canvas, and the values for the disabled state are used when
+the state of the item or, if it is not set, of the canvas is
+\fBdisabled\fR. A NULL color, a \fBNone\fR stipple, an empty dash or
+a zero width means that the normal value is used.
+If \fIcolor\fR is NULL in the used state, the outline is not drawn.
+\fIoffsetObj\fR is the dash offset in screen distance units;
+\fIoffset\fR is computed from it.
+.PP
+\fBTk_CreateOutline\fR initializes \fIoutline\fR with default values:
+width 1, no dash pattern, no color and no stipple.
+It should be called when the item is created.
+.PP
+\fBTk_DeleteOutline\fR frees the graphics context, colors, stipples, dash
+patterns and dash offset referenced by \fIoutline\fR.
+It should be called when the item is deleted.
+.PP
+\fBTk_ConfigOutlineGC\fR fills in the line width, foreground, stipple
+and dash fields of \fIgcValues\fR for the current state of \fIitem\fR.
+It returns the mask of the fields that were set, or 0 if no outline
+should be drawn, for example if the item is hidden or has no color.
+It should be called when the item is configured, and the result used to
+allocate the graphics context with \fBTk_GetGC\fR, which is then stored
+in the \fIgc\fR field.
+.PP
+\fBTk_ChangeOutlineGC\fR sets in the \fIgc\fR field of \fIoutline\fR what
+cannot be set by \fBTk_ConfigOutlineGC\fR: the full dash pattern and
+the stipple origin.
+It should be called just before the item is drawn.
+\fBTk_ResetOutlineGC\fR restores the graphics context, which is shared
+and must be left unchanged, and should be called just after the item
+is drawn.
+Both return 1 if the outline has a stipple and 0 otherwise, so that the
+caller can adjust other graphics contexts used for the same item.
+.PP
+\fBTk_CanvasPsOutline\fR appends to the result of the canvas
+interpreter the Postscript commands that stroke the current path with
+the line width, dash pattern, color and stipple of the outline for the
+current state of \fIitem\fR. It returns \fBTCL_OK\fR.
+.SH "SEE ALSO"
+canvas(n), Tk_CreateItemType(3), Tk_GetDash(3), Tk_CanvasPsY(3), Tk_GetGC(3)
+.SH KEYWORDS
+canvas, outline, dash, stipple, graphics context, Postscript
