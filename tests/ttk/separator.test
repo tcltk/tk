@@ -1,0 +1,130 @@
+#
+# ttk::separator widget tests
+#
+
+#
+# TESTFILE INITIALIZATION
+#
+
+package require tcltest 2.2; # needed in mode -singleproc 0
+
+# Load the main script main.tcl, which takes care of:
+# - setup for the application and the root window
+# - importing commands from the tcltest namespace
+# - loading of the testutils mechanism along with its utility procs
+# - loading of Tk specific test constraints (additionally to constraints
+#   provided by the package tcltest)
+source [file join [file dirname [tcltest::configure -testdir]] main.tcl]
+
+# Ensure a pristine initial window state
+resetWindows
+
+#
+# TESTS
+#
+
+test separator-1.1 {Default options} -body {
+    ttk::separator .s
+    list [winfo class .s] [.s cget -orient] [.s style] [.s cget -takefocus]
+} -cleanup {
+    destroy .s
+} -result {TSeparator horizontal Horizontal.TSeparator {}}
+
+test separator-1.2 {-orient selects the layout} -body {
+    ttk::separator .s -orient vertical
+    set res [list [.s style]]
+    .s configure -orient horizontal
+    lappend res [.s style]
+} -cleanup {
+    destroy .s
+    unset -nocomplain res
+} -result {Vertical.TSeparator Horizontal.TSeparator}
+
+test separator-1.3 {-orient prefixes a custom style} -body {
+    ttk::separator .s -orient vertical -style Custom.TSeparator
+    .s style
+} -cleanup {
+    destroy .s
+} -result {Vertical.Custom.TSeparator}
+
+test separator-1.4 {Bad -orient value on creation} -body {
+    list [catch {ttk::separator .s -orient diagonal} msg] $msg [winfo exists .s]
+} -cleanup {
+    destroy .s
+    unset -nocomplain msg
+} -result {1 {bad orient "diagonal": must be horizontal or vertical} 0}
+
+test separator-1.5 {Bad -orient value on configure keeps the old value} -body {
+    ttk::separator .s -orient vertical
+    list [catch {.s configure -orient diagonal} msg] $msg [.s cget -orient]
+} -cleanup {
+    destroy .s
+    unset -nocomplain msg
+} -result {1 {bad orient "diagonal": must be horizontal or vertical} vertical}
+
+test separator-1.6 {Widget commands} -body {
+    ttk::separator .s
+    .s foo
+} -cleanup {
+    destroy .s
+} -returnCodes error -result {bad command "foo": must be cget, configure, identify, instate, state, or style}
+
+test separator-2.1 {Horizontal separator stretches horizontally} -body {
+    frame .f -width 100 -height 100
+    pack propagate .f 0
+    pack [ttk::separator .f.s -orient horizontal] -fill both
+    pack .f
+    update
+    list [winfo width .f.s] [expr {[winfo height .f.s] == [winfo reqheight .f.s]}] \
+	[expr {[winfo reqheight .f.s] > 0}]
+} -cleanup {
+    destroy .f
+} -result {100 1 1}
+
+test separator-2.2 {Vertical separator stretches vertically} -body {
+    frame .f -width 100 -height 100
+    pack propagate .f 0
+    pack [ttk::separator .f.s -orient vertical] -side left -fill both
+    pack .f
+    update
+    list [winfo height .f.s] [expr {[winfo width .f.s] == [winfo reqwidth .f.s]}] \
+	[expr {[winfo reqwidth .f.s] > 0}]
+} -cleanup {
+    destroy .f
+} -result {100 1 1}
+
+test separator-2.3 {The separator element fills the widget in all themes} -body {
+    set res {}
+    pack [ttk::separator .s -orient horizontal] -fill x
+    pack [ttk::separator .v -orient vertical] -fill y
+    foreach theme [ttk::style theme names] {
+	ttk::style theme use $theme
+	update
+	foreach w {.s .v} {
+	    set element [$w identify element \
+		    [expr {[winfo width $w] / 2}] [expr {[winfo height $w] / 2}]]
+	    if {$element ne "separator"} {
+		lappend res $theme $w $element
+	    }
+	}
+    }
+    set res
+} -cleanup {
+    destroy .s .v
+    ttk::style theme use default
+    unset -nocomplain res theme w element
+} -result {}
+
+test separator-3.1 {Separator is skipped by keyboard traversal} -body {
+    pack [ttk::button .b1] [ttk::separator .s] [ttk::button .b2]
+    update
+    tk_focusNext .b1
+} -cleanup {
+    destroy .b1 .s .b2
+} -result {.b2}
+
+#
+# TESTFILE CLEANUP
+#
+
+tcltest::cleanupTests

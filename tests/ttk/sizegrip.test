@@ -1,0 +1,204 @@
+#
+# ttk::sizegrip widget tests
+#
+
+#
+# TESTFILE INITIALIZATION
+#
+
+package require tcltest 2.2; # needed in mode -singleproc 0
+
+# Load the main script main.tcl, which takes care of:
+# - setup for the application and the root window
+# - importing commands from the tcltest namespace
+# - loading of the testutils mechanism along with its utility procs
+# - loading of Tk specific test constraints (additionally to constraints
+#   provided by the package tcltest)
+source [file join [file dirname [tcltest::configure -testdir]] main.tcl]
+
+# Ensure a pristine initial window state
+resetWindows
+
+#
+# LOCAL UTILITY PROCS
+#
+
+# Drag the sizegrip by (dx, dy) from its top left corner.
+proc dragGrip {grip dx dy} {
+    event generate $grip <Button-1> -x 0 -y 0
+    event generate $grip <B1-Motion> -x $dx -y $dy
+    event generate $grip <ButtonRelease-1> -x $dx -y $dy
+    update
+}
+
+#
+# COMMON TEST SETUP
+#
+
+proc gripWindow {} {
+    destroy .t
+    toplevel .t
+    wm geometry .t 300x200+100+100
+    pack [ttk::sizegrip .t.g] -side bottom -anchor se
+    update
+}
+
+proc windowSize {} {
+    list [winfo width .t] [winfo height .t]
+}
+
+#
+# TESTS
+#
+
+test sizegrip-1.1 {Default options} -body {
+    ttk::sizegrip .g
+    list [winfo class .g] [.g style] [.g cget -takefocus]
+} -cleanup {
+    destroy .g
+} -result {TSizegrip TSizegrip {}}
+
+test sizegrip-1.2 {Default cursor} -constraints {
+    notAqua
+} -body {
+    ttk::sizegrip .g
+    expr {[.g cget -cursor] eq [ttk::cursor seresize]}
+} -cleanup {
+    destroy .g
+} -result 1
+
+test sizegrip-1.3 {Widget commands} -body {
+    ttk::sizegrip .g
+    .g foo
+} -cleanup {
+    destroy .g
+} -returnCodes error -result {bad command "foo": must be cget, configure, identify, instate, state, or style}
+
+test sizegrip-1.4 {The grip is in the bottom right corner in all themes} -body {
+    set res {}
+    pack [ttk::sizegrip .g]
+    foreach theme [ttk::style theme names] {
+	ttk::style theme use $theme
+	update
+	set element [.g identify element \
+		[expr {[winfo width .g] - 1}] [expr {[winfo height .g] - 1}]]
+	if {$element ne "sizegrip"} {
+	    lappend res $theme $element
+	}
+    }
+    set res
+} -cleanup {
+    destroy .g
+    ttk::style theme use default
+    unset -nocomplain res theme element
+} -result {}
+
+test sizegrip-2.1 {Dragging resizes the toplevel} -setup {
+    gripWindow
+    lassign [windowSize] w h
+} -body {
+    dragGrip .t.g 30 20
+    list [expr {[winfo width .t] - $w}] [expr {[winfo height .t] - $h}]
+} -cleanup {
+    destroy .t
+    unset -nocomplain w h
+} -result {30 20}
+
+test sizegrip-2.2 {Dragging can shrink the toplevel} -setup {
+    gripWindow
+    lassign [windowSize] w h
+} -body {
+    dragGrip .t.g -30 -20
+    list [expr {[winfo width .t] - $w}] [expr {[winfo height .t] - $h}]
+} -cleanup {
+    destroy .t
+    unset -nocomplain w h
+} -result {-30 -20}
+
+test sizegrip-2.3 {Motion after release does nothing} -setup {
+    gripWindow
+    dragGrip .t.g 30 20
+    set size [windowSize]
+} -body {
+    event generate .t.g <B1-Motion> -x 60 -y 40
+    update
+    expr {[windowSize] eq $size}
+} -cleanup {
+    destroy .t
+    unset -nocomplain size
+} -result 1
+
+test sizegrip-2.4 {Disabled sizegrip does nothing} -setup {
+    gripWindow
+    .t.g state disabled
+    set size [windowSize]
+} -body {
+    dragGrip .t.g 30 20
+    expr {[windowSize] eq $size}
+} -cleanup {
+    destroy .t
+    unset -nocomplain size
+} -result 1
+
+test sizegrip-2.5 {Non-resizable toplevel - Bug [2995325fff]} -setup {
+    gripWindow
+    wm resizable .t 0 0
+    set size [windowSize]
+} -body {
+    dragGrip .t.g 30 20
+    expr {[windowSize] eq $size}
+} -cleanup {
+    destroy .t
+    unset -nocomplain size
+} -result 1
+
+test sizegrip-2.6 {Toplevel resizable only horizontally - Bug [2995325fff]} -setup {
+    gripWindow
+    wm resizable .t 1 0
+    lassign [windowSize] w h
+} -body {
+    dragGrip .t.g 30 20
+    list [expr {[winfo width .t] - $w}] [expr {[winfo height .t] - $h}]
+} -cleanup {
+    destroy .t
+    unset -nocomplain w h
+} -result {30 0}
+
+test sizegrip-2.7 {Toplevel resizable only vertically - Bug [2995325fff]} -setup {
+    gripWindow
+    wm resizable .t 0 1
+    lassign [windowSize] w h
+} -body {
+    dragGrip .t.g 30 20
+    list [expr {[winfo width .t] - $w}] [expr {[winfo height .t] - $h}]
+} -cleanup {
+    destroy .t
+    unset -nocomplain w h
+} -result {0 20}
+
+test sizegrip-2.8 {Gridded toplevel is resized in grid units} -setup {
+    destroy .t
+    toplevel .t -width 200 -height 150
+    pack propagate .t 0
+    place [ttk::sizegrip .t.g] -relx 1 -rely 1 -anchor se
+    wm grid .t 20 15 10 10
+    wm geometry .t +100+100
+    update
+    scan [wm geometry .t] %dx%d w h
+} -body {
+    dragGrip .t.g 30 20
+    scan [wm geometry .t] %dx%d w2 h2
+    list [expr {$w2 - $w}] [expr {$h2 - $h}]
+} -cleanup {
+    destroy .t
+    unset -nocomplain w h w2 h2
+} -result {3 2}
+
+#
+# TESTFILE CLEANUP
+#
+
+rename dragGrip {}
+rename gripWindow {}
+rename windowSize {}
+tcltest::cleanupTests
