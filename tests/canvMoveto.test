@@ -64,6 +64,15 @@ test canvMoveto-2.3 {Canvas "moveto" command, blank x coordinate} {
     .c moveto test {} 200
     .c bbox test
 } {200 200 272 282}
+test canvMoveto-2.4 {Canvas "moveto" command, fractional coordinates - bug ba014b6895} -setup {
+    set id [.c create rectangle 211.49 12.49 260 50]
+} -body {
+    .c moveto $id 209.49 10.49
+    lrange [.c bbox $id] 0 1
+} -cleanup {
+    .c delete $id
+    unset -nocomplain id
+} -result {209 10}
 
 #
 # TESTFILE CLEANUP

@@ -1714,19 +1714,21 @@ CanvasWidgetCmd(
 	    oldY = itemPtr->y1;
 
 	    /*
-	     * Calculate the displacement.
+	     * Calculate the displacement. The bounding box is in whole pixels,
+	     * so move by whole pixels too, otherwise the rounding error would
+	     * depend on the fractional position of the item.
 	     */
 
 	    if (xBlank) {
 		xAmount = 0;
 	    } else {
-		xAmount = newX - oldX;
+		xAmount = floor(newX + 0.5) - oldX;
 	    }
 
 	    if (yBlank) {
 		yAmount = 0;
 	    } else {
-		yAmount = newY - oldY;
+		yAmount = floor(newY + 0.5) - oldY;
 	    }
 
 	    /*
