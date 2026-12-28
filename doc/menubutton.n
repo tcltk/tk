@@ -45,6 +45,8 @@ a small indicator rectangle will be displayed on the right side
 of the menubutton and the default menu bindings will treat this
 as an option menubutton.  If false then no indicator will be
 displayed.
+On macOS the menubutton is drawn as a native pop-up button, which always
+displays the indicator; this option only affects the bindings there.
 .OP \-menu menu MenuName
 Specifies the path name of the menu associated with this menubutton.
 The menu must be a child of the menubutton.
