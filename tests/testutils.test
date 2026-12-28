@@ -87,19 +87,19 @@ test after-99.1 {firing order of immediately successive schedulings, after 10} -
     unset -nocomplain done i result
 } -result {1 2 3 4 5 6 7 8 9 10}
 
-test after-99.2 {firing order of immediately successive schedulings, after 1000} -setup {
+test after-99.2 {firing order of immediately successive schedulings, after 100} -setup {
     set result [list ]
     set done 0
 } -body {
-    after 1500 set done 1
+    after 200 set done 1
     for {set i 1} {$i <= 10} {incr i} {
-	after 1000 lappend result $i
+	after 100 lappend result $i
     }
     vwait done
     set result
 } -cleanup {
     unset -nocomplain done i result
-} -result {1 2 3 4 5 6 7 8 9 10}
+} -result [lseq 1 count 10]
 
 test after-99.3 {firing order of immediately successive schedulings, timer in 1 microseconds} -constraints haveTimerCommand -setup {
     set result [list ]
@@ -113,7 +113,7 @@ test after-99.3 {firing order of immediately successive schedulings, timer in 1 
     set result
 } -cleanup {
     unset -nocomplain done i result
-} -result {1 2 3 4 5 6 7 8 9 10}
+} -result [lseq 1 count 10]
 
 test evalOnWindowEvent-1.0 {default timeout} -setup {
     deleteTimerEvents
