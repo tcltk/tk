@@ -198,6 +198,19 @@ TkpOpenDisplay(
 	}
     }
 
+    /*
+     * Without a connection to the window server, for example in an ssh
+     * session, AppKit aborts the process when the first window is mapped.
+     * CGSessionCopyCurrentDictionary() returns NULL outside a GUI session.
+     */
+
+    CFDictionaryRef session = CGSessionCopyCurrentDictionary();
+
+    if (session == NULL) {
+	return NULL;
+    }
+    CFRelease(session);
+
     NSAutoreleasePool *pool = [NSAutoreleasePool new];
 
     display = XkbOpenDisplay(display_name, NULL, NULL, NULL, NULL, NULL);
