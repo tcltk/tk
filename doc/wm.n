@@ -626,7 +626,9 @@ as specified with the \fBwm title\fR command).
 .
 Sets the titlebar icon for \fIwindow\fR based on the named photo images.
 If \fB\-default\fR is specified, this is applied to all future created
-toplevels as well.  The data in the images is taken as a snapshot at the
+toplevels as well.  The default icon is not specific to the interpreter:
+it also applies to toplevels created in other interpreters of the
+application.  The data in the images is taken as a snapshot at the
 time of invocation.  If the images are later changed, this is not
 reflected to the titlebar icons.  Multiple images are accepted to allow
 different images sizes (e.g., 16x16 and 32x32) to be provided. The window
