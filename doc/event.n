@@ -293,6 +293,8 @@ Similar to \fB%S\fR substitution for binding scripts.
 \fIInteger\fR must be an integer value;  it specifies the \fItime\fR field
 for the event. Additionally, the special value \fBcurrent\fR is allowed;
 this value will be substituted by the current event time.
+The default is 0, so successive generated events can match
+\fBDouble\fR and \fBTriple\fR patterns.
 Valid for \fBKey\fR, \fBKeyRelease\fR, \fBButton\fR,
 \fBButtonRelease\fR, \fBEnter\fR, \fBLeave\fR, \fBMotion\fR,
 and \fBProperty\fR events.
