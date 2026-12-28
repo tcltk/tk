@@ -191,13 +191,18 @@ static const char *const alertButtonStrings[] = {
     "abort", "retry", "ignore", "ok", "cancel", "no", "yes", NULL
 };
 
-static const NSString *const alertButtonNames[][3] = {
-    [TYPE_ABORTRETRYIGNORE] =   {@"Abort", @"Retry", @"Ignore"},
-    [TYPE_OK] =			{@"OK"},
-    [TYPE_OKCANCEL] =		{@"OK", @"Cancel"},
-    [TYPE_RETRYCANCEL] =	{@"Retry", @"Cancel"},
-    [TYPE_YESNO] =		{@"Yes", @"No"},
-    [TYPE_YESNOCANCEL] =	{@"Yes", @"No", @"Cancel"},
+/*
+ * The button labels are the same as in library/msgbox.tcl, so that they are
+ * translated with the same message catalogs.
+ */
+
+static const char *const alertButtonNames[][3] = {
+    [TYPE_ABORTRETRYIGNORE] =   {"&Abort", "&Retry", "&Ignore"},
+    [TYPE_OK] =			{"&OK"},
+    [TYPE_OKCANCEL] =		{"&OK", "&Cancel"},
+    [TYPE_RETRYCANCEL] =	{"&Retry", "&Cancel"},
+    [TYPE_YESNO] =		{"&Yes", "&No"},
+    [TYPE_YESNOCANCEL] =	{"&Yes", "&No", "&Cancel"},
 };
 static const NSAlertStyle alertStyles[] = {
     [ICON_ERROR] =		NSWarningAlertStyle,
@@ -1427,6 +1432,68 @@ TkMacOSXStandardAboutPanelObjCmd(
 /*
  *----------------------------------------------------------------------
  *
+ * TranslateButtonLabel --
+ *
+ *	Translates a button label of tk_messageBox with the Tk message
+ *	catalogs, as library/msgbox.tcl does, and removes the ampersand
+ *	which marks the underlined character.
+ *
+ * Results:
+ *	An autoreleased NSString with the translated label.
+ *
+ * Side effects:
+ *	None. The interpreter result is preserved.
+ *
+ *----------------------------------------------------------------------
+ */
+
+static NSString *
+TranslateButtonLabel(
+    Tcl_Interp *interp,
+    const char *label)
+{
+    Tcl_InterpState state = Tcl_SaveInterpState(interp, TCL_OK);
+    Tcl_Obj *objv[2];
+    Tcl_Obj *resultObj;
+    Tcl_DString ds;
+    const char *p;
+    NSString *title;
+
+    objv[0] = Tcl_NewStringObj("::tk::msgcat::mc", TCL_INDEX_NONE);
+    objv[1] = Tcl_NewStringObj(label, TCL_INDEX_NONE);
+    Tcl_IncrRefCount(objv[0]);
+    Tcl_IncrRefCount(objv[1]);
+    if (Tcl_EvalObjv(interp, 2, objv, TCL_EVAL_GLOBAL) == TCL_OK) {
+	resultObj = Tcl_GetObjResult(interp);
+    } else {
+	resultObj = objv[1];
+    }
+
+    /*
+     * Remove the ampersand, a double ampersand becomes a single one.
+     */
+
+    Tcl_DStringInit(&ds);
+    for (p = Tcl_GetString(resultObj); *p; p++) {
+	if (*p == '&') {
+	    if (p[1] != '&') {
+		continue;
+	    }
+	    p++;
+	}
+	Tcl_DStringAppend(&ds, p, 1);
+    }
+    title = [NSString stringWithUTF8String:Tcl_DStringValue(&ds)];
+    Tcl_DStringFree(&ds);
+    Tcl_DecrRefCount(objv[0]);
+    Tcl_DecrRefCount(objv[1]);
+    Tcl_RestoreInterpState(interp, state);
+    return title;
+}
+
+/*
+ *----------------------------------------------------------------------
+ *
  * Tk_MessageBoxObjCmd --
  *
  *	Implements the tk_messageBox in native Mac OS X style.
@@ -1566,7 +1633,8 @@ Tk_MessageBoxObjCmd(
     [alert setAlertStyle:alertStyles[iconIndex]];
     i = 0;
     while (i < 3 && alertButtonNames[typeIndex][i]) {
-	[alert addButtonWithTitle:(NSString*) alertButtonNames[typeIndex][i++]];
+	[alert addButtonWithTitle:
+		TranslateButtonLabel(interp, alertButtonNames[typeIndex][i++])];
     }
     buttons = [alert buttons];
     for (NSButton *b in buttons) {
