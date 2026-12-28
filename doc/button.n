@@ -189,6 +189,12 @@ guidelines. The \fBconfigure\fR and \fBcget\fR subcommands can still
 manipulate the values, but do not cause any variation to the look of the
 widget. The options affected notably include \fB\-background\fR and
 \fB\-relief\fR.
+.PP
+On Aqua/macOS, a button that displays only text is drawn as a native push
+button. A button that displays an image or a bitmap is drawn as a bevel
+button, whose style depends on \fB\-borderwidth\fR: a small bevel button if
+it is 2 or less, a bevel button if it is 3, a rounded bevel button if it is
+4, and a push button if it is larger.
 .SH EXAMPLES
 .PP
 This is the classic Tk
