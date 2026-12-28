@@ -48,7 +48,7 @@ testConstraint haveTimerCommand [expr {[info commands timer] eq ""?0:1}]
 #
 
 testutils import timing
-timer_stats -format table
+# timer_stats -format table
 debugLog.init
 
 # deleteTimerEvents --
@@ -525,7 +525,7 @@ test waitUntil-1.1 {invalid timeout value} -body {
 test waitUntil-2.1 {timeout default value} -body {
     deleteTimerEvents
     set x 0
-    set afterID [after 150 {set x 1}]; # expect time out after 100 ms
+    set afterID [after 150 {set x 1; debugLog "--\t*** set x 1"}]; # expect time out after 100 ms
     debugLog.init
     waitUntil {$x == 1}
 } -cleanup {
