@@ -1684,7 +1684,9 @@ TkMacOSXNSImageObjCmd(
 	    Tcl_SetObjResult(interp, objPtr);
 	    break;
 	} else {
-	    TkMacOSXNSImageConfigureModel(interp, modelPtr, objc - 2, objv + 2);
+	    if (TkMacOSXNSImageConfigureModel(interp, modelPtr, objc - 2, objv + 2) != TCL_OK) {
+		goto error;
+	    }
 	    break;
 	}
     default:
