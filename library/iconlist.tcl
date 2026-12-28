@@ -15,6 +15,7 @@
 #	<path> cget <option>
 #	<path> configure ?<option>? ?<value>? ...
 #	<path> deleteall
+#	<path> focus
 #	<path> destroy
 #	<path> get <itemIndex>
 #	<path> index <index>
@@ -31,7 +32,7 @@ package require tk
 ::tk::Megawidget create ::tk::IconList ::tk::FocusableWidget {
     variable w canvas sbar accel accelCB fill font index \
 	itemList itemsPerColumn list maxIH maxIW maxTH maxTW noScroll \
-	numItems oldX oldY options rect selected selection textList
+	numItems oldX oldY options rect selected selection textList colWidth
     constructor args {
 	next {*}$args
 	set accelCB {}
@@ -50,6 +51,10 @@ package require tk
     }
 
     # ----------------------------------------------------------------------
+
+    method focus {} {
+	focus $canvas
+    }
 
     method index i {
 	if {![info exist list]} {
@@ -380,6 +385,7 @@ package require tk
 	    set noScroll 0
 	}
 
+	set colWidth $dx
 	set itemsPerColumn [expr {($H-$pad) / $dy}]
 	if {$itemsPerColumn < 1} {
 	    set itemsPerColumn 1
@@ -492,6 +498,14 @@ package require tk
 	bind $canvas <<PrevChar>>	[namespace code {my LeftRight -1}]
 	bind $canvas <<NextChar>>	[namespace code {my LeftRight  1}]
 	bind $canvas <Return>		[namespace code {my ReturnKey}]
+	bind $canvas <Home>		[namespace code {my MoveTo 0}]
+	bind $canvas <End>		[namespace code {my MoveTo end}]
+	bind $canvas <Prior>		[namespace code {my Page -1}]
+	bind $canvas <Next>		[namespace code {my Page 1}]
+	bind $canvas <<SelectAll>>	[namespace code {my SelectAll}]
+	if {[tk windowingsystem] ne "aqua"} {
+	    bind $canvas <Control-Key-a>	[namespace code {my SelectAll}]
+	}
 	bind $canvas <Key>		[namespace code {my KeyPress %A}]
 	bind $canvas <Alt-Key>		{# nothing}
 	bind $canvas <Meta-Key>		{# nothing}
@@ -661,6 +675,45 @@ package require tk
     #	amount -	+1 to move right one column, -1 to move left one
     #			column
     #
+    #	Selects the item at the given index (or "end" for the last item),
+    #	moving the anchor there.
+    #
+    method MoveTo i {
+	if {![info exists list] || ![llength $list]} {
+	    return
+	}
+	if {$i eq "end"} {
+	    set i [expr {[llength $list] - 1}]
+	}
+	set i [$w index $i]
+	$w selection clear 0 end
+	$w selection set $i
+	$w selection anchor $i
+	$w see $i
+    }
+
+    #	Moves the selection by as many items as are visible.
+    #
+    method Page amount {
+	if {![info exists list]} {
+	    return
+	}
+	set columns [expr {max(1, [winfo width $canvas] / $colWidth)}]
+	set i [$w index anchor]
+	if {[llength [$w selection get]] == 0 || $i eq ""} {
+	    set i 0
+	} else {
+	    incr i [expr {$amount * $columns * $itemsPerColumn}]
+	}
+	my MoveTo $i
+    }
+
+    method SelectAll {} {
+	if {$options(-multiple) && [info exists list] && [llength $list]} {
+	    $w selection set 0 [expr {[llength $list] - 1}]
+	}
+    }
+
     method LeftRight amount {
 	if {![info exists list]} {
 	    return
@@ -737,6 +790,222 @@ package require tk
     }
 }
 
+# tk::DetailList --
+#
+#	A list of files with their size and modification time, used by the
+#	"details" view of the Tk file dialogs.  It has the same interface as
+#	tk::IconList, so that the dialogs can use either: the items are added
+#	with [add], identified by their index, and [selection get] returns the
+#	indices of the selected items.  Clicking a column heading sorts the
+#	list by that column; directories are always listed first.
+
+::tk::Megawidget create ::tk::DetailList ::tk::SimpleWidget {
+    variable w hull options tree list sortColumn sortDecreasing
+
+    method GetSpecs {} {
+	concat [next] {
+	    {-command "" "" ""}
+	    {-multiple "" "" "0"}
+	}
+    }
+
+    method Create {} {
+	set tree [ttk::treeview $hull.tree -columns {size modified} \
+		-selectmode browse -height 8 \
+		-yscrollcommand [list $hull.sbar set]]
+	ttk::scrollbar $hull.sbar -orient vertical -command [list $tree yview]
+	pack $hull.sbar -side right -fill y
+	pack $tree -expand yes -fill both
+	$tree heading #0 -text [::tk::msgcat::mc "Name"] -anchor w
+	$tree heading size -text [::tk::msgcat::mc "Size"] -anchor e
+	$tree heading modified -text [::tk::msgcat::mc "Modified"] -anchor w
+	$tree column #0 -width [winfo pixels $tree 180p] -stretch yes
+	$tree column size -width [winfo pixels $tree 60p] -anchor e -stretch no
+	$tree column modified -width [winfo pixels $tree 90p] -stretch no
+	foreach col {#0 size modified} {
+	    $tree heading $col -command [namespace code [list my Sort $col 1]]
+	}
+	set sortColumn #0
+	set sortDecreasing 0
+	set list {}
+	my TraceOption -multiple UpdateSelectMode
+	my UpdateSelectMode
+
+	bind $tree <<TreeviewSelect>> [list event generate $w <<ListboxSelect>>]
+	bind $tree <Double-Button-1> [namespace code {my Invoke %x %y}]
+	bind $tree <Return> [namespace code {my invoke}]
+	# Break so that Treeview's <<LineStart>> (Control-a on X11) does not
+	# move the selection.
+	bind $tree <<SelectAll>> "[namespace code {my SelectAll}]; break"
+	if {[tk windowingsystem] ne "aqua"} {
+	    bind $tree <Control-Key-a> "[namespace code {my SelectAll}]; break"
+	}
+	return $w
+    }
+
+    method SelectAll {} {
+	if {$options(-multiple)} {
+	    $tree selection set [$tree children {}]
+	}
+    }
+
+    method UpdateSelectMode args {
+	$tree configure -selectmode \
+		[expr {$options(-multiple) ? "extended" : "browse"}]
+    }
+
+    method focus {} {
+	focus $tree
+    }
+
+    method deleteall {} {
+	$tree delete [$tree children {}]
+	set list {}
+    }
+
+    #	Adds files to the list.  As with tk::IconList, each item is a file
+    #	path, its tail is displayed, and $image is ignored.
+    #
+    method add {image items} {
+	foreach path $items {
+	    set index [llength $list]
+	    set name [file tail $path]
+	    set isdir [file isdirectory $path]
+	    if {[catch {file mtime $path} mtime]} {
+		set mtime 0
+	    }
+	    if {$isdir || [catch {file size $path} size]} {
+		set size -1
+	    }
+	    lappend list [list $name $isdir $size $mtime]
+	    $tree insert {} end -id $index -text $name \
+		    -image [tk fileicon [file normalize $path] 16] \
+		    -values [list [my FormatSize $size] \
+		    [expr {$mtime ? [clock format $mtime \
+			-format "%Y-%m-%d %H:%M"] : ""}]]
+	}
+	my WhenIdle Sort $sortColumn 0
+	return
+    }
+
+    method FormatSize {size} {
+	if {$size < 0} {
+	    return ""
+	}
+	foreach unit {B KB MB GB} {
+	    if {$size < 1024 || $unit eq "GB"} {
+		break
+	    }
+	    set size [expr {$size / 1024.0}]
+	}
+	if {$unit eq "B"} {
+	    return "$size $unit"
+	}
+	return [format "%.1f %s" $size $unit]
+    }
+
+    #	Sorts the list by a column.  If $toggle is true, clicking the heading
+    #	of the current sort column reverses the order.
+    #
+    method Sort {column toggle} {
+	if {$toggle} {
+	    if {$column eq $sortColumn} {
+		set sortDecreasing [expr {!$sortDecreasing}]
+	    } else {
+		set sortDecreasing 0
+	    }
+	    set sortColumn $column
+	}
+	set field [dict get {#0 0 size 2 modified 3} $column]
+	set type [expr {$field == 0 ? "-dictionary" : "-integer"}]
+	set order [expr {$sortDecreasing ? "-decreasing" : "-increasing"}]
+	set indices {}
+	set i 0
+	foreach item $list {
+	    lappend indices [list [expr {![lindex $item 1]}] \
+		    [lindex $item $field] $i]
+	    incr i
+	}
+	set indices [lsort $type $order -index 1 $indices]
+	set indices [lsort -integer -index 0 $indices]
+	$tree children {} [lmap item $indices {lindex $item 2}]
+	foreach col {#0 size modified} {
+	    set text [$tree heading $col -text]
+	    regsub { [\u25b2\u25bc]$} $text {} text
+	    if {$col eq $sortColumn} {
+		append text [expr {$sortDecreasing ? " \u25bc" : " \u25b2"}]
+	    }
+	    $tree heading $col -text $text
+	}
+    }
+
+    method get item {
+	return [lindex $list $item 0]
+    }
+
+    method index i {
+	if {$i eq "end"} {
+	    return [llength $list]
+	}
+	return $i
+    }
+
+    method see item {
+	if {[$tree exists $item]} {
+	    $tree see $item
+	} elseif {[llength [$tree children {}]]} {
+	    $tree see [lindex [$tree children {}] 0]
+	}
+    }
+
+    method selection {op args} {
+	switch -exact -- $op {
+	    get {
+		return [lsort -integer [$tree selection]]
+	    }
+	    set {
+		lassign $args first last
+		if {$last eq ""} {
+		    set last $first
+		}
+		set items [lmap i [$tree children {}] {
+		    expr {$i >= $first && $i <= $last ? $i : [continue]}
+		}]
+		if {!$options(-multiple)} {
+		    set items [lrange $items 0 0]
+		    $tree selection set $items
+		} else {
+		    $tree selection add $items
+		}
+		$tree focus $first
+	    }
+	    clear {
+		$tree selection set {}
+	    }
+	    anchor - includes {
+		if {$op eq "includes"} {
+		    return [expr {[lindex $args 0] in [$tree selection]}]
+		}
+		return [$tree focus]
+	    }
+	}
+    }
+
+    method Invoke {x y} {
+	if {[$tree identify region $x $y] eq "heading"} {
+	    return
+	}
+	my invoke
+    }
+
+    method invoke {} {
+	if {$options(-command) ne "" && [llength [$tree selection]]} {
+	    uplevel #0 $options(-command)
+	}
+    }
+}
+
+
 return
 
 # Local Variables:

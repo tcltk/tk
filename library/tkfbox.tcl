@@ -21,6 +21,7 @@ namespace eval ::tk::dialog::file {
     namespace import -force ::tk::msgcat::*
     variable showHiddenBtn 0
     variable showHiddenVar 1
+    variable detailsView 0
 
     # Based on Vimix/16/actions/go-up.svg
     # See https://github.com/vinceliuice/vimix-icon-theme
@@ -31,17 +32,70 @@ namespace eval ::tk::dialog::file {
 	</svg>
     }
 
-    proc UpdateUpdirImageData {} {
-	variable updirImageData
-	set idx1 [string first "#000000" $updirImageData]
-	set idx2 [expr {$idx1 + 6}]
+    # Toolbar icons, drawn in the foreground color of the theme.
+    # Based on Vimix/16/actions/go-up.svg
+    variable backImageData {
+	<?xml version="1.0" encoding="UTF-8"?>
+	<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
+	 <path d="m14 7h-9l4-4-1-1-6 6 6 6 1-1-4-4h9z" fill="#000000"/>
+	</svg>
+    }
+    variable forwardImageData {
+	<?xml version="1.0" encoding="UTF-8"?>
+	<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
+	 <path d="m2 7h9l-4-4 1-1 6 6-6 6-1-1 4-4h-9z" fill="#000000"/>
+	</svg>
+    }
+    variable newdirImageData {
+	<?xml version="1.0" encoding="UTF-8"?>
+	<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
+	 <path d="m8 13.5h-6.5v-11h4l1.5 1.5h7.5v4.5m-13-2h13" fill="none" stroke="#000000"/>
+	 <path d="m12 9h1v3h3v1h-3v3h-1v-3h-3v-1h3z" fill="#000000"/>
+	</svg>
+    }
+    variable iconsViewImageData {
+	<?xml version="1.0" encoding="UTF-8"?>
+	<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
+	 <path d="m1 2h3v3h-3zm4 1h3v1h-3zm4-1h3v3h-3zm4 1h2v1h-2zm-12 3.5h3v3h-3zm4 1h3v1h-3zm4-1h3v3h-3zm4 1h2v1h-2zm-12 3.5h3v3h-3zm4 1h3v1h-3zm4-1h3v3h-3zm4 1h2v1h-2z" fill="#000000"/>
+	</svg>
+    }
+    variable detailsViewImageData {
+	<?xml version="1.0" encoding="UTF-8"?>
+	<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
+	 <path d="m1 2h2v2h-2zm4 0h10v2h-10zm-4 5h2v2h-2zm4 0h10v2h-10zm-4 5h2v2h-2zm4 0h10v2h-10z" fill="#000000"/>
+	</svg>
+    }
 
-	set fgColor [ttk::style lookup . -foreground {} black]
+    # Returns the SVG data of a toolbar icon in the foreground color of the
+    # theme for the given state ("" or "disabled").
+    proc ToolbarImageData {name {state {}}} {
+	variable ${name}ImageData
+	set fgColor [ttk::style lookup . -foreground $state black]
 	lassign [winfo rgb . $fgColor] r g b
 	set fgColor [format "#%02x%02x%02x" \
 		[expr {$r >> 8}] [expr {$g >> 8}] [expr {$b >> 8}]]
+	return [string map [list "#000000" $fgColor] [set ${name}ImageData]]
+    }
 
-	return [string replace $updirImageData $idx1 $idx2 $fgColor]
+    proc UpdateUpdirImageData {} {
+	return [ToolbarImageData updir]
+    }
+
+    # Creates or updates the toolbar images, ::tk::Priv(<name>Image) and
+    # ::tk::Priv(<name>DisImage) for the disabled state.
+    proc UpdateToolbarImages {} {
+	foreach name {updir back forward newdir iconsView detailsView} {
+	    foreach {key state} {Image {} DisImage disabled} {
+		set data [ToolbarImageData $name $state]
+		if {[info exists ::tk::Priv($name$key)] &&
+			$::tk::Priv($name$key) in [image names]} {
+		    $::tk::Priv($name$key) configure -data $data
+		} else {
+		    set ::tk::Priv($name$key) [image create photo \
+			    -format $::tk::svgFmt -data $data]
+		}
+	    }
+	}
     }
 
     # Based on https://icons8.com/icon/JXYalxb9XWWd/folder
@@ -66,19 +120,11 @@ namespace eval ::tk::dialog::file {
     }
 
     # Create the images if they did not already exist.
-    if {![info exists ::tk::Priv(updirImage)] ||
-	    $::tk::Priv(updirImage) ni [image names]} {
-	set ::tk::Priv(updirImage)  [image create photo \
-		-format $::tk::svgFmt -data [UpdateUpdirImageData]]
-
-	if {"TkFileDialog" ni [bindtags .]} {
-	    bindtags . [linsert [bindtags .] 1 TkFileDialog]
-	    bind TkFileDialog <<ThemeChanged>> {
-		if {$::tk::Priv(updirImage) in [image names]} {
-		    $::tk::Priv(updirImage) configure \
-			    -data [::tk::dialog::file::UpdateUpdirImageData]
-		}
-	    }
+    UpdateToolbarImages
+    if {"TkFileDialog" ni [bindtags .]} {
+	bindtags . [linsert [bindtags .] 1 TkFileDialog]
+	bind TkFileDialog <<ThemeChanged>> {
+	    ::tk::dialog::file::UpdateToolbarImages
 	}
     }
     if {![info exists ::tk::Priv(folderImage)] ||
@@ -130,7 +176,9 @@ proc ::tk::dialog::file:: {type args} {
 	set data(dirMenuBtn) $w.contents.f1.menu
 	set data(dirMenu) $w.contents.f1.menu.menu
 	set data(upBtn) $w.contents.f1.up
-	set data(icons) $w.contents.icons
+	set data(icons) [ListWidget $w]
+	set data(backBtn) $w.contents.f1.back
+	set data(forwardBtn) $w.contents.f1.forward
 	set data(ent) $w.contents.f2.ent
 	set data(typeMenuLab) $w.contents.f2.lab2
 	set data(typeMenuBtn) $w.contents.f2.menu
@@ -149,7 +197,7 @@ proc ::tk::dialog::file:: {type args} {
     }
 
     # Make sure subseqent uses of this dialog are independent [Bug 845189]
-    unset -nocomplain data(extUsed)
+    unset -nocomplain data(extUsed) data(history) data(histPos) data(reselect)
 
     # Dialog boxes should be transient with respect to their parent, so that
     # they will always stay on top of their parent window.  However, some
@@ -371,10 +419,40 @@ proc ::tk::dialog::file::Create {w class} {
 	    [format %s(selectPath) ::tk::dialog::file::$dataName]
     set data(upBtn) [ttk::button $f1.up]
     $data(upBtn) configure -image $Priv(updirImage)
+    set data(backBtn) [ttk::button $f1.back \
+	    -image [list $Priv(backImage) disabled $Priv(backDisImage)] \
+	    -command [list ::tk::dialog::file::HistoryCmd $w -1]]
+    set data(forwardBtn) [ttk::button $f1.forward \
+	    -image [list $Priv(forwardImage) disabled $Priv(forwardDisImage)] \
+	    -command [list ::tk::dialog::file::HistoryCmd $w 1]]
+    set data(newDirBtn) [ttk::button $f1.newdir -image $Priv(newdirImage) \
+	    -command [list ::tk::dialog::file::NewFolderCmd $w]]
+    set f3 [ttk::frame $f1.view]
+    set data(iconsViewBtn) [ttk::radiobutton $f3.icons \
+	    -image $Priv(iconsViewImage) -style Toolbutton -value 0 \
+	    -variable ::tk::dialog::file::detailsView \
+	    -command [list ::tk::dialog::file::SetView $w]]
+    set data(detailsViewBtn) [ttk::radiobutton $f3.details \
+	    -image $Priv(detailsViewImage) -style Toolbutton -value 1 \
+	    -variable ::tk::dialog::file::detailsView \
+	    -command [list ::tk::dialog::file::SetView $w]]
+    pack $data(iconsViewBtn) $data(detailsViewBtn) -side left -fill both
+    foreach {btn tip} [list \
+	    $data(backBtn) [mc "Back"] \
+	    $data(forwardBtn) [mc "Forward"] \
+	    $data(upBtn) [mc "Parent Directory"] \
+	    $data(newDirBtn) [mc "New Directory"] \
+	    $data(iconsViewBtn) [mc "List View"] \
+	    $data(detailsViewBtn) [mc "Details View"]] {
+	if {[llength [info commands ::tk::accessible::set_acc_name]]} {
+	    catch {::tk::accessible::set_acc_name $btn $tip}
+	}
+    }
 
     $f1.menu configure -takefocus 1;# -highlightthickness 2
 
-    pack $data(upBtn) -side right -padx 3p -fill both
+    pack $data(backBtn) $data(forwardBtn) -side left -padx {3p 0} -fill both
+    pack $f3 $data(newDirBtn) $data(upBtn) -side right -padx 3p -fill both
     pack $f1.lab -side left -padx 3p -fill both
     pack $f1.menu -expand yes -fill both -padx 3p
 
@@ -392,10 +470,16 @@ proc ::tk::dialog::file::Create {w class} {
 	set fNameCaption [mc "&Selection:"]
 	set iconListCommand [list ::tk::dialog::file::chooseDir::DblClick $w]
     }
-    set data(icons) [::tk::IconList $w.contents.icons \
-	    -command $iconListCommand -multiple $data(-multiple)]
-    bind $data(icons) <<ListboxSelect>> \
-	    [list ::tk::dialog::file::ListBrowse $w]
+    # The frame is created first to be below the lists in stacking order.
+    ttk::frame $w.contents.lists
+    ::tk::IconList $w.contents.icons \
+	    -command $iconListCommand -multiple $data(-multiple)
+    ::tk::DetailList $w.contents.details \
+	    -command $iconListCommand -multiple $data(-multiple)
+    foreach list [list $w.contents.icons $w.contents.details] {
+	bind $list <<ListboxSelect>> [list ::tk::dialog::file::ListBrowse $w]
+    }
+    set data(icons) [ListWidget $w]
 
     # f2: the frame with the OK button, cancel button, "file name" field
     #     and file types field.
@@ -468,7 +552,11 @@ proc ::tk::dialog::file::Create {w class} {
     #
     pack $f1 -side top -fill x -pady 3p
     pack $f2 -side bottom -pady 3p -fill x
-    pack $data(icons) -expand yes -fill both -padx 3p -pady 1p
+    # Both views are shown in the same frame, so that switching between them
+    # does not change the size of the dialog.
+    pack $w.contents.lists -expand yes -fill both -padx 3p -pady 1p
+    pack $data(icons) -in $w.contents.lists -expand yes -fill both
+    BindNavigation $w
 
     # Set up the event handlers that are common to Directory and File Dialogs
     #
@@ -529,8 +617,234 @@ proc ::tk::dialog::file::SetSelectMode {w multi} {
     }
     set iconListCommand [list ::tk::dialog::file::OkCmd $w]
     ::tk::SetAmpText $w.contents.f2.lab $fNameCaption
-    $data(icons) configure -multiple $multi -command $iconListCommand
+    foreach list [list $w.contents.icons $w.contents.details] {
+	$list configure -multiple $multi -command $iconListCommand
+    }
     return
+}
+
+# ::tk::dialog::file::BindNavigation --
+#
+#	Sets up the keyboard shortcuts and the mouse buttons for the toolbar
+#	commands, following the conventions of the platform's file manager.
+#
+proc ::tk::dialog::file::BindNavigation {w} {
+    set back [list ::tk::dialog::file::HistoryCmd $w -1]
+    set forward [list ::tk::dialog::file::HistoryCmd $w 1]
+    set up [list ::tk::dialog::file::UpDirCmd $w]
+    set newdir [list ::tk::dialog::file::NewFolderCmd $w]
+    set icons [list ::tk::dialog::file::SetView $w 0]
+    set details [list ::tk::dialog::file::SetView $w 1]
+    set refresh [list ::tk::dialog::file::RefreshCmd $w]
+    set home [list ::tk::dialog::file::HomeCmd $w]
+    if {[tk windowingsystem] eq "aqua"} {
+	# Finder
+	bind $w <Command-bracketleft> $back
+	bind $w <Command-bracketright> $forward
+	bind $w <Command-Up> $up
+	bind $w <Command-Shift-Key-N> $newdir
+	bind $w <Command-Key-1> $icons
+	bind $w <Command-Key-2> $details
+	bind $w <Command-Key-r> $refresh
+	bind $w <Command-Shift-Key-H> $home
+    } else {
+	# Windows Explorer, Dolphin, Nautilus
+	bind $w <Alt-Left> $back
+	bind $w <Alt-Right> $forward
+	bind $w <Alt-Up> $up
+	bind $w <Control-Shift-Key-N> $newdir
+	bind $w <Control-Key-1> $icons
+	bind $w <Control-Key-2> $details
+	bind $w <Control-Key-r> $refresh
+	bind $w <Alt-Home> $home
+    }
+    bind $w <F5> $refresh
+    # The side buttons of the mouse.
+    bind $w <Button-4> $back
+    bind $w <Button-5> $forward
+}
+
+# ::tk::dialog::file::HomeCmd --
+#
+#	Goes to the home directory of the user.
+#
+proc ::tk::dialog::file::HomeCmd {w} {
+    upvar ::tk::dialog::file::[winfo name $w] data
+    if {[catch {file home} home] || ![file isdirectory $home]} {
+	bell
+	return
+    }
+    set data(selectPath) $home
+}
+
+# ::tk::dialog::file::RefreshCmd --
+#
+#	Reloads the list of files, keeping the selection.
+#
+proc ::tk::dialog::file::RefreshCmd {w} {
+    upvar ::tk::dialog::file::[winfo name $w] data
+    set data(reselect) [lmap i [$data(icons) selection get] {
+	$data(icons) get $i
+    }]
+    UpdateWhenIdle $w
+}
+
+# ::tk::dialog::file::ListWidget --
+#
+#	Returns the list of files shown in the current view: the icons or the
+#	details.
+#
+proc ::tk::dialog::file::ListWidget {w} {
+    variable detailsView
+    if {$detailsView} {
+	return $w.contents.details
+    }
+    return $w.contents.icons
+}
+
+# ::tk::dialog::file::SetView --
+#
+#	Shows the files in the view chosen with the Details button.
+#
+proc ::tk::dialog::file::SetView {w {details {}}} {
+    upvar ::tk::dialog::file::[winfo name $w] data
+    variable detailsView
+    if {$details ne ""} {
+	set detailsView $details
+    }
+    set list [ListWidget $w]
+    if {$list eq $data(icons) && [winfo manager $list] ne ""} {
+	return
+    }
+    set frame $w.contents.lists
+    if {[winfo ismapped $frame]} {
+	pack propagate $frame 0
+	$frame configure -width [winfo width $frame] \
+		-height [winfo height $frame]
+    }
+    # Keep the selection in the new view.
+    set data(reselect) [lmap i [$data(icons) selection get] {
+	$data(icons) get $i
+    }]
+    set hadFocus [string match $data(icons).* [focus]]
+    pack forget $data(icons)
+    set data(icons) $list
+    pack $list -in $frame -expand yes -fill both
+    if {$hadFocus} {
+	$list focus
+    }
+    UpdateWhenIdle $w
+}
+
+# ::tk::dialog::file::HistoryCmd --
+#
+#	Goes back (step -1) or forward (step 1) in the list of the
+#	directories visited in this dialog.
+#
+proc ::tk::dialog::file::HistoryCmd {w step} {
+    upvar ::tk::dialog::file::[winfo name $w] data
+    set pos [expr {$data(histPos) + $step}]
+    if {$pos < 0 || $pos >= [llength $data(history)]} {
+	return
+    }
+    set dir [lindex $data(history) $pos]
+    if {![file isdirectory $dir]} {
+	bell
+	return
+    }
+    set data(histPos) $pos
+    set data(selectPath) $dir
+}
+
+# ::tk::dialog::file::AddHistory --
+#
+#	Records the current directory in the history, dropping the
+#	directories after the current position, and updates the state of the
+#	back and forward buttons.
+#
+proc ::tk::dialog::file::AddHistory {w} {
+    upvar ::tk::dialog::file::[winfo name $w] data
+    if {![info exists data(history)]} {
+	set data(history) {}
+	set data(histPos) -1
+    }
+    if {[lindex $data(history) $data(histPos)] ne $data(selectPath)} {
+	set data(history) [lrange $data(history) 0 $data(histPos)]
+	lappend data(history) $data(selectPath)
+	set data(histPos) [expr {[llength $data(history)] - 1}]
+    }
+    $data(backBtn) state [expr {$data(histPos) > 0 ? "!disabled" : "disabled"}]
+    $data(forwardBtn) state [expr {
+	$data(histPos) < [llength $data(history)] - 1 ? "!disabled" : "disabled"}]
+}
+
+# ::tk::dialog::file::NewFolderCmd --
+#
+#	Asks for a name and creates a folder of that name in the current
+#	directory, then selects it.
+#
+proc ::tk::dialog::file::NewFolderCmd {w} {
+    upvar ::tk::dialog::file::[winfo name $w] data
+    set name [AskName $w [mc "New Directory"] [mc "Directory name:"]]
+    if {$name eq ""} {
+	return
+    }
+    set path [JoinFile $data(selectPath) $name]
+    if {[file exists $path]} {
+	tk_messageBox -type ok -parent $w -icon warning -message \
+		[string trimright \
+		[mc "File \"%1\$s\" already exists.\n\n" $path]]
+	return
+    }
+    if {[catch {file mkdir $path} msg]} {
+	tk_messageBox -type ok -parent $w -icon error -message \
+		[mc "Cannot create the directory \"%1\$s\":\n%2\$s" $path $msg]
+	return
+    }
+    set data(reselect) [list [file tail $path]]
+    UpdateWhenIdle $w
+}
+
+# ::tk::dialog::file::AskName --
+#
+#	Shows a small modal dialog asking for a name.  Returns the name, or
+#	an empty string if the dialog was cancelled.
+#
+proc ::tk::dialog::file::AskName {w title prompt} {
+    variable askName
+    set d $w.askname
+    destroy $d
+    toplevel $d -class TkFDialog
+    wm title $d $title
+    wm transient $d $w
+    if {[tk windowingsystem] in {x11 wayland}} {
+	wm attributes $d -type dialog
+    }
+    set f [ttk::frame $d.f -padding 6p]
+    pack $f -expand yes -fill both
+    ttk::label $f.lab -text $prompt
+    ttk::entry $f.ent -width 30
+    ttk::button $f.ok -text [mc "OK"] -default active \
+	    -command [list set ::tk::dialog::file::askName [list 1 $f.ent]]
+    ttk::button $f.cancel -text [mc "Cancel"] \
+	    -command {set ::tk::dialog::file::askName 0}
+    grid $f.lab - -sticky w
+    grid $f.ent - -sticky ew -pady 3p
+    grid $f.ok $f.cancel -sticky e -padx {3p 0}
+    grid columnconfigure $f 0 -weight 1
+    bind $d <Return> [list $f.ok invoke]
+    bind $d <Escape> [list $f.cancel invoke]
+    wm protocol $d WM_DELETE_WINDOW [list $f.cancel invoke]
+    ::tk::PlaceWindow $d widget $w
+    ::tk::SetFocusGrab $d $f.ent
+    set askName 0
+    vwait ::tk::dialog::file::askName
+    set name ""
+    if {[lindex $askName 0]} {
+	set name [string trim [$f.ent get]]
+    }
+    ::tk::RestoreFocusGrab $d $f.ent
+    return $name
 }
 
 # ::tk::dialog::file::UpdateWhenIdle --
@@ -632,6 +946,28 @@ proc ::tk::dialog::file::Update {w} {
     # Restore the PWD to the application's PWD
     #
     cd $appPWD
+
+    AddHistory $w
+
+    # Select the files which were selected in the other view, or a folder
+    # which was just created.
+    #
+    if {[info exists data(reselect)]} {
+	set first {}
+	for {set i 0} {$i < [$data(icons) index end]} {incr i} {
+	    if {[$data(icons) get $i] in $data(reselect)} {
+		$data(icons) selection set $i
+		if {$first eq ""} {
+		    set first $i
+		}
+	    }
+	}
+	unset data(reselect)
+	if {$first ne ""} {
+	    $data(icons) selection anchor $first
+	    $data(icons) see $first
+	}
+    }
 
     if {$class eq "TkFDialog"} {
 	# Restore the Open/Save Button if this is a File Dialog

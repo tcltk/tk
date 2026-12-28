@@ -45,7 +45,9 @@ proc ::tk::dialog::file::chooseDir:: {args} {
 	set data(dirMenuBtn) $w.contents.f1.menu
 	set data(dirMenu) $w.contents.f1.menu.menu
 	set data(upBtn) $w.contents.f1.up
-	set data(icons) $w.contents.icons
+	set data(icons) [::tk::dialog::file::ListWidget $w]
+	set data(backBtn) $w.contents.f1.back
+	set data(forwardBtn) $w.contents.f1.forward
 	set data(ent) $w.contents.f2.ent
 	set data(okBtn) $w.contents.f2.ok
 	set data(cancelBtn) $w.contents.f2.cancel
@@ -58,6 +60,8 @@ proc ::tk::dialog::file::chooseDir:: {args} {
 	$data(hiddenBtn) configure -state disabled
 	grid remove $data(hiddenBtn)
     }
+
+    unset -nocomplain data(history) data(histPos) data(reselect)
 
     # When using -mustexist, manage the OK button state for validity
     $data(okBtn) configure -state normal
