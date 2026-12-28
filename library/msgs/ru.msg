@@ -38,7 +38,7 @@ namespace eval ::tk {
     ::msgcat::mcset ru "&Filter" "&Фильтр"
     ::msgcat::mcset ru "Fil&ter:" "Филь&тр:"
     ::msgcat::mcset ru "Font" "Шрифт"
-    ::msgcat::mcset ru "&Font:" "&Шрифт"
+    ::msgcat::mcset ru "&Font:" "&Шрифт:"
     ::msgcat::mcset ru "Font st&yle:" "&Стиль шрифта:"
     ::msgcat::mcset ru "&Green" " &Зеленый"
     ::msgcat::mcset ru "&Help" "&Help"
