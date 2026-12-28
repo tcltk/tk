@@ -470,6 +470,40 @@ test entry-13.1 {selected text of an unfocused entry uses the -foreground state 
     ttk::style theme use $theme
 } -result 1
 
+foreach {cmd style} {entry TEntry combobox TCombobox spinbox TSpinbox} {
+    test entry-14.1-$cmd "-font of ttk::$cmd is taken from the style - bug 2004fa3550" -setup {
+	ttk::style configure Big.$style -font {Courier 40}
+	pack [ttk::$cmd .e1 -width 5]
+	pack [ttk::$cmd .e2 -width 5 -style Big.$style]
+	pack [ttk::$cmd .e3 -width 5 -style Big.$style -font {Courier 10}]
+	update
+    } -body {
+	list [.e1 cget -font] [expr {[winfo reqheight .e2] > [winfo reqheight .e1]}] \
+	    [expr {[winfo reqwidth .e2] > [winfo reqwidth .e3]}] \
+	    [expr {[lindex [.e2 bbox 0] 3] > [lindex [.e3 bbox 0] 3]}]
+    } -cleanup {
+	destroy .e1 .e2 .e3
+	ttk::style configure Big.$style -font {}
+    } -result {{} 1 1 1}
+
+    test entry-14.2-$cmd "-font of ttk::$cmd follows changes of the style - bug 2004fa3550" -setup {
+	ttk::style configure Big.$style -font {Courier 10}
+	pack [ttk::$cmd .e -style Big.$style]
+	.e insert 0 abc
+	update
+	set before [lindex [.e bbox 1] 0]
+    } -body {
+	ttk::style configure Big.$style -font {Courier 40}
+	update
+	expr {[lindex [.e bbox 1] 0] > $before}
+    } -cleanup {
+	destroy .e
+	ttk::style configure Big.$style -font {}
+	unset -nocomplain before
+    } -result 1
+}
+unset -nocomplain cmd style
+
 #
 # TESTFILE CLEANUP
 #

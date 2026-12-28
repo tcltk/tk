@@ -431,6 +431,13 @@ proc ttk::combobox::ConfigureMenu {cb width} {
 	if {$i == 0} {
 	    # Add spaces to the first item to make the menu as long as cb
 	    set menufont [$cb cget -font]
+	    if {$menufont eq ""} {
+		set style [$cb cget -style]
+		if {$style eq ""} {
+		    set style [winfo class $cb]
+		}
+		set menufont [ttk::style lookup $style -font {} TkTextFont]
+	    }
 	    set stretch $item
 	    while {[font measure $menufont $stretch] < [expr {$width - 32}]} {
 		set stretch "$stretch "

@@ -102,6 +102,7 @@ Display the image if present, otherwise the text.
 .RE
 .OP \-font font Font
 Font to use for the text displayed by the widget.
+If unspecified, the theme default is used.
 .OP \-foreground textColor TextColor
 The widget's foreground color.
 If unspecified, the theme default is used.

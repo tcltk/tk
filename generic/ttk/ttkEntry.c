@@ -130,6 +130,9 @@ typedef struct {
 
     char *displayString;	/* String to use when displaying */
     Tk_TextLayout textLayout;	/* Cached text layout information. */
+    Tcl_Obj *layoutFontObj;	/* Font used for textLayout */
+    Tcl_Obj *defaultFontObj;	/* Font to use if neither the -font option
+				 * nor the style specify it */
     int layoutWidth;		/* textLayout width */
     int layoutHeight;		/* textLayout height */
 
@@ -167,8 +170,8 @@ static const Tk_OptionSpec EntryOptionSpecs[] = {
 	"ExportSelection", "1", TCL_INDEX_NONE, offsetof(Entry, entry.exportSelection),
 	TK_OPTION_VAR(bool), 0, 0},
     {TK_OPTION_FONT, "-font", "font", "Font",
-	DEF_ENTRY_FONT, offsetof(Entry, entry.fontObj),TCL_INDEX_NONE,
-	0,0,GEOMETRY_CHANGED},
+	NULL, offsetof(Entry, entry.fontObj), TCL_INDEX_NONE,
+	TK_OPTION_NULL_OK,0,GEOMETRY_CHANGED},
     {TK_OPTION_STRING, "-invalidcommand", "invalidCommand", "InvalidCommand",
 	NULL, offsetof(Entry, entry.invalidCmdObj), TCL_INDEX_NONE,
 	TK_OPTION_NULL_OK, 0, 0},
@@ -338,23 +341,56 @@ static char *EntryDisplayString(const char *showChar, Tcl_Size numChars)
     return displayString;
 }
 
+/* EntryFontObj --
+ *	Returns the font to use: the -font option if it is set, otherwise
+ *	the -font of the style, otherwise the default font. [Bug 2004fa3550]
+ */
+static Tcl_Obj *EntryFontObj(Entry *entryPtr)
+{
+    Tcl_Obj *fontObj = entryPtr->entry.fontObj;
+
+    if (fontObj == NULL) {
+	Ttk_ResourceCache cache = Ttk_GetResourceCache(entryPtr->core.interp);
+
+	if (entryPtr->core.layout) {
+	    fontObj = Ttk_QueryOption(entryPtr->core.layout, "-font",
+		    entryPtr->core.state);
+	}
+	if (fontObj) {
+	    fontObj = Ttk_UseFont(cache, entryPtr->core.tkwin, fontObj);
+	}
+	if (fontObj == NULL) {
+	    fontObj = Ttk_UseFont(cache, entryPtr->core.tkwin,
+		    entryPtr->entry.defaultFontObj);
+	}
+    }
+    return fontObj;
+}
+
 /* EntryUpdateTextLayout --
  *	Recompute textLayout, layoutWidth, and layoutHeight
- *	from displayString and fontObj.
+ *	from displayString and the font.
  */
 static void EntryUpdateTextLayout(Entry *entryPtr)
 {
+    Tcl_Obj *fontObj = EntryFontObj(entryPtr);
+
+    Tcl_IncrRefCount(fontObj);
+    if (entryPtr->entry.layoutFontObj) {
+	Tcl_DecrRefCount(entryPtr->entry.layoutFontObj);
+    }
+    entryPtr->entry.layoutFontObj = fontObj;
     Tk_FreeTextLayout(entryPtr->entry.textLayout);
     if ((entryPtr->entry.numChars != 0) || (entryPtr->entry.placeholderObj == NULL)) {
 	entryPtr->entry.textLayout = Tk_ComputeTextLayout(
-	    Tk_GetFontFromObj(entryPtr->core.tkwin, entryPtr->entry.fontObj),
+	    Tk_GetFontFromObj(entryPtr->core.tkwin, fontObj),
 	    entryPtr->entry.displayString, entryPtr->entry.numChars,
 	    0/*wraplength*/, entryPtr->entry.justify, TK_IGNORE_NEWLINES,
 	    &entryPtr->entry.layoutWidth, &entryPtr->entry.layoutHeight);
     } else {
 	Tcl_Size length = Tcl_GetCharLength(entryPtr->entry.placeholderObj);
 	entryPtr->entry.textLayout = Tk_ComputeTextLayout(
-	    Tk_GetFontFromObj(entryPtr->core.tkwin, entryPtr->entry.fontObj),
+	    Tk_GetFontFromObj(entryPtr->core.tkwin, fontObj),
 	    Tcl_GetString(entryPtr->entry.placeholderObj), length,
 	    0/*wraplength*/, entryPtr->entry.justify, TK_IGNORE_NEWLINES,
 	    &entryPtr->entry.layoutWidth, &entryPtr->entry.layoutHeight);
@@ -1000,6 +1036,9 @@ EntryInitialize(
     entryPtr->entry.textVariableTrace	= 0;
     entryPtr->entry.numBytes = entryPtr->entry.numChars = 0;
     entryPtr->entry.justify		= TK_JUSTIFY_NULL;
+    entryPtr->entry.layoutFontObj	= NULL;
+    entryPtr->entry.defaultFontObj	= Tcl_NewStringObj(DEF_ENTRY_FONT, TCL_INDEX_NONE);
+    Tcl_IncrRefCount(entryPtr->entry.defaultFontObj);
 
     EntryInitStyleDefaults(&entryPtr->entry.styleDefaults);
 
@@ -1027,6 +1066,10 @@ EntryCleanup(void *recordPtr)
     Tk_DeleteSelHandler(entryPtr->core.tkwin, XA_PRIMARY, XA_STRING);
 
     Tk_FreeTextLayout(entryPtr->entry.textLayout);
+    if (entryPtr->entry.layoutFontObj) {
+	Tcl_DecrRefCount(entryPtr->entry.layoutFontObj);
+    }
+    Tcl_DecrRefCount(entryPtr->entry.defaultFontObj);
     if (entryPtr->entry.displayString != entryPtr->entry.string) {
 	Tcl_Free(entryPtr->entry.displayString);
     }
@@ -1150,10 +1193,18 @@ EntryDoLayout(void *recordPtr)
 {
     Entry *entryPtr = (Entry *)recordPtr;
     WidgetCore *corePtr = &entryPtr->core;
-    Tk_TextLayout textLayout = entryPtr->entry.textLayout;
+    Tk_TextLayout textLayout;
     Tcl_Size leftIndex = entryPtr->entry.xscroll.first;
     Tcl_Size rightIndex;
     Ttk_Box textarea;
+
+    /* The font from the style can change with the style, the theme
+     * or the state.
+     */
+    if (EntryFontObj(entryPtr) != entryPtr->entry.layoutFontObj) {
+	EntryUpdateTextLayout(entryPtr);
+    }
+    textLayout = entryPtr->entry.textLayout;
 
     Ttk_PlaceLayout(corePtr->layout,corePtr->state,Ttk_WinBox(corePtr->tkwin));
     textarea = Ttk_ClientRegion(corePtr->layout, "textarea");
@@ -1211,7 +1262,7 @@ EntryDoLayout(void *recordPtr)
 static GC EntryGetGC(Entry *entryPtr, Tcl_Obj *colorObj, Region clip)
 {
     Tk_Window tkwin = entryPtr->core.tkwin;
-    Tk_Font font = Tk_GetFontFromObj(tkwin, entryPtr->entry.fontObj);
+    Tk_Font font = Tk_GetFontFromObj(tkwin, entryPtr->entry.layoutFontObj);
     XColor *colorPtr;
     unsigned long mask = 0ul;
     XGCValues gcValues;

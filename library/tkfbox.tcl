@@ -408,7 +408,7 @@ proc ::tk::dialog::file::Create {w class} {
 
     # The font to use for the icons. The default Canvas font on Unix is just
     # deviant.
-    set ::tk::$w.contents.icons(font) [$data(ent) cget -font]
+    set ::tk::$w.contents.icons(font) [ttk::style lookup TEntry -font {} TkTextFont]
 
     # Make the file types bits only if this is a File Dialog
     if {$class eq "TkFDialog"} {
