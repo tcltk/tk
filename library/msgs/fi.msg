@@ -74,6 +74,8 @@ namespace eval ::tk {
     ::msgcat::mcset fi "Select a file to source" "Valitse lähdetiedosto"
     ::msgcat::mcset fi "&Selection:" "&Valinta:"
     ::msgcat::mcset fi "Show Fonts" "Näytä kirjasimet"
+    ::msgcat::mcset fi "Show &Hidden Directories" "Näytä pii&lotetut hakemistot"
+    ::msgcat::mcset fi "Show &Hidden Files and Directories" "Näytä pii&lotetut tiedostot ja hakemistot"
     ::msgcat::mcset fi "Skip Messages" "Jätä viestit huomiotta"
     ::msgcat::mcset fi "&Size:" "K&oko:"
     ::msgcat::mcset fi "&Source..." "L&ähde..."
