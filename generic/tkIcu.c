@@ -353,7 +353,6 @@ TkIcuWordCmd(
             index = TkGraphemeNextWordBreak(tclBytes, tclLen, index, NULL);
         }
         if (index >= tclLen -1) {
-	    fprintf(stderr, "at tclLen\n");
             index = TCL_INDEX_NONE;
         }
     } else if (following) { /*::tk::startOfNextWord */
