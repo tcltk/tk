@@ -611,22 +611,6 @@ namespace eval ::tk::test::generic {
 	set waitForwindowEvent($ID) 1
     }
 
-    proc debugLog.init {} {
-	variable debugLog "dt\twaitID\tmessage"
-	variable testStart [clock microseconds]
-    }
-
-    proc debugLog.puts {} {
-	variable debugLog
-	puts $debugLog
-    }
-
-    proc debugLog {msg} {
-	variable debugLog
-	variable testStart
-	append debugLog "\n[expr {[clock microseconds] - $testStart}]:\t$msg"
-    }
-
     # waitUntil --
     #
     #	Wait for a condition to become satisfied. If the condition is true
@@ -660,13 +644,10 @@ namespace eval ::tk::test::generic {
 	    # next iteration and the timer event for the timeout when they
 	    # trigger in quick succession.
 	    #
-	    debugLog "$ID\t*** timeout handler invoked"
 	    set [namespace current]::waitUntil($ID,timeout) 1
 	    unset [namespace current]::waitUntil($ID,waitVar)
 	}]]
-	debugLog "$ID\tscheduled timeout handler $timeoutID"
 	while {1} {
-	    debugLog "$ID\t==> Iteration [incr i], about to evaluate condition"
 	    if {[catch {uplevel 1 $cmd} result]} {
 		# evaluating the condition resulted in an error
 		after cancel $timeoutID
@@ -674,13 +655,11 @@ namespace eval ::tk::test::generic {
 		return -code error $result
 	    } elseif {$result} {
 		# condition true
-		debugLog "$ID\t*** condition true, exit waitID $ID"
 		after cancel $timeoutID
 		array unset waitUntil $ID,*
 		break
 	    }
 	    if {$waitUntil($ID,timeout) == 1} {
-		debugLog "$ID\t*** process timeout, exit waitID $ID"
 		after cancel $afterID
 		array unset waitUntil $ID,*
 		return -code error "wait for condition \"$condition\" timed out (> $timeout ms)"
@@ -692,9 +671,7 @@ namespace eval ::tk::test::generic {
 	    #
 	    set duration [expr {$duration == 0?1:2 * $duration}]
 	    set afterID [after $duration [list incr [namespace current]::waitUntil($ID,waitVar)]]
-	    debugLog "$ID\tabout to wait, to be unblocked by afterID=$afterID"
 	    vwait [namespace current]::waitUntil($ID,waitVar)
-	    debugLog "$ID\twaiting unblocked"
 	}
 	if {$duration == 0} {
 	    return -code error "condition \"$condition\" was true already before the proc's invocation"
@@ -1585,170 +1562,6 @@ namespace eval ::tk::test::timing {
 	    set dt(granularity) $granularity
 	}
 	set dt(t0) [clock $dt(granularity)]
-    }
-
-    # timer_stats
-    #
-    #	Measures various statistics of timer invocations, and attempts to detect
-    #	timer granularity.
-    #
-    #	Uses microseconds for all timings, regardless of the unit used in
-    #	the timer command ("after" or "timer").
-    #
-    proc timer_stats {args} {
-
-	set usage "Usage: timer_stats ?-N integer? ?-cmd timerCommand? ?-format (table|report)?"
-	set N 1000
-	set format report
-
-	if {[set argc [llength $args]] > 0} {
-	    if {$argc & 1} {
-		return -code error "wrong # args. $usage"
-	    }
-	    foreach {key value} $args {
-		switch -- $key {
-		    "-N" {
-			if {! [string is integer $value] || ($value < 1)} {
-			    return -code error "invalid value $value for option \"$key\". $usage"
-			}
-			set N $value
-		    }
-		    "-cmd" {
-			set timerCmds [list $value]
-		    }
-		    "-format" {
-			if {$value ni "table report"} {
-			    return -code error "invalid value $value for option \"$key\". $usage"
-			}
-			set format $value
-		    }
-		    default {
-			return -code error "invalid option \"$key\". $usage"
-		    }
-		}
-	    }
-	}
-
-	if {! [info exists timerCmds]} {
-	    set timerCmds [list "after 1" "after 2" "after 10" "after 100"]
-	    if {[info commands timer] ne ""} {
-		lappend timerCmds "timer in 1 microseconds" "timer in 10 microseconds" "timer in 100 microseconds" "timer in 1000 microseconds" "timer in 2000 microseconds" "timer in 10 milliseconds"
-	    }
-	}
-
-	set Nfloat $N.0
-	set ::x 0; # wait variable exists
-
-	set ancillaryScript {
-	    set i 0
-	    set sum 0
-	    while {[incr i] <= %s + 10} {
-		set t0 [clock microseconds]
-		%s {set x 1} ; # timer command
-		set x 1      ; # mimic execution of timer script
-		set result [expr {[clock microseconds] - $t0}]
-		after cancel [lindex [after info] 0]
-		if {$i <= 10} {
-		    # discard
-		    continue
-		}
-		lappend data $result
-		incr sum $result
-	    }
-	}
-
-	set timerScript {
-	    set i 0
-	    set sum 0
-	    while {[incr i] <= %s + 10} {
-		set t0 [clock microseconds]
-		%s {set x 1}
-		vwait x
-		set result [expr {[clock microseconds] - $t0}]
-		if {$i <= 10} {
-		    # discard
-		    continue
-		}
-		lappend data $result
-		incr sum $result
-		incr count($result)
-	    }
-	}
-
-	# Output info known in advance of computation
-	puts "Timer statistics (N=$N), all values in microseconds. OS: $::tcl_platform(os)\t$::tcl_platform(osVersion)"
-	puts "Corrected for ancillary computations (execution of the timer command, setting of the wait variable) and overhead."
-	puts "Tentative significance indicator for timer granularity: (mode-delay)/stddev."
-	if {$format eq "table"} {
-	    puts "Field separator: tab."
-	    puts "\ncommand\tdelay\tancillaryMean\tmean\tstddev\tmin\tmax\tmode\t(mode-delay)/stddev"
-	}
-	flush stdout
-
-	# do computations
-	foreach cmd $timerCmds {
-	    if {[lindex $cmd 0] eq "after"} {
-		set delay [expr {1000*[lindex $cmd 1]}]
-	    } else {
-		set delay [lindex $cmd 2]
-		if {[lindex $cmd 3] eq "milliseconds"} {
-		    set delay [expr {1000*$delay}]
-		}
-	    }
-
-	    unset -nocomplain data mean
-	    eval [format $ancillaryScript $N $cmd]
-	    set ancillaryMean [expr {$sum / $Nfloat}]
-
-	    unset -nocomplain count data mean
-	    eval [format $timerScript $N $cmd]
-	    set sorted [lsort -real $data]
-
-	    set min [lindex $sorted 0]
-	    set max [lindex $sorted end]
-	    set mean [expr {$sum / $Nfloat}]
-
-	    set maxCount 0
-	    foreach {x cnt} [array get count] {
-		if {$cnt > $maxCount} {
-		    set maxCount $cnt
-		    set mode $x
-		}
-	    }
-
-	    set cumulDiffSquared 0
-	    foreach x $data {
-		set cumulDiffSquared [expr {$cumulDiffSquared + ($x - $mean)**2}]
-	    }
-	    set stddev [expr {sqrt($cumulDiffSquared / $Nfloat)}]
-
-	    # Correct for overhead and duration of ancillary computations
-	    # (invocation of the after/timer command + overhead). Note that this
-	    # correction does not apply to the stddev.
-	    foreach v {min max mean mode} {
-		set $v [expr {[set $v] - $ancillaryMean}]
-	    }
-
-	    set granularityIndicator [expr {($mode-$delay)/$stddev}]
-
-	    # Output computed variables
-	    switch -- $format {
-		"table" {
-		    puts "\"$cmd\"\t$delay\t$ancillaryMean\t$mean\t$stddev\t$min\t$max\t$mode\t$granularityIndicator"
-		}
-		"report" {
-		    puts "\n* Using \"$cmd\":"
-		    puts "\tdelay = $delay"
-		    puts "\tmean = $mean"
-		    puts "\tstddev = $stddev"
-		    puts "\tmin = $min"
-		    puts "\tmax = $max"
-		    puts "\tmode = $mode"
-		    puts "\t(mode-delay)/stddev = $granularityIndicator"
-		}
-	    }
-	}
-	unset ::x
     }
 
     # progress.* --
