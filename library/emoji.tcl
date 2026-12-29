@@ -24,7 +24,6 @@ namespace eval ::tk::emoji {
     array set S {
 	drawnW -1
 	top    .tkemojipicker
-	cell   28
 	cat    ""
 	cur    -1
 	cols   1
@@ -1005,8 +1004,33 @@ proc ::tk::emoji::EnsureFonts {} {
 	}
     }
     set S(font)    [list $family 16]
-    set S(catfont) [list $family 9]
-    set S(bigfont) [list $family 16]
+}
+
+# Compute the cell size in pixels from the emoji font, so that the grid
+# follows [tk scaling].
+proc ::tk::emoji::CellSize {} {
+    variable S
+    set S(cell) [expr {[font metrics $S(font) -linespace]
+	    + [winfo pixels . 2p]}]
+}
+
+# Take the colors of the grid from the current theme: those of an entry
+# field, and of the selection for the highlighted emoji.
+proc ::tk::emoji::UpdateColors {} {
+    variable S
+    set S(bg) [ttk::style lookup TEntry -fieldbackground {} white]
+    set S(fg) [ttk::style lookup TEntry -foreground {} black]
+    set S(selbg) [ttk::style lookup . -selectbackground {} "#4a6984"]
+    set S(selfg) [ttk::style lookup . -selectforeground {} white]
+    set S(disabledfg) [ttk::style lookup . -foreground disabled gray50]
+}
+
+# Recolor the grid after a change of the theme or the palette.
+proc ::tk::emoji::ThemeChanged {} {
+    variable S
+    UpdateColors
+    $S(canvas) configure -background $S(bg)
+    Draw 1
 }
 
 # Look up the hardcoded CLDR TTS name for an emoji (VS16-insensitive);
@@ -1076,54 +1100,21 @@ proc ::tk::emoji::Build {} {
     wm protocol $top WM_DELETE_WINDOW [namespace code Close]
     bind $top <Escape> [namespace code Close]
 
-    # Minimal colors
-    set bg     white
-    set fg     black
-    set selbg  "#4169E1"
-    set selfg  white
-    set barbg  "#f0f0f0"
-    set barfg  "#202020"
-    set S(bg) $bg; set S(fg) $fg; set S(selbg) $selbg; set S(selfg) $selfg
+    CellSize
+    UpdateColors
 
-    set f [ttk::frame $top.f -padding 2]
+    set f [ttk::frame $top.f -padding 2p]
     pack $f -fill both -expand 1
 
     variable icons
-    frame $f.bar -background $barbg
+    ttk::frame $f.bar
     foreach cat $categories {
 	set key [string tolower $cat]
 	set ico [expr {[dict exists $icons $cat] ? [dict get $icons $cat] : ""}]
-	# Classic radiobutton styled as a flat toggle button: no indicator
-	# dot, gentle padding, and a highlighted look when selected.
-	# -takefocus 1 and a visible focus highlight so the button that
-	# currently owns the keyboard focus is obvious.
-	radiobutton $f.bar.$key \
-	    -text "$ico $cat" \
+	ttk::radiobutton $f.bar.$key -style Toolbutton -text "$ico $cat" \
 	    -variable ::tk::emoji::S(cat) -value $cat \
-	    -command [namespace code SetCategory] \
-	    -indicatoron 0 \
-	    -relief flat -overrelief raised \
-	    -offrelief flat \
-	    -selectcolor $selbg \
-	    -foreground $barfg \
-	    -activeforeground $barfg \
-	    -background $barbg \
-	    -activebackground "#e0e0e0" \
-	    -highlightthickness 1 \
-	    -highlightcolor $selbg \
-	    -highlightbackground $barbg \
-	    -borderwidth 1 \
-	    -padx 6 -pady 2 \
-	    -takefocus 1 \
-	    -font {"sans-serif" 9}
-	pack $f.bar.$key -side left -padx 1 -pady 1
-    }
-    # Make selected state readable: white text on the select color.
-    # (Classic radiobutton uses -foreground for the selected label when
-    # -indicatoron 0 and -selectcolor is set, so we re-tint on select.)
-    foreach cat $categories {
-	set key [string tolower $cat]
-	$f.bar.$key configure -selectcolor $selbg
+	    -command [namespace code SetCategory] -takefocus 1
+	pack $f.bar.$key -side left
     }
 
     # Remember the bar and its button names so we can drive Tab
@@ -1133,7 +1124,7 @@ proc ::tk::emoji::Build {} {
 
     ttk::frame $f.f
     canvas $f.f.c -width [expr {12*$S(cell)}] -height [expr {6*$S(cell)}] \
-	-highlightthickness 0 -borderwidth 0 -background $bg -takefocus 1 \
+	-highlightthickness 0 -borderwidth 0 -background $S(bg) -takefocus 1 \
 	-yscrollincrement $S(cell)
     ttk::scrollbar $f.f.sb -command [list $f.f.c yview]
     $f.f.c configure -yscrollcommand [list $f.f.sb set]
@@ -1154,13 +1145,12 @@ proc ::tk::emoji::Build {} {
 
     ttk::frame $f.pv
     ttk::label $f.pv.big -font $S(font) -width 3 -anchor center
-    ttk::label $f.pv.name -textvariable ::tk::emoji::S(cat) -anchor w \
-	-font {"sans-serif" 10}
+    ttk::label $f.pv.name -textvariable ::tk::emoji::S(cat) -anchor w
     pack $f.pv.big -side left
-    pack $f.pv.name -side left -padx 4
+    pack $f.pv.name -side left -padx 3p
     set S(prevBig) $f.pv.big
 
-    grid $f.bar -sticky ew -pady {0 2}
+    grid $f.bar -sticky ew -pady {0 2p}
     grid $f.f   -sticky nsew -pady 1
     grid $f.pv  -sticky ew
     grid columnconfigure $f 0 -weight 1
@@ -1177,6 +1167,7 @@ proc ::tk::emoji::Build {} {
 
     set c $S(canvas)
     bind $c <Configure> [namespace code {Reflow %w}]
+    bind $c <<ThemeChanged>> [namespace code ThemeChanged]
     bind $c <Motion> [namespace code {Hover %x %y}]
     bind $c <ButtonPress-1> [namespace code {Click %x %y 0}]
     bind $c <Shift-ButtonPress-1> [namespace code {Click %x %y 1}]
@@ -1309,7 +1300,7 @@ proc ::tk::emoji::Draw {keep} {
 	incr i
     }
     if {$i==0} {
-	$c create text [expr {$width/2}] [expr {$cell}] -fill gray50 \
+	$c create text [expr {$width/2}] [expr {$cell}] -fill $S(disabledfg) \
 	    -text "Nothing yet" -font TkDefaultFont
     }
     $c lower cursor
