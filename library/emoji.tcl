@@ -1163,7 +1163,15 @@ proc ::tk::emoji::Build {} {
 	set w $f.bar.$key
 	bind $w <Tab>	  {::tk::emoji::CycleBar  1; break}
 	bind $w <ISO_Left_Tab> {::tk::emoji::CycleBar -1; break}
+	bind $w <Control-Tab> {::tk::emoji::NextCategory  1; break}
+	bind $w <Control-ISO_Left_Tab> {::tk::emoji::NextCategory -1; break}
     }
+    # Control-PageDown/PageUp and the mouse forward/back buttons switch to
+    # the next/previous category from anywhere in the picker.
+    bind $top <Control-Next>  {::tk::emoji::NextCategory  1}
+    bind $top <Control-Prior> {::tk::emoji::NextCategory -1}
+    bind $top <Button-5> {::tk::emoji::NextCategory  1}
+    bind $top <Button-4> {::tk::emoji::NextCategory -1}
 
     set c $S(canvas)
     bind $c <Configure> [namespace code {Reflow %w}]
@@ -1172,14 +1180,14 @@ proc ::tk::emoji::Build {} {
     bind $c <ButtonPress-1> [namespace code {Click %x %y 0}]
     bind $c <Shift-ButtonPress-1> [namespace code {Click %x %y 1}]
     bind $c <MouseWheel> [namespace code {Wheel %D}]
-    bind $c <Button-4> [namespace code {Wheel 1}]
-    bind $c <Button-5> [namespace code {Wheel -1}]
     bind $c <Key-Left> [namespace code {Move left}]
     bind $c <Key-Right> [namespace code {Move right}]
     bind $c <Key-Up> [namespace code {Move up}]
     bind $c <Key-Down> [namespace code {Move down}]
     bind $c <Key-Home> [namespace code {Move home}]
     bind $c <Key-End> [namespace code {Move end}]
+    bind $c <Key-Prior> [namespace code {Move pageup}]
+    bind $c <Key-Next> [namespace code {Move pagedown}]
     bind $c <Return> [namespace code {PickCurrent 0}]
     bind $c <space> [namespace code {PickCurrent 0}]
     bind $c <Shift-Return> [namespace code {PickCurrent 1}]
@@ -1187,6 +1195,8 @@ proc ::tk::emoji::Build {} {
     # suppresses Tk's default Tab handling so only our handler runs.
     bind $c <Tab>	  {::tk::emoji::CycleBar  1; break}
     bind $c <ISO_Left_Tab> {::tk::emoji::CycleBar -1; break}
+    bind $c <Control-Tab> {::tk::emoji::NextCategory  1; break}
+    bind $c <Control-ISO_Left_Tab> {::tk::emoji::NextCategory -1; break}
 }
 
 # Move focus forward (dir > 0) or backward (dir < 0) within the category
@@ -1216,6 +1226,21 @@ proc ::tk::emoji::CycleBar {dir} {
     }
     set w $S(bar).[lindex $keys $idx]
     if {[winfo exists $w]} {focus -force $w}
+}
+
+# Switch to the next (dir > 0) or previous (dir < 0) category, wrapping
+# around at either end.  The focus stays where it is; if it is in the grid,
+# the first emoji of the new category is highlighted.
+proc ::tk::emoji::NextCategory {dir} {
+    variable S
+    variable categories
+    set i [lsearch -exact $categories $S(cat)]
+    set S(cat) [lindex $categories \
+	    [expr {($i + $dir) % [llength $categories]}]]
+    SetCategory
+    if {[focus] eq $S(canvas) && [llength $S(items)]} {
+	SetCur 0
+    }
 }
 
 # Compute and apply a screen position for the picker just below the
@@ -1392,6 +1417,12 @@ proc ::tk::emoji::Move {how} {
 		    right {incr i}
 		    up    {incr i [expr {-$S(cols)}]}
 		    down  {incr i $S(cols)}
+		    pageup - pagedown {
+			set rows [expr {max(1,
+				[winfo height $S(canvas)] / $S(cell))}]
+			incr i [expr {($how eq "pageup" ? -1 : 1)
+				* $rows * $S(cols)}]
+		    }
 		}
 	    }
 	}
