@@ -797,10 +797,11 @@ package require tk
 #	tk::IconList, so that the dialogs can use either: the items are added
 #	with [add], identified by their index, and [selection get] returns the
 #	indices of the selected items.  Clicking a column heading sorts the
-#	list by that column; directories are always listed first.
+#	list by that column; directories are always listed first.  Typing the
+#	beginning of a file name selects the first matching file.
 
 ::tk::Megawidget create ::tk::DetailList ::tk::SimpleWidget {
-    variable w hull options tree list sortColumn sortDecreasing
+    variable w hull options tree sortColumn sortDecreasing accel accelCB
 
     method GetSpecs {} {
 	concat [next] {
@@ -810,7 +811,11 @@ package require tk
     }
 
     method Create {} {
-	set tree [ttk::treeview $hull.tree -columns {size modified} \
+	# The hidden columns hold the sort keys: isfile puts directories
+	# first, sizekey and mtime are the raw size and modification time.
+	set tree [ttk::treeview $hull.tree \
+		-columns {size modified isfile sizekey mtime} \
+		-displaycolumns {size modified} \
 		-selectmode browse -height 8 \
 		-yscrollcommand [list $hull.sbar set]]
 	ttk::scrollbar $hull.sbar -orient vertical -command [list $tree yview]
@@ -827,13 +832,15 @@ package require tk
 	}
 	set sortColumn #0
 	set sortDecreasing 0
-	set list {}
+	set accel ""
+	set accelCB {}
 	my TraceOption -multiple UpdateSelectMode
 	my UpdateSelectMode
 
 	bind $tree <<TreeviewSelect>> [list event generate $w <<ListboxSelect>>]
 	bind $tree <Double-Button-1> [namespace code {my Invoke %x %y}]
 	bind $tree <Return> [namespace code {my invoke}]
+	bind $tree <Key> [namespace code {my KeyPress %A}]
 	# Break so that Treeview's <<LineStart>> (Control-a on X11) does not
 	# move the selection.
 	bind $tree <<SelectAll>> "[namespace code {my SelectAll}]; break"
@@ -860,16 +867,14 @@ package require tk
 
     method deleteall {} {
 	$tree delete [$tree children {}]
-	set list {}
     }
 
     #	Adds files to the list.  As with tk::IconList, each item is a file
     #	path, its tail is displayed, and $image is ignored.
     #
     method add {image items} {
+	set index [$tree size {}]
 	foreach path $items {
-	    set index [llength $list]
-	    set name [file tail $path]
 	    set isdir [file isdirectory $path]
 	    if {[catch {file mtime $path} mtime]} {
 		set mtime 0
@@ -877,12 +882,13 @@ package require tk
 	    if {$isdir || [catch {file size $path} size]} {
 		set size -1
 	    }
-	    lappend list [list $name $isdir $size $mtime]
-	    $tree insert {} end -id $index -text $name \
+	    $tree insert {} end -id $index -text [file tail $path] \
 		    -image [tk fileicon [file normalize $path] 16] \
 		    -values [list [my FormatSize $size] \
 		    [expr {$mtime ? [clock format $mtime \
-			-format "%Y-%m-%d %H:%M"] : ""}]]
+			-format "%Y-%m-%d %H:%M"] : ""}] \
+		    [expr {!$isdir}] $size $mtime]
+	    incr index
 	}
 	my WhenIdle Sort $sortColumn 0
 	return
@@ -916,36 +922,60 @@ package require tk
 	    }
 	    set sortColumn $column
 	}
-	set field [dict get {#0 0 size 2 modified 3} $column]
-	set type [expr {$field == 0 ? "-dictionary" : "-integer"}]
 	set order [expr {$sortDecreasing ? "-decreasing" : "-increasing"}]
-	set indices {}
-	set i 0
-	foreach item $list {
-	    lappend indices [list [expr {![lindex $item 1]}] \
-		    [lindex $item $field] $i]
-	    incr i
+	if {$sortColumn eq "#0"} {
+	    $tree sort {} -column #0 -dictionary $order
+	} else {
+	    set key [dict get {size sizekey modified mtime} $sortColumn]
+	    $tree sort {} -column $key -integer $order
 	}
-	set indices [lsort $type $order -index 1 $indices]
-	set indices [lsort -integer -index 0 $indices]
-	$tree children {} [lmap item $indices {lindex $item 2}]
+	# The sort is stable, so this keeps the order within each group.
+	$tree sort {} -column isfile -integer
 	foreach col {#0 size modified} {
-	    set text [$tree heading $col -text]
-	    regsub { [\u25b2\u25bc]$} $text {} text
-	    if {$col eq $sortColumn} {
-		append text [expr {$sortDecreasing ? " \u25bc" : " \u25b2"}]
+	    if {$col ne $sortColumn} {
+		$tree heading $col state {!user1 !selected !alternate}
+	    } elseif {$sortDecreasing} {
+		$tree heading $col state {user1 selected !alternate}
+	    } else {
+		$tree heading $col state {user1 !selected alternate}
 	    }
-	    $tree heading $col -text $text
+	}
+    }
+
+    #	Selects the first file whose name starts with the typed characters,
+    #	starting from the current item.
+    #
+    method KeyPress key {
+	if {$key eq "" || ![string is print $key] || [string is space $key]} {
+	    return
+	}
+	append accel $key
+	after cancel $accelCB
+	set accelCB [after 500 [list catch [namespace code {set accel ""}]]]
+	set start [$tree focus]
+	if {$start eq "" || ![$tree exists $start]} {
+	    set start [lindex [$tree children {}] 0]
+	}
+	if {$start eq ""} {
+	    return
+	}
+	set pattern [string map {\\ \\\\ * \\* ? \\? [ \\[ ] \\]} $accel]*
+	set item [$tree search {} -glob -nocase -columns #0 \
+		-start $start -wraparound $pattern]
+	if {$item ne ""} {
+	    $tree selection set [list $item]
+	    $tree focus $item
+	    $tree see $item
 	}
     }
 
     method get item {
-	return [lindex $list $item 0]
+	return [$tree item $item -text]
     }
 
     method index i {
 	if {$i eq "end"} {
-	    return [llength $list]
+	    return [$tree size {}]
 	}
 	return $i
     }
@@ -953,7 +983,7 @@ package require tk
     method see item {
 	if {[$tree exists $item]} {
 	    $tree see $item
-	} elseif {[llength [$tree children {}]]} {
+	} elseif {[$tree size {}]} {
 	    $tree see [lindex [$tree children {}] 0]
 	}
     }
