@@ -36,6 +36,7 @@ typedef struct {
     HHOOK hMsgBoxHook;		/* Hook proc for tk_messageBox and the */
     HICON hSmallIcon;		/* icons used by a parent to be used in */
     HICON hBigIcon;		/* the message box */
+    HWND hWndParent;		/* Window to center the message box over */
     bool comInitialized;	/* Whether CoInitialize() has been called. */
 } ThreadSpecificData;
 static Tcl_ThreadDataKey dataKey;
@@ -1508,6 +1509,7 @@ Tk_MessageBoxObjCmd(
 
     tsdPtr->hSmallIcon = TkWinGetIcon(parent, ICON_SMALL);
     tsdPtr->hBigIcon   = TkWinGetIcon(parent, ICON_BIG);
+    tsdPtr->hWndParent = Tk_IsMapped(parent) ? hWnd : NULL;
     tsdPtr->hMsgBoxHook = SetWindowsHookExW(WH_CBT, MsgBoxCBTProc, NULL,
 	    GetCurrentThreadId());
     src = Tcl_GetString(tmpObj);
@@ -1564,6 +1566,24 @@ MsgBoxCBTProc(
 		    (LPARAM) tsdPtr->hSmallIcon);
 	    SendMessageW(hwnd, WM_SETICON, ICON_BIG, (LPARAM) tsdPtr->hBigIcon);
 	}
+    } else if (nCode == HCBT_ACTIVATE && tsdPtr->hWndParent != NULL) {
+	/*
+	 * Center the message box over its parent, as on X11. Do not activate
+	 * it or change its Z order here: this would reset the focus to the
+	 * first button and ignore -default.
+	 */
+
+	HWND hwnd = (HWND) wParam;
+	RECT rp, r;
+
+	if (GetWindowRect(tsdPtr->hWndParent, &rp)
+		&& GetWindowRect(hwnd, &r)) {
+	    SetWindowPos(hwnd, NULL,
+		    (rp.left + rp.right - (r.right - r.left)) / 2,
+		    (rp.top + rp.bottom - (r.bottom - r.top)) / 2,
+		    0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+	}
+	tsdPtr->hWndParent = NULL;
     }
 
     /*

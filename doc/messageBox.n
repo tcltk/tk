@@ -69,7 +69,9 @@ default value is an empty string.
 \fB\-parent\fI window\fR
 .
 Makes \fIwindow\fR the logical parent of the message box. The message
-box is displayed on top of its parent window.
+box is displayed on top of its parent window. If the parent window is
+mapped, the message box is centered over it, except on macOS, where the
+message box is shown as a sheet attached to the parent window.
 .\" OPTION: -title
 .TP
 \fB\-title\fI titleString\fR
