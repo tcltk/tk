@@ -1,0 +1,99 @@
+# Tests for utilities provided by testutils.tcl
+#
+# © 2025 Erik Leunissen
+#
+# See the file "license.terms" for information on usage and redistribution of
+# this file, and for a DISCLAIMER OF ALL WARRANTIES.
+#
+
+# NOTE
+#
+# This test file has been kept to further address intermittent failures due
+# to inaccurate firing of timer events.
+#
+
+#
+# TESTFILE INITIALIZATION
+#
+
+package require tcltest 2.2; # needed in mode -singleproc 0
+
+# Load the main script main.tcl, which takes care of:
+# - setup for the application and the root window
+# - importing commands from the tcltest namespace
+# - loading of the testutils mechanism along with its utility procs
+# - loading of Tk specific test constraints (additionally to constraints
+#   provided by the package tcltest)
+source [file join [tcltest::configure -testdir] main.tcl]
+
+# Ensure a pristine initial window state
+resetWindows
+wm geometry . +100+100
+pack propagate . 0
+update
+
+assert {"testutils" in [info procs testutils]}
+
+#
+# LOCAL TEST CONSTRAINTS
+#
+testConstraint haveTimerCommand [expr {[info commands timer] eq ""?0:1}]
+
+#
+# LOCAL UTILITY PROCS
+#
+
+testutils import timing
+timer_stats -format table
+debugLog.init
+
+# deleteTimerEvents --
+#
+#    Used in test setup or cleanup sections to prevent that any timer events
+#    from previous tests interfere with subsequent tests.
+#
+proc deleteTimerEvents {} {
+    foreach id [after info] {
+	puts "Warning: left-over timer event $id was cancelled:"
+	puts [after info $id]
+	after cancel $id
+    }
+    update; # service any timer events that were already queued
+}
+
+#
+# TESTS
+#
+
+#
+# This test fails intermittently on macOS CI. Surficial analysis of the debugging statements
+# produced by proc debugLog points towards extremely inaccurate firing of timer events
+# in this environment. To be fleshed out towards a reproducible generic test that doesn't
+# depend on proc waitUntil.
+#
+#
+test timer_analysis-1.0 {timeout default value} -body {
+    deleteTimerEvents
+    set x 0
+    set afterID [after 150 {set x 1; debugLog "--\t*** set x 1"}]; # expect time out after 100 ms
+    debugLog.init
+    waitUntil {$x == 1}
+} -cleanup {
+    after cancel $afterID
+    unset afterID x
+    debugLog.puts
+} -result {wait for condition "$x == 1" timed out (> 100 ms)} -returnCodes error
+
+
+#
+# COMMON TEST CLEANUP
+#
+
+#
+# TESTFILE CLEANUP
+#
+
+testutils forget timing
+cleanupTests
+
+# EOF
