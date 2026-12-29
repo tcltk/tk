@@ -24,6 +24,8 @@ namespace eval ::tk::emoji {
     array set S {
 	drawnW -1
 	top    .tkemojipicker
+	size   16
+	zoom   0
 	cat    ""
 	cur    -1
 	cols   1
@@ -1003,15 +1005,18 @@ proc ::tk::emoji::EnsureFonts {} {
 	    break
 	}
     }
-    set S(font)    [list $family 16]
+    set S(family)  $family
+    set S(font)    [list $family $S(size)]
 }
 
-# Compute the cell size in pixels from the emoji font, so that the grid
-# follows [tk scaling].
-proc ::tk::emoji::CellSize {} {
+# Return the cell size in pixels for the emoji font (by default the current
+# one), so that the grid follows [tk scaling].
+proc ::tk::emoji::CellSize {{font {}}} {
     variable S
-    set S(cell) [expr {[font metrics $S(font) -linespace]
-	    + [winfo pixels . 2p]}]
+    if {$font eq ""} {
+	set font $S(font)
+    }
+    return [expr {[font metrics $font -linespace] + [winfo pixels . 2p]}]
 }
 
 # Take the colors of the grid from the current theme: those of an entry
@@ -1100,7 +1105,7 @@ proc ::tk::emoji::Build {} {
     wm protocol $top WM_DELETE_WINDOW [namespace code Close]
     bind $top <Escape> [namespace code Close]
 
-    CellSize
+    set S(cell) [CellSize]
     UpdateColors
 
     set f [ttk::frame $top.f -padding 2p]
@@ -1123,7 +1128,10 @@ proc ::tk::emoji::Build {} {
     set S(barKeys) [lmap cat $categories {string tolower $cat}]
 
     ttk::frame $f.f
-    canvas $f.f.c -width [expr {12*$S(cell)}] -height [expr {6*$S(cell)}] \
+    # The size of the grid is that of 12x6 emoji of the default size,
+    # whatever size they have been zoomed to.
+    set cell [CellSize [list $S(family) 16]]
+    canvas $f.f.c -width [expr {12*$cell}] -height [expr {6*$cell}] \
 	-highlightthickness 0 -borderwidth 0 -background $S(bg) -takefocus 1 \
 	-yscrollincrement $S(cell)
     ttk::scrollbar $f.f.sb -command [list $f.f.c yview]
@@ -1144,7 +1152,7 @@ proc ::tk::emoji::Build {} {
     }
 
     ttk::frame $f.pv
-    ttk::label $f.pv.big -font $S(font) -width 3 -anchor center
+    ttk::label $f.pv.big -font [list $S(family) 16] -width 3 -anchor center
     ttk::label $f.pv.name -textvariable ::tk::emoji::S(cat) -anchor w
     pack $f.pv.big -side left
     pack $f.pv.name -side left -padx 3p
@@ -1172,6 +1180,15 @@ proc ::tk::emoji::Build {} {
     bind $top <Control-Prior> {::tk::emoji::NextCategory -1}
     bind $top <Button-5> {::tk::emoji::NextCategory  1}
     bind $top <Button-4> {::tk::emoji::NextCategory -1}
+    # Control-plus/minus zoom in/out, Control-0 restores the default size.
+    bind $top <Control-Key-plus>        {::tk::emoji::Zoom 1}
+    bind $top <Control-Key-equal>       {::tk::emoji::Zoom 1}
+    bind $top <Control-Key-KP_Add>      {::tk::emoji::Zoom 1}
+    bind $top <Control-Key-minus>       {::tk::emoji::Zoom -1}
+    bind $top <Control-Key-KP_Subtract> {::tk::emoji::Zoom -1}
+    bind $top <Control-Key-0>           {::tk::emoji::Zoom reset}
+    bind $top <Control-Key-KP_0>        {::tk::emoji::Zoom reset}
+    bind $top <Control-Key-KP_Insert>   {::tk::emoji::Zoom reset}
 
     set c $S(canvas)
     bind $c <Configure> [namespace code {Reflow %w}]
@@ -1180,6 +1197,7 @@ proc ::tk::emoji::Build {} {
     bind $c <ButtonPress-1> [namespace code {Click %x %y 0}]
     bind $c <Shift-ButtonPress-1> [namespace code {Click %x %y 1}]
     bind $c <MouseWheel> [namespace code {Wheel %D}]
+    bind $c <Control-MouseWheel> [namespace code {Zoom [expr {%D > 0 ? 1 : -1}]}]
     bind $c <Key-Left> [namespace code {Move left}]
     bind $c <Key-Right> [namespace code {Move right}]
     bind $c <Key-Up> [namespace code {Move up}]
@@ -1401,6 +1419,28 @@ proc ::tk::emoji::Hover {x y} {SetCur [IndexAt $x $y]}
 
 # Mouse-wheel handler: scroll the canvas one item up or down.
 proc ::tk::emoji::Wheel {d} {variable S; $S(canvas) yview scroll [expr {$d>0 ? -1 : 1}] units}
+
+# Control-mouse-wheel and Control-plus/minus/0 handler: make the emoji in
+# the grid 10% larger (step 1) or smaller (step -1), between about half and
+# three times the default size, or restore the default size (step reset).
+# The size is kept for the next time the picker is opened.
+proc ::tk::emoji::Zoom {step} {
+    variable S
+    if {$step eq "reset"} {
+	set zoom 0
+    } else {
+	set zoom [expr {max(-7, min(11, $S(zoom) + $step))}]
+    }
+    if {$zoom == $S(zoom)} return
+    set S(zoom) $zoom
+    set size [expr {round(16 * 1.1**$zoom)}]
+    set S(size) $size
+    set S(font) [list $S(family) $size]
+    set S(cell) [CellSize]
+    $S(canvas) configure -yscrollincrement $S(cell)
+    Draw 1
+    if {$S(cur) >= 0} {EnsureVisible $S(cur)}
+}
 
 # Keyboard navigation handler for left/right/up/down/home/end; clamps the
 # resulting index to the current list and scrolls it into view.
