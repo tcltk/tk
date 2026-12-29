@@ -399,6 +399,61 @@ proc ::tk::CapturePalette {} {
     return $palette
 }
 
+# ::tk::CaptureFields --
+# Returns the background each kind of field (entry, listbox, spinbox and
+# text) now defaults to, as a dictionary keyed by the class.  tk_setPalette
+# has a single background, which it gives to the fields and the frames
+# alike, so the fields are restored apart.
+#
+# Arguments:
+# None.
+
+proc ::tk::CaptureFields {} {
+    set probe [toplevel .___tk_capture_fields]
+    wm withdraw $probe
+    set fields {}
+    foreach class {Entry Listbox Spinbox Text} {
+	set w [[string tolower $class] $probe.[string tolower $class]]
+	dict set fields $class [$w cget -background]
+    }
+    destroy $probe
+    return $fields
+}
+
+# ::tk::RecolorFields --
+# Gives the fields the backgrounds of a palette just applied with
+# tk_setPalette at the widgetDefault priority, which has given them the
+# background of the frames.  The fields which have a colour of their own,
+# given by the application or by an option of a higher priority, are left
+# alone, as tk_setPalette leaves them.
+#
+# Arguments:
+# fields -	A dictionary of the backgrounds, keyed by the class.
+
+proc ::tk::RecolorFields {fields} {
+    variable Palette
+    dict for {class color} $fields {
+	option add *$class.background $color widgetDefault
+    }
+    set frame [winfo rgb . $Palette(background)]
+    set queue [winfo children .]
+    while {[llength $queue]} {
+	set queue [lassign $queue w]
+	lappend queue {*}[winfo children $w]
+	set class [winfo class $w]
+	if {![dict exists $fields $class]} {
+	    continue
+	}
+	set claimed [option priority $w background Background]
+	if {$claimed ne "" && $claimed > 20} {
+	    continue
+	}
+	if {[winfo rgb . [$w cget -background]] eq $frame} {
+	    $w configure -background [dict get $fields $class]
+	}
+    }
+}
+
 # ::tk::SetAppearance --
 # Applies the palette which [wm attributes $window -appearance] asks for.
 # On X11 and Wayland a window has no appearance of its own, so this is the
@@ -420,6 +475,7 @@ proc ::tk::CapturePalette {} {
 proc ::tk::SetAppearance {appearance} {
     variable SavedPalette
     variable SavedTtkColors
+    variable SavedFields
 
     # What the desktop asks for, which only "auto" follows.
     set desktop {colorScheme {} accentColor {}}
@@ -437,6 +493,7 @@ proc ::tk::SetAppearance {appearance} {
     }
     if {![info exists SavedPalette]} {
 	set SavedPalette [CapturePalette]
+	set SavedFields [CaptureFields]
 	set SavedTtkColors [array get ::ttk::theme::default::colors]
     }
 
@@ -454,6 +511,7 @@ proc ::tk::SetAppearance {appearance} {
 
     if {$appearance eq "auto" && $scheme eq ""} {
 	tk_setPalette -priority widgetDefault {*}$SavedPalette
+	RecolorFields $SavedFields
 	array set ::ttk::theme::default::colors $SavedTtkColors
     } else {
 	if {$appearance ne "auto"} {
@@ -481,6 +539,18 @@ proc ::tk::SetAppearance {appearance} {
 	}
 
 	tk_setPalette -priority widgetDefault {*}$palette
+
+	# The field of an entry or of a list is white against a light frame,
+	# and darker than the frame against a dark one, as in the default
+	# ttk theme.
+	set frame [dict get $palette background]
+	if {[ContrastColor $frame] eq "white"} {
+	    set field [Darken $frame 72]
+	} else {
+	    set field #ffffff
+	}
+	RecolorFields [dict create Entry $field Listbox $field \
+		Spinbox $field Text $field]
 	if {$themed} {
 	    # tk_setPalette reaches three of the theme's thirteen colours, so
 	    # compute the rest from the ones the option database now holds,

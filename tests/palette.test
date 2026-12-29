@@ -541,6 +541,82 @@ test palette-9.9 {the appearance gives the colours the user did not ask for} \
     option clear
 } -result "#abcdef #363636"
 
+test palette-9.10 {the appearance gives the fields their own background} \
+	-constraints {notAqua notWin32} -body {
+    # tk_setPalette has one background for the frames and the fields; the
+    # fields are darker than the frames in the dark appearance, as the
+    # field of the default ttk theme is.
+    foreach class {entry listbox spinbox text} {
+	$class .before$class
+    }
+    wm attributes . -appearance dark
+    set window $::ttk::theme::default::colors(-window)
+    set result {}
+    foreach class {entry listbox spinbox text} {
+	$class .after$class
+	lappend result [expr {[.before$class cget -bg] eq $window}] \
+		[expr {[.after$class cget -bg] eq $window}]
+    }
+    lappend result [expr {$window ne [. cget -bg]}]
+} -cleanup {
+    foreach class {entry listbox spinbox text} {
+	destroy .before$class .after$class
+    }
+    wm attributes . -appearance auto
+    option clear
+} -result {1 1 1 1 1 1 1 1 1}
+
+test palette-9.11 {the appearance gives the fields their background back} \
+	-constraints {notAqua notWin32} -body {
+    # Switching back must not leave the fields with the background of the
+    # frames, neither the existing ones nor the ones made afterwards.
+    text .before
+    set stock [.before cget -bg]
+    wm attributes . -appearance dark
+    text .dark
+    wm attributes . -appearance auto
+    text .after
+    set result [join [list [expr {[.before cget -bg] eq $stock}] \
+	    [expr {[.dark cget -bg] eq $stock}] \
+	    [expr {[.after cget -bg] eq $stock}] \
+	    [expr {$stock ne [. cget -bg]}]]]
+} -cleanup {
+    destroy .before .dark .after
+    wm attributes . -appearance auto
+    option clear
+} -result {1 1 1 1}
+
+test palette-9.12 {the appearance keeps the colour the application gave a field} \
+	-constraints {notAqua notWin32} -body {
+    text .t -background yellow
+    wm attributes . -appearance dark
+    set result [.t cget -bg]
+    wm attributes . -appearance auto
+    lappend result [.t cget -bg]
+} -cleanup {
+    destroy .t
+    wm attributes . -appearance auto
+    option clear
+} -result {yellow yellow}
+
+test palette-9.13 {the row of a treeview under the pointer stays dark} \
+	-constraints {notAqua notWin32} -body {
+    # The lightened frame which a hovered button gets would be a light band
+    # in a dark treeview: the row is only a little lighter than the field,
+    # less than a quarter of the way to the text.
+    wm attributes . -appearance dark
+    set hover [dict get [ttk::style map Treeview -background] active]
+    set field $::ttk::theme::default::colors(-window)
+    set text $::ttk::theme::default::colors(-text)
+    lassign [lmap color [list $hover $field $text] {
+	tcl::mathop::+ {*}[winfo rgb . $color]
+    }] hover field text
+    expr {$hover > $field && 4*($hover - $field) < $text - $field}
+} -cleanup {
+    wm attributes . -appearance auto
+    option clear
+} -result 1
+
 #
 # The events which tell an application that the desktop has changed its
 # mind.  What the desktop says is not reachable from here, so the change is

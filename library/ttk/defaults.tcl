@@ -354,11 +354,20 @@ proc ttk::theme::default::reconfigureDefaultTheme {} {
 	    -foreground $colors(-text) \
 	    -indent 15p \
 	    -focuswidth 0.75p -focuscolor $colors(-selectbg)
+	# The row under the pointer is shaded like a hovered button against a
+	# light field.  Against a dark field the lightened frame of a hovered
+	# button would be a glaring band, so it is only a little lighter than
+	# the field.
+	if {[::tk::ContrastColor $colors(-window)] eq "white"} {
+	    set hover [::tk::BlendColors $colors(-window) $colors(-text) 7 1]
+	} else {
+	    set hover $colors(-activebg)
+	}
 	ttk::style map Treeview \
 	    -background [list	disabled $colors(-frame) \
 				background $colors(-inactiveselectbg) \
 				selected $colors(-selectbg) \
-				active   $colors(-activebg)] \
+				active   $hover] \
 	    -foreground [list	disabled $colors(-disabledfg) \
 				background $colors(-inactiveselectfg) \
 				selected $colors(-selectfg) \
