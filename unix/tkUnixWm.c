@@ -987,11 +987,10 @@ TkWmDeadWindow(
  * IsWishMainWindow --
  *
  *	Tells whether the window is the main window of an application run
- *	by wish whose name was NOT set with "-name". That is "wish",
- *	"wish9.2", "wish9.2 foo.tcl" and so on; the application name is then
- *	just the tail of argv0 (the script, or the executable if there is no
- *	script), possibly with a suffix such as " #2". The name "tk" is
- *	accepted too, since that is what tk.desktop passes with "-name tk".
+ *	by wish whose name was NOT set with "-name" or [tk appname]. That is
+ *	"wish", "wish9.2", "wish9.2 foo.tcl" and so on. The name "tk"
+ *	(possibly with a suffix such as " #2") is accepted too, since that is
+ *	what tk.desktop passes with "-name tk".
  *	This identifies the window for desktop identity, not for the
  *	application name itself: see TkWmSetClass. The application name
  *	(as returned by [tk appname]) is unchanged.
@@ -1015,7 +1014,7 @@ IsWishMainWindow(
 {
     const char *exe = Tcl_GetNameOfExecutable();
     const char *name = winPtr->nameUid;
-    const char *argv0, *p;
+    const char *p;
     size_t length;
 
     if (winPtr->mainPtr == NULL || winPtr->mainPtr->winPtr != winPtr
@@ -1035,18 +1034,11 @@ IsWishMainWindow(
     }
 
     /*
-     * Without -name, the application name is the tail of argv0. This does
-     * not depend on whether the executable was started through a symlink.
+     * Check whether the name was set, not what it is: "-name foo" for the
+     * script foo is explicit too.
      */
 
-    argv0 = Tcl_GetVar2(winPtr->mainPtr->interp, "argv0", NULL,
-	    TCL_GLOBAL_ONLY);
-    if (argv0 == NULL) {
-	return false;
-    }
-    p = strrchr(argv0, '/');
-    argv0 = p ? p + 1 : argv0;
-    return length == strlen(argv0) && strncmp(name, argv0, length) == 0;
+    return !winPtr->mainPtr->explicitAppName;
 }
 
 /*

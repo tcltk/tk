@@ -2963,6 +2963,7 @@ static void
 TkWaylandSyncAppId(Tcl_Interp *interp)
 {
     Tcl_InterpState state;
+    Tk_Window mainWin;
     const char *name;
 
     if (interp == NULL) {
@@ -2974,12 +2975,11 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
      * result when the application is not (or no longer) registered.
      */
     state = Tcl_SaveInterpState(interp, TCL_OK);
-    if (Tk_MainWindow(interp) != NULL
+    mainWin = Tk_MainWindow(interp);
+    if (mainWin != NULL
 	    && Tcl_EvalEx(interp, "tk appname", -1, TCL_EVAL_GLOBAL) == TCL_OK) {
         name = Tcl_GetStringResult(interp);
         if (name != NULL && *name != '\0') {
-	    Tcl_DString defaultName;
-
 	    const char *exe = Tcl_GetNameOfExecutable(), *p;
 	    Tcl_DString nameDs;
 
@@ -2997,28 +2997,24 @@ TkWaylandSyncAppId(Tcl_Interp *interp)
 	    /*
 	     * Keep the desktop identity (app_id) "tk" (see
 	     * TkWaylandInitialize) while the application has the
-	     * default name of the interpreter itself: the tail of
-	     * argv0, which is the executable (such as "wish9.2")
-	     * when no script is run and the script otherwise.  By
-	     * design, every such wish invocation is grouped and
-	     * matched as "tk", except one with "-name" (or a later
-	     * "tk appname"): that name is used as it is.  So is the
-	     * name of another executable which loads Tk, such as
-	     * tclsh: it is not wish.  This is the rule of
-	     * IsWishMainWindow() in tkUnixWm.c.
+	     * default name, which was not set with "-name" or
+	     * [tk appname].  By design, every such wish invocation
+	     * is grouped and matched as "tk".  A name which was set
+	     * is used as it is, even if it is the default one (such
+	     * as "-name foo" for the script foo).  So is the name of
+	     * another executable which loads Tk, such as tclsh: it
+	     * is not wish.  This is the rule of IsWishMainWindow()
+	     * in tkUnixWm.c.
 	     */
-	    Tcl_DStringInit(&defaultName);
-	    TkpGetAppName(interp, &defaultName);
 	    if (exe != NULL) {
 		p = strrchr(exe, '/');
 		exe = p ? p + 1 : exe;
 	    }
-	    if (strcmp(name, Tcl_DStringValue(&defaultName)) == 0
+	    if (!((TkWindow *) mainWin)->mainPtr->explicitAppName
 		    && exe != NULL && strncmp(exe, "wish", 4) == 0) {
 		name = "tk";
 	    }
 	    TkWaylandSetAppId(name);
-	    Tcl_DStringFree(&defaultName);
 	    Tcl_DStringFree(&nameDs);
         }
     }

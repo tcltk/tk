@@ -709,6 +709,7 @@ AppnameCmd(
     if (objc == 2) {
 	string = Tcl_GetString(objv[1]);
 	winPtr->nameUid = Tk_GetUid(Tk_SetAppName(tkwin, string));
+	winPtr->mainPtr->explicitAppName = true;
     } else if (objc != 1) {
 	Tcl_WrongNumArgs(interp, 1, objv, "?newName?");
 	return TCL_ERROR;

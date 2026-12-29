@@ -674,6 +674,8 @@ typedef struct TkMainInfo {
 				/* Information used by ttk::notebook. */
     int troughInnerX, troughInnerY, troughInnerWidth, troughInnerHeight;
 				/* Information used by ttk::scale. */
+    bool explicitAppName;	/* The application name was set with -name or
+				 * [tk appname], it is not the default one. */
 } TkMainInfo;
 
 /*

@@ -55,6 +55,8 @@ typedef struct {
 				 * the current thread. */
     bool initialized;		/* false means the structures above need
 				 * initializing. */
+    bool explicitAppName;	/* Tk_Init got -name: passed to the next
+				 * TkMainInfo created by TkCreateMainWindow. */
 } ThreadSpecificData;
 static Tcl_ThreadDataKey dataKey;
 
@@ -917,6 +919,8 @@ TkCreateMainWindow(
     mainPtr->strictMotif = 0;
     mainPtr->alwaysShowSelection = 0;
     mainPtr->tclUpdateObjProc2 = NULL;
+    mainPtr->explicitAppName = tsdPtr->explicitAppName;
+    tsdPtr->explicitAppName = false;
     if (Tcl_LinkVar(interp, "tk_strictMotif", &mainPtr->strictMotif,
 	    TCL_LINK_BOOLEAN) != TCL_OK) {
 	Tcl_ResetResult(interp);
@@ -3481,8 +3485,10 @@ Initialize(
     if (TCL_OK != Tcl_ListObjGetElements(interp, cmd, &objc, &objv)) {
 	return TCL_ERROR;
     }
+    tsdPtr->explicitAppName = (appNameObj == NULL);
     code = TkCreateFrame(NULL, interp, objc, objv,
 	    1, nameObj ? Tcl_GetString(nameObj) : NULL);
+    tsdPtr->explicitAppName = false;
 
     Tcl_DecrRefCount(cmd);
 
