@@ -796,26 +796,25 @@ package require tk
 #	"details" view of the Tk file dialogs.  It has the same interface as
 #	tk::IconList, so that the dialogs can use either: the items are added
 #	with [add], identified by their index, and [selection get] returns the
-#	indices of the selected items.  Clicking a column heading sorts the
-#	list by that column; directories are always listed first.  Typing the
-#	beginning of a file name selects the first matching file.
+#	indices of the selected items.  The items are shown in the order they
+#	are added.  Clicking a column heading calls -sortcommand with the
+#	column name appended (name, size or modified); the [sortindicator]
+#	method shows the sort column and direction.  Typing the beginning of a
+#	file name selects the first matching file.
 
 ::tk::Megawidget create ::tk::DetailList ::tk::SimpleWidget {
-    variable w hull options tree sortColumn sortDecreasing accel accelCB
+    variable w hull options tree accel accelCB
 
     method GetSpecs {} {
 	concat [next] {
 	    {-command "" "" ""}
 	    {-multiple "" "" "0"}
+	    {-sortcommand "" "" ""}
 	}
     }
 
     method Create {} {
-	# The hidden columns hold the sort keys: isfile puts directories
-	# first, sizekey and mtime are the raw size and modification time.
-	set tree [ttk::treeview $hull.tree \
-		-columns {size modified isfile sizekey mtime} \
-		-displaycolumns {size modified} \
+	set tree [ttk::treeview $hull.tree -columns {size modified} \
 		-selectmode browse -height 8 \
 		-yscrollcommand [list $hull.sbar set]]
 	ttk::scrollbar $hull.sbar -orient vertical -command [list $tree yview]
@@ -827,11 +826,9 @@ package require tk
 	$tree column #0 -width [winfo pixels $tree 180p] -stretch yes
 	$tree column size -width [winfo pixels $tree 60p] -anchor e -stretch no
 	$tree column modified -width [winfo pixels $tree 90p] -stretch no
-	foreach col {#0 size modified} {
-	    $tree heading $col -command [namespace code [list my Sort $col 1]]
+	foreach {col name} {#0 name size size modified modified} {
+	    $tree heading $col -command [namespace code [list my SortCmd $name]]
 	}
-	set sortColumn #0
-	set sortDecreasing 0
 	set accel ""
 	set accelCB {}
 	my TraceOption -multiple UpdateSelectMode
@@ -886,11 +883,9 @@ package require tk
 		    -image [tk fileicon [file normalize $path] 16] \
 		    -values [list [my FormatSize $size] \
 		    [expr {$mtime ? [clock format $mtime \
-			-format "%Y-%m-%d %H:%M"] : ""}] \
-		    [expr {!$isdir}] $size $mtime]
+			-format "%Y-%m-%d %H:%M"] : ""}]]
 	    incr index
 	}
-	my WhenIdle Sort $sortColumn 0
 	return
     }
 
@@ -910,31 +905,20 @@ package require tk
 	return [format "%.1f %s" $size $unit]
     }
 
-    #	Sorts the list by a column.  If $toggle is true, clicking the heading
-    #	of the current sort column reverses the order.
+    method SortCmd {column} {
+	if {$options(-sortcommand) ne ""} {
+	    uplevel #0 [list {*}$options(-sortcommand) $column]
+	}
+    }
+
+    #	Shows the sort indicator in the heading of $column (name, size or
+    #	modified).
     #
-    method Sort {column toggle} {
-	if {$toggle} {
-	    if {$column eq $sortColumn} {
-		set sortDecreasing [expr {!$sortDecreasing}]
-	    } else {
-		set sortDecreasing 0
-	    }
-	    set sortColumn $column
-	}
-	set order [expr {$sortDecreasing ? "-decreasing" : "-increasing"}]
-	if {$sortColumn eq "#0"} {
-	    $tree sort {} -column #0 -dictionary $order
-	} else {
-	    set key [dict get {size sizekey modified mtime} $sortColumn]
-	    $tree sort {} -column $key -integer $order
-	}
-	# The sort is stable, so this keeps the order within each group.
-	$tree sort {} -column isfile -integer
-	foreach col {#0 size modified} {
-	    if {$col ne $sortColumn} {
+    method sortindicator {column decreasing} {
+	foreach {col name} {#0 name size size modified modified} {
+	    if {$name ne $column} {
 		$tree heading $col state {!user1 !selected !alternate}
-	    } elseif {$sortDecreasing} {
+	    } elseif {$decreasing} {
 		$tree heading $col state {user1 selected !alternate}
 	    } else {
 		$tree heading $col state {user1 !selected alternate}

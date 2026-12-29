@@ -22,6 +22,9 @@ namespace eval ::tk::dialog::file {
     variable showHiddenBtn 0
     variable showHiddenVar 1
     variable detailsView 0
+    # The sort order of the files: by name, size or modified.
+    variable sortColumn name
+    variable sortDecreasing 0
 
     # Based on Vimix/16/actions/go-up.svg
     # See https://github.com/vinceliuice/vimix-icon-theme
@@ -475,7 +478,8 @@ proc ::tk::dialog::file::Create {w class} {
     ::tk::IconList $w.contents.icons \
 	    -command $iconListCommand -multiple $data(-multiple)
     ::tk::DetailList $w.contents.details \
-	    -command $iconListCommand -multiple $data(-multiple)
+	    -command $iconListCommand -multiple $data(-multiple) \
+	    -sortcommand [list ::tk::dialog::file::SortCmd $w]
     foreach list [list $w.contents.icons $w.contents.details] {
 	bind $list <<ListboxSelect>> [list ::tk::dialog::file::ListBrowse $w]
     }
@@ -689,6 +693,58 @@ proc ::tk::dialog::file::RefreshCmd {w} {
     UpdateWhenIdle $w
 }
 
+# ::tk::dialog::file::SortCmd --
+#
+#	Sorts the files by $column (name, size or modified), or reverses the
+#	order if they are already sorted by it.
+#
+proc ::tk::dialog::file::SortCmd {w column} {
+    variable sortColumn
+    variable sortDecreasing
+    if {$column eq $sortColumn} {
+	set sortDecreasing [expr {!$sortDecreasing}]
+    } else {
+	set sortColumn $column
+	set sortDecreasing 0
+    }
+    RefreshCmd $w
+}
+
+# ::tk::dialog::file::SortFiles --
+#
+#	Sorts a list of file names in the current directory in the order
+#	shown in both views.  Directories have no size, so they stay sorted
+#	by name.
+#
+proc ::tk::dialog::file::SortFiles {names isdir} {
+    variable sortColumn
+    variable sortDecreasing
+    set order [expr {$sortDecreasing ? "-decreasing" : "-increasing"}]
+    switch -- $sortColumn {
+	name {
+	    return [lsort -dictionary $order $names]
+	}
+	size {
+	    if {$isdir} {
+		return $names
+	    }
+	    set cmd {file size}
+	}
+	modified {
+	    set cmd {file mtime}
+	}
+    }
+    set keyed [lmap name $names {
+	if {[catch {{*}$cmd $name} key]} {
+	    set key -1
+	}
+	list $key $name
+    }]
+    return [lmap item [lsort -integer -index 0 $order $keyed] {
+	lindex $item 1
+    }]
+}
+
 # ::tk::dialog::file::ListWidget --
 #
 #	Returns the list of files shown in the current view: the icons or the
@@ -883,6 +939,8 @@ proc ::tk::dialog::file::Update {w} {
     upvar ::tk::dialog::file::$dataName data
     variable ::tk::Priv
     variable showHiddenVar
+    variable sortColumn
+    variable sortDecreasing
     global tk_library
     unset -nocomplain data(updateId)
 
@@ -914,18 +972,19 @@ proc ::tk::dialog::file::Update {w} {
     update idletasks
 
     $data(icons) deleteall
+    $w.contents.details sortindicator $sortColumn $sortDecreasing
 
     set showHidden $showHiddenVar
 
     # Make the dir list. Note that using an explicit [pwd] (instead of '.') is
     # better in some VFS cases.
-    $data(icons) add $folder [GlobFiltered [pwd] d 1]
+    $data(icons) add $folder [SortFiles [GlobFiltered [pwd] d 1] 1]
 
     if {$class eq "TkFDialog"} {
 	# Make the file list if this is a File Dialog, selecting all but
 	# 'd'irectory type files.
 	#
-	$data(icons) add $file [GlobFiltered [pwd] {f b c l p s}]
+	$data(icons) add $file [SortFiles [GlobFiltered [pwd] {f b c l p s}] 0]
     }
 
     # Update the Directory: option menu
