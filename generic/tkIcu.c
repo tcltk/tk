@@ -352,7 +352,8 @@ TkIcuWordCmd(
         if (index < tclLen) {
             index = TkGraphemeNextWordBreak(tclBytes, tclLen, index, NULL);
         }
-        if (index >= tclLen) {
+        if (index >= tclLen -1) {
+	    fprintf(stderr, "at tclLen\n");
             index = TCL_INDEX_NONE;
         }
     } else if (following) { /*::tk::startOfNextWord */
@@ -363,7 +364,7 @@ TkIcuWordCmd(
         while (index < tclLen && IsSpaceAtByte(tclBytes, index, tclLen)) {
             mojibake_grapheme_next(tclBytes, tclLen, index, (size_t*)&index);
         }
-        if (index >= tclLen) {
+        if (index >= tclLen - 1) {
             index = TCL_INDEX_NONE;
         }
     } else if (index > 0) {/* ::tk::startOfPreviousWord */
@@ -413,17 +414,17 @@ TkIcuWordCmd(
  *	to tcl_wordBreakBefore or tcl_wordBreakAfter.
  *
  * Results:
- *	TCL_OK on success. wordBreakAfter sets the result to the CHAR
- *	index of the first word break strictly after index; wordBreakBefore
- *	sets it to the CHAR index of the last word break at or before
- *	index, ignoring a break at the end of the string. The result is left unset when there is no such break (for
- *	wordBreakAfter, a break at the end of the string does not count; for
- *	wordBreakBefore, a break at 0 does not count), so the caller goes on
- *	to the adjacent line. TCL_ERROR if the arguments are bad or word
- *	segmentation fails.
+ *	TCL_OK on success. wordBreakAfter sets the result to the CHAR index of
+ *	the first word break strictly after index; wordBreakBefore sets it to
+ *	the CHAR index of the last word break at or before index, ignoring a
+ *	break at the end of the string. The result is left unset when there is
+ *	no such break (for wordBreakAfter, a break at the end of the string
+ *	does not count; for wordBreakBefore, a break at 0 does not count), so
+ *	the caller goes on to the adjacent line. TCL_ERROR if the arguments
+ *	are bad or word segmentation fails.
  *
  * Side effects:
- *	Allocates temporary break arrays and frees them before returning.
+ *	None.
  *
  *----------------------------------------------------------------------
  */
@@ -476,7 +477,7 @@ TkIcuWordBreakCmd(
     idx = ByteOffsetForCharIndex(tclBytes, index);
     if (after) {
 	idx = TkGraphemeNextWordBreak(tclBytes, strlen(tclBytes), idx, NULL);
-	if (idx >= tclLen) {
+	if (idx >= tclLen - 1) {
 	    idx = TCL_INDEX_NONE;
 	}
     } else {

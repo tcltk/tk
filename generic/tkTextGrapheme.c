@@ -741,6 +741,7 @@ tkTextGraphemeComputeLineBreaks(
  *   None.
  * ---------------------------------------------------------------
  */
+
 int TkGraphemeCannotStartLine(
     const char *buf,
     size_t byteLen,
@@ -749,10 +750,9 @@ int TkGraphemeCannotStartLine(
     if (buf == NULL || byteOffset >= byteLen) {
         return 0;
     }
-
     mjb_codepoint cp = decodeTUTF8At(buf, byteLen, byteOffset, NULL);
     int32_t lbp = MJB_LBP_NOT_SET;
-
+    int status;
     if (mjb_codepoint_property_int(cp, MJB_PR_LINE_BREAK, &lbp) == MJB_STATUS_OK) {
         /* Mandatory breaks should be allowed (LB4, LB5). */
         if (lbp == MJB_LBP_BK || lbp == MJB_LBP_CR ||
@@ -771,20 +771,40 @@ int TkGraphemeCannotStartLine(
             case MJB_LBP_NS:  /* Nonstarters: っ ゃ ー 々 ๆ ฯ ໆ */
             case MJB_LBP_WJ:  /* Word joiner U+2060 */
                 return 1;
+	    case MJB_LBP_SA: {
+                int32_t gc = 0;
+		status = mjb_codepoint_property_int(cp, MJB_PR_GENERAL_CATEGORY,
+		    &gc); 
+                if ( status == MJB_STATUS_OK &&
+                    (gc == MJB_CATEGORY_MN ||
+		     gc == MJB_CATEGORY_MC ||
+		     gc == MJB_CATEGORY_LM)) {
+                    return 1;
+                }
+                if (cp == 0x0E2F || cp == 0x0EAF) {
+                    return 1;
+                }
+                break;
+            }
             default:
                 break;
         }
     }
-    /* Khmer khan/bari (sentence ending punctuation). */
-    if (cp == 0x17D4 || cp == 0x17D5) {
-        return 1;
+    /* Return 1 for Khmer sentence ending punctuation marks khan and bari, */
+    /* and Thai/Lao repetition signs and ellipses. */
+    if (cp >= 0x0E2F && cp <= 0xAA70) {
+        if (cp == 0x17D4 || cp == 0x17D5 ||
+            cp == 0x0E46 || cp == 0x0EC6 || cp == 0x17D7 || cp == 0xAA70 ||
+            cp == 0x0E2F || cp == 0x0EAF) {
+            return 1;
+        }
     }
-    /* Also return 1 if  the preceding character cannot end a line,
-       such as an opening brace or a zero-width joiner or glue. */
+    /* Also return 1 if the preceding character cannot end a line, such as an
+     * opening brace or a zero-width joiner or glue.
+     */
     if (byteOffset > 0) {
         const unsigned char *u = (const unsigned char *)buf;
         size_t pos = byteOffset;
-
         while (pos > 0) {
             size_t prev = pos - 1;
             while (prev > 0 && (pos - prev) < 4 && (u[prev] & 0xC0) == 0x80) {
@@ -792,16 +812,37 @@ int TkGraphemeCannotStartLine(
             }
             pos = prev;
             mjb_codepoint prevCp = decodeTUTF8At(buf, byteLen, pos, NULL);
-	    int status = mjb_codepoint_property_int(prevCp, MJB_PR_LINE_BREAK, &lbp); 
+	    status = mjb_codepoint_property_int(prevCp, MJB_PR_LINE_BREAK, &lbp);
             if (status != MJB_STATUS_OK) {
                 break;
             }
-            if (lbp == MJB_LBP_CM) continue; /* LB9: skip trailing marks */
-            if (lbp == MJB_LBP_OP ||
-                lbp == MJB_LBP_GL ||
-                lbp == MJB_LBP_BB ||
-                lbp == MJB_LBP_ZWJ ||
-                lbp == MJB_LBP_WJ) {
+            /* Back up past combining marks */
+            if (lbp == MJB_LBP_CM) {
+                continue;
+            }
+	    /* Back up past Southeast Asian combining marks */
+	    if (lbp == MJB_LBP_SA) {
+                int32_t gc = 0;
+		status = mjb_codepoint_property_int(prevCp,
+		    MJB_PR_GENERAL_CATEGORY, &gc);
+		if (gc == MJB_CATEGORY_MN || gc == MJB_CATEGORY_MC) {
+                    continue;
+                }
+            }
+	    /* Check for characters that cannot start a line. */
+            if (lbp == MJB_LBP_OP  || /* Opening punctuation */
+                lbp == MJB_LBP_GL  || /* Glue */
+                lbp == MJB_LBP_BB  || /* Break before */
+                lbp == MJB_LBP_ZWJ || /* Zero width joiner */
+                lbp == MJB_LBP_WJ) {  /* Wide joiner */
+                return 1;
+            }
+	    /*
+	     * Lines should not break on either side of certain Southeast Asian
+	     * combining marks: Khmer Coeng (U+17D2), Myanmar Virama (U+1039),
+	     * and Tai Tham Sakot (U+1A60)
+	     */
+            if (prevCp == 0x17D2 || prevCp == 0x1039 || prevCp == 0x1A60) {
                 return 1;
             }
             break;
@@ -913,7 +954,7 @@ TkGraphemeNextWordBreak(
 	mojibake_grapheme_breaks(buf + raw_start, window_len, local_breaks);
 
 	mjb_text sub = mjb_text_utf8(buf + raw_start, window_len);
-	size_t result = raw_start + nextDictWordBreak(&sub,
+	result = raw_start + nextDictWordBreak(&sub,
 	    byteOffset - raw_start, script, max_bytes, local_breaks);
 	if (local_breaks != stack_breaks) {
 	    Tcl_Free(local_breaks);
