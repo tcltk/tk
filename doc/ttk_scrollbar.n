@@ -89,12 +89,14 @@ down.  The arguments and the result may be zero or negative.
 .
 Returns a real number between 0 and 1 indicating where the point
 given by \fIx\fR and \fIy\fR lies in the trough area of the scrollbar,
-where 0.0 corresponds to the top or left of the trough
-and 1.0 corresponds to the bottom or right.
+taken as the position of the center of the thumb:
+0.0 if the center of the thumb is at this point when the thumb is at
+the top or left of the trough, 1.0 if it is when the thumb is at the
+bottom or right, and proportionally in between.
 \fIX\fR and \fIy\fR are pixel coordinates relative to the scrollbar
 widget.
-If \fIx\fR and \fIy\fR refer to a point outside the trough, the closest
-point in the trough is used.
+If \fIx\fR and \fIy\fR refer to a point outside this range, the
+result is 0.0 or 1.0.
 .SH "SCROLLING COMMANDS"
 .PP
 When the user interacts with the scrollbar, for example by dragging

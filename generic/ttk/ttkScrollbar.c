@@ -244,6 +244,9 @@ ScrollbarDeltaCommand(
 /* $sb fraction $x $y --
  *	Returns a real number between 0 and 1 indicating  where  the
  *	point given by x and y lies in the trough area of the scrollbar.
+ *	This is the position of the center of the thumb: the thumb is
+ *	minSize longer than its share of the trough (see ScrollbarDoLayout),
+ *	so its center can only move between minSize/2 from either end.
  */
 static int
 ScrollbarFractionCommand(
@@ -269,12 +272,17 @@ ScrollbarFractionCommand(
     fraction = 0.0;
     if (sb->scrollbar.orient == TTK_ORIENT_VERTICAL) {
 	if (b.height > minSize) {
-	    fraction = (double)(y - b.y) / (double)(b.height - minSize);
+	    fraction = (y - b.y - minSize / 2.0) / (b.height - minSize);
 	}
     } else {
 	if (b.width > minSize) {
-	    fraction = (double)(x - b.x) / (double)(b.width - minSize);
+	    fraction = (x - b.x - minSize / 2.0) / (b.width - minSize);
 	}
+    }
+    if (fraction < 0.0) {
+	fraction = 0.0;
+    } else if (fraction > 1.0) {
+	fraction = 1.0;
     }
 
     Tcl_SetObjResult(interp, Tcl_NewDoubleObj(fraction));

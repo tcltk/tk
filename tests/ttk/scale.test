@@ -156,6 +156,67 @@ test scale-5.5 "coords command: wrong # args" -setup {
     destroy .s
 } -returnCodes error -result {wrong # args: should be ".s coords ?value?"}
 
+test scale-6.1 "Shift-Button-1 (Option on macOS) jumps and drags like Button-2" -setup {
+    ttk::scale .s -from 0 -to 100 -length 200
+    pack .s
+    update
+    set mod [expr {[tk windowingsystem] eq "aqua" ? 0x10 : 0x1}]
+} -body {
+    lassign [.s coords 70] x y
+    event generate .s <Button-1> -x $x -y $y -state $mod
+    set v1 [expr {round([.s get])}]
+    lassign [.s coords 30] x y
+    event generate .s <Motion> -x $x -y $y -state [expr {$mod | 0x100}]
+    set v2 [expr {round([.s get])}]
+    event generate .s <ButtonRelease-1> -x $x -y $y -state [expr {$mod | 0x100}]
+    list $v1 $v2
+} -cleanup {
+    destroy .s
+    unset -nocomplain x y v1 v2 mod
+} -result {70 30}
+
+test scale-6.2 "Button-1 in the trough pages by a tenth of the range" -setup {
+    ttk::scale .s -from 0 -to 100 -length 200 -value 50
+    ttk::scale .r -from 1 -to 0 -length 200 -value 0.5
+    pack .s .r
+    update
+} -body {
+    set result {}
+    foreach {w value} {.s 90 .s 10 .r 0.9 .r 0.1} {
+	$w set [expr {$w eq ".s" ? 50 : 0.5}]
+	lassign [$w coords $value] x y
+	event generate $w <Button-1> -x $x -y $y
+	event generate $w <ButtonRelease-1> -x $x -y $y
+	lappend result [format %.2f [$w get]]
+    }
+    set result
+} -cleanup {
+    destroy .s .r
+    unset -nocomplain result w value x y
+} -result {60.00 40.00 0.60 0.40}
+
+test scale-6.3 "Paging in the trough stops when the slider reaches the pointer" -setup {
+    ttk::scale .s -from 0 -to 100 -length 200 -value 0
+    pack .s
+    update
+} -body {
+    set result {}
+    foreach {start value} {0 75  100 25} {
+	.s set $start
+	update
+	lassign [.s coords $value] x y
+	event generate .s <Button-1> -x $x -y $y
+	after 2500 {set done 1}
+	vwait done
+	event generate .s <ButtonRelease-1> -x $x -y $y
+	lappend result [expr {abs([.s get] - $value) < 10}]
+    }
+    set result
+} -cleanup {
+    destroy .s
+    unset -nocomplain result start value x y done
+} -result {1 1}
+
 #
 # TESTFILE CLEANUP
 #

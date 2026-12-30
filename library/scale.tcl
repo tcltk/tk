@@ -63,6 +63,11 @@ bind Scale <ButtonRelease-2> {
 bind Scale <Control-Button-1> {
     tk::ScaleControlPress %W %x %y
 }
+# Shift-click (Option-click on macOS) jumps like Button-2; the drag and
+# the release are handled by the B1-Motion and ButtonRelease-1 bindings.
+bind Scale <[expr {[tk windowingsystem] eq "aqua" ? "Option" : "Shift"}]-Button-1> {
+    tk::ScaleButton2Down %W %x %y
+}
 bind Scale <<PrevLine>> {
     tk::ScaleIncrement %W up little noRepeat
 }
@@ -134,9 +139,9 @@ proc ::tk::ScaleButtonDown {w x y} {
     set Priv($w,relief) [$w cget -sliderrelief]
 
     if {$el eq "trough1"} {
-	ScaleIncrement $w up little initial
+	ScaleIncrement $w up big initial
     } elseif {$el eq "trough2"} {
-	ScaleIncrement $w down little initial
+	ScaleIncrement $w down big initial
     } elseif {$el eq "slider"} {
 	set Priv(dragging) 1
 	set Priv(initValue) [$w get]

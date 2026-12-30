@@ -17,6 +17,11 @@ bind TScrollbar <Button-2>		{ ttk::scrollbar::Jump %W %x %y }
 bind TScrollbar <B2-Motion>		{ ttk::scrollbar::Drag %W %x %y }
 bind TScrollbar <ButtonRelease-2>	{ ttk::scrollbar::Release %W %x %y }
 
+# Shift-click (Option-click on macOS) jumps like Button-2; the drag and
+# the release are handled by the B1-Motion and ButtonRelease-1 bindings.
+bind TScrollbar <[expr {[tk windowingsystem] eq "aqua" ? "Option" : "Shift"}]-Button-1> \
+	{ ttk::scrollbar::Jump %W %x %y }
+
 # Copy the mouse wheel event bindings from Scrollbar to TScrollbar
 #
 bind TScrollbar <Enter> {
@@ -66,16 +71,31 @@ proc ttk::scrollbar::Press {w x y} {
 	    set f [$w fraction $x $y]
 	    if {$f < [lindex [$w get] 0]} {
 		# Clicked in upper/left trough
-		ttk::Repeatedly Scroll $w -1 pages
+		ttk::Repeatedly Page $w -1 $x $y
 	    } elseif {$f > [lindex [$w get] 1]} {
 		# Clicked in lower/right trough
-		ttk::Repeatedly Scroll $w 1 pages
+		ttk::Repeatedly Page $w 1 $x $y
 	    } else {
 		# Clicked on thumb (???)
 		set State(first) [lindex [$w get] 0]
 	    }
 	}
     }
+}
+
+# scrollbar::Page -- Auto-repeat action for a click in the trough.
+#	Scrolls by pages towards the point until the thumb reaches it.
+proc ttk::scrollbar::Page {w dir x y} {
+    if {![winfo exists $w] || ![string match *trough [$w identify $x $y]]} {
+	ttk::CancelRepeat
+	return
+    }
+    lassign [$w get] first last
+    if {([$w fraction $x $y] - ($first + $last) / 2.0) * $dir <= 0} {
+	ttk::CancelRepeat
+	return
+    }
+    Scroll $w $dir pages
 }
 
 proc ttk::scrollbar::Drag {w x y} {
@@ -98,7 +118,8 @@ proc ttk::scrollbar::Release {w x y} {
 
 # scrollbar::Jump -- Button-2 binding for scrollbars.
 #	Behaves exactly like scrollbar::Press, except that
-#	clicking in the trough jumps to the the selected position.
+#	clicking in the trough moves the center of the thumb
+#	to the selected position.
 #
 proc ttk::scrollbar::Jump {w x y} {
     variable State
@@ -107,7 +128,8 @@ proc ttk::scrollbar::Jump {w x y} {
 	*grip -
 	*thumb -
 	*trough {
-	    set State(first) [$w fraction $x $y]
+	    lassign [$w get] first last
+	    set State(first) [expr {[$w fraction $x $y] - ($last - $first) / 2.0}]
 	    Moveto $w $State(first)
 	    set State(xPress) $x
 	    set State(yPress) $y

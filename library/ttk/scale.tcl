@@ -21,6 +21,11 @@ bind TScale <Button-3>        { ttk::scale::Jump %W %x %y }
 bind TScale <B3-Motion>       { ttk::scale::Drag %W %x %y }
 bind TScale <ButtonRelease-3> { ttk::scale::Release %W %x %y }
 
+# Shift-click (Option-click on macOS) jumps like Button-2; the drag and
+# the release are handled by the B1-Motion and ButtonRelease-1 bindings.
+bind TScale <[expr {[tk windowingsystem] eq "aqua" ? "Option" : "Shift"}]-Button-1> \
+	{ ttk::scale::Jump %W %x %y }
+
 ## Keyboard navigation bindings:
 #
 bind TScale <<LineStart>>     { %W set [%W cget -from] }
@@ -42,8 +47,8 @@ proc ttk::scale::Press {w x y} {
     switch -glob -- [$w identify $x $y] {
 	*track -
 	*trough {
-	    set inc [expr {([$w get $x $y] <= [$w get]) ^ ([$w cget -from] > [$w cget -to]) ? -1 : 1}]
-	    ttk::Repeatedly Increment $w $inc
+	    set dir [expr {[$w get $x $y] < [$w get] ? -1 : 1}]
+	    ttk::Repeatedly Page $w $dir $x $y
 	}
 	*slider {
 	    set State(dragging) 1
@@ -70,6 +75,21 @@ proc ttk::scale::Jump {w x y} {
 	    Press $w $x $y
 	}
     }
+}
+
+# scale::Page -- Auto-repeat action for a click in the trough.
+#	Moves the slider towards the point by a tenth of the range,
+#	as the classic scale with the default -bigincrement, until the
+#	slider reaches the point.
+proc ttk::scale::Page {w dir x y} {
+    if {![winfo exists $w]
+	    || [string match *slider [$w identify $x $y]]
+	    || ([$w get $x $y] - [$w get]) * $dir <= 0} {
+	ttk::CancelRepeat
+	return
+    }
+    set page [expr {abs([$w cget -to] - [$w cget -from]) / 10.0}]
+    $w set [expr {[$w get] + $dir * $page}]
 }
 
 proc ttk::scale::Drag {w x y} {

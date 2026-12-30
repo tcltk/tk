@@ -273,11 +273,14 @@ associated widget to shift down (right) by one unit so that the
 document appears to move up (left) one unit.
 If the button is held down, the action auto-repeats.
 .IP [6]
-If button 2 is pressed over the trough or the slider, it sets
-the view to correspond to the mouse position;  dragging the
+If button 2 is pressed over the trough or the slider, it moves
+the center of the slider to the mouse position and sets the view
+to correspond;  dragging the
 mouse with button 2 down causes the view to drag with the mouse.
 If button 2 is pressed over one of the arrows, it causes the
 same behavior as pressing button 1.
+Pressing button 1 with the Shift key down (the Option key on macOS)
+has the same behavior as pressing button 2.
 .IP [7]
 If button 1 is pressed with the Control key down, then if the
 mouse is over \fBarrow1\fR or \fBtrough1\fR the view changes

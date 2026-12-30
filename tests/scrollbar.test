@@ -845,6 +845,119 @@ test scrollbar-11.2 {bug fix: [011706ec42] Scrollbar unsafe wrt widget destructi
 } -cleanup {
     destroy .top.s .top
 } -result {}
+test scrollbar-11.3 {Button-2 centers the slider under the pointer} -constraints {
+    notWin32
+} -setup {
+    toplevel .top
+    scrollbar .top.s -orient vertical -command {apply {{cmd f} {
+	set d [expr {[lindex [.top.s get] 1] - [lindex [.top.s get] 0]}]
+	set f [expr {min(max($f, 0.0), 1.0 - $d)}]
+	.top.s set $f [expr {$f + $d}]
+    }}}
+    place .top.s -x 0 -y 0 -height 200
+    wm geometry .top 50x200
+    update
+    proc sliderCenter {} {
+	set x [expr {[winfo width .top.s] / 2}]
+	set ys {}
+	for {set y 0} {$y < [winfo height .top.s]} {incr y} {
+	    if {[.top.s identify $x $y] eq "slider"} {
+		lappend ys $y
+	    }
+	}
+	expr {([lindex $ys 0] + [lindex $ys end]) / 2.0}
+    }
+} -body {
+    set x [expr {[winfo width .top.s] / 2}]
+    set result {}
+    foreach {first last y} {0.2 0.4 120  0.0 0.1 60  0.5 0.6 80  0.5 0.7 110} {
+	.top.s set $first $last
+	update
+	event generate .top.s <Button-2> -x $x -y $y
+	update
+	lappend result [expr {abs([sliderCenter] - $y) <= 1}]
+	event generate .top.s <ButtonRelease-2> -x $x -y $y
+	update
+    }
+    set result
+} -cleanup {
+    destroy .top
+    rename sliderCenter {}
+    unset -nocomplain x y result first last
+} -result {1 1 1 1}
+test scrollbar-11.4 {Button-2 drag keeps the slider center under the pointer} -constraints {
+    notWin32
+} -setup {
+    toplevel .top
+    scrollbar .top.s -orient vertical -command {apply {{cmd f} {
+	set d [expr {[lindex [.top.s get] 1] - [lindex [.top.s get] 0]}]
+	set f [expr {min(max($f, 0.0), 1.0 - $d)}]
+	.top.s set $f [expr {$f + $d}]
+    }}}
+    place .top.s -x 0 -y 0 -height 200
+    wm geometry .top 50x200
+    update
+    .top.s set 0.4 0.6
+    update
+} -body {
+    set x [expr {[winfo width .top.s] / 2}]
+    # Press near the top: the slider stops at the top, and then moves
+    # only when the pointer passes its center.
+    event generate .top.s <Button-2> -x $x -y 25
+    update
+    set top1 [lindex [.top.s get] 0]
+    event generate .top.s <Motion> -x $x -y 30 -state 0x200
+    update
+    set top2 [lindex [.top.s get] 0]
+    event generate .top.s <ButtonRelease-2> -x $x -y 30
+    update
+    list $top1 $top2
+} -cleanup {
+    destroy .top
+    unset -nocomplain x top1 top2
+} -result {0.0 0.0}
+
+test scrollbar-11.5 {Shift-Button-1 (Option on macOS) centers the slider and drags} -constraints {
+    notWin32
+} -setup {
+    toplevel .top
+    scrollbar .top.s -orient vertical -command {apply {{cmd f} {
+	set d [expr {[lindex [.top.s get] 1] - [lindex [.top.s get] 0]}]
+	set f [expr {min(max($f, 0.0), 1.0 - $d)}]
+	.top.s set $f [expr {$f + $d}]
+    }}}
+    place .top.s -x 0 -y 0 -height 200
+    wm geometry .top 50x200
+    update
+    .top.s set 0.2 0.4
+    update
+    set mod [expr {[tk windowingsystem] eq "aqua" ? 0x10 : 0x1}]
+    proc sliderCenter {} {
+	set x [expr {[winfo width .top.s] / 2}]
+	set ys {}
+	for {set y 0} {$y < [winfo height .top.s]} {incr y} {
+	    if {[.top.s identify $x $y] eq "slider"} {
+		lappend ys $y
+	    }
+	}
+	expr {([lindex $ys 0] + [lindex $ys end]) / 2.0}
+    }
+} -body {
+    set x [expr {[winfo width .top.s] / 2}]
+    event generate .top.s <Button-1> -x $x -y 130 -state $mod
+    update
+    set c1 [sliderCenter]
+    event generate .top.s <Motion> -x $x -y 90 -state [expr {$mod | 0x100}]
+    update
+    set c2 [sliderCenter]
+    event generate .top.s <ButtonRelease-1> -x $x -y 90 -state [expr {$mod | 0x100}]
+    update
+    list [expr {abs($c1 - 130) <= 1}] [expr {abs($c2 - 90) <= 1}]
+} -cleanup {
+    destroy .top
+    rename sliderCenter {}
+    unset -nocomplain x c1 c2 mod
+} -result {1 1}
 
 #
 # TESTFILE CLEANUP

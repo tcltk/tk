@@ -1525,7 +1525,7 @@ test scale-19 {Bug [3529885fff] - Click in through goes in wrong direction} \
 	unset x1 x2 x3 x4 x y
 	destroy .s1 .s2 .s3 .s4
     } \
-    -result {1.0 1.0 1.0 1.0}
+    -result {10.0 10.0 10.0 10.0}
 
 test scale-20.1 {Bug [2262543fff] - Scale widget unexpectedly fires command callback, case 1} -setup {
     catch {destroy .s}
@@ -1734,6 +1734,25 @@ test scale-23.2 {command is not called again if the scale is redrawn while it ru
     destroy .s
     unset -nocomplain count
 } -result 1
+
+test scale-24.1 {Shift-Button-1 (Option on macOS) jumps and drags like Button-2} -setup {
+    scale .s -from 0 -to 100 -orient horizontal -length 200
+    pack .s
+    update
+    set mod [expr {[tk windowingsystem] eq "aqua" ? 0x10 : 0x1}]
+} -body {
+    lassign [.s coords 70] x y
+    event generate .s <Button-1> -x $x -y $y -state $mod
+    set v1 [.s get]
+    lassign [.s coords 30] x y
+    event generate .s <Motion> -x $x -y $y -state [expr {$mod | 0x100}]
+    set v2 [.s get]
+    event generate .s <ButtonRelease-1> -x $x -y $y -state [expr {$mod | 0x100}]
+    list $v1 $v2
+} -cleanup {
+    destroy .s
+    unset -nocomplain x y v1 v2 mod
+} -result {70 30}
 
 #
 # TESTFILE CLEANUP

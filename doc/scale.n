@@ -216,8 +216,9 @@ Where the behavior is different for vertical and horizontal scales,
 the horizontal behavior is described in parentheses.
 .IP [1]
 If button 1 is pressed in the trough, the scale's value will
-be incremented or decremented by the value of the \fB\-resolution\fR
-option so that the slider moves in the direction of the cursor.
+be incremented or decremented by the value of the \fB\-bigincrement\fR
+option (or one tenth of the range if it is 0) so that the slider moves
+in the direction of the cursor.
 If the button is held down, the action auto-repeats.
 .IP [2]
 If button 1 is pressed over the slider, the slider can be dragged
@@ -230,6 +231,8 @@ direction towards the mouse cursor.
 If button 2 is pressed, the scale's value is set to the mouse
 position.  If the mouse is dragged with button 2 down, the scale's
 value changes with the drag.
+Pressing button 1 with the Shift key down (the Option key on macOS)
+has the same behavior as pressing button 2.
 .IP [5]
 The Up and Left keys move the slider up (left) by the value
 of the \fB\-resolution\fR option.

@@ -209,6 +209,140 @@ test scrollbar-12.4 "fraction command: bad value" -setup {
 } -cleanup {
     destroy .s
 } -returnCodes error -result {expected floating-point number but got "a"}
+test scrollbar-12.5 "fraction command: ends of the trough" -setup {
+    ttk::scrollbar .s -orient horizontal
+    place .s -x 0 -y 0 -width 200
+    update
+    .s set 0.0 0.2
+    update
+    set y [expr {[winfo height .s] / 2}]
+    set xs {}
+    for {set x 0} {$x < [winfo width .s]} {incr x} {
+	if {[string match *thumb [.s identify $x $y]]} {
+	    lappend xs $x
+	}
+    }
+    set c0 [expr {([lindex $xs 0] + [lindex $xs end]) / 2.0}]
+} -body {
+    list [.s fraction -100 $y] [.s fraction 1000 $y] \
+	[expr {abs([.s fraction $c0 $y] - 0.1) < 0.01}]
+} -cleanup {
+    destroy .s
+    unset -nocomplain x y xs c0
+} -result {0.0 1.0 1}
+foreach {orient n} {horizontal 12.6 vertical 12.7} {
+test scrollbar-$n "Button-2 centers the thumb under the pointer: $orient" -setup {
+    ttk::scrollbar .s -orient $orient -command {apply {{cmd f} {
+	set d [expr {[lindex [.s get] 1] - [lindex [.s get] 0]}]
+	set f [expr {min(max($f, 0.0), 1.0 - $d)}]
+	.s set $f [expr {$f + $d}]
+    }}}
+    if {$orient eq "horizontal"} {
+	place .s -x 0 -y 0 -width 200
+    } else {
+	place .s -x 0 -y 0 -height 200
+    }
+    update
+    proc thumbCenter {} {
+	set vert [expr {[.s cget -orient] eq "vertical"}]
+	set c [expr {[winfo [expr {$vert ? "width" : "height"}] .s] / 2}]
+	set ps {}
+	for {set p 0} {$p < [winfo [expr {$vert ? "height" : "width"}] .s]} {incr p} {
+	    if {[string match *thumb [.s identify {*}[expr {$vert ? [list $c $p] : [list $p $c]}]]]} {
+		lappend ps $p
+	    }
+	}
+	expr {([lindex $ps 0] + [lindex $ps end]) / 2.0}
+    }
+} -body {
+    set c [expr {($orient eq "vertical" ? [winfo width .s] : [winfo height .s]) / 2}]
+    set result {}
+    foreach {first last p} {0.2 0.4 120  0.0 0.1 60  0.5 0.6 80} {
+	.s set $first $last
+	update
+	set xy [expr {$orient eq "vertical" ? [list $c $p] : [list $p $c]}]
+	event generate .s <Button-2> -x [lindex $xy 0] -y [lindex $xy 1]
+	event generate .s <ButtonRelease-2> -x [lindex $xy 0] -y [lindex $xy 1]
+	update
+	lappend result [expr {abs([thumbCenter] - $p) <= 1}]
+    }
+    set result
+} -cleanup {
+    destroy .s
+    rename thumbCenter {}
+    unset -nocomplain c result first last p xy
+} -result {1 1 1}
+}
+unset -nocomplain orient n
+
+test scrollbar-12.8 "Shift-Button-1 (Option on macOS) centers the thumb and drags" -setup {
+    ttk::scrollbar .s -orient horizontal -command {apply {{cmd f} {
+	set d [expr {[lindex [.s get] 1] - [lindex [.s get] 0]}]
+	set f [expr {min(max($f, 0.0), 1.0 - $d)}]
+	.s set $f [expr {$f + $d}]
+    }}}
+    place .s -x 0 -y 0 -width 200
+    update
+    .s set 0.2 0.4
+    update
+    set mod [expr {[tk windowingsystem] eq "aqua" ? 0x10 : 0x1}]
+    proc thumbCenter {} {
+	set y [expr {[winfo height .s] / 2}]
+	set xs {}
+	for {set x 0} {$x < [winfo width .s]} {incr x} {
+	    if {[string match *thumb [.s identify $x $y]]} {
+		lappend xs $x
+	    }
+	}
+	expr {([lindex $xs 0] + [lindex $xs end]) / 2.0}
+    }
+} -body {
+    set y [expr {[winfo height .s] / 2}]
+    event generate .s <Button-1> -x 130 -y $y -state $mod
+    update
+    set c1 [thumbCenter]
+    event generate .s <Motion> -x 90 -y $y -state [expr {$mod | 0x100}]
+    update
+    set c2 [thumbCenter]
+    event generate .s <ButtonRelease-1> -x 90 -y $y -state [expr {$mod | 0x100}]
+    list [expr {abs($c1 - 130) <= 1}] [expr {abs($c2 - 90) <= 1}]
+} -cleanup {
+    destroy .s
+    rename thumbCenter {}
+    unset -nocomplain y c1 c2 mod
+} -result {1 1}
+
+test scrollbar-12.9 "Paging in the trough stops when the thumb reaches the pointer" -setup {
+    ttk::scrollbar .s -orient horizontal -command {apply {{cmd args} {
+	lassign [.s get] first last
+	set d [expr {$last - $first}]
+	if {$cmd eq "scroll"} {
+	    set f [expr {$first + [lindex $args 0] * $d * 0.9}]
+	} else {
+	    set f [lindex $args 0]
+	}
+	set f [expr {min(max($f, 0.0), 1.0 - $d)}]
+	.s set $f [expr {$f + $d}]
+    }}}
+    place .s -x 0 -y 0 -width 300
+    update
+} -body {
+    set y [expr {[winfo height .s] / 2}]
+    set result {}
+    foreach {first x} {0.0 220  0.9 80} {
+	.s set $first [expr {$first + 0.1}]
+	update
+	event generate .s <Button-1> -x $x -y $y
+	after 2500 {set done 1}
+	vwait done
+	event generate .s <ButtonRelease-1> -x $x -y $y
+	lappend result [string match *thumb [.s identify $x $y]]
+    }
+    set result
+} -cleanup {
+    destroy .s
+    unset -nocomplain result first x y done
+} -result {1 1}
 
 #
 # TESTFILE CLEANUP

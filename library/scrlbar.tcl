@@ -89,6 +89,11 @@ bind Scrollbar <B2-Enter> {
 bind Scrollbar <Control-Button-1> {
     tk::ScrollTopBottom %W %x %y
 }
+# Shift-click (Option-click on macOS) jumps like Button-2; the drag and
+# the release are handled by the B1-Motion and ButtonRelease-1 bindings.
+bind Scrollbar <[expr {[tk windowingsystem] eq "aqua" ? "Option" : "Shift"}]-Button-1> {
+    tk::ScrollButton2Down %W %x %y
+}
 bind Scrollbar <Control-Button-2> {
     tk::ScrollTopBottom %W %x %y
 }
@@ -492,7 +497,13 @@ proc ::tk::ScrollButton2Down {w x y} {
 	ScrollButtonDown $w $x $y
 	return
     }
-    ScrollToPos $w [$w fraction $x $y]
+    # Center the slider under the pointer, as in Motif.
+    set pos [$w fraction $x $y]
+    set info [$w get]
+    if {[llength $info] == 2} {
+	set pos [expr {$pos - ([lindex $info 1] - [lindex $info 0]) / 2.0}]
+    }
+    ScrollToPos $w $pos
     set Priv(relief) [$w cget -activerelief]
 
     # Need the "update idletasks" below so that the widget calls us
@@ -504,5 +515,10 @@ proc ::tk::ScrollButton2Down {w x y} {
 	$w configure -activerelief sunken
 	$w activate slider
 	ScrollStartDrag $w $x $y
+	if {[llength $info] == 2 && [$w cget -command] ne ""} {
+	    # Keep the center of the slider under the pointer while
+	    # dragging, even if the slider could not move as far as asked.
+	    set Priv(initPos) $pos
+	}
     }
 }
