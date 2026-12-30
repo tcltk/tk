@@ -56,6 +56,12 @@ namespace eval ::tk::dialog::file {
 	 <path d="m12 9h1v3h3v1h-3v3h-1v-3h-3v-1h3z" fill="#000000"/>
 	</svg>
     }
+    variable refreshImageData {
+	<?xml version="1.0" encoding="UTF-8"?>
+	<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
+	 <path d="M8 13.33c-1.47 0 -2.74 -0.52 -3.77 -1.56C3.18 10.74 2.66 9.47 2.66 8c0 -1.47 0.52 -2.74 1.56 -3.77C5.26 3.18 6.52 2.66 8 2.66c0.94 0 1.77 0.19 2.48 0.57 0.71 0.38 1.33 0.91 1.85 1.57V2.66h1v4.23H9.1v-1h2.8c-0.42 -0.66 -0.96 -1.21 -1.62 -1.62C9.63 3.87 8.86 3.66 8 3.66c-1.21 0 -2.24 0.42 -3.08 1.26C4.09 5.76 3.66 6.79 3.66 8c0 1.21 0.42 2.24 1.26 3.07C5.76 11.91 6.79 12.33 8 12.33c0.92 0 1.76 -0.26 2.53 -0.79s1.29 -1.22 1.59 -2.091h1.03c-0.32 1.16 -0.96 2.15 -1.92 2.82C10.29 12.97 9.21 13.33 8 13.33" stroke-width="0.5" fill="#000000"></path>
+	</svg>
+    }
     variable iconsViewImageData {
 	<?xml version="1.0" encoding="UTF-8"?>
 	<svg width="16" height="16" version="1.1" xmlns="http://www.w3.org/2000/svg">
@@ -87,7 +93,7 @@ namespace eval ::tk::dialog::file {
     # Creates or updates the toolbar images, ::tk::Priv(<name>Image) and
     # ::tk::Priv(<name>DisImage) for the disabled state.
     proc UpdateToolbarImages {} {
-	foreach name {updir back forward newdir iconsView detailsView} {
+	foreach name {updir back forward refresh newdir iconsView detailsView} {
 	    foreach {key state} {Image {} DisImage disabled} {
 		set data [ToolbarImageData $name $state]
 		if {[info exists ::tk::Priv($name$key)] &&
@@ -400,7 +406,9 @@ proc ::tk::dialog::file::Create {w class} {
     global tk_library
 
     toplevel $w -class $class
-    if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {wm attributes $w -type dialog}
+    if {[tk windowingsystem] eq "x11" || [tk windowingsystem] eq "wayland"} {
+	wm attributes $w -type dialog
+    }
     pack [ttk::frame $w.contents] -expand 1 -fill both
     #set w $w.contents
 
@@ -428,6 +436,8 @@ proc ::tk::dialog::file::Create {w class} {
     set data(forwardBtn) [ttk::button $f1.forward \
 	    -image [list $Priv(forwardImage) disabled $Priv(forwardDisImage)] \
 	    -command [list ::tk::dialog::file::HistoryCmd $w 1]]
+    set data(refreshBtn) [ttk::button $f1.refresh -image $Priv(refreshImage) \
+	    -command [list ::tk::dialog::file::RefreshCmd $w]]
     set data(newDirBtn) [ttk::button $f1.newdir -image $Priv(newdirImage) \
 	    -command [list ::tk::dialog::file::NewFolderCmd $w]]
     set f3 [ttk::frame $f1.view]
@@ -444,6 +454,7 @@ proc ::tk::dialog::file::Create {w class} {
 	    $data(backBtn) [mc "Back"] \
 	    $data(forwardBtn) [mc "Forward"] \
 	    $data(upBtn) [mc "Parent Directory"] \
+	    $data(refreshBtn) [mc "Refresh Directory"] \
 	    $data(newDirBtn) [mc "New Directory"] \
 	    $data(iconsViewBtn) [mc "List View"] \
 	    $data(detailsViewBtn) [mc "Details View"]] {
@@ -454,8 +465,8 @@ proc ::tk::dialog::file::Create {w class} {
 
     $f1.menu configure -takefocus 1;# -highlightthickness 2
 
-    pack $data(backBtn) $data(forwardBtn) -side left -padx {3p 0} -fill both
-    pack $f3 $data(newDirBtn) $data(upBtn) -side right -padx 3p -fill both
+    pack $data(backBtn) $data(forwardBtn) $data(upBtn) $data(refreshBtn) -side left -padx {3p 0} -fill both
+    pack $f3 $data(newDirBtn) -side right -padx 3p -fill both
     pack $f1.lab -side left -padx 3p -fill both
     pack $f1.menu -expand yes -fill both -padx 3p
 
@@ -1380,10 +1391,10 @@ proc ::tk::dialog::file::OkCmd {w} {
 	lappend filenames [$data(icons) get $item]
     }
 
-    if {
-	([llength $filenames] && !$data(-multiple)) ||
-	($data(-multiple) && ([llength $filenames] == 1))
-    } then {
+    if {[llength $filenames] == 0} {
+	return
+    } elseif {([llength $filenames] && !$data(-multiple)) ||
+	      ($data(-multiple) && ([llength $filenames] == 1))}  {
 	set filename [lindex $filenames 0]
 	set file [JoinFile $data(selectPath) $filename]
 	if {[file isdirectory $file]} {

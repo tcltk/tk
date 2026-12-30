@@ -797,13 +797,12 @@ package require tk
 #	tk::IconList, so that the dialogs can use either: the items are added
 #	with [add], identified by their index, and [selection get] returns the
 #	indices of the selected items.  The items are shown in the order they
-#	are added.  Clicking a column heading calls -sortcommand with the
-#	column name appended (name, size or modified); the [sortindicator]
-#	method shows the sort column and direction.  Typing the beginning of a
-#	file name selects the first matching file.
+#	are added.  Clicking a column heading calls SortByColumn and
+#	sortindicator to sort the column and show direction.  Typing the
+#	beginning of a file name selects the first matching file.
 
 ::tk::Megawidget create ::tk::DetailList ::tk::SimpleWidget {
-    variable w hull options tree accel accelCB
+    variable w hull options tree accel accelCB units cformat
 
     method GetSpecs {} {
 	concat [next] {
@@ -814,21 +813,30 @@ package require tk
     }
 
     method Create {} {
-	set tree [ttk::treeview $hull.tree -columns {size modified} \
+	set tree [ttk::treeview $hull.tree \
+		-columns {size sizeValue type modified modifiedValue} \
 		-selectmode browse -height 8 \
 		-yscrollcommand [list $hull.sbar set]]
 	ttk::scrollbar $hull.sbar -orient vertical -command [list $tree yview]
 	pack $hull.sbar -side right -fill y
 	pack $tree -expand yes -fill both
-	$tree heading #0 -text [::tk::msgcat::mc "Name"] -anchor w
-	$tree heading size -text [::tk::msgcat::mc "Size"] -anchor e
-	$tree heading modified -text [::tk::msgcat::mc "Modified"] -anchor w
-	$tree column #0 -width [winfo pixels $tree 180p] -stretch yes
-	$tree column size -width [winfo pixels $tree 60p] -anchor e -stretch no
-	$tree column modified -width [winfo pixels $tree 90p] -stretch no
-	foreach {col name} {#0 name size size modified modified} {
-	    $tree heading $col -command [namespace code [list my SortCmd $name]]
+	set list [list]
+	foreach {col name anchor width stretch type hidden} [list \
+		"#0" "Name" w "180p" "yes" "dictionary" 0 \
+		"size" "Size" e "50p" "no" "integer" 0 \
+		"sizeValue" "Size" e "5" "no" "integer" 1 \
+		"type" "Type" w "50p" "no" "ascii" 1 \
+		"modified" "Modified" w "100p" "no" "integer" 0 \
+		"modifiedValue" "Modified" w "5" "no" "integer" 1] {
+	    $tree heading $col -text [::tk::msgcat::mc $name] \
+		-command [namespace code [list my SortByColumn $col $type]]
+	    $tree column $col -width [winfo pixels $tree $width] \
+		-anchor $anchor -stretch $stretch
+	    if {$col ne "#0" && !$hidden} {
+		lappend list $col
+	    }
 	}
+	$tree configure -displaycolumns $list
 	set accel ""
 	set accelCB {}
 	my TraceOption -multiple UpdateSelectMode
@@ -844,12 +852,27 @@ package require tk
 	if {[tk windowingsystem] ne "aqua"} {
 	    bind $tree <Control-Key-a> "[namespace code {my SelectAll}]; break"
 	}
+
+	# Units for size
+	if {$::tcl_platform(platform) eq "unix"} {
+	    set units [list B KiB MiB GiB TiB PiB EiB]
+	} else {
+	    set units [list B KB MB GB TB PB EB]
+	}
+
+	# Date format
+	if {[string index [clock format [clock seconds] -format "%r"] end] eq "m"} {
+	    set cformat "%x %l:%M %p"
+	} else {
+	    set cformat "%x %R"
+	}
+
 	return $w
     }
 
     method SelectAll {} {
 	if {$options(-multiple)} {
-	    $tree selection set [$tree children {}]
+	    $tree selection set 0 end
 	}
     }
 
@@ -872,6 +895,11 @@ package require tk
     method add {image items} {
 	set index [$tree size {}]
 	foreach path $items {
+	    file stat $path attrs
+	    if {$attrs(type) ne "file"} {
+	        set attrs(size) -1
+	    }
+
 	    set isdir [file isdirectory $path]
 	    if {[catch {file mtime $path} mtime]} {
 		set mtime 0
@@ -881,9 +909,8 @@ package require tk
 	    }
 	    $tree insert {} end -id $index -text [file tail $path] \
 		    -image [tk fileicon [file normalize $path] 16] \
-		    -values [list [my FormatSize $size] \
-		    [expr {$mtime ? [clock format $mtime \
-			-format "%Y-%m-%d %H:%M"] : ""}]]
+		    -values [list [my FormatSize $size] $size \
+		    [string totitle $attrs(type)] [my FormatDate $mtime] $mtime]
 	    incr index
 	}
 	return
@@ -893,35 +920,72 @@ package require tk
 	if {$size < 0} {
 	    return ""
 	}
-	foreach unit {B KB MB GB} {
-	    if {$size < 1024 || $unit eq "GB"} {
+	foreach unit $units {
+	    if {$size < 1024 || $unit eq ""} {
 		break
 	    }
 	    set size [expr {$size / 1024.0}]
 	}
 	if {$unit eq "B"} {
-	    return "$size $unit"
+	    return [format "%d %s" $size $unit]
+	} else {
+	    return [format "%.1f %s" $size $unit]
 	}
-	return [format "%.1f %s" $size $unit]
     }
 
-    method SortCmd {column} {
-	if {$options(-sortcommand) ne ""} {
-	    uplevel #0 [list {*}$options(-sortcommand) $column]
+    method FormatDate {time} {
+	if {$time > 0} {
+	    return [clock format $time -format $cformat]
+	}
+    }
+
+    method SortByColumn {column type} {
+	set column [$tree column $column -id]
+	set states [$tree heading $column state]
+	if {$column in [list size modified]} {
+	    set scol [format "%sValue" $column]
+	} else {
+	    set scol $column
+	}
+
+	# Get new sort order (opposite of current order)
+	if {"alternate" in $states || "user6" in $states} {
+	    set order "decreasing"
+	} elseif {"selected" in $states || "user6" ni $states} {
+	    set order "increasing"
+	} else {
+	    set order "increasing"
+	}
+
+	# Sort items
+	$tree sort {} -column $scol -$order -$type -nocase -ignoreempty
+	my sortindicator $column [expr {$order eq "decreasing"}]
+
+	# Om Mac (Aqua and X11), put directories first
+	if {$::tcl_platform(os) eq "Darwin"} {
+	    $tree sort {} -column type -increasing -ascii
 	}
     }
 
     #	Shows the sort indicator in the heading of $column (name, size or
     #	modified).
+    #   States: selected is increasing, alternate is decreasing, and user1 means
+    #   use built-in sort arrows. We track last used sort direction via user6.
     #
     method sortindicator {column decreasing} {
-	foreach {col name} {#0 name size size modified modified} {
-	    if {$name ne $column} {
-		$tree heading $col state {!user1 !selected !alternate}
-	    } elseif {$decreasing} {
-		$tree heading $col state {user1 selected !alternate}
+	if {$column ni [$tree cget -columns]} {
+	    set column "#0"
+	}
+	foreach col [concat [list #0] [$tree cget -columns]] {
+	    if {$col eq $column} {
+		if {!$decreasing} {
+		    set states [list !selected alternate user1 user6]
+		} else {
+		    set states [list selected !alternate user1 !user6]
+		}
+		$tree heading $col state $states
 	    } else {
-		$tree heading $col state {user1 !selected alternate}
+		$tree heading $col state [list !selected !alternate !user1]
 	    }
 	}
     }
@@ -938,7 +1002,7 @@ package require tk
 	set accelCB [after 500 [list catch [namespace code {set accel ""}]]]
 	set start [$tree focus]
 	if {$start eq "" || ![$tree exists $start]} {
-	    set start [lindex [$tree children {}] 0]
+	    set start [$tree identifier {} 0]
 	}
 	if {$start eq ""} {
 	    return
@@ -948,6 +1012,7 @@ package require tk
 		-start $start -wraparound $pattern]
 	if {$item ne ""} {
 	    $tree selection set [list $item]
+	    $tree selection anchor $item
 	    $tree focus $item
 	    $tree see $item
 	}
@@ -957,63 +1022,57 @@ package require tk
 	return [$tree item $item -text]
     }
 
-    method index i {
-	if {$i eq "end"} {
-	    return [$tree size {}]
-	}
-	return $i
+    method index index {
+	return [$tree index {} $index]
     }
 
     method see item {
-	if {[$tree exists $item]} {
-	    $tree see $item
-	} elseif {[$tree size {}]} {
-	    $tree see [lindex [$tree children {}] 0]
+	if {[catch {$tree see $item}]} {
+	    catch {$tree see [$tree identifier {} 0]}
 	}
     }
 
     method selection {op args} {
 	switch -exact -- $op {
+	    anchor {
+		return [$tree selection anchor {*}$args]
+	    }
+	    clear {
+		if {[llength $args] > 0} {
+		    $tree selection remove {*}$args
+		} else {
+		    $tree selection set {}
+		}
+	    }
 	    get {
 		return [lsort -integer [$tree selection]]
 	    }
+	    includes {
+		return [$tree selection includes {*}$args]
+	    }
 	    set {
-		lassign $args first last
-		if {$last eq ""} {
-		    set last $first
-		}
-		set items [lmap i [$tree children {}] {
-		    expr {$i >= $first && $i <= $last ? $i : [continue]}
-		}]
 		if {!$options(-multiple)} {
-		    set items [lrange $items 0 0]
-		    $tree selection set $items
+		    $tree selection set {*}$args
 		} else {
-		    $tree selection add $items
+		    $tree selection add {*}$args
 		}
+		set first [lindex $args 0]
+		$tree selection anchor $first
 		$tree focus $first
-	    }
-	    clear {
-		$tree selection set {}
-	    }
-	    anchor - includes {
-		if {$op eq "includes"} {
-		    return [expr {[lindex $args 0] in [$tree selection]}]
-		}
-		return [$tree focus]
+		$tree see $first
 	    }
 	}
     }
 
     method Invoke {x y} {
-	if {[$tree identify region $x $y] eq "heading"} {
+	if {[$tree identify region $x $y] in [list "heading" "separator"]} {
 	    return
 	}
 	my invoke
     }
 
     method invoke {} {
-	if {$options(-command) ne "" && [llength [$tree selection]]} {
+	if {$options(-command) ne "" && [$tree selection present]} {
 	    uplevel #0 $options(-command)
 	}
     }
