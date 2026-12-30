@@ -1093,13 +1093,15 @@ static void DebugIdleTask(void *clientData) {
 {
 
     /*
-     * Make sure that the layer uses a contentScale that matches the
-     * backing scale factor of the screen.  This avoids blurry text when
+     * Make sure that the layer uses a contentsScale that matches the
+     * backing scale factor of the window.  This avoids blurry text when
      * the view is on a Retina display, as well as incorrect size when
      * the view is on a normal display.
+     * The window's screen can be nil, so do not try to use the screen's
+     * backing scale factor. (Bug [1b1a2c8e])
      */
 
-    self.layer.contentsScale = self.window.screen.backingScaleFactor;
+    self.layer.contentsScale = self.window.backingScaleFactor;
     [self resetTkLayerBitmapContext];
     // need to redraw
     [self generateExposeEvents: self.bounds];
