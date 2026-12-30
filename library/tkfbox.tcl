@@ -206,7 +206,8 @@ proc ::tk::dialog::file:: {type args} {
     }
 
     # Make sure subseqent uses of this dialog are independent [Bug 845189]
-    unset -nocomplain data(extUsed) data(history) data(histPos) data(reselect)
+    unset -nocomplain data(extUsed) data(history) data(histPos) data(reselect) \
+	    data(info)
 
     # Dialog boxes should be transient with respect to their parent, so that
     # they will always stay on top of their parent window.  However, some
@@ -718,16 +719,22 @@ proc ::tk::dialog::file::SortCmd {w column} {
 	set sortColumn $column
 	set sortDecreasing 0
     }
-    RefreshCmd $w
+    upvar ::tk::dialog::file::[winfo name $w] data
+    set data(reselect) [lmap i [$data(icons) selection get] {
+	$data(icons) get $i
+    }]
+    UpdateWhenIdle $w 0
 }
 
 # ::tk::dialog::file::SortFiles --
 #
 #	Sorts a list of file names in the current directory in the order
-#	shown in both views.  Directories have no size, so they stay sorted
-#	by name.
+#	shown in both views, using the information read with the directory,
+#	without accessing the file system.  Directories have no size, so they
+#	stay sorted by name.
 #
-proc ::tk::dialog::file::SortFiles {names isdir} {
+proc ::tk::dialog::file::SortFiles {w names isdir} {
+    upvar ::tk::dialog::file::[winfo name $w] data
     variable sortColumn
     variable sortDecreasing
     set order [expr {$sortDecreasing ? "-decreasing" : "-increasing"}]
@@ -739,21 +746,82 @@ proc ::tk::dialog::file::SortFiles {names isdir} {
 	    if {$isdir} {
 		return $names
 	    }
-	    set cmd {file size}
+	    set field 1
 	}
 	modified {
-	    set cmd {file mtime}
+	    set field 2
 	}
     }
     set keyed [lmap name $names {
-	if {[catch {{*}$cmd $name} key]} {
-	    set key -1
-	}
-	list $key $name
+	list [lindex [dict get $data(info) $name] $field] $name
     }]
     return [lmap item [lsort -integer -index 0 $order $keyed] {
 	lindex $item 1
     }]
+}
+
+# ::tk::dialog::file::ReadDir --
+#
+#	Reads the directory $dir and gets the information shown about each
+#	entry with a single [file stat]: whether it is a directory, its size
+#	(-1 for a directory or if unknown) and modification time (0 if
+#	unknown, e.g. for a broken symbolic link).  Sorting and switching the
+#	view use this information and do not access the file system again.
+#
+#	NB: Assumes that the caller has mapped the state variable to 'data'.
+#
+proc ::tk::dialog::file::ReadDir {w dir} {
+    upvar 1 data data
+    set data(dir) $dir
+    set data(info) [dict create]
+    set data(dirs) {}
+    set data(files) {}
+    array unset data icon,*
+    set dirNames [GlobFiltered $dir {} 1]
+    set fileNames {}
+    if {[winfo class $w] eq "TkFDialog"} {
+	set fileNames [GlobFiltered $dir {}]
+    }
+    foreach name [concat $dirNames $fileNames] {
+	if {[dict exists $data(info) $name]} {
+	    continue
+	}
+	if {[catch {file stat [file join $dir $name] st}]} {
+	    set info {0 -1 0}
+	} elseif {$st(type) eq "directory"} {
+	    set info [list 1 -1 $st(mtime)]
+	} else {
+	    set info [list 0 $st(size) $st(mtime)]
+	}
+	dict set data(info) $name $info
+    }
+    foreach name $dirNames {
+	if {[lindex [dict get $data(info) $name] 0]} {
+	    lappend data(dirs) $name
+	}
+    }
+    foreach name $fileNames {
+	if {![lindex [dict get $data(info) $name] 0]} {
+	    lappend data(files) $name
+	}
+    }
+}
+
+# ::tk::dialog::file::FileIcons --
+#
+#	Returns the icons of size $size for a list of file names in the
+#	current directory.  The icons are cached until the directory is read
+#	again.
+#
+proc ::tk::dialog::file::FileIcons {w names size} {
+    upvar ::tk::dialog::file::[winfo name $w] data
+    lmap name $names {
+	if {![info exists data(icon,$size,$name)]} {
+	    set data(icon,$size,$name) \
+		    [tk fileicon [file join $data(dir) $name] $size]
+	}
+	set data(icon,$size,$name)
+    }
 }
 
 # ::tk::dialog::file::ListWidget --
@@ -800,7 +868,7 @@ proc ::tk::dialog::file::SetView {w {details {}}} {
     if {$hadFocus} {
 	$list focus
     }
-    UpdateWhenIdle $w
+    UpdateWhenIdle $w 0
 }
 
 # ::tk::dialog::file::HistoryCmd --
@@ -919,10 +987,16 @@ proc ::tk::dialog::file::AskName {w title prompt} {
 #	Creates an idle event handler which updates the dialog in idle time.
 #	This is important because loading the directory may take a long time
 #	and we don't want to load the same directory for multiple times due to
-#	multiple concurrent events.
+#	multiple concurrent events.  If $reread is false, the files are
+#	shown again (sorted or in the other view) without reading the
+#	directory, unless it has not been read yet.
 #
-proc ::tk::dialog::file::UpdateWhenIdle {w} {
+proc ::tk::dialog::file::UpdateWhenIdle {w {reread 1}} {
     upvar ::tk::dialog::file::[winfo name $w] data
+
+    if {$reread || ![info exists data(info)]} {
+	set data(reread) 1
+    }
 
     if {[info exists data(updateId)]} {
 	return
@@ -958,19 +1032,26 @@ proc ::tk::dialog::file::Update {w} {
     set folder $Priv(folderImage)
     set file   $Priv(fileImage)
 
-    set appPWD [pwd]
-    if {[catch {
-	cd $data(selectPath)
-    }]} then {
-	# We cannot change directory to $data(selectPath). $data(selectPath)
-	# should have been checked before ::tk::dialog::file::Update is
-	# called, so we normally won't come to here. Anyways, give an error
-	# and abort action.
-	tk_messageBox -type ok -parent $w -icon warning -message [mc \
-	       "Cannot change to the directory \"%1\$s\".\nPermission denied."\
-		$data(selectPath)]
+    if {[info exists data(reread)]} {
+	unset data(reread)
+	set appPWD [pwd]
+	if {[catch {
+	    cd $data(selectPath)
+	}]} then {
+	    # We cannot change directory to $data(selectPath).
+	    # $data(selectPath) should have been checked before
+	    # ::tk::dialog::file::Update is called, so we normally won't come
+	    # to here. Anyways, give an error and abort action.
+	    tk_messageBox -type ok -parent $w -icon warning -message [mc \
+		   "Cannot change to the directory \"%1\$s\".\nPermission denied."\
+		    $data(selectPath)]
+	    cd $appPWD
+	    return
+	}
+	# Note that using an explicit [pwd] (instead of '.') is better in some
+	# VFS cases.
+	set dir [pwd]
 	cd $appPWD
-	return
     }
 
     # Turn on the busy cursor. BUG?? We haven't disabled X events, though,
@@ -982,20 +1063,20 @@ proc ::tk::dialog::file::Update {w} {
     $w configure -cursor watch
     update idletasks
 
+    if {[info exists dir]} {
+	ReadDir $w $dir
+    }
+
     $data(icons) deleteall
     $w.contents.details sortindicator $sortColumn $sortDecreasing
 
-    set showHidden $showHiddenVar
-
-    # Make the dir list. Note that using an explicit [pwd] (instead of '.') is
-    # better in some VFS cases.
-    $data(icons) add $folder [SortFiles [GlobFiltered [pwd] d 1] 1]
-
-    if {$class eq "TkFDialog"} {
-	# Make the file list if this is a File Dialog, selecting all but
-	# 'd'irectory type files.
-	#
-	$data(icons) add $file [SortFiles [GlobFiltered [pwd] {f b c l p s}] 0]
+    # Make the dir list, then the file list if this is a File Dialog.
+    set size [expr {$data(icons) eq "$w.contents.details" ? 16 : 24}]
+    foreach {image names isdir} [list \
+	    $folder $data(dirs) 1 $file $data(files) 0] {
+	set names [SortFiles $w $names $isdir]
+	$data(icons) add $image $names [FileIcons $w $names $size] \
+		[lmap name $names {dict get $data(info) $name}]
     }
 
     # Update the Directory: option menu
@@ -1012,10 +1093,6 @@ proc ::tk::dialog::file::Update {w} {
     foreach path $list {
 	$data(dirMenu) add command -label $path -command [list set $var $path]
     }
-
-    # Restore the PWD to the application's PWD
-    #
-    cd $appPWD
 
     AddHistory $w
 
@@ -1558,7 +1635,9 @@ proc ::tk::dialog::file::Done {w {selectFilePath ""}} {
 #
 #	Arguments:
 #	  dir		 Which directory to search
-#	  type		 List of filetypes to look for ('d' or 'f b c l p s')
+#	  type		 List of filetypes to look for ('d' or 'f b c l p s'),
+#			 or {} for all, without querying the type of each
+#			 entry
 #	  overrideFilter Whether to ignore the filter for this search.
 #
 #	NB: Assumes that the caller has mapped the state variable to 'data'.
@@ -1579,7 +1658,10 @@ proc ::tk::dialog::file::GlobFiltered {dir type {overrideFilter 0}} {
 	set patterns [regexp -inline -all {\S+} $filter]
     }
 
-    set opts [list -tails -directory $dir -type $type -nocomplain]
+    set opts [list -tails -directory $dir -nocomplain]
+    if {$type ne ""} {
+	lappend opts -type $type
+    }
 
     set result {}
     catch {
@@ -1592,7 +1674,8 @@ proc ::tk::dialog::file::GlobFiltered {dir type {overrideFilter 0}} {
 		continue
 	    }
 	    # See ticket [1641721], $f might be a link pointing to a dir
-	    if {$type != "d" && [file isdir [file join $dir $f]]} {
+	    if {$type ne "" && $type ne "d" &&
+		    [file isdir [file join $dir $f]]} {
 		continue
 	    }
 	    lappend result $f

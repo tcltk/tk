@@ -211,14 +211,17 @@ package require tk
     }
 
     #	Adds icons into the IconList.  Each entry in $items is treated as a
-    #	file path; a platform-native icon is obtained with
-    #	[tk fileicon $path 24] and the basename is used as the display text.
-    #	The $image argument is ignored (kept for API compatibility).
+    #	file path; the basename is used as the display text.  The icons are
+    #	taken from the list $icons, or obtained with [tk fileicon $path 24]
+    #	if it is empty.  The $image argument is ignored (kept for API
+    #	compatibility), as is $infos (for compatibility with tk::DetailList).
     #
-    method add {image items} {
-	foreach path $items {
+    method add {image items {icons {}} {infos {}}} {
+	foreach path $items icon $icons {
 	    set text [file tail $path]
-	    set icon [tk fileicon [file normalize $path] 24]
+	    if {$icon eq ""} {
+		set icon [tk fileicon [file normalize $path] 24]
+	    }
 
 	    set iID item$numItems
 	    set iTag [$canvas create image 0 0 -image $icon -anchor nw \
@@ -875,20 +878,28 @@ package require tk
     }
 
     #	Adds files to the list.  As with tk::IconList, each item is a file
-    #	path, its tail is displayed, and $image is ignored.
+    #	path, its tail is displayed, $image is ignored, and the icons are
+    #	taken from the list $icons or obtained with [tk fileicon].  The list
+    #	$infos contains for each item a list {isdir size mtime}, as read
+    #	with the directory; if it is empty, the file system is queried.
     #
-    method add {image items} {
+    method add {image items {icons {}} {infos {}}} {
 	set index [$tree size {}]
-	foreach path $items {
-	    set isdir [file isdirectory $path]
-	    if {[catch {file mtime $path} mtime]} {
-		set mtime 0
+	foreach path $items icon $icons info $infos {
+	    if {$info ne ""} {
+		lassign $info isdir size mtime
+	    } elseif {[catch {file stat $path st}]} {
+		lassign {0 -1 0} isdir size mtime
+	    } else {
+		set isdir [expr {$st(type) eq "directory"}]
+		set size [expr {$isdir ? -1 : $st(size)}]
+		set mtime $st(mtime)
 	    }
-	    if {$isdir || [catch {file size $path} size]} {
-		set size -1
+	    if {$icon eq ""} {
+		set icon [tk fileicon [file normalize $path] 16]
 	    }
 	    $tree insert {} end -id $index -text [file tail $path] \
-		    -image [tk fileicon [file normalize $path] 16] \
+		    -image $icon \
 		    -values [list [my FormatSize $size] [my FormatDate $mtime]]
 	    incr index
 	}
