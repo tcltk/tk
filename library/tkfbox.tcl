@@ -1391,10 +1391,10 @@ proc ::tk::dialog::file::OkCmd {w} {
 	lappend filenames [$data(icons) get $item]
     }
 
-    if {[llength $filenames] == 0} {
-	return
-    } elseif {([llength $filenames] && !$data(-multiple)) ||
-	      ($data(-multiple) && ([llength $filenames] == 1))}  {
+    if {
+	([llength $filenames] && !$data(-multiple)) ||
+	($data(-multiple) && ([llength $filenames] == 1))
+    } then {
 	set filename [lindex $filenames 0]
 	set file [JoinFile $data(selectPath) $filename]
 	if {[file isdirectory $file]} {
