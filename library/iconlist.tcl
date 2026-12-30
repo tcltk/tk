@@ -859,8 +859,8 @@ package require tk
     }
 
     method SelectAll {} {
-	if {$options(-multiple)} {
-	    $tree selection set [$tree children {}]
+	if {$options(-multiple) && [$tree size {}]} {
+	    $tree selection set [$tree identifier {} 0] [$tree identifier {} end]
 	}
     }
 
@@ -1001,7 +1001,10 @@ package require tk
 	    }
 	    clear {
 		if {[llength $args]} {
-		    $tree selection remove [my Range {*}$args]
+		    set ids [my Ids {*}$args]
+		    if {[llength $ids]} {
+			$tree selection remove {*}$ids
+		    }
 		} else {
 		    $tree selection set {}
 		}
@@ -1013,17 +1016,16 @@ package require tk
 		return [$tree selection includes {*}$args]
 	    }
 	    set {
-		set items [my Range {*}$args]
-		if {![llength $items]} {
+		set ids [my Ids {*}$args]
+		if {![llength $ids]} {
 		    return
 		}
+		set first [lindex $ids 0]
 		if {!$options(-multiple)} {
-		    set items [lrange $items 0 0]
-		    $tree selection set $items
+		    $tree selection set $first
 		} else {
-		    $tree selection add $items
+		    $tree selection add {*}$ids
 		}
-		set first [lindex $items 0]
 		$tree selection anchor $first
 		$tree focus $first
 		$tree see $first
@@ -1031,14 +1033,16 @@ package require tk
 	}
     }
 
-    #	The items from index $first to index $last (or only $first).
+    #	The item ids for index $first and optionally $last, to be passed
+    #	to the treeview as an item or a range of items, or an empty list if
+    #	there are no items.
     #
-    method Range {first {last ""}} {
-	if {$last eq ""} {
-	    set last $first
+    method Ids {first {last ""}} {
+	if {![$tree size {}]} {
+	    return {}
 	}
-	lmap i [$tree children {}] {
-	    expr {$i >= $first && $i <= $last ? $i : [continue]}
+	lmap index [list $first {*}$last] {
+	    $tree identifier {} $index
 	}
     }
 

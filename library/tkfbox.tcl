@@ -25,6 +25,14 @@ namespace eval ::tk::dialog::file {
     # The sort order of the files: by name, size or modified.
     variable sortColumn name
     variable sortDecreasing 0
+    # Whether directories are listed before the files, as in Windows
+    # Explorer and the file managers of Linux desktops, or sorted together
+    # with them, as in the Finder by default.  It can be set before this
+    # file is loaded.
+    variable dirsFirst
+    if {![info exists dirsFirst]} {
+	set dirsFirst [expr {[tk windowingsystem] ne "aqua"}]
+    }
 
     # Based on Vimix/16/actions/go-up.svg
     # See https://github.com/vinceliuice/vimix-icon-theme
@@ -1026,6 +1034,7 @@ proc ::tk::dialog::file::Update {w} {
     variable showHiddenVar
     variable sortColumn
     variable sortDecreasing
+    variable dirsFirst
     global tk_library
     unset -nocomplain data(updateId)
 
@@ -1070,10 +1079,15 @@ proc ::tk::dialog::file::Update {w} {
     $data(icons) deleteall
     $w.contents.details sortindicator $sortColumn $sortDecreasing
 
-    # Make the dir list, then the file list if this is a File Dialog.
+    # Make the dir list, then the file list if this is a File Dialog, or
+    # a single list.
     set size [expr {$data(icons) eq "$w.contents.details" ? 16 : 24}]
-    foreach {image names isdir} [list \
-	    $folder $data(dirs) 1 $file $data(files) 0] {
+    if {$dirsFirst} {
+	set lists [list $folder $data(dirs) 1 $file $data(files) 0]
+    } else {
+	set lists [list $file [concat $data(dirs) $data(files)] 0]
+    }
+    foreach {image names isdir} $lists {
 	set names [SortFiles $w $names $isdir]
 	$data(icons) add $image $names [FileIcons $w $names $size] \
 		[lmap name $names {dict get $data(info) $name}]
