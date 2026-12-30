@@ -1564,7 +1564,7 @@ EntryWorldChanged(
  *	See macosx/tkMacOSXEntry.c for function definition in Tk Aqua.
  *
  * Results:
- *	Returns 0.
+ *	Returns false.
  *
  * Side effects:
  *	None.
@@ -1580,15 +1580,18 @@ TkpDrawEntryBorderAndFocus(
 {
     return false;
 }
+#endif /* Not MAC_OSX_TK */
 
+#if !defined(MAC_OSX_TK) && !defined(TK_USE_WAYLAND)
 /*
  *--------------------------------------------------------------
  *
  * TkpDrawSpinboxButtons --
  *
- *	Stub function for Tk on platforms other than Aqua
+ *	Stub function for Tk on platforms other than Aqua and Wayland
  *	(Windows and X11), which do not draw native spinbox buttons.
- *	See macosx/tkMacOSXEntry.c for function definition in Tk Aqua.
+ *	See macosx/tkMacOSXEntry.c for function definition in Tk Aqua
+ *	and wayland/tkWaylandDraw.c for function definition in Tk Wayland.
  *
  * Results:
  *	Returns 0.
@@ -1606,7 +1609,7 @@ TkpDrawSpinboxButtons(
 {
     return 0;
 }
-#endif /* Not MAC_OSX_TK */
+#endif /* Not MAC_OSX_TK and not TK_USE_WAYLAND */
 
 /*
  *--------------------------------------------------------------
@@ -1890,8 +1893,6 @@ DisplayEntry(
 		}
 		space	= (space - tHeight) / 2;
 		startx += pad;
-		starty	= inset + height - pad - space;
-		offset	= (sbPtr->selElement == SEL_BUTTONUP);
 
 		/*
 		 * The points are slightly different for the up and down
@@ -1901,23 +1902,29 @@ DisplayEntry(
 		 * behavior.
 		 */
 
+		starty = inset + height - pad - space;
+		offset = (sbPtr->selElement == SEL_BUTTONUP);
+
 		points[0].x = (short)(startx + offset);
-		points[0].y = (short)(starty + (offset ? 0 : -1));
+		points[0].y = (short)(starty - 1 + offset);
 		points[1].x = (short)(startx + xWidth/2 + offset);
-		points[1].y = (short)(starty - tHeight + (offset ? 0 : -1));
+		points[1].y = (short)(starty - tHeight - 1 + offset);
 		points[2].x = (short)(startx + xWidth + offset);
 		points[2].y = points[0].y;
+
 		XFillPolygon(entryPtr->display, pixmap, entryPtr->textGC,
 			points, 3, Convex, CoordModeOrigin);
 
 		starty = inset + height + pad + space;
 		offset = (sbPtr->selElement == SEL_BUTTONDOWN);
+
 		points[0].x = (short)(startx + 1 + offset);
-		points[0].y = (short)(starty + offset);
+		points[0].y = (short)(starty + 1 + offset);
 		points[1].x = (short)(startx + xWidth/2 + offset);
-		points[1].y = (short)(starty + tHeight + (offset ? 0 : -1));
-		points[2].x = (short)(startx - 1 + xWidth + offset);
+		points[1].y = (short)(starty + tHeight + offset);
+		points[2].x = (short)(startx + xWidth - 1 + offset);
 		points[2].y = points[0].y;
+
 		XFillPolygon(entryPtr->display, pixmap, entryPtr->textGC,
 			points, 3, Convex, CoordModeOrigin);
 	    }

@@ -21,6 +21,7 @@
 #include <math.h>
 #include <string.h>
 #include <X11/Xutil.h>
+#include "tkEntry.h"
 
 #define radians(d) ((d) * (M_PI / 180.0))
 
@@ -2203,6 +2204,119 @@ TkpDrawFrameEx(
                        Tk_Width(tkwin)  - 2 * highlightWidth,
                        Tk_Height(tkwin) - 2 * highlightWidth,
                        borderWidth, relief);
+}
+
+/*
+ *--------------------------------------------------------------
+ *
+ * TkpDrawSpinboxButtons --
+ *
+ *      This procedure draws the buttons of a spinbox widget.  It overrides
+ *      the generic spinbox button drawing code if the widget parameters
+ *	are such that the native drawing is a good fit.
+ *
+ * Results:
+ *      1 if it has drawn the buttons, 0 if not.
+ *
+ * Side effects:
+ *      May draw the buttons into the drawable.
+ *
+ *--------------------------------------------------------------
+ */
+
+int
+TkpDrawSpinboxButtons(
+    Spinbox *sbPtr,
+    Drawable drawable)
+{
+#define XPAD 1
+    Tk_Window tkwin = sbPtr->entry.tkwin;
+    Entry *entryPtr = (Entry *)sbPtr;
+    int width = entryPtr->xWidth;
+    int pad = XPAD + 1;
+
+    /*
+     * Only draw the arrow buttons if we have enough display space
+     */
+    if (width > 2*pad + 1) {
+	int inset = entryPtr->inset - XPAD;
+	int startx = Tk_Width(tkwin) - (width + inset);
+	int height = (Tk_Height(tkwin) - 2*inset)/2;
+
+	GC gc = entryPtr->textGC;
+	TkWaylandDrawingContext dc;
+	int arrowWidth = width - 2*pad;
+	int arrowHeight, starty;
+	int space = height - 2*pad;
+	bool offset;
+
+	Tk_Fill3DRectangle(tkwin, drawable, sbPtr->buttonBorder,
+		startx, inset, width, height, 1,
+		(sbPtr->selElement == SEL_BUTTONUP) ?
+		TK_RELIEF_SUNKEN : TK_RELIEF_RAISED);
+	Tk_Fill3DRectangle(tkwin, drawable, sbPtr->buttonBorder,
+		startx, inset+height, width, height, 1,
+		(sbPtr->selElement == SEL_BUTTONDOWN) ?
+		TK_RELIEF_SUNKEN : TK_RELIEF_RAISED);
+
+	if (TkWaylandBeginDraw(drawable, gc, &dc) != TCL_OK)
+	    return 0;
+
+	/*
+	 * Ensure that the arrow width is odd to guarantee a sharp tip
+	 */
+	if ((arrowWidth & 1) == 0) {
+	    arrowWidth++;
+	}
+
+	arrowHeight = (arrowWidth + 1) / 2;
+	if (arrowHeight > space) {
+	    arrowHeight = space;
+	}
+
+	space	= (space - arrowHeight) / 2;
+	startx += pad;
+
+	/*
+	 * Draw the up arrow
+	 */
+
+	starty = inset + height - pad - space;
+	offset = (sbPtr->selElement == SEL_BUTTONUP);
+
+	nvgBeginPath(dc.vg);
+	nvgMoveTo(dc.vg, startx + offset + 0.5f,
+		starty - 1 + offset);
+	nvgLineTo(dc.vg, startx + arrowWidth/2 + offset + 0.5f,
+		starty - arrowHeight + offset);
+	nvgLineTo(dc.vg, startx + arrowWidth - 1 + offset + 0.5f,
+		starty -1 + offset);
+	nvgClosePath(dc.vg);
+	nvgFill(dc.vg);
+
+	/*
+	 * Draw the down arrow
+	 */
+
+	starty = inset + height + pad + space;
+	offset = (sbPtr->selElement == SEL_BUTTONDOWN);
+
+	nvgBeginPath(dc.vg);
+	nvgMoveTo(dc.vg, startx + offset + 0.5f,
+		starty + 1 + offset);
+	nvgLineTo(dc.vg, startx + arrowWidth/2 + offset + 0.5f,
+		starty + arrowHeight + offset);
+	nvgLineTo(dc.vg, startx + arrowWidth - 1 + offset + 0.5f,
+		starty + 1 + offset);
+	nvgClosePath(dc.vg);
+	nvgFill(dc.vg);
+
+	TkWaylandEndDraw(&dc);
+
+	return 1;
+    } else {
+	return 0;
+    }
 }
 
 /*
