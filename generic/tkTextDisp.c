@@ -10352,7 +10352,8 @@ TkTextCharLayoutProc(
      * real break is found below, breakIndex trims the chunk
      * back to that break anyway.
      */
-    if (bytesThatFit > 0 &&
+    if (wrapMode == TEXT_WRAPMODE_WORD &&
+	bytesThatFit > 0 &&
 	bytesThatFit < maxBytes &&
 	TkGraphemeCannotStartLine(p, (size_t) maxBytes, (size_t) bytesThatFit)) {
 	size_t clusterEnd;

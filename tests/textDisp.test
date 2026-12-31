@@ -1321,7 +1321,7 @@ test textDisp-8.1 {TkTextChanged: redisplay whole lines} {
 
 .t configure -wrap char
 
-test textDisp-8.2 {TkTextChanged, redisplay whole lines} {
+test textDisp-8.2 {TkTextChanged, redisplay whole lines in char wrap mode} {
     .t delete 1.0 end
     .t insert 1.0 "Line 1 is so long that it wraps around, two times"
     foreach i {2 3 4 5 6 7 8 9 10 11 12 13 14 15} {
@@ -1331,9 +1331,8 @@ test textDisp-8.2 {TkTextChanged, redisplay whole lines} {
     .t insert 1.2 xx
     update
     list $tk_textRelayout $tk_textRedraw
-} {{1.0 1.20 1.41} {1.0 1.20 1.41}}
-# This result had 1.40 where it now has 1.41 because Tk allowed
-# word-wrapped lines to start with a comma.
+} {{1.0 1.20 1.40} {1.0 1.20 1.40}}
+# This result allows a line starting with a comma, since wrap mode is char.
 
 test textDisp-8.3 {TkTextChanged} {
     .t delete 1.0 end
