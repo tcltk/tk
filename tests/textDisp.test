@@ -1331,7 +1331,10 @@ test textDisp-8.2 {TkTextChanged, redisplay whole lines} {
     .t insert 1.2 xx
     update
     list $tk_textRelayout $tk_textRedraw
-} {{1.0 1.20 1.40} {1.0 1.20 1.40}}
+} {{1.0 1.20 1.41} {1.0 1.20 1.41}}
+# This result had 1.40 where it now has 1.41 because Tk allowed
+# word-wrapped lines to start with a comma.
+
 test textDisp-8.3 {TkTextChanged} {
     .t delete 1.0 end
     .t insert 1.0 "Line 1 is so long that it wraps around, two times"

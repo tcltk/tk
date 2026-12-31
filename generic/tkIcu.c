@@ -15,13 +15,19 @@
 
 /* Wrappers and functions from tkTextGrapheme.c. */
 extern int mojibake_grapheme_prev(const char *buf, size_t byteLen,
-				   size_t byteOffset, size_t *prevOffset);
+			      size_t byteOffset, size_t *prevOffset);
 extern int mojibake_grapheme_next(const char *buf, size_t byteLen,
-				   size_t byteOffset, size_t *nextOffset);
+			      size_t byteOffset, size_t *nextOffset);
 extern size_t TkGraphemeNextWordBreak(const char *buf, size_t byteLen,
 			      size_t byteOffset, TextBreak *breaks);
 extern size_t TkGraphemePrevWordBreak(const char *buf, size_t byteLen,
 			      size_t byteOffset, TextBreak *breaks);
+extern size_t TkGraphemeWordEnd(const char *buf, size_t byteLen,
+				size_t byteOffset);
+extern size_t TkGraphemeNextUAXWordBreak(const char *buf, size_t byteLen,
+	size_t byteOffset, TextBreak *breaks);
+extern size_t TkGraphemePrevUAXWordBreak(const char *buf, size_t byteLen,
+	size_t byteOffset, TextBreak *breaks);
 /*
  * Index translation: the public commands take and return Tcl CHAR
  * indices (exactly as the original TkGetIntForIndex-based code did).
@@ -346,11 +352,8 @@ TkIcuWordCmd(
         if (index < 0) {
             index = 0;
         }
-        while (index < tclLen && IsSpaceAtByte(tclBytes, index, tclLen)) {
-            mojibake_grapheme_next(tclBytes, tclLen, index, (size_t*)&index);
-        }
         if (index < tclLen) {
-            index = TkGraphemeNextWordBreak(tclBytes, tclLen, index, NULL);
+            index = TkGraphemeWordEnd(tclBytes, tclLen, index);
         }
         if (index >= tclLen -1) {
             index = TCL_INDEX_NONE;
@@ -475,16 +478,18 @@ TkIcuWordBreakCmd(
     }
     idx = ByteOffsetForCharIndex(tclBytes, index);
     if (after) {
-	idx = TkGraphemeNextWordBreak(tclBytes, strlen(tclBytes), idx, NULL);
+	idx = TkGraphemeNextUAXWordBreak(tclBytes, strlen(tclBytes),
+					 idx, NULL);
 	if (idx >= tclLen - 1) {
 	    idx = TCL_INDEX_NONE;
 	}
     } else {
 	/* A break at the very end of the string does not count. */
-	if (idx > tclLen - 1) {
+	if (idx >= tclLen - 1) {
 	    idx = tclLen - 1;
 	}
-	idx = TkGraphemePrevWordBreak(tclBytes, strlen(tclBytes), idx + 1, NULL);
+	idx = TkGraphemePrevUAXWordBreak(tclBytes, strlen(tclBytes),
+					 idx + 1, NULL);
 	if (idx <= 0) {
 	    idx = TCL_INDEX_NONE;
 	}

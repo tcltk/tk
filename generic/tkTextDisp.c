@@ -9954,7 +9954,7 @@ ElideMeasureProc(
  */
 
 #define WORD_BREAK_CONTEXT 128
-
+#if 0
 /*
  * WordBreakNeedsDictionary --
  *
@@ -10220,6 +10220,125 @@ WordBreakIndex(
     Tcl_DStringFree(&text);
     if (best < 0 || best <= prefixLen) {
 	/* The last break is at or before the chunk: none inside it. */
+	return -1;
+    }
+    return best - prefixLen;
+}
+#endif
+
+static Tcl_Size
+WordBreakIndex(
+    TkTextLine *linePtr,	/* Line containing the chunk, or NULL. */
+    TkTextSegment *segPtr,	/* Segment of the chunk. */
+    Tcl_Size byteOffset,	/* Offset of the chunk in the segment. */
+    Tcl_Size bytesThatFit)	/* Number of bytes of the chunk which fit. */
+{
+    Tcl_Size want = bytesThatFit + WORD_BREAK_CONTEXT;
+    Tcl_Size prefixLen = 0, added = 0, n, cut;
+    Tcl_DString text;
+    const char *chars;
+    Tcl_Size best;
+
+    Tcl_DStringInit(&text);
+
+    if (linePtr != NULL) {
+	/*
+	 * Copy up to WORD_BREAK_CONTEXT bytes of preceding character segments
+	 * (plus any bytes of segPtr before byteOffset) as segmentation context.
+	 */
+	TkTextSegment *s, *stretchStart = linePtr->segPtr;
+	Tcl_Size totalBefore = byteOffset;
+	bool found = false;
+
+	for (s = linePtr->segPtr; s != NULL; s = s->nextPtr) {
+	    if (s == segPtr) {
+		found = true;
+		break;
+	    }
+	    if (s->size > 0 && s->typePtr != &tkTextCharType) {
+		stretchStart = s->nextPtr;
+		totalBefore = byteOffset;
+	    } else {
+		totalBefore += s->size;
+	    }
+	}
+	if (found && totalBefore > 0) {
+	    Tcl_Size skip = (totalBefore > WORD_BREAK_CONTEXT)
+		    ? (totalBefore - WORD_BREAK_CONTEXT) : 0;
+
+	    for (s = stretchStart; s != NULL && s != segPtr; s = s->nextPtr) {
+		if (s->size == 0 || s->typePtr != &tkTextCharType) {
+		    continue;
+		}
+		if (skip >= s->size) {
+		    skip -= s->size;
+		    continue;
+		}
+		Tcl_DStringAppend(&text, s->body.chars + skip, s->size - skip);
+		skip = 0;
+	    }
+	    if (byteOffset > skip) {
+		Tcl_DStringAppend(&text, segPtr->body.chars + skip,
+			byteOffset - skip);
+	    }
+
+	    /* Advance past any leading UTF-8 continuation bytes */
+	    const unsigned char *p =
+		    (const unsigned char *)Tcl_DStringValue(&text);
+	    Tcl_Size len = Tcl_DStringLength(&text);
+	    Tcl_Size trim = 0;
+	    while (trim < len && trim < 3 && (p[trim] & 0xC0) == 0x80) {
+		trim++;
+	    }
+	    if (trim > 0) {
+		memmove(Tcl_DStringValue(&text), p + trim, len - trim + 1);
+		Tcl_DStringSetLength(&text, len - trim);
+	    }
+	    prefixLen = Tcl_DStringLength(&text);
+	}
+    }
+
+    /*
+     * Chunk remainder, then following character segments, up to
+     * bytesThatFit + WORD_BREAK_CONTEXT bytes from the chunk start.
+     */
+    {
+	Tcl_Size len = segPtr->size - byteOffset;
+	Tcl_Size take = len < want ? len : want;
+
+	Tcl_DStringAppend(&text, segPtr->body.chars + byteOffset, take);
+	added = take;
+    }
+    if (added < want) {
+	TkTextSegment *nextPtr;
+
+	for (nextPtr = segPtr->nextPtr;
+		nextPtr && added < want; nextPtr = nextPtr->nextPtr) {
+	    Tcl_Size size = want - added;
+
+	    if (nextPtr->size == 0) {
+		continue;
+	    }
+	    if (nextPtr->typePtr != &tkTextCharType) {
+		break;
+	    }
+	    Tcl_DStringAppend(&text, nextPtr->body.chars,
+		    nextPtr->size < size ? nextPtr->size : size);
+	    added += nextPtr->size < size ? nextPtr->size : size;
+	}
+    }
+    n = Tcl_DStringLength(&text);
+    cut = prefixLen + bytesThatFit;
+
+    if (n == cut) {
+	Tcl_DStringFree(&text);
+	return bytesThatFit;
+    }
+
+    chars = Tcl_DStringValue(&text);
+    best = TkGraphemeLastWordWrap(chars, (size_t)n, (size_t)cut);
+    Tcl_DStringFree(&text);
+    if (best < 0 || best <= prefixLen) {
 	return -1;
     }
     return best - prefixLen;
