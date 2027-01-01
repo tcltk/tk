@@ -263,8 +263,8 @@ InitDictCache(DictCache *c, const char* const* words, size_t count)
     if (c->initialized) return;
     c->orig_words = words;
     c->count = count;
-    c->sorted = Tcl_Alloc(count * sizeof(char*));
-    c->lens = Tcl_Alloc(count * sizeof(size_t));
+    c->sorted = (const char **)Tcl_Alloc(count * sizeof(char*));
+    c->lens = (size_t *)Tcl_Alloc(count * sizeof(size_t));
     size_t max=0;
     for (size_t i=0;i<count;i++) {
 	c->sorted[i]=words[i];
@@ -574,7 +574,7 @@ WordBreaksWithDictInternal(const char *buf,
     unsigned char *gBreaks = gBreaks_tmp;
     unsigned char *localG = NULL;
     if (!gBreaks) {
-	localG = Tcl_Alloc(byteLen+1);
+	localG = (unsigned char *)Tcl_Alloc(byteLen+1);
 	gBreaks = localG;
     }
     mojibake_grapheme_breaks(buf, byteLen, gBreaks);
@@ -758,7 +758,7 @@ mojibake_line_breaks_with_dict(const char *buf,
     unsigned char *gBreaks = gBreaks_tmp;
     unsigned char *localG = NULL;
     if (!gBreaks) {
-	localG = Tcl_Alloc(byteLen+1);
+	localG = (unsigned char *)Tcl_Alloc(byteLen+1);
 	gBreaks = localG;
 	mojibake_grapheme_breaks(buf, byteLen, gBreaks);
     }
@@ -766,7 +766,7 @@ mojibake_line_breaks_with_dict(const char *buf,
     unsigned char *wBreaks = wBreaks_tmp;
     unsigned char *localW = NULL;
     if (!wBreaks) {
-	localW = Tcl_Alloc(byteLen+1);
+	localW = (unsigned char *)Tcl_Alloc(byteLen+1);
 	wBreaks = localW;
     }
 
@@ -987,7 +987,7 @@ mojibake_snap_wrap_break(const char *buf,
 	return 1;
     }
 
-    gBreaks = Tcl_Alloc(byteLen + 1);
+    gBreaks = (unsigned char *)Tcl_Alloc(byteLen + 1);
     mojibake_grapheme_breaks(buf, byteLen, gBreaks);
 
     pos = proposed;
