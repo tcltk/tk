@@ -10275,19 +10275,7 @@ TkTextCharLayoutProc(
 			TK_ISOLATE_END, &nextX);
 	    if (bytesThatFit < measBytes || measBytes >= maxBytes) {
 		break;
-		/*
-		 * Do NOT free measureString here: the grapheme snap and
-		 * the nothing-fits path below still use measureLine and
-		 * Tcl_DStringLength(&measureString).  Freeing it first
-		 * made those paths measure a freed string (length 0),
-		 * so a cluster that fit nothing -- e.g. a ZWJ emoji at
-		 * width 2 -- measured 0 bytes, the layout proc returned
-		 * 0, the display line advanced 0 bytes, and the caller
-		 * looped on the same line forever.  The free at the end
-		 * of this function is the one that frees it.
-		 */
 	    }
-	    Tcl_DStringFree(&measureString);
 	    measBytes = measBytes * 2 > maxBytes ? maxBytes : measBytes * 2;
 	}
     }
@@ -10321,7 +10309,6 @@ TkTextCharLayoutProc(
      */
     if (bytesThatFit > 0 && bytesThatFit < maxBytes) {
 	size_t clusterStart;
-
 	if (mojibake_grapheme_prev(p, (size_t) maxBytes,
 		(size_t) bytesThatFit + 1, &clusterStart)
 		&& clusterStart < (size_t) bytesThatFit) {
@@ -10357,7 +10344,6 @@ TkTextCharLayoutProc(
 	bytesThatFit < maxBytes &&
 	TkGraphemeCannotStartLine(p, (size_t) maxBytes, (size_t) bytesThatFit)) {
 	size_t clusterEnd;
-
 	if (mojibake_grapheme_next(p, (size_t) maxBytes,
 		(size_t) bytesThatFit, &clusterEnd)
 		&& clusterEnd > (size_t) bytesThatFit) {
@@ -10366,10 +10352,10 @@ TkTextCharLayoutProc(
 	    bytesThatFit = CharChunkMeasureChars(chunkPtr, measureLine,
 		    Tcl_DStringLength(&measureString), lineOffset,
 		    lineOffset + bytesThatFit, chunkPtr->x,
-		    -1, 0, &nextX);
+		    maxX, 0, &nextX);
 #else /* !TK_LAYOUT_WITH_BASE_CHUNKS */
 	    bytesThatFit = CharChunkMeasureChars(chunkPtr, p, bytesThatFit,
-		    0, -1, chunkPtr->x, -1, 0, &nextX);
+		    0, -1, chunkPtr->x, maxX, 0, &nextX);
 #endif /* TK_LAYOUT_WITH_BASE_CHUNKS */
 	}
     }
@@ -10441,7 +10427,6 @@ TkTextCharLayoutProc(
 	     * A newline character takes up no space, so if the previous
 	     * character fits then so does the newline.
 	     */
-
 	    bytesThatFit++;
 	}
 	if (bytesThatFit == 0) {
@@ -11853,47 +11838,42 @@ MeasureChars(
     int *nextXPtr)		/* Return x-position of terminating character
 				 * here. */
 {
-    int curX, width, ch;
-    const char *special, *end, *start;
-
-    ch = 0;
-    curX = startX;
-    start = source + rangeStart;
-    end = start + rangeLength;
-    special = start;
-    while (start < end) {
-	if (start >= special) {
+    int curX = startX, width = 0, bytes = 0;
+    const char *special, *end, *cursor;
+    cursor = source + rangeStart;
+    end = cursor + rangeLength;
+    special = cursor;
+    while (cursor < end) {
 	    /*
 	     * Find the next special character in the string.
 	     */
 
-	    for (special = start; special < end; special++) {
-		ch = *special;
-		if ((ch == '\t') || (ch == '\n')) {
+	    for (special = cursor; special < end; special++) {
+		if ((*special == '\t') || (*special == '\n')) {
 		    break;
 		}
 	    }
-	}
 
 	/*
 	 * Special points at the next special character (or the end of the
-	 * string). Process characters between start and special.
+	 * string). Process characters between cursor and special.
 	 */
 
+#ifdef TK_DRAW_IN_CONTEXT
+	    bytes = Tk_MeasureCharsInContext(tkfont, source, maxBytes,
+	         cursor - source, special - cursor,
+		 maxX > curX ? maxX - curX : -1, flags, &width);
+#else
+	(void) maxBytes;
+	bytes = Tk_MeasureChars(tkfont, cursor, special - cursor,
+		maxX > curX ? maxX - curX : -1, flags, &width);
+#endif /* TK_DRAW_IN_CONTEXT */
+	curX += width;
+	cursor += bytes;
 	if ((maxX >= 0) && (curX >= maxX)) {
 	    break;
 	}
-#ifdef TK_DRAW_IN_CONTEXT
-	start += Tk_MeasureCharsInContext(tkfont, source, maxBytes,
-		start - source, special - start,
-		maxX >= 0 ? maxX - curX : -1, flags, &width);
-#else
-	(void) maxBytes;
-	start += Tk_MeasureChars(tkfont, start, special - start,
-		maxX >= 0 ? maxX - curX : -1, flags, &width);
-#endif /* TK_DRAW_IN_CONTEXT */
-	curX += width;
-	if (start < special) {
+	if (cursor < special) {
 	    /*
 	     * No more chars fit in line.
 	     */
@@ -11901,15 +11881,14 @@ MeasureChars(
 	    break;
 	}
 	if (special < end) {
-	    if (ch != '\t') {
+	    if (*special == '\n') {
 		break;
 	    }
-	    start++;
+	    cursor++;
 	}
     }
-
     *nextXPtr = curX;
-    return start - (source+rangeStart);
+    return cursor - (source + rangeStart);
 }
 
 /*
