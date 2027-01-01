@@ -11838,25 +11838,29 @@ MeasureChars(
     end = cursor + rangeLength;
     special = cursor;
     while (cursor < end) {
-	    /*
-	     * Find the next special character in the string.
-	     */
+	/*
+	 * Find the next special character in the string.
+	 */
 
-	    for (special = cursor; special < end; special++) {
-		if ((*special == '\t') || (*special == '\n')) {
-		    break;
-		}
+	for (special = cursor; special < end; special++) {
+	    if ((*special == '\t') || (*special == '\n')) {
+		break;
 	    }
+	}
 
 	/*
 	 * Special points at the next special character (or the end of the
 	 * string). Process characters between cursor and special.
 	 */
 
+	if ((maxX >= 0) && (curX >= maxX)) {
+	    break;
+	}
+
 #ifdef TK_DRAW_IN_CONTEXT
-	    bytes = Tk_MeasureCharsInContext(tkfont, source, maxBytes,
-	         cursor - source, special - cursor,
-		 maxX > curX ? maxX - curX : -1, flags, &width);
+	bytes = Tk_MeasureCharsInContext(tkfont, source, maxBytes,
+		    cursor - source, special - cursor,
+		    maxX > curX ? maxX - curX : -1, flags, &width);
 #else
 	(void) maxBytes;
 	bytes = Tk_MeasureChars(tkfont, cursor, special - cursor,
@@ -11864,9 +11868,11 @@ MeasureChars(
 #endif /* TK_DRAW_IN_CONTEXT */
 	curX += width;
 	cursor += bytes;
+#if 0
 	if ((maxX >= 0) && (curX >= maxX)) {
 	    break;
 	}
+#endif
 	if (cursor < special) {
 	    /*
 	     * No more chars fit in line.

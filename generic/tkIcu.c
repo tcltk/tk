@@ -366,7 +366,7 @@ TkIcuWordCmd(
         while (index < tclLen && IsSpaceAtByte(tclBytes, index, tclLen)) {
             mojibake_grapheme_next(tclBytes, tclLen, index, (size_t*)&index);
         }
-        if (index >= tclLen - 1) {
+        if (index >= tclLen) {
             index = TCL_INDEX_NONE;
         }
     } else if (index > 0) {/* ::tk::startOfPreviousWord */
