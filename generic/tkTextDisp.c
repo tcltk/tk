@@ -11832,6 +11832,11 @@ MeasureChars(
     int *nextXPtr)		/* Return x-position of terminating character
 				 * here. */
 {
+    if ((maxX >= 0) && (startX >= maxX)) {
+	/* Nothing to do. */
+	*nextXPtr = startX;
+	return 0;
+    }
     int curX = startX, width = 0, bytes = 0;
     const char *special, *end, *cursor;
     cursor = source + rangeStart;
@@ -11839,7 +11844,8 @@ MeasureChars(
     special = cursor;
     while (cursor < end) {
 	/*
-	 * Find the next special character in the string.
+	 * Set the special pointer to the next tab or newline.
+	 * It may also end up at the terminating null.
 	 */
 
 	for (special = cursor; special < end; special++) {
@@ -11847,16 +11853,10 @@ MeasureChars(
 		break;
 	    }
 	}
-
 	/*
-	 * Special points at the next special character (or the end of the
-	 * string). Process characters between cursor and special.
+	 * Sets bytes to the number of bytes in the longest prefix that fits
+	 * and sets width to the width of that prefix.
 	 */
-
-	if ((maxX >= 0) && (curX >= maxX)) {
-	    break;
-	}
-
 #ifdef TK_DRAW_IN_CONTEXT
 	bytes = Tk_MeasureCharsInContext(tkfont, source, maxBytes,
 		    cursor - source, special - cursor,
@@ -11868,23 +11868,19 @@ MeasureChars(
 #endif /* TK_DRAW_IN_CONTEXT */
 	curX += width;
 	cursor += bytes;
-#if 0
-	if ((maxX >= 0) && (curX >= maxX)) {
-	    break;
-	}
-#endif
 	if (cursor < special) {
-	    /*
-	     * No more chars fit in line.
-	     */
-
+	    /* Not all of the chars fit, so we are done. */
 	    break;
 	}
 	if (special < end) {
-	    if (*special == '\n') {
+	    /* We reached a tab or newline. */
+	    if (*special == '\t') {
+		/* Skip over a tab. */
+		cursor++;
+	    } else {
+		/* Reaching a newline means we are done. */
 		break;
 	    }
-	    cursor++;
 	}
     }
     *nextXPtr = curX;
