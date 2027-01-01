@@ -355,7 +355,7 @@ TkIcuWordCmd(
         if (index < tclLen) {
             index = TkGraphemeWordEnd(tclBytes, tclLen, index);
         }
-        if (index >= tclLen -1) {
+        if (index >= tclLen) {
             index = TCL_INDEX_NONE;
         }
     } else if (following) { /*::tk::startOfNextWord */
@@ -480,7 +480,7 @@ TkIcuWordBreakCmd(
     if (after) {
 	idx = TkGraphemeNextUAXWordBreak(tclBytes, strlen(tclBytes),
 					 idx, NULL);
-	if (idx >= tclLen - 1) {
+	if (idx >= tclLen) {
 	    idx = TCL_INDEX_NONE;
 	}
     } else {

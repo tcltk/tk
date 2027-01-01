@@ -10212,72 +10212,66 @@ TkTextCharLayoutProc(
      * end.
      */
     bytesThatFit = 0;
-    {
-	Tcl_Size measBytes = maxBytes < 1024 ? maxBytes : 1024;
+    Tcl_Size measBytes = maxBytes < 1024 ? maxBytes : 1024;
+    for (;;) {
+	Tcl_DStringInit(&measureString);
+	Tcl_DStringAppend(&measureString,
+			  Tcl_DStringValue(baseString), lineOffset);
+	Tcl_DStringAppend(&measureString, p, measBytes);
+	Tcl_Size contextLeft = 512;
+	Tcl_Size rest = segPtr->size - byteOffset - measBytes;
 
-	for (;;) {
-	    Tcl_DStringInit(&measureString);
-	    Tcl_DStringAppend(&measureString,
-			    Tcl_DStringValue(baseString), lineOffset);
-	    Tcl_DStringAppend(&measureString, p, measBytes);
-	    {
-		Tcl_Size contextLeft = 512;
-		Tcl_Size rest = segPtr->size - byteOffset - measBytes;
+	if (rest > 0) {
+	    Tcl_Size take = rest < contextLeft ? rest : contextLeft;
+	    const char *nl = memchr(p + measBytes, '\n', (size_t) take);
 
-		if (rest > 0) {
-		    Tcl_Size take = rest < contextLeft ? rest : contextLeft;
-		    const char *nl = memchr(p + measBytes, '\n', (size_t) take);
-
-		    if (nl != NULL) {
-			take = (Tcl_Size) (nl - (p + measBytes)) + 1;
-		    }
-		    Tcl_DStringAppend(&measureString, p + measBytes, take);
-		    contextLeft -= take;
-		    if (nl != NULL) {
-			contextLeft = 0;
-		    }
-		}
-		for (nextPtr = segPtr->nextPtr; nextPtr != NULL && contextLeft > 0;
-			nextPtr = nextPtr->nextPtr) {
-		    Tcl_Size take;
-		    const char *nl;
-
-		    if (nextPtr->size == 0) {
-			continue;
-		    }
-		    if (nextPtr->typePtr != &tkTextCharType) {
-			break;
-		    }
-		    take = nextPtr->size < contextLeft ? nextPtr->size : contextLeft;
-		    nl = memchr(nextPtr->body.chars, '\n', (size_t) take);
-		    if (nl != NULL) {
-			take = (Tcl_Size) (nl - nextPtr->body.chars) + 1;
-		    }
-		    Tcl_DStringAppend(&measureString, nextPtr->body.chars, take);
-		    contextLeft -= take;
-		    if (nl != NULL) {
-			break;
-		    }
-		}
+	    if (nl != NULL) {
+		take = (Tcl_Size) (nl - (p + measBytes)) + 1;
 	    }
-	    measureLine = Tcl_DStringValue(&measureString);
+	    Tcl_DStringAppend(&measureString, p + measBytes, take);
+	    contextLeft -= take;
+	    if (nl != NULL) {
+		contextLeft = 0;
+	    }
+	}
+	for (nextPtr = segPtr->nextPtr; nextPtr != NULL && contextLeft > 0;
+	     nextPtr = nextPtr->nextPtr) {
+	    Tcl_Size take;
+	    const char *nl;
 
-	    chunkPtr->clientData = ciPtr;
-	    ciPtr->baseChunkPtr = tsdPtr->baseCharChunkPtr;
-	    ciPtr->baseOffset = lineOffset;
-	    ciPtr->chars = NULL;
-	    ciPtr->numBytes = 0;
-	    ciPtr->isRtl = 0;
-
-	    bytesThatFit = CharChunkMeasureChars(chunkPtr, measureLine,
-			Tcl_DStringLength(&measureString), lineOffset,
-			lineOffset + measBytes, chunkPtr->x, maxX,
-			TK_ISOLATE_END, &nextX);
-	    if (bytesThatFit < measBytes || measBytes >= maxBytes) {
+	    if (nextPtr->size == 0) {
+		continue;
+	    }
+	    if (nextPtr->typePtr != &tkTextCharType) {
 		break;
 	    }
-	    measBytes = measBytes * 2 > maxBytes ? maxBytes : measBytes * 2;
+	    take = nextPtr->size < contextLeft ? nextPtr->size : contextLeft;
+	    nl = memchr(nextPtr->body.chars, '\n', (size_t) take);
+	    if (nl != NULL) {
+		take = (Tcl_Size) (nl - nextPtr->body.chars) + 1;
+	    }
+	    Tcl_DStringAppend(&measureString, nextPtr->body.chars, take);
+	    contextLeft -= take;
+	    if (nl != NULL) {
+		break;
+	    }
 	}
+	measureLine = Tcl_DStringValue(&measureString);
+	chunkPtr->clientData = ciPtr;
+	ciPtr->baseChunkPtr = tsdPtr->baseCharChunkPtr;
+	ciPtr->baseOffset = lineOffset;
+	ciPtr->chars = NULL;
+	ciPtr->numBytes = 0;
+	ciPtr->isRtl = 0;
+	bytesThatFit = CharChunkMeasureChars(chunkPtr, measureLine,
+	     Tcl_DStringLength(&measureString), lineOffset,
+	     lineOffset + measBytes, chunkPtr->x, maxX,
+	     TK_ISOLATE_END, &nextX);
+	if (bytesThatFit < measBytes || measBytes >= maxBytes) {
+	    break;
+	}
+	measBytes = measBytes * 2 > maxBytes ? maxBytes : measBytes * 2;
+	Tcl_DStringFree(&measureString);
     }
 #else /* !TK_LAYOUT_WITH_BASE_CHUNKS */
     bytesThatFit = CharChunkMeasureChars(chunkPtr, p, maxBytes, 0, -1,
