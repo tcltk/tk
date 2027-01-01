@@ -72,6 +72,43 @@ test palette-1.2 {tk_setPalette reaches the windows made after it} -setup {
     option clear
 } -result "#3c3c3c #3c3c3c"
 
+test palette-1.3 {tk_setPalette gives the menus marks of the foreground} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    # A menu draws its check and radio marks in its selectColor, against its
+    # own background, while a checkbutton has it as the background of the
+    # indicator.  The menus made before the palette and after it alike.
+    menu .before
+    checkbutton .cb
+    set result {}
+    foreach bg {#3c3c3c #d9d9d9} {
+	tk_setPalette $bg
+	menu .after
+	lappend result [.before cget -selectcolor] [.after cget -selectcolor] \
+		[.cb cget -selectcolor]
+	destroy .after
+    }
+    set result
+} -cleanup {
+    destroy .before .cb .after
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result {white white black black black white}
+
+test palette-1.4 {tk_setPalette gives a selectColor it was given to the menus too} -setup {
+    set saved [array get ::tk::Palette]
+} -body {
+    menu .m
+    tk_setPalette background #3c3c3c selectColor red
+    list [.m cget -selectcolor] [menu .m2; .m2 cget -selectcolor]
+} -cleanup {
+    destroy .m .m2
+    array set ::tk::Palette $saved
+    restorePalette
+    option clear
+} -result {red red}
+
 #
 # The colour helpers.  Each replaced a formula written out in tk_setPalette,
 # so each is checked against the value that formula produced.
@@ -478,6 +515,22 @@ test palette-9.4 {SetAppearance: the accent survives a change of background} -co
     wm attributes . -appearance auto
     option clear
 } -result {1 1}
+
+test palette-9.6 {SetAppearance: the menu marks stay legible} -constraints {notAqua notWin32} -body {
+    # The marks are drawn against the menu's background, so they follow its
+    # foreground, and come back to the stock colour with the rest.
+    menu .m
+    set result [list [.m cget -selectcolor]]
+    wm attributes . -appearance dark
+    lappend result [.m cget -selectcolor]
+    wm attributes . -appearance auto
+    lappend result [.m cget -selectcolor] [menu .m2; .m2 cget -selectcolor]
+    lmap c $result {winfo rgb . $c}
+} -cleanup {
+    destroy .m .m2
+    wm attributes . -appearance auto
+    option clear
+} -result {{0 0 0} {65535 65535 65535} {0 0 0} {0 0 0}}
 
 test palette-9.5 {SetAppearance: the value may be abbreviated} -constraints {notAqua notWin32} -body {
     wm attributes . -appearance d

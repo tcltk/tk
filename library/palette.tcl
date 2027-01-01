@@ -61,7 +61,6 @@ proc ::tk_setPalette {args} {
 	return -code error -errorcode {TK SET_PALETTE BACKGROUND} \
 	    "must specify a background color"
     }
-    set bg [winfo rgb . $new(background)]
     if {![info exists new(foreground)]} {
 	set new(foreground) [::tk::ContrastColor $new(background)]
     }
@@ -85,14 +84,14 @@ proc ::tk_setPalette {args} {
     if {![info exists new(buttonBackground)]} {
 	set new(buttonBackground) $new(background)
     }
-    # 'selectColor' is the background of check & radio buttons.
+    # 'selectColor' is the background of check & radio buttons.  A menu uses
+    # it as the colour of the check and radio marks themselves, which are
+    # drawn against the menu's background, so unless the caller gave one,
+    # the menus get the foreground instead.
+    set overrides {}
     if {![info exists new(selectColor)]} {
-	foreach {r g b} $bg {break}
-	if {$r+1.5*$g+0.5*$b > 100000} {
-	    set new(selectColor) white
-	} else {
-	    set new(selectColor) black
-	}
+	set new(selectColor) [::tk::DefaultSelectColor $new(background)]
+	dict set overrides Menu selectColor $new(foreground)
     }
     if {![info exists new(activeBackground)]} {
 	set new(activeBackground) [::tk::Lighten $new(background)]
@@ -128,7 +127,7 @@ proc ::tk_setPalette {args} {
     # of widgets that we don't currently know about, so we'll
     # walk the whole hierarchy just in case.
 
-    eval [tk::RecolorTree . new $priority]
+    eval [tk::RecolorTree . new $priority $overrides]
 
     destroy .___tk_set_palette
 
@@ -137,6 +136,11 @@ proc ::tk_setPalette {args} {
 
     foreach option [array names new] {
 	option add *$option $new($option) $fallbackPriority
+    }
+    dict for {class colors} $overrides {
+	dict for {option color} $colors {
+	    option add *$class.$option $color $fallbackPriority
+	}
     }
 
     # Save the options in the variable ::tk::Palette, for use the
@@ -180,13 +184,21 @@ proc ::tk_setPalette {args} {
 #			which contains color information.  Each element
 #			is named after a widget configuration option, and
 #			each value is the value for that option.
+# priority -		The priority of the option database entries.
+# overrides -		A dictionary of the colors which a class gets in
+#			place of the ones in the colors array, keyed by the
+#			class and then by the option name.
 # Return Value:
 #                       A list of commands which can be run to update
 #                       the defaults database when exec'ed.
 
-proc ::tk::RecolorTree {w colors {priority userDefault}} {
+proc ::tk::RecolorTree {w colors {priority userDefault} {overrides {}}} {
     upvar $colors c
     set result {}
+    set own {}
+    if {[dict exists $overrides [winfo class $w]]} {
+	set own [dict get $overrides [winfo class $w]]
+    }
 
     # The priority as a number, to compare with the one the database
     # reports for an entry.
@@ -237,16 +249,36 @@ proc ::tk::RecolorTree {w colors {priority userDefault}} {
 		# The window still has the colour it was given by default, so
 		# give it the one the new palette has for it, and change the
 		# option database so that the windows made later get it too.
+		set color $c($dbOption)
+		if {[dict exists $own $dbOption]} {
+		    set color [dict get $own $dbOption]
+		}
 		append result ";\noption add [list \
-		    *[winfo class $w].$dbOption $c($dbOption) $priority]"
-		$w configure $option $c($dbOption)
+		    *[winfo class $w].$dbOption $color $priority]"
+		$w configure $option $color
 	    }
 	}
     }
     foreach child [winfo children $w] {
-	append result ";\n[::tk::RecolorTree $child c $priority]"
+	append result ";\n[::tk::RecolorTree $child c $priority $overrides]"
     }
     return $result
+}
+
+# ::tk::DefaultSelectColor --
+# Returns the selectColor tk_setPalette computes for a background when it is
+# not given one: the background of the indicator of a check or radio button,
+# white against a light background and black against a dark one.
+#
+# Arguments:
+# background -	The background color of the palette.
+
+proc ::tk::DefaultSelectColor {background} {
+    lassign [winfo rgb . $background] r g b
+    if {$r+1.5*$g+0.5*$b > 100000} {
+	return white
+    }
+    return black
 }
 
 # ::tk::ContrastColor --
@@ -396,6 +428,15 @@ proc ::tk::CapturePalette {} {
     }
 
     destroy $probe
+
+    # A selectColor which tk_setPalette would compute from the background
+    # is left for it to compute, so that the menus get their own one, the
+    # foreground, back with it.
+    if {[dict exists $palette selectColor] && [dict exists $palette background]
+	    && [winfo rgb . [dict get $palette selectColor]] eq [winfo rgb . \
+		[DefaultSelectColor [dict get $palette background]]]} {
+	dict unset palette selectColor
+    }
     return $palette
 }
 
