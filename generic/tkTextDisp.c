@@ -11845,7 +11845,7 @@ MeasureChars(
     while (cursor < end) {
 	/*
 	 * Set the special pointer to the next tab or newline.
-	 * It may also end up at the terminating null.
+	 * It may also end up at end..
 	 */
 
 	for (special = cursor; special < end; special++) {
@@ -11854,8 +11854,8 @@ MeasureChars(
 	    }
 	}
 	/*
-	 * Sets bytes to the number of bytes in the longest prefix that fits
-	 * and sets width to the width of that prefix.
+	 * Sets bytes to the number of bytes in the longest prefix that fits,
+	 * and sets width to the pixel width of that prefix.
 	 */
 #ifdef TK_DRAW_IN_CONTEXT
 	bytes = Tk_MeasureCharsInContext(tkfont, source, maxBytes,
